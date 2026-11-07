@@ -505,7 +505,6 @@
     @media (max-width: 600px) {
       gap: 2px;
 
-      button[data-action='view'],
       button[data-action='bookmark'] {
         display: none;
       }

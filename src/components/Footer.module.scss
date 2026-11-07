@@ -11,6 +11,10 @@
   pointer-events: none;
   user-select: none;
 
+  :global(html:has(dialog:modal)) & {
+    visibility: hidden;
+  }
+
   @include md-up() {
     display: none;
   }

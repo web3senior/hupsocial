@@ -35,8 +35,9 @@
     --dialog-width: 100vw;
     --dialog-padding: 1rem;
 
-    // NativeDialog centres with `margin: auto`; keeping auto only on the block-start side
-    // pins the sheet to the bottom of the inset:0 containing block.
+    // Anchor to the viewport explicitly instead of relying on browser dialog defaults.
+    position: fixed;
+    inset: 0;
     margin: auto 0 0;
     max-height: calc(100dvh - 3rem);
     // A docked sheet has no bottom margin of its own, so the last row would otherwise sit
