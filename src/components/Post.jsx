@@ -49,6 +49,7 @@ import { AI_TARGETS, buildPostAiUrl } from '@/lib/aiTargets'
 import useSWR, { useSWRConfig } from 'swr'
 import { getPostStatsKey, usePostStats } from '@/hooks/usePostStats'
 import NativePopover from './ui/NativePopover'
+import DialogSheet from './ui/DialogSheet'
 import Tooltip from './ui/Tooltip'
 import SellItemPopover from './SellItemPopover'
 import EmbedPostDialog from './EmbedPostDialog'
@@ -347,6 +348,7 @@ export default function Post({ item, showContent, actions, chainId, hasCommentBe
               tipPost={displayItem || item}
               onTip={actionsSet.has('tip') ? setShowTipModal : undefined}
               onRemovedChange={setIsRemoved}
+              canBookmark={actionsSet.has('bookmark')}
             />
           </div>
         </header>
@@ -505,7 +507,7 @@ export default function Post({ item, showContent, actions, chainId, hasCommentBe
               // action-bar space still opens the details view like the rest of the card
               if (e.target.closest('button, a, [popover]')) e.stopPropagation()
             }}
-            className={`${styles.post__actions} flex flex-row align-items-center justify-content-between`}
+            className={clsx(styles.post__actions, 'flex flex-row align-items-center justify-content-between')}
           >
             <div className={clsx(styles.post__actions__group, styles['post__actions__group--primary'], 'flex flex-row align-items-center')}>
               {actionsSet.has('like') && <Like post={displayItem || item} />}
@@ -670,7 +672,10 @@ const PostDocumentActions = ({ item, close }) => {
         target="_blank"
         rel="noopener noreferrer"
         aria-label="View this post as plain markdown"
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation()
+          close()
+        }}
       />
       <MenuItem
         icon={<SparkleIcon size={20} />}
@@ -698,7 +703,7 @@ const PostDocumentActions = ({ item, close }) => {
   )
 }
 
-const Nav = ({ item, setShowEditModal, setShowReportModal, tipPost, onTip, onRemovedChange }) => {
+const Nav = ({ item, setShowEditModal, setShowReportModal, tipPost, onTip, onRemovedChange, canBookmark }) => {
   const { address: blockViewer, isBlocked, toggleBlock, isSaving: isSavingBlock, isLoading: isLoadingBlocks, error: blockError } = useBlockedUsers()
   const postIsArticle = (() => {
     try {
@@ -720,6 +725,8 @@ const Nav = ({ item, setShowEditModal, setShowReportModal, tipPost, onTip, onRem
   const isConfirming = isDeleting
   const publicClient = usePublicClient()
   const { signTypedDataAsync } = useSignTypedData()
+  const menuSheetRef = useRef(null)
+  const closeMenu = () => menuSheetRef.current?.close()
   const sellPopoverRef = useRef(null)
   const deleteDialogRef = useRef(null)
   // One loading toast follows the delete from confirm to receipt, then morphs into the outcome
@@ -881,161 +888,173 @@ const Nav = ({ item, setShowEditModal, setShowReportModal, tipPost, onTip, onRem
   const activeChain = getActiveChain()
   return (
     <>
-      <NativePopover
-        trigger={
-          <Tooltip content="More" placement="bottom" size="compact" hoverOnly>
-            <button
-              onMouseDown={(e) => {
-                e.stopPropagation()
-                if (e.button === 0) e.currentTarget.popoverTargetElement?.togglePopover()
-              }}
-              onClick={(e) => {
-                e.stopPropagation()
-                if (e.detail > 0) e.preventDefault()
-              }}
-              onMouseEnter={() => router.prefetch(`/networks/${item.network_id}/${item.id}`)}
-              className={clsx(styles.post__navTrigger, 'pointer rounded-full')}
-              aria-label="Post options"
-            >
-              <DotsThreeIcon width={20} height={20} />
-            </button>
-          </Tooltip>
-        }
-        placement="bottom-end"
-        className={styles.post__menuPopover}
+      <Tooltip content="More" placement="bottom" size="compact" hoverOnly>
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation()
+            menuSheetRef.current?.open()
+          }}
+          onMouseEnter={() => router.prefetch(`/networks/${item.network_id}/${item.id}`)}
+          className={clsx(styles.post__navTrigger, 'pointer rounded-full')}
+          aria-label="Post options"
+          aria-haspopup="dialog"
+        >
+          <DotsThreeIcon width={20} height={20} />
+        </button>
+      </Tooltip>
+      <DialogSheet
+        ref={menuSheetRef}
+        lightDismiss
+        aria-label="Post options"
+        onClick={(event) => event.stopPropagation()}
+        onClose={(event) => event.stopPropagation()}
+        onCancel={(event) => event.stopPropagation()}
       >
-        {({ close }) => (
-          <div className={clsx(styles.post__menu, 'flex flex-column align-items-center justify-content-start')}>
-            <ul>
-              <MenuItem
-                icon={<EyeIcon size={20} />}
-                label="View"
-                description="Open the full post"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  openPost(item, router)
-                }}
-              />
-              {item.tx_hash && (
+        <DialogSheet.Header title="Post options" onClose={closeMenu} />
+        <DialogSheet.Body>
+          {canBookmark && (
+            <DialogSheet.Group>
+              <Bookmark post={tipPost || item} variant="menu" onAction={closeMenu} />
+            </DialogSheet.Group>
+          )}
+          <DialogSheet.Group>
+            <div className={clsx(styles.post__menu, styles['post__menu--sheet'], 'flex flex-column align-items-center justify-content-start')}>
+              <ul>
                 <MenuItem
-                  icon={<PackageIcon size={20} />}
-                  label="Proof"
-                  description="See the onchain receipt"
-                  href={txExplorerUrl(item)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="View transaction proof on block explorer"
-                  onClick={(e) => e.stopPropagation()}
+                  icon={<EyeIcon size={20} />}
+                  label="View"
+                  description="Open the full post"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    closeMenu()
+                    openPost(item, router)
+                  }}
                 />
-              )}
-              {onTip && (
-                <MenuItem
-                  icon={<CoinsIcon size={20} />}
-                  label="Tip creator"
-                  description="Send a tip to support this creator"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    close()
-                    if (!isConnected) {
-                      if (!openConnect()) toast('Please connect wallet', 'error')
-                      return
+                {item.tx_hash && (
+                  <MenuItem
+                    icon={<PackageIcon size={20} />}
+                    label="Proof"
+                    description="See the onchain receipt"
+                    href={txExplorerUrl(item)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="View transaction proof on block explorer"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      closeMenu()
+                    }}
+                  />
+                )}
+                {onTip && (
+                  <MenuItem
+                    icon={<CoinsIcon size={20} />}
+                    label="Tip creator"
+                    description="Send a tip to support this creator"
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      closeMenu()
+                      if (!isConnected) {
+                        if (!openConnect()) toast('Please connect wallet', 'error')
+                        return
+                      }
+                      onTip(tipPost)
+                    }}
+                  />
+                )}
+                <PostDocumentActions item={item} close={closeMenu} />
+                {/* Sealed community content would embed as nothing but the lock placeholder */}
+                {!item.content?.encrypted && (
+                  <MenuItem
+                    icon={<CodeIcon size={20} />}
+                    label="Embed"
+                    description="Show this post on your own site"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setShowEmbedModal(true)
+                      closeMenu()
+                    }}
+                  />
+                )}
+                {isOwner && (
+                  <MenuItem
+                    icon={<TagIcon size={20} />}
+                    label={pendingGrants > 0 ? `Sell · ${pendingGrants} waiting` : 'Sell'}
+                    description={
+                      pendingGrants > 0
+                        ? `${pendingGrants} buyer${pendingGrants === 1 ? '' : 's'} paid and ${pendingGrants === 1 ? 'is' : 'are'} waiting for a key`
+                        : 'List this post for sale'
                     }
-                    onTip(tipPost)
-                  }}
-                />
-              )}
-              <PostDocumentActions item={item} close={close} />
-              {/* Sealed community content would embed as nothing but the lock placeholder */}
-              {!item.content?.encrypted && (
-                <MenuItem
-                  icon={<CodeIcon size={20} />}
-                  label="Embed"
-                  description="Show this post on your own site"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    setShowEmbedModal(true)
-                    close()
-                  }}
-                />
-              )}
-              {isOwner && (
-                <MenuItem
-                  icon={<TagIcon size={20} />}
-                  label={pendingGrants > 0 ? `Sell · ${pendingGrants} waiting` : 'Sell'}
-                  description={
-                    pendingGrants > 0
-                      ? `${pendingGrants} buyer${pendingGrants === 1 ? '' : 's'} paid and ${pendingGrants === 1 ? 'is' : 'are'} waiting for a key`
-                      : 'List this post for sale'
-                  }
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    sellPopoverRef.current?.open()
-                    close()
-                  }}
-                />
-              )}
-              {isOwner && item.is_repost < 1 && (
-                <MenuItem
-                  icon={<NotePencilIcon size={20} />}
-                  label="Edit"
-                  description={postIsArticle ? 'Open this article in the editor' : 'Change what this post says'}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    /* An article's body lives at its own CID and its fields have their own editor.
-                       Sending it to the post composer would drop the reference and turn it back
-                       into a plain post. */
-                    if (postIsArticle) {
-                      router.push(`/compose/article?network=${item.network_id}&post=${item.id}`)
-                    } else {
-                      setShowEditModal(true)
-                    }
-                    close()
-                  }}
-                />
-              )}
-              {isOwner && (
-                <MenuItem
-                  className={styles['post__menuItem--danger']}
-                  icon={<TrashSimpleIcon size={20} />}
-                  label={isDeleting || isPending || isConfirming ? 'Deleting…' : 'Delete'}
-                  description="Remove this post onchain"
-                  disabled={isDeleting || isPending || isConfirming}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    deleteDialogRef.current?.open()
-                    close()
-                  }}
-                />
-              )}
-              {blockViewer && !sameAddress(blockViewer, item.wallet_address) && (
-                <MenuItem
-                  icon={<FlagIcon size={20} />}
-                  label={isSavingBlock ? 'Saving…' : isBlocked(item.wallet_address) ? 'Unblock user' : 'Block user'}
-                  disabled={isSavingBlock || isLoadingBlocks || Boolean(blockError)}
-                  description="Hide this user's posts in your feeds"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    toggleBlock(item.wallet_address)
-                    close()
-                  }}
-                />
-              )}
-              {!isOwner && (
-                <MenuItem
-                  icon={<FlagIcon size={20} />}
-                  label="Report"
-                  description="Flag this post for review"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    setShowReportModal(item)
-                    close()
-                  }}
-                />
-              )}
-            </ul>
-          </div>
-        )}
-      </NativePopover>
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      sellPopoverRef.current?.open()
+                      closeMenu()
+                    }}
+                  />
+                )}
+                {isOwner && item.is_repost < 1 && (
+                  <MenuItem
+                    icon={<NotePencilIcon size={20} />}
+                    label="Edit"
+                    description={postIsArticle ? 'Open this article in the editor' : 'Change what this post says'}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      /* An article's body lives at its own CID and its fields have their own editor.
+                         Sending it to the post composer would drop the reference and turn it back
+                         into a plain post. */
+                      if (postIsArticle) {
+                        router.push(`/compose/article?network=${item.network_id}&post=${item.id}`)
+                      } else {
+                        setShowEditModal(true)
+                      }
+                      closeMenu()
+                    }}
+                  />
+                )}
+                {isOwner && (
+                  <MenuItem
+                    className={styles['post__menuItem--danger']}
+                    icon={<TrashSimpleIcon size={20} />}
+                    label={isDeleting || isPending || isConfirming ? 'Deleting…' : 'Delete'}
+                    description="Remove this post onchain"
+                    disabled={isDeleting || isPending || isConfirming}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      deleteDialogRef.current?.open()
+                      closeMenu()
+                    }}
+                  />
+                )}
+                {blockViewer && !sameAddress(blockViewer, item.wallet_address) && (
+                  <MenuItem
+                    icon={<FlagIcon size={20} />}
+                    label={isSavingBlock ? 'Saving…' : isBlocked(item.wallet_address) ? 'Unblock user' : 'Block user'}
+                    disabled={isSavingBlock || isLoadingBlocks || Boolean(blockError)}
+                    description="Hide this user's posts in your feeds"
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      toggleBlock(item.wallet_address)
+                      closeMenu()
+                    }}
+                  />
+                )}
+                {!isOwner && (
+                  <MenuItem
+                    icon={<FlagIcon size={20} />}
+                    label="Report"
+                    description="Flag this post for review"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setShowReportModal(item)
+                      closeMenu()
+                    }}
+                  />
+                )}
+              </ul>
+            </div>
+          </DialogSheet.Group>
+        </DialogSheet.Body>
+      </DialogSheet>
       <SellItemPopover ref={sellPopoverRef} item={item} onPendingCount={setPendingGrants} />
       {isOwner && <DeletePostDialog ref={deleteDialogRef} onConfirm={(e) => deletePost(e, item.id)} />}
       {showEmbedModal && <EmbedPostDialog item={item} onClose={() => setShowEmbedModal(false)} />}

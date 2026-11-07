@@ -12,6 +12,7 @@ import { getPostById } from '@/lib/api'
 import { getBookmarkFoldersKey } from '@/lib/savedPostsKey'
 import { openConnect } from '@/lib/connectDialog'
 import NativePopover from './NativePopover'
+import DialogSheet from './DialogSheet'
 import postStyles from '../Post.module.scss'
 
 const foldersFetcher = async (url) => {
@@ -35,7 +36,7 @@ const isSavedListKey = (key) => typeof key === 'string' && key.startsWith('$inf$
  * @param {Object} props
  * @param {Object} props.post Core content model with network metadata.
  */
-export const Bookmark = ({ post }) => {
+export const Bookmark = ({ post, variant = 'icon', onAction }) => {
   const isMounted = useClientMounted()
   const { address, isConnected } = useConnection()
   const { mutate: mutateGlobal } = useSWRConfig()
@@ -223,6 +224,30 @@ export const Bookmark = ({ post }) => {
   const ownLabel = savedOn ? `Saved on ${savedOn}` : interactionState.isBookmarked ? 'Saved' : 'Save'
 
   if (!isMounted) return null
+
+  if (variant === 'menu') {
+    return (
+      <DialogSheet.Row
+        name={interactionState.isBookmarked ? 'Remove from saved' : 'Save'}
+        meta={<BookmarkIcon width={22} height={22} weight={iconWeight} />}
+        disabled={isLoading}
+        onClick={async (event) => {
+          event.stopPropagation()
+          if (!isConnected) {
+            onAction?.()
+            if (!openConnect()) toast('Please connect wallet', 'error')
+            return
+          }
+          if (interactionState.isBookmarked) {
+            await removeBookmark()
+          } else {
+            await saveBookmark()
+          }
+          onAction?.()
+        }}
+      />
+    )
+  }
 
   return (
     <NativePopover
