@@ -6,14 +6,10 @@ import styles from './TokenNavigation.module.scss'
 
 const SECTIONS = [
   { id: 'token-overview', label: 'Overview' },
-  { id: 'token-utility', label: 'Utility' },
-  { id: 'token-buybacks', label: 'Buybacks' },
+  { id: 'token-earn', label: 'How to earn' },
+  { id: 'token-why', label: 'Why $HUP' },
   { id: 'token-tokenomics', label: 'Tokenomics' },
-  { id: 'token-airdrops', label: 'Airdrops' },
-  { id: 'token-sale', label: 'Public sale' },
-  { id: 'token-targets', label: 'Launch targets' },
-  { id: 'token-roadmap', label: 'Roadmap' },
-  { id: 'token-safeguards', label: 'Safeguards' },
+  { id: 'token-launch', label: 'Launch' },
   { id: 'token-faq', label: 'FAQ' },
 ]
 
@@ -32,7 +28,8 @@ export default function TokenNavigation() {
       if (!navigation) return
 
       const bounds = navigation.getBoundingClientRect()
-      const threshold = (window.matchMedia('(max-width: 760px)').matches ? bounds.bottom : bounds.top) + 24
+      // On mobile the bar sits above the content, and a jumped-to heading lands ~30px under its edge
+      const threshold = window.matchMedia('(max-width: 760px)').matches ? bounds.bottom + 48 : bounds.top + 24
       let currentId = SECTIONS[0].id
 
       for (const target of targets) {
