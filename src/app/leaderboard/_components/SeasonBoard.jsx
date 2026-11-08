@@ -32,6 +32,7 @@ import { ACHIEVEMENT_BONUSES, ACHIEVEMENT_GRANTED_CAP, SOCIAL_SCORE_WEIGHTS, STA
 import AchievementEmblem from '@/components/achievements/AchievementEmblem'
 import { Spinner } from '@/components/Loading'
 import NativePopover from '@/components/ui/NativePopover'
+import Tooltip from '@/components/ui/Tooltip'
 import Shimmer from '@/components/ui/Shimmer'
 import styles from './SeasonBoard.module.scss'
 
@@ -39,6 +40,8 @@ const PAGE_SIZE = 20
 const AVATAR_SIZE = 40
 
 const numberFormatter = new Intl.NumberFormat('en-US')
+// Achievement marks beside a name; the stacked overlap in the stylesheet is a share of this
+const MARK_SIZE = 30
 const compactFormatter = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
 const dateFormatter = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 
@@ -428,8 +431,9 @@ function BoardSkeleton() {
 }
 
 /**
- * The achievements a standings row holds, as small square marks beside the name: the ones that paid
- * an airdrop bonus this season carry the accent, and every mark's tooltip says what it is worth.
+ * The achievements a standings row holds, as small glowing marks beside the name: the ones that paid
+ * an airdrop bonus this season carry the accent, and every mark's tooltip card says what it is and
+ * what it is worth.
  */
 function AchievementMarks({ held = [], bonuses = [] }) {
   const { achievementById } = useAchievementCatalog()
@@ -437,14 +441,25 @@ function AchievementMarks({ held = [], bonuses = [] }) {
   if (!marks.length) return null
   const paid = new Map(bonuses.map((bonus) => [bonus.id, bonus.points]))
   return (
-    <ul className={styles.board__marks} aria-label="Achievements">
+    <ul className={styles.board__marks} style={{ '--mark-size': `${MARK_SIZE}px` }} aria-label="Achievements">
       {marks.map((item) => {
         const points = paid.get(item.id)
         const bonus = achievementBonusLabel(item.id)
-        const label = points ? `${item.name}: +${points} points this season` : bonus ? `${item.name}: ${bonus}` : `${item.name}: no airdrop points`
+        const worth = points ? `+${numberFormatter.format(points)} points this season` : bonus || 'No airdrop points'
+        const tip = (
+          <>
+            <span className={styles.board__tipName} style={item.color ? { color: item.color } : undefined}>{item.name}</span>
+            {item.description && <span className={styles.board__tipText}>{item.description}</span>}
+            <span className={clsx(styles.board__tipWorth, points && styles['board__tipWorth--paid'])}>{worth}</span>
+          </>
+        )
         return (
           <li key={item.id} className={clsx(styles.board__mark, points && styles['board__mark--bonus'])}>
-            <AchievementEmblem item={item} size={26} label={label} />
+            <Tooltip content={tip} delay={150} className={clsx(styles.board__tip, styles[`board__tip--${item.rarity}`])}>
+              <span className={styles.board__markHit} tabIndex={0} role="img" aria-label={`${item.name}: ${worth}`}>
+                <AchievementEmblem item={item} size={MARK_SIZE} variant="glow" />
+              </span>
+            </Tooltip>
           </li>
         )
       })}

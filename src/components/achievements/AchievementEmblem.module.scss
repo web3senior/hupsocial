@@ -1,8 +1,12 @@
 @use './rarity' as *;
 
+// Every achievement wears one silhouette, a point-up hexagon with rounded corners; only the icon
+// and the rarity colour tell them apart. Drawn as a mask because clip-path polygons can't round
+// their corners: the round-joined stroke rounds them, inset so the outline still meets the box edge.
+$emblem-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpolygon points='50 7 87 28.5 87 71.5 50 93 13 71.5 13 28.5' fill='%23000' stroke='%23000' stroke-width='12' stroke-linejoin='round'/%3E%3C/svg%3E")
+  center / 100% 100% no-repeat;
+
 .emblem {
-  // Each rarity's silhouette: common hexagon, rare seal, epic pentagon, legendary star
-  --emblem-shape: polygon(50% 0%, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%);
   // 0 at rest, 1 while hovered — itself, or by a card around it (AchievementCard sets it)
   --emblem-shine: 0;
 
@@ -16,24 +20,12 @@
   aspect-ratio: 1;
   padding: calc(var(--achievement-emblem-size, 120px) * 0.05);
   box-sizing: border-box;
-  clip-path: var(--emblem-shape);
+  mask: $emblem-shape;
   background: color-mix(in srgb, var(--achievement-color) 35%, #fff);
   transition: filter 200ms ease;
 
   &:hover {
     --emblem-shine: 1;
-  }
-
-  &--rare {
-    --emblem-shape: polygon(50% 0%, 64% 14%, 85% 12%, 88% 34%, 100% 50%, 86% 66%, 88% 88%, 65% 86%, 50% 100%, 35% 86%, 12% 88%, 14% 65%, 0% 50%, 14% 35%, 12% 12%, 35% 14%);
-  }
-
-  &--epic {
-    --emblem-shape: polygon(50% 0%, 98% 35%, 80% 95%, 20% 95%, 2% 35%);
-  }
-
-  &--legendary {
-    --emblem-shape: polygon(50% 0%, 68% 29%, 100% 38%, 79% 63%, 82% 98%, 50% 85%, 18% 98%, 21% 63%, 0% 38%, 32% 29%);
   }
 
   &__face {
@@ -43,7 +35,7 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
-    clip-path: var(--emblem-shape);
+    mask: $emblem-shape;
     background: radial-gradient(circle at 50% 30%, #fff, #fbf3e6);
 
     // The sheen: a soft diagonal band that crosses the face once per hover
@@ -86,6 +78,90 @@
     }
   }
 
+  // Glow: a face tinted by the rarity inside a bright rim, the icon lit in the rarity colour — dark
+  // and luminous in dark themes, near-white with a clean coloured rim in light ones.
+  // The root stays uncut so its drop-shadow can spill past the silhouette; the rim carries the shape.
+  &--glow {
+    --emblem-glow: light-dark(
+      color-mix(in srgb, var(--achievement-color) 22%, transparent),
+      color-mix(in srgb, var(--achievement-color) 40%, transparent)
+    );
+    // On light pages a glow alone can't separate stacked marks, so a faint shadow edges each one
+    --emblem-edge: light-dark(rgb(15 23 42 / 0.18), transparent);
+
+    padding: 0;
+    mask: none;
+    background: none;
+    filter:
+      drop-shadow(0 1px 1.5px var(--emblem-edge))
+      drop-shadow(0 0 calc(var(--achievement-emblem-size, 120px) * 0.1) var(--emblem-glow));
+    transition:
+      filter 260ms ease,
+      scale 260ms ease;
+
+    .emblem__rim {
+      display: grid;
+      place-items: center;
+      width: 100%;
+      height: 100%;
+      padding: max(1.5px, calc(var(--achievement-emblem-size, 120px) * 0.06));
+      box-sizing: border-box;
+      mask: $emblem-shape;
+      background:
+        // The light that runs round the rim on hover: invisible at rest (--emblem-spark 0)
+        conic-gradient(
+          from var(--emblem-orbit),
+          transparent 0deg,
+          rgb(255 255 255 / calc(var(--emblem-spark) * 0.95)) 35deg,
+          transparent 80deg
+        ),
+        linear-gradient(
+          160deg,
+          light-dark(color-mix(in srgb, var(--achievement-color) 60%, #fff), color-mix(in srgb, var(--achievement-color) 90%, #fff)),
+          light-dark(var(--achievement-color), color-mix(in srgb, var(--achievement-color) 55%, #000))
+        );
+    }
+
+    .emblem__face {
+      background:
+        radial-gradient(
+          circle at 50% 28%,
+          light-dark(#fff, color-mix(in srgb, var(--achievement-color) 35%, transparent)),
+          transparent 72%
+        ),
+        light-dark(
+          color-mix(in srgb, var(--achievement-color) 16%, #fff),
+          color-mix(in srgb, var(--achievement-color) 18%, #101012)
+        );
+
+      // The rim's orbit is this variant's one hover motion, so the face sheen stays off
+      &::after {
+        display: none;
+      }
+    }
+
+    .emblem__icon {
+      width: 52%;
+      height: 52%;
+      color: var(--achievement-color);
+      // A halo reads as light on a dark face; on a pale one it only blurs the icon
+      filter: drop-shadow(0 0 2px light-dark(transparent, color-mix(in srgb, var(--achievement-color) 60%, transparent)));
+    }
+
+    &:hover {
+      --emblem-glow: light-dark(
+        color-mix(in srgb, var(--achievement-color) 55%, transparent),
+        color-mix(in srgb, var(--achievement-color) 85%, transparent)
+      );
+
+      scale: 1.08;
+
+      .emblem__rim {
+        animation: emblem-orbit 650ms ease-out;
+      }
+    }
+  }
+
   &--locked {
     filter: grayscale(0.9);
     opacity: 0.6;
@@ -95,5 +171,44 @@
     .emblem__face::after {
       transition: none;
     }
+
+    &--glow:hover {
+      scale: none;
+
+      .emblem__rim {
+        animation: none;
+      }
+    }
+  }
+}
+
+// Registered so the rim light's angle and strength interpolate instead of jumping
+@property --emblem-orbit {
+  syntax: '<angle>';
+  inherits: true;
+  initial-value: 0deg;
+}
+
+@property --emblem-spark {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+// One quick lap from the top: the light flares in, circles the rim, and fades as it arrives
+@keyframes emblem-orbit {
+  0% {
+    --emblem-orbit: 0deg;
+    --emblem-spark: 0;
+  }
+
+  15%,
+  75% {
+    --emblem-spark: 1;
+  }
+
+  100% {
+    --emblem-orbit: 360deg;
+    --emblem-spark: 0;
   }
 }
