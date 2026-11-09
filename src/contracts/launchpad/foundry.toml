@@ -1,0 +1,41 @@
+# Hup Launchpad contracts: HupLaunchpad (factory), HupLaunchpadCcip (its CCIP library),
+# HupLaunchpadCell, HupLaunchpadLocker, and the vaults a creator can pay
+# (HupStakingVaultFactory, HupBuybackVaultFactory), all in src/. The coin and its CCIP pool are Chainlink's published
+# CrossChainToken and BurnMintTokenPool 2.0.0 creation code from vendor/ccip-2.0.0, deployed
+# unchanged; Chainlink's sources in lib/ are imported for their types and interfaces only.
+#
+# lib/ is vendored and gitignored; README.md has the restore steps.
+#
+#   pnpm launchpad:contracts    forge build, then export src/abis/launchpad.json and launchpad-deploy.json
+#   pnpm launchpad:test:forge   forge test on Base Sepolia and Arbitrum Sepolia forks
+
+[profile.default]
+src = "src"
+test = "test"
+out = "out"
+cache_path = "cache"
+libs = []
+auto_detect_remappings = false
+remappings = [
+  "@openzeppelin/contracts/=lib/openzeppelin-contracts/",
+  "@uniswap/v4-core/=lib/v4-core/",
+  "v4-periphery/=lib/v4-periphery/",
+  "solmate/=lib/v4-core/lib/solmate/",
+  "openzeppelin-contracts/=lib/v4-core/lib/openzeppelin-contracts/",
+  "permit2/=lib/permit2/",
+  "forge-std/=lib/forge-std/src/",
+  "@chainlink/contracts-ccip/=lib/chainlink-ccip/",
+  "@chainlink/contracts/=lib/chainlink-contracts/",
+  "@openzeppelin/contracts@5.3.0/=lib/openzeppelin-contracts-5.3.0/",
+]
+solc = "0.8.36"
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 200
+via_ir = true
+bytecode_hash = "none"
+ignored_warnings_from = ["lib"]
+fs_permissions = [{ access = "read", path = "./vendor" }]
+
+[lint]
+lint_on_build = false

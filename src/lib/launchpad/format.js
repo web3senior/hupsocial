@@ -55,6 +55,14 @@ export const formatCount = (value) => compact.format(Number(value || 0))
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
 const relativeNarrow = new Intl.RelativeTimeFormat('en', { style: 'narrow' })
 
+const relativeWait = new Intl.RelativeTimeFormat('en', { numeric: 'always' })
+
+/** A short wait ahead, in words: "in 45 seconds", "in 2 minutes". */
+export function formatWait(seconds) {
+  const left = Math.max(1, Math.ceil(Number(seconds)))
+  return left < 60 ? relativeWait.format(left, 'second') : relativeWait.format(Math.ceil(left / 60), 'minute')
+}
+
 /** `narrow` gives the card badge's "2mo ago"; the default reads "2 months ago". */
 export function timeAgo(date, { narrow = false } = {}) {
   const format = narrow ? relativeNarrow : relative

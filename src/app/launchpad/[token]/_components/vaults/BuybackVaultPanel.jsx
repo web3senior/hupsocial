@@ -16,7 +16,7 @@ import { buybackVaultAddress } from '@/lib/vaults'
 import { useEvmWallet } from '@/hooks/launchpad/useEvmWallet'
 import { useSendTx } from '@/hooks/launchpad/useSendTx'
 import { useVaultCoin } from '@/hooks/useVaultCoin'
-import { formatAmount, formatBps, formatPair, shortAddress } from '@/lib/launchpad/format'
+import { formatAmount, formatBps, formatPair, formatWait, shortAddress } from '@/lib/launchpad/format'
 import { buybackVaultFactoryAddress, readFeeDestination, vaultArtifacts } from '@/lib/launchpad/feeDestination'
 import { creatorShare, readPendingFees } from '@/lib/launchpad/pendingFees'
 import { publicClient } from '@/lib/launchpad/market'
@@ -55,11 +55,16 @@ export default function BuybackVaultPanel({ token: rawToken, chainKey: rawChain,
     const base = { exists, destination, routesHere, owed: { quote: owedQuote, coins: owedCoins }, pool: poolFees ?? ZERO }
     if (!exists) return { ...base, factoryPlaced: Boolean(factoryCode && factoryCode !== '0x') }
     const abi = vaultArtifacts.buybackVaultAbi
-    const [[toSpend, toBurn], burned] = await Promise.all([
+    const [[toSpend, toBurn], burned, lastRunTime, runInterval, block] = await Promise.all([
       client.readContract({ address: vault, abi, functionName: 'pending' }),
       client.readContract({ address: vault, abi, functionName: 'burned' }),
+      client.readContract({ address: vault, abi, functionName: 'lastRunTime' }),
+      client.readContract({ address: vault, abi, functionName: 'RUN_INTERVAL' }),
+      client.getBlock(),
     ])
-    return { ...base, factoryPlaced: true, toSpend, toBurn, burned }
+    // Runs are RUN_INTERVAL apart by the chain's own clock, so the wait is measured against it
+    const wait = Number(lastRunTime + runInterval - block.timestamp)
+    return { ...base, factoryPlaced: true, toSpend, toBurn, burned, wait: wait > 0 ? wait : 0 }
   }, { refreshInterval: 20_000, shouldRetryOnError: false })
 
   const network = chainKey ? LAUNCH_CHAINS[chainKey] : null
@@ -112,8 +117,11 @@ export default function BuybackVaultPanel({ token: rawToken, chainKey: rawChain,
   }
   if (isLoading || !data || !coin || !pair) return <Shimmer className={vaultStyles.skeleton} />
 
-  const canRun = data.exists && (data.toSpend > 0n || data.toBurn > 0n) && !(poolError && data.toSpend > 0n)
+  const hasWork = data.exists && (data.toSpend > 0n || data.toBurn > 0n)
+  const waiting = hasWork && data.wait > 0
+  const canRun = hasWork && !waiting && !(poolError && data.toSpend > 0n)
   const runLabel = !data.exists ? null
+    : waiting ? `Next run ${formatWait(data.wait)}`
     : data.toSpend > 0n ? `Buy back with ${formatPair(data.toSpend, pair)}`
     : data.toBurn > 0n ? `Burn ${formatAmount(data.toBurn, coin)} ${coin.symbol}`
     : 'Nothing to buy back yet'
@@ -174,7 +182,7 @@ export default function BuybackVaultPanel({ token: rawToken, chainKey: rawChain,
               {pending?.startsWith('Buy back') ? <Spinner size={16} color="currentColor" label={pending} /> : address ? runLabel : 'Connect a wallet to run a buyback'}
             </button>
             <p className={vaultStyles.card__note}>
-              Anyone can run it, once per block. Each run moves the price at most {formatBps(maxImpactBps)}; anything left over waits for the next run. Bought {coin.symbol} goes to the dead address, which does not change the reported total supply.
+              Anyone can run it, once every two minutes. Each run moves the price at most {formatBps(maxImpactBps)}; anything left over waits for the next run. Bought {coin.symbol} goes to the dead address, which does not change the reported total supply.
             </p>
           </>
         )}
