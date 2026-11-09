@@ -8,11 +8,6 @@ export const HUP_TOKEN = {
   symbol: '$HUP',
   // Fixed for good: minted once at TGE, no mint function afterwards
   totalSupply: 1_000_000_000,
-  // Each launch chain's HupFeeSplitter once placed (/admin/launchpad), keyed by launch chain key,
-  // e.g. { base: '0x…' }. Empty until then; the page says so instead of listing nothing.
-  feeSplitters: {},
-  // The share of every protocol fee held for buybacks (config/vaults.js feeSplitterBuybackBps)
-  buybackShare: 0.5,
 }
 
 // Shares of the 1B supply, largest first; they sum to 100. `unlock` is the bucket's vesting in words.
@@ -30,7 +25,7 @@ export const HUP_ALLOCATION = [
 export const HUP_LAUNCH_TARGETS = [
   { value: '10,000+', label: 'real users', text: 'Accounts with real activity, not farmed wallets.' },
   { value: 'Daily', label: 'growth', text: 'New members every day, not a one-off spike.' },
-  { value: 'Monthly', label: 'launchpad revenue', text: 'Steady fees, so buybacks start on day one.' },
+  { value: 'Monthly', label: 'launchpad revenue', text: 'Steady fees, so Hup pays its own way from day one.' },
 ]
 
 // How the public sale runs. Price, dates and caps are not set yet: the page says they are announced

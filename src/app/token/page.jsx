@@ -5,25 +5,20 @@ import { Rise } from 'cube-motion/react'
 import {
   ArrowRightIcon,
   CoinsIcon,
-  FireIcon,
-  LockKeyIcon,
-  RocketLaunchIcon,
   SparkleIcon,
   StackIcon,
   UsersThreeIcon,
-  VaultIcon,
 } from '@phosphor-icons/react/dist/ssr'
 import PageTitle from '@/components/PageTitle'
 import { HUP_ALLOCATION, HUP_LAUNCH_TARGETS, HUP_TOKEN } from '@/config/token'
 import { ACHIEVEMENT_BONUSES, ACHIEVEMENT_GRANTED_CAP, achievementBonusLabel } from '@/config/points'
 import { readAchievementCatalog } from '@/lib/achievementCatalog'
-import { LAUNCH_CHAINS } from '@/config/launchpadChains'
 import TokenNavigation from './_components/TokenNavigation'
 import styles from './page.module.scss'
 
 export const metadata = {
   title: '$HUP',
-  description: 'Earn $HUP by using Hup: fixed supply, no VC round, bought back with launchpad revenue.',
+  description: 'Earn $HUP by using Hup: fixed supply, no VC round, most of it for the community.',
 }
 
 // The one thing this page asks a visitor to do
@@ -33,7 +28,6 @@ const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFra
 const supply = compact.format(HUP_TOKEN.totalSupply)
 const communityShare = HUP_ALLOCATION.filter((item) => item.community).reduce((sum, item) => sum + item.share, 0)
 const airdropShare = HUP_ALLOCATION.find((item) => item.bucket === 'Airdrops')?.share ?? 0
-const buybackPercent = `${HUP_TOKEN.buybackShare * 100}%`
 
 const EARN_STEPS = [
   { title: 'Be active on Hup', text: 'Post, get likes and tips, follow people and launch coins. Trading earns no points.' },
@@ -51,27 +45,7 @@ const PRINCIPLES = [
     title: 'No VC round',
     text: 'No investors get in before the community. Most of the supply goes to the people who use Hup.',
   },
-  {
-    icon: FireIcon,
-    title: 'Real buybacks',
-    text: `${buybackPercent} of the launchpad's protocol fees buy $HUP back and burn it, enforced by contract.`,
-  },
   { icon: StackIcon, title: 'Built to be used', text: 'Stake it for community rewards, and pair new launchpad coins against it.' },
-]
-
-const FLOW = [
-  { icon: RocketLaunchIcon, title: 'Coins trade', text: 'Every trade on the Hup launchpad pays a fee.' },
-  {
-    icon: VaultIcon,
-    title: 'The splitter takes the protocol share',
-    text: 'Half goes to the treasury, half is locked for buybacks. Nobody, the team included, can withdraw it.',
-  },
-  { icon: LockKeyIcon, title: 'Locked until $HUP exists', text: 'The buyback half waits onchain, where anyone can watch it grow.' },
-  {
-    icon: FireIcon,
-    title: 'Bought and burned',
-    text: 'After launch, a buyback vault spends it on $HUP and burns what it buys. Anyone can trigger a run.',
-  },
 ]
 
 const FAQ = [
@@ -93,7 +67,7 @@ const FAQ = [
   },
   {
     q: 'How are team tokens and funds kept safe?',
-    a: 'Team and advisor tokens are locked behind cliffs in vesting contracts anyone can inspect. The treasury sits in a multisig, and the buyback half of every fee can only reach a buyback vault.',
+    a: 'Team and advisor tokens are locked behind cliffs in vesting contracts anyone can inspect. The treasury sits in a multisig.',
   },
   {
     q: 'How firm are these numbers?',
@@ -113,8 +87,6 @@ export default async function TokenPage() {
       label: achievementBonusLabel(id),
     }))
     .sort((a, b) => b.points - a.points)
-
-  const splitters = Object.entries(HUP_TOKEN.feeSplitters).filter(([key]) => LAUNCH_CHAINS[key])
 
   return (
     <>
@@ -227,43 +199,6 @@ export default async function TokenPage() {
                   </div>
                 ))}
               </div>
-              <details className={styles.more}>
-                <summary className={styles.more__summary}>
-                  How buybacks work
-                  <span aria-hidden="true">+</span>
-                </summary>
-                <div className={styles.more__body}>
-                  <ol className={styles.flow}>
-                    {FLOW.map(({ icon: Icon, title, text }, index) => (
-                      <li key={title} className={styles.flow__step}>
-                        <span className={styles.flow__number}>{index + 1}</span>
-                        <Icon size={22} className={styles.flow__icon} aria-hidden="true" />
-                        <h3 className={styles.flow__title}>{title}</h3>
-                        <p className={styles.flow__text}>{text}</p>
-                      </li>
-                    ))}
-                  </ol>
-                  <div className={styles.contracts}>
-                    <h3 className={styles.contracts__title}>Fee splitter contracts</h3>
-                    {splitters.length ? (
-                      <ul className={styles.contracts__list}>
-                        {splitters.map(([key, address]) => (
-                          <li key={key}>
-                            <span>{LAUNCH_CHAINS[key].name}</span>
-                            <a href={`${LAUNCH_CHAINS[key].explorer}/address/${address}`} target="_blank" rel="noopener noreferrer">
-                              <code>{address}</code>
-                            </a>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className={styles.contracts__empty}>
-                        Published here when the launchpad goes live on mainnet, so anyone can verify the buyback funds.
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </details>
             </section>
 
             <section className={styles.section} aria-labelledby="token-tokenomics">

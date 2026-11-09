@@ -257,14 +257,11 @@
 
 .principles {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1.5rem;
 
-  @media (max-width: 960px) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  @media (max-width: 560px) {
+  // Three principles: one row on wide screens, then a single column
+  @media (max-width: 760px) {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -324,108 +321,6 @@
       font-size: 0.625rem;
       font-weight: 600;
       letter-spacing: 0.12em;
-    }
-  }
-}
-
-.flow {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-
-  @media (max-width: 960px) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  @media (max-width: 560px) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  &__step {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-    padding: 1.25rem;
-    border: 1px solid var(--border);
-    border-radius: 1rem;
-  }
-
-  &__number {
-    position: absolute;
-    top: 1rem;
-    right: 1rem;
-    color: var(--text-muted);
-    font-size: var(--system-13-font-size);
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-  }
-
-  &__icon {
-    color: var(--token-accent);
-  }
-
-  &__title {
-    margin: 0;
-    color: var(--text);
-    font-size: 1rem;
-    font-weight: 700;
-  }
-
-  &__text {
-    margin: 0;
-    color: var(--text-muted);
-    font-size: var(--system-13-font-size);
-    line-height: 1.5;
-  }
-}
-
-.contracts {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  padding: 1rem 1.25rem;
-  border: 1px dashed var(--border);
-  border-radius: 1rem;
-
-  &__title {
-    margin: 0;
-    color: var(--text);
-    font-size: var(--system-13-font-size);
-    font-weight: 700;
-  }
-
-  &__empty {
-    margin: 0;
-    color: var(--text-muted);
-    font-size: var(--system-13-font-size);
-  }
-
-  &__list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-
-    li {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.25rem 0.75rem;
-      font-size: var(--system-13-font-size);
-    }
-
-    span {
-      min-width: 6rem;
-      color: var(--text-muted);
-    }
-
-    code {
-      overflow-wrap: anywhere;
     }
   }
 }
@@ -680,52 +575,6 @@ $allocation-colours: var(--token-accent), #64748b, #8b5cf6, #0ea5e9, #f59e0b, #2
   }
 }
 
-// Detail most visitors skip (how buybacks work), folded so the page stays short
-.more {
-  border: 1px solid var(--border);
-  border-radius: 1rem;
-
-  &__summary {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    padding: 1rem 1.25rem;
-    color: var(--text);
-    font-weight: 700;
-    cursor: pointer;
-    list-style: none;
-
-    &::-webkit-details-marker {
-      display: none;
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--token-accent);
-      outline-offset: 4px;
-      border-radius: 1rem;
-    }
-
-    span {
-      color: var(--token-accent);
-      font-size: 1.5rem;
-      font-weight: 400;
-      line-height: 1;
-    }
-  }
-
-  &[open] &__summary span {
-    transform: rotate(45deg);
-  }
-
-  &__body {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    padding: 0 1.25rem 1.25rem;
-  }
-}
-
 .closing {
   display: flex;
   flex-direction: column;
@@ -762,7 +611,6 @@ $allocation-colours: var(--token-accent), #64748b, #8b5cf6, #0ea5e9, #f59e0b, #2
 
 @container (max-width: 580px) {
   .principles,
-  .flow,
   .steps,
   .targets {
     grid-template-columns: minmax(0, 1fr);
