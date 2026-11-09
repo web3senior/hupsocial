@@ -1,0 +1,249 @@
+@use '../../../styles/components/responsive' as *;
+
+// Centred and quiet: one line of promise, one picture of it, then the guarantees
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.25rem;
+  padding: 2.5rem 0 1rem;
+  text-align: center;
+
+  @include sm-down {
+    gap: 1rem;
+    padding: 1.25rem 0 0.5rem;
+  }
+
+  &__eyebrow {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    margin: 0;
+    padding: 0.35rem 0.85rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+    font-weight: 500;
+
+    span {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    a {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      color: var(--foreground);
+      font-weight: 600;
+      text-decoration: none;
+
+      &:hover {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+    }
+
+    img {
+      flex: none;
+      filter: grayscale(1);
+      opacity: 0.8;
+    }
+  }
+
+  &__title {
+    margin: 0;
+    color: var(--foreground);
+    font-size: clamp(2rem, 5vw, 3.5rem);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+
+    // Its own line, so the break falls between the promise and its reach
+    span {
+      display: block;
+      color: var(--text-muted);
+    }
+  }
+
+  &__lede {
+    max-width: 38rem;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 1rem;
+    line-height: 1.55;
+    text-wrap: pretty;
+  }
+
+  // The CCT docs link rides inside the lede, as quiet as the words around it
+  &__docs {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.15rem;
+    color: var(--foreground);
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+
+    &:hover {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+
+  // The guarantees ride under everything, borderless, faded at both edges
+  &__marquee {
+    width: 100%;
+    margin-top: 1rem;
+    mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+    overflow: hidden;
+
+    &:hover .hero__track,
+    &:focus-within .hero__track {
+      animation-play-state: paused;
+    }
+  }
+
+  &__track {
+    display: flex;
+    width: max-content;
+    animation: hero-marquee 40s linear infinite;
+  }
+
+  &__trust {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2rem;
+    margin: 0;
+    padding: 0 2rem 0 0;
+    list-style: none;
+    white-space: nowrap;
+
+    li {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      min-width: 0;
+      padding: 0.65rem 0;
+      color: var(--text-muted);
+      font-size: 0.8rem;
+      font-weight: 500;
+
+      > svg {
+        display: block;
+        flex: none;
+        color: var(--brand-ink);
+      }
+
+      > span {
+        display: flex;
+        align-items: center;
+        min-height: 1.25rem;
+        line-height: 1;
+      }
+
+      > button {
+        display: flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        width: 1.25rem;
+        height: 1.25rem;
+        margin: 0;
+        padding: 0;
+        line-height: 1;
+
+        > svg {
+          display: block;
+        }
+      }
+    }
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
+  }
+
+  // One quiet line under the actions: present, but never louder than the launch
+  &__caution {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    margin-top: -0.25rem;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.4;
+
+    > svg {
+      flex: none;
+      color: var(--warning);
+    }
+  }
+
+  &__launch,
+  &__secondary {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    padding: 0.7rem 1.1rem;
+    border-radius: 999px;
+    font-size: 0.875rem;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+
+    &:hover {
+      opacity: 0.9;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--brand-ink);
+      outline-offset: 3px;
+    }
+  }
+
+  &__launch {
+    background-color: var(--brand);
+    color: var(--on-brand);
+  }
+
+  &__secondary {
+    border: 1px solid var(--border, rgba(128, 128, 128, 0.25));
+    background-color: var(--background);
+    color: var(--foreground);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &__marquee {
+      overflow-x: auto;
+    }
+
+    &__track {
+      animation: none;
+    }
+
+    &__trust[aria-hidden="true"] {
+      display: none;
+    }
+  }
+}
+
+@keyframes hero-marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}

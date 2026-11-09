@@ -14,7 +14,9 @@ import { rememberCardPointerDown, isTextSelectionDrag } from '@/lib/cardClick'
 import { openPost } from '@/stores/usePostOverlayStore'
 import { toRelativeTime } from '@/lib/dateHelper'
 import { resolveIPFSImageUrl } from '@/lib/storageHelper'
+import { mentionsAsText } from '@/lib/mentions'
 import Avatar from '@/components/ui/Avatar'
+import { useLaunch } from '@/hooks/launchpad/useLaunches'
 import Post from '@/components/Post'
 import { amountOf, hrefOf, previewPostIdOf, quotedSubjectOf } from './notificationModel'
 import styles from './NotificationRow.module.scss'
@@ -42,6 +44,8 @@ export default function NotificationRow({ group, viewerAddress, onRead }) {
   // profile picture down the feed reads as noise.
   const isSelfOnly =
     actors.length <= 1 && (!actors[0] || sameAddress(actors[0], viewerAddress))
+  // A followed coin's update or milestone is about the coin, not about whoever launched it
+  const coinToken = coinTokenOf(latest)
 
   // One fetch per group — SWR dedupes rows that point at the same post, so a burst of likes on the
   // same post costs a single request instead of one per notification.
@@ -57,16 +61,21 @@ export default function NotificationRow({ group, viewerAddress, onRead }) {
     if (post) {
       const elements = post.content?.elements
       return {
-        text: elements?.length ? elements[0]?.data?.text || '' : typeof post.content === 'string' ? post.content : '',
+        text: mentionsAsText(elements?.length ? elements[0]?.data?.text || '' : typeof post.content === 'string' ? post.content : ''),
         media: elements?.length > 1 ? firstImageUrl(elements[1]?.data?.items) : null,
       }
+    }
+
+    // A creator update quotes what the creator wrote; a milestone's sentence already says it all
+    if (coinToken) {
+      return latest.action_type === 'launchpad_creator_update' && latest.message ? { text: latest.message, media: null } : null
     }
 
     // Rows that fall back to the stored message already contain their subject — quoting it again
     // underneath would just repeat the line.
     const subject = meta.verb ? quotedSubjectOf(latest.message) : null
-    return subject ? { text: subject, media: null } : null
-  }, [post, latest.message, meta.verb])
+    return subject ? { text: mentionsAsText(subject), media: null } : null
+  }, [post, latest.message, latest.action_type, meta.verb, coinToken])
 
   // Same reasoning: "You bought an NFT for 0.00001 MON" needs no 0.00001 MON pill beside it.
   const amount = useMemo(() => (meta.verb ? amountOf(latest) : null), [latest, meta.verb])
@@ -145,7 +154,12 @@ export default function NotificationRow({ group, viewerAddress, onRead }) {
       </span>
 
       <div className={styles.row__body}>
-        {actors.length > 0 && !isSelfOnly && (
+        {coinToken && (
+          <div className={styles.row__actors}>
+            <CoinAvatar token={coinToken} />
+          </div>
+        )}
+        {!coinToken && actors.length > 0 && !isSelfOnly && (
           <div className={styles.row__actors}>
             {actors.slice(0, MAX_AVATARS).map((actor) => (
               <ActorAvatar key={actor} address={actor} />
@@ -187,6 +201,9 @@ function Sentence({ group }) {
   const [firstActor] = actors
   const { profile } = useProfile(meta.verb ? firstActor : null)
 
+  const coinToken = coinTokenOf(latest)
+  if (coinToken) return <CoinSentence notification={latest} token={coinToken} />
+
   if (!meta.verb || !firstActor) {
     if (latest.action_type === 'achievement_earned') {
       return <span className={styles.row__title}>{latest.title}{latest.message ? ` · ${latest.message}` : ''}</span>
@@ -205,6 +222,44 @@ function Sentence({ group }) {
       {others > 0 && <span className={styles.row__others}> and {compactNumber.format(others)} {others === 1 ? 'other' : 'others'}</span>}
       <span className={styles.row__verb}> {meta.verb}</span>
     </>
+  )
+}
+
+/** The coin a launchpad notification is about, or null for every other kind. */
+function coinTokenOf(notification) {
+  if (!notification.action_type?.startsWith('launchpad_')) return null
+  return notification.data?.token || notification.entity_id || null
+}
+
+const symbolFromTitle = (title = '') => title.match(/^\$([^:\s]+)/)?.[1] ?? null
+
+/**
+ * "$NYAN creator posted an update" or "$NYAN reached a sustained $100k market cap": the coin
+ * leads, linked to its page. The stored title carries the milestone ("$NYAN: sustained …").
+ */
+function CoinSentence({ notification, token }) {
+  const { data: launch } = useLaunch(token)
+  const symbol = launch?.symbol || symbolFromTitle(notification.title) || 'coin'
+  const coin = (
+    <Link href={`/launchpad/${token}`} className={styles.row__actorName} onClick={(event) => event.stopPropagation()}>
+      ${symbol}
+    </Link>
+  )
+  if (notification.action_type === 'launchpad_creator_update') {
+    return <>{coin}<span className={styles.row__verb}> creator posted an update</span></>
+  }
+  const milestone = notification.title?.split('sustained ')[1]
+  if (milestone === 'graduation') return <>{coin}<span className={styles.row__verb}> graduated</span></>
+  return <>{coin}<span className={styles.row__verb}>{milestone ? ` reached a sustained ${milestone}` : ' hit a milestone'}</span></>
+}
+
+/** The coin's picture, linked to its page; its initials until the launch loads or without one. */
+function CoinAvatar({ token }) {
+  const { data: launch } = useLaunch(token)
+  return (
+    <Link href={`/launchpad/${token}`} className={clsx(styles.row__avatar, styles['row__avatar--coin'])} onClick={(event) => event.stopPropagation()} title={launch ? `${launch.name} ($${launch.symbol})` : undefined}>
+      {launch?.imageUrl ? <Avatar src={launch.imageUrl} alt={launch.name} size={40} /> : <span className={styles.row__coinInitials}>{(launch?.symbol || '?').slice(0, 2)}</span>}
+    </Link>
   )
 }
 

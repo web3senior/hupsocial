@@ -1,0 +1,10 @@
+.followed {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+
+  &__faces { display: flex; align-items: center; gap: 0.15rem; }
+}

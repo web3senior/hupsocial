@@ -3,11 +3,12 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import useSWR from 'swr'
 import { parseEventLogs, zeroAddress } from 'viem'
-import { useConnection, usePublicClient, useReadContract, useSwitchChain, useWaitForTransactionReceipt, useWriteContract } from 'wagmi'
+import { useConnection, usePublicClient, useReadContract, useSignTypedData, useSwitchChain, useWaitForTransactionReceipt, useWriteContract } from 'wagmi'
 import { CONTRACTS, config } from '@/config/wagmi'
 import { appChains } from '@/config/contracts'
 import { SOCIAL_GRAPH_CHAIN_ID } from '@/config/socialGraph'
 import { canSessionPayGas, isSessionActive, isSessionUnusableError, writeWithBurnerSession } from '@/lib/burnerSession'
+import { gaslessCooldown, isGaslessEnabled, relayHupAction } from '@/lib/relayGasless'
 import { uploadObjectToIPFS, withAuthor } from '@/lib/ipfs'
 import { MAX_POLL_OPTIONS, MIN_POLL_OPTIONS, POLL_DURATIONS, REQUIREMENT_MODE, REQUIREMENT_TYPE } from '@/lib/polls'
 import { allowlistRootFor } from '@/lib/pollAllowlist'
@@ -136,7 +137,8 @@ const CreatePollDialog = forwardRef(function CreatePollDialog({ onCreated, fixed
   const [options, setOptions] = useState(emptyOptions)
   const [durationSeconds, setDurationSeconds] = useState(POLL_DURATIONS[2].seconds)
   const [isUploading, setIsUploading] = useState(false)
-  const [isSubmittingBurner, setIsSubmittingBurner] = useState(false)
+  // A relayed or session-key send, which wagmi's write hooks never see
+  const [isSubmittingDirect, setIsSubmittingDirect] = useState(false)
   const [restoredDraft, setRestoredDraft] = useState(false)
 
   // Who may vote. `gate` is a single choice rather than the contract's full composable list:
@@ -276,10 +278,11 @@ const CreatePollDialog = forwardRef(function CreatePollDialog({ onCreated, fixed
     }
   }, [gate, followersGateAvailable])
 
+  const { signTypedDataAsync } = useSignTypedData()
   const { data: hash, isPending, mutate: writeContract, error: submitError } = useWriteContract()
   const { isLoading: isConfirming, isSuccess: isConfirmed, data: receipt } = useWaitForTransactionReceipt({ hash })
 
-  const isBusy = isPending || isConfirming || isUploading || isSubmittingBurner
+  const isBusy = isPending || isConfirming || isUploading || isSubmittingDirect
 
   useEffect(() => {
     if (!submitError) return
@@ -395,12 +398,60 @@ const CreatePollDialog = forwardRef(function CreatePollDialog({ onCreated, fixed
 
     const session = await isSessionActive({ userAddress: address, publicClient }).catch(() => ({ active: false }))
 
-    // createPoll isn't sponsored, so the session key pays its own gas — and it is funded per
-    // chain. An empty one on this network falls through to the wallet instead of surfacing
-    // the node's insufficient-funds error.
+    const finishCreated = (logs) => {
+      const pollId = pollIdFromLogs(logs)
+      toast('Poll created — attach it to your post', 'success')
+      clearPollDraft()
+      resetForm()
+      dialogRef.current?.close()
+      onCreated?.(pollId ? { pollId, chainId } : undefined)
+    }
+
+    // Sponsored first: the relayer pays and a session key (or an EOA's own signature) is all
+    // the user gives. Universal Profiles only get here with a session, which relayHupAction
+    // enforces by refusing before anything is signed.
+    const chainDefinition = config.chains.find((item) => item.id === chainId)
+    if (chainDefinition && isGaslessEnabled(chainId) && gaslessCooldown('createPoll', chainId, address) === 0) {
+      setIsSubmittingDirect(true)
+      try {
+        const txHash = await relayHupAction({
+          chain: chainDefinition,
+          publicClient,
+          owner: address,
+          functionName: 'createPoll',
+          args,
+          signTypedDataAsync,
+          useSessionKey: session.active,
+          contract: 'polls',
+        })
+
+        // relayHupAction already waited for this receipt, so the read is immediate
+        const relayedReceipt = await publicClient.getTransactionReceipt({ hash: txHash }).catch(() => null)
+        finishCreated(relayedReceipt?.logs)
+        return
+      } catch (err) {
+        // The relayer may already have opened the poll — re-sending from the wallet could
+        // open a second one, so this stops here rather than falling through
+        if (err.code === 'RELAY_SUBMITTED') {
+          toast(err.message, 'error')
+          return
+        }
+        if (err.code === 'RELAY_COOLDOWN') {
+          toast('Free poll allowance is used up for now — using your wallet instead.', 'info')
+        } else {
+          console.warn('Gasless poll unavailable:', err.message)
+        }
+      } finally {
+        setIsSubmittingDirect(false)
+      }
+    }
+
+    // Off the relay, the session key pays its own gas — and it is funded per chain. An empty
+    // one on this network falls through to the wallet instead of surfacing the node's
+    // insufficient-funds error.
     if (session.active) {
       if (await canSessionPayGas(publicClient)) {
-        setIsSubmittingBurner(true)
+        setIsSubmittingDirect(true)
         try {
           const tx = await writeWithBurnerSession({
             chain: chainInfo,
@@ -412,13 +463,7 @@ const CreatePollDialog = forwardRef(function CreatePollDialog({ onCreated, fixed
 
           // writeWithBurnerSession already awaited confirmation, so this resolves immediately
           const burnerReceipt = await tx.wait().catch(() => null)
-          const pollId = pollIdFromLogs(burnerReceipt?.logs)
-
-          toast('Poll created — attach it to your post', 'success')
-          clearPollDraft()
-          resetForm()
-          dialogRef.current?.close()
-          onCreated?.(pollId ? { pollId, chainId } : undefined)
+          finishCreated(burnerReceipt?.logs)
           return
         } catch (err) {
           // Only a failure that never reached the mempool is safe to re-send from the wallet;
@@ -429,7 +474,7 @@ const CreatePollDialog = forwardRef(function CreatePollDialog({ onCreated, fixed
           }
           console.warn('Session key could not send this poll:', err.message)
         } finally {
-          setIsSubmittingBurner(false)
+          setIsSubmittingDirect(false)
         }
       } else {
         toast('Session key has no gas on this network — sending with your wallet.', 'info')

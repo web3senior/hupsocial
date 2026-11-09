@@ -234,3 +234,18 @@
     }
   }
 }
+
+// A followed coin's own picture: a rounded square, so it reads as a coin rather than a person
+.row__avatar.row__avatar--coin {
+  border-radius: 12px;
+}
+
+.row__coinInitials {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}

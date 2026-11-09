@@ -1,0 +1,88 @@
+.volume {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 0;
+  padding: 1.1rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--card);
+  font-variant-numeric: tabular-nums;
+
+  &__label {
+    color: var(--text-muted);
+    font-size: 0.9375rem;
+  }
+
+  &__total {
+    color: var(--foreground);
+    font-size: 1.75rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  // Two rounded segments with a gap, sized by the buy share; an empty day splits evenly
+  &__bar {
+    display: flex;
+    gap: 4px;
+    height: 8px;
+    margin-top: 0.25rem;
+  }
+
+  &__buys,
+  &__sells {
+    min-width: 8px;
+    border-radius: 999px;
+  }
+
+  &__buys {
+    flex: var(--buy) 1 0;
+    background: var(--up);
+  }
+
+  &__sells {
+    flex: calc(1 - var(--buy)) 1 0;
+    background: var(--down);
+  }
+
+  &__sides {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+
+    > div {
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+      min-width: 0;
+    }
+
+    strong {
+      font-size: 0.9375rem;
+      font-weight: 600;
+    }
+  }
+
+  &__side--buy strong { color: var(--up); }
+
+  &__side--sell {
+    align-items: flex-end;
+    text-align: end;
+
+    strong { color: var(--down); }
+  }
+
+  &__detail {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    color: var(--text-muted);
+    font-size: 0.875rem;
+
+    i {
+      font-style: normal;
+      opacity: 0.6;
+    }
+  }
+}

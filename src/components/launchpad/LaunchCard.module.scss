@@ -1,0 +1,225 @@
+// Name first, then the week's shape, then the one figure that ranks coins: market cap
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background-color: var(--surface);
+  color: var(--foreground);
+  transition: border-color 0.15s ease;
+
+  &:hover {
+    border-color: var(--brand);
+  }
+
+  // Stretched over the card, under the creator link
+  &__link {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    min-width: 0;
+    // Clear of the creator's face
+    padding-right: 2.75rem;
+  }
+
+  // About as tall as the three lines beside it
+  &__art {
+    flex: none;
+    width: 64px;
+    height: 64px;
+    border-radius: 12px;
+    font-size: 1rem;
+  }
+
+  &__heading {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  &__title {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4rem;
+    min-width: 0;
+
+    strong {
+      overflow: hidden;
+      font-size: 1rem;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    span {
+      flex: none;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+    }
+  }
+
+  &__graduated {
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    background: var(--brand-soft);
+    font-size: 0.6875rem;
+    font-weight: 700;
+
+    .card__title & {
+      color: var(--brand-ink);
+    }
+  }
+
+  &__meta {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-width: 0;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+  }
+
+  &__contract {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    color: var(--text-muted);
+
+    code {
+      font-family: var(--font-geist-mono), monospace;
+      font-size: 0.75rem;
+    }
+  }
+
+  // Above the card's stretched link, so the click copies instead of opening the coin
+  &__copy {
+    position: relative;
+    z-index: 1;
+  }
+
+  // The creator's face in the top corner, above the card's stretched link
+  &__creator {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    z-index: 1;
+  }
+
+  &__graph {
+    pointer-events: none;
+  }
+
+  &__cap {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    font-variant-numeric: tabular-nums;
+
+    strong {
+      font-size: 1.1rem;
+      font-weight: 700;
+    }
+  }
+
+  &__capLabel {
+    display: flex;
+    gap: 0.45rem;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+  }
+
+  // The secondary figures, in a row of three under the market cap
+  &__stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+    margin: 0;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border);
+    font-variant-numeric: tabular-nums;
+
+    dt {
+      color: var(--text-muted);
+      font-size: 0.7rem;
+    }
+
+    dd {
+      overflow: hidden;
+      margin: 0.1rem 0 0;
+      font-size: 0.85rem;
+      font-weight: 600;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  &__change--up {
+    color: var(--chart-up);
+  }
+
+  &__change--down {
+    color: var(--chart-down);
+  }
+
+  &__change--flat {
+    color: var(--text-muted);
+  }
+}
+
+.pairs {
+  flex: none;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+// Zero specificity so a consumer's className (CoinHeader's 76px, the bridge picker's chip) always
+// wins; at equal weight the winner was whichever stylesheet loaded last, so the art filled the page
+// after a client-side navigation and looked right only after a refresh
+:where(.art) {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--brand-soft);
+  color: var(--brand-ink);
+  font-size: 2rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.art {
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+.chains {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  &__chain {
+    display: flex;
+
+    img {
+      border-radius: 50%;
+      outline: 2px solid var(--surface);
+    }
+
+  }
+}

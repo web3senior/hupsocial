@@ -42,6 +42,7 @@ const SPLASH_FADE_MS = 900
  */
 export default function ClientLayout({ children }) {
   const pathname = usePathname()
+  const isTokenTradePage = /^\/launchpad\/0x[a-fA-F0-9]{40}\/?$/.test(pathname ?? '')
   const [isBooting, setIsBooting] = useState(true)
 
   useEffect(() => {
@@ -60,7 +61,7 @@ export default function ClientLayout({ children }) {
       <WagmiContext>
         <Header />
         <div className={clsx(styles.shell, pathname === '/' && styles['shell--home'])}>
-          <Aside inLayoutGrid />
+          <Aside inLayoutGrid hideFloatingActions={isTokenTradePage} />
           <main className={clsx(styles.main, styles['main--grid'], pathname === '/' && styles['main--home'])}>
             {/* Lets a feed open a post in place, X-style, with no server roundtrip */}
             <PostOverlayHost>{children}</PostOverlayHost>
@@ -88,7 +89,7 @@ export default function ClientLayout({ children }) {
         {/* Toasts likes, reposts, replies and follows as they land, and a catch-up on open */}
         <LiveNotifications />
         {/* Offchain messenger docked on the right edge; the onchain /chat page hides it */}
-        <ChatDock />
+        {!isTokenTradePage && <ChatDock />}
       </WagmiContext>
 
       {isBooting && <SplashScreen />}

@@ -1,0 +1,17 @@
+.page {
+  // PageTitle's spacer already clears Hup's fixed header
+  padding: 1rem clamp(0.75rem, 2vw, 1.25rem) 4rem;
+
+  &__container {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+
+  &__head {
+    p {
+      margin: 0;
+      color: var(--text-muted);
+    }
+  }
+}

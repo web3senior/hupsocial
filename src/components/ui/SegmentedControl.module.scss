@@ -5,6 +5,19 @@
 // The track carries no padding of its own: the segments fill it edge to edge, so the control sits
 // on a toolbar row without reading as the heaviest thing on it.
 .segmented {
+  &--fullWidth {
+    width: 100%;
+
+    .segmented__track {
+      width: 100%;
+    }
+
+    .segmented__option {
+      flex: 1 0 0;
+      justify-content: center;
+    }
+  }
+
   position: relative;
   display: inline-flex;
   max-width: 100%;

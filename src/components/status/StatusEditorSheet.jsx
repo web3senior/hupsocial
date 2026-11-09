@@ -31,7 +31,7 @@ const STATUS_PLACEHOLDERS = [
 
 const STATUS_PERIOD_OPTIONS = STATUS_PERIODS.map((hours) => ({
   value: hours,
-  label: hours === 0 ? 'Never' : `${hours}h`,
+  label: `${hours}h`,
 }))
 
 /** "Updated 2 hours ago · clears in 6 hours", for a status row from the API. */
@@ -51,7 +51,7 @@ const StatusEditorSheet = forwardRef(function StatusEditorSheet({ status, profil
   const dialogRef = useRef(null)
   const formId = useId()
   const [content, setContent] = useState('')
-  // Hours until the status clears itself; 0 = permanent
+  // Hours until the status clears itself.
   const [periodHours, setPeriodHours] = useState(24)
   const [placeholder, setPlaceholder] = useState(STATUS_PLACEHOLDERS[0])
   const [isSaving, setIsSaving] = useState(false)
@@ -63,7 +63,7 @@ const StatusEditorSheet = forwardRef(function StatusEditorSheet({ status, profil
     () => ({
       open: () => {
         setContent(status?.content ?? '')
-        setPeriodHours(status ? status.period_hours : 24)
+        setPeriodHours(STATUS_PERIODS.includes(status?.period_hours) ? status.period_hours : 24)
         setPlaceholder(STATUS_PLACEHOLDERS[Math.floor(Math.random() * STATUS_PLACEHOLDERS.length)])
         dialogRef.current?.open()
       },
@@ -132,7 +132,7 @@ const StatusEditorSheet = forwardRef(function StatusEditorSheet({ status, profil
       <DialogSheet.Body>
         <form id={formId} className={styles.statusEditor__content} onSubmit={handleSubmit}>
           <div className={styles.statusEditor__composer}>
-            <Avatar src={profileImage} size={44} />
+            <Avatar src={profileImage} size={44} className={styles.statusEditor__avatar} />
             <TextField
               multiline
               rows={3}
@@ -148,24 +148,31 @@ const StatusEditorSheet = forwardRef(function StatusEditorSheet({ status, profil
             />
           </div>
 
-          <div className={styles.statusEditor__period}>
-            <span id={`${formId}-period`} className={styles.statusEditor__label}>Clear after</span>
-            <div className={styles.statusEditor__chips} role="radiogroup" aria-labelledby={`${formId}-period`}>
+          <fieldset className={styles.statusEditor__period}>
+            <legend className={styles.statusEditor__label}>Clear after</legend>
+            <p id={`${formId}-period-hint`} className={styles.statusEditor__periodHint}>Your status clears automatically.</p>
+            <div className={styles.statusEditor__chips}>
               {STATUS_PERIOD_OPTIONS.map((option) => (
-                <button
+                <label
                   key={option.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={periodHours === option.value}
                   className={clsx(styles.statusEditor__chip, periodHours === option.value && styles['statusEditor__chip--active'])}
-                  onClick={() => setPeriodHours(option.value)}
-                  disabled={isSaving}
                 >
+                  <input
+                    className={styles.statusEditor__radio}
+                    type="radio"
+                    name={`${formId}-period`}
+                    value={option.value}
+                    checked={periodHours === option.value}
+                    onChange={() => setPeriodHours(option.value)}
+                    aria-label={`${option.value} ${option.value === 1 ? 'hour' : 'hours'}`}
+                    aria-describedby={`${formId}-period-hint`}
+                    disabled={isSaving}
+                  />
                   {option.label}
-                </button>
+                </label>
               ))}
             </div>
-          </div>
+          </fieldset>
 
           {hasStatus && <p className={styles.statusEditor__meta}>{describeStatus(status)}</p>}
         </form>

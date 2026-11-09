@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from 'react'
 import { useConfig } from 'wagmi'
-import { estimateFeesPerGas, getConnection, sendCalls, switchChain, waitForCallsStatus, waitForTransactionReceipt, writeContract } from 'wagmi/actions'
+import { estimateFeesPerGas, getConnection, sendCalls, sendTransaction, switchChain, waitForCallsStatus, waitForTransactionReceipt, writeContract } from 'wagmi/actions'
 import { toast } from '@/components/NextToast'
 import { journal, updateJournal } from '@/lib/launchpad/txJournal'
 
@@ -27,6 +27,8 @@ async function feeCeiling(config, chainId) {
 /**
  * Sends one contract write on one chain: switches the wallet there first, journals the intent,
  * waits for the receipt. Resolves to the receipt, or throws with a message fit for a toast.
+ * A request with `to` and `data` instead of an ABI call is sent as raw calldata (the CREATE2
+ * deployer takes salt ‖ creation code).
  */
 export function useSendTx() {
   const config = useConfig()
@@ -41,10 +43,11 @@ export function useSendTx() {
 
         const fees = request.maxFeePerGas || request.gasPrice ? null : await feeCeiling(config, chainId)
 
-        id = journal({ chainId, label, to: request.address, functionName: request.functionName })
+        const raw = Boolean(request.data && !request.abi)
+        id = journal({ chainId, label, to: raw ? request.to : request.address, functionName: raw ? 'raw' : request.functionName })
         let hash
         try {
-          hash = await writeContract(config, { ...fees, ...request, chainId })
+          hash = raw ? await sendTransaction(config, { ...fees, ...request, chainId }) : await writeContract(config, { ...fees, ...request, chainId })
         } catch (error) {
           updateJournal(id, { status: isRejection(error) ? 'rejected' : 'failed', error: error.shortMessage || error.message })
           throw error

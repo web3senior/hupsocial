@@ -7,12 +7,13 @@
 
 export const CHAT_SIGNATURE_MAX_AGE_MS = 5 * 60 * 1000
 
-// The same session serves chat, live, Hupi, agents and following; the heading names what the wallet
-// was asked for
+// The same session serves chat, live, Hupi, the launchpad, agents and following; the heading names what the
+// wallet was asked for
 const SESSION_HEADINGS = {
   chat: 'Sign in to Hup chat',
   live: 'Sign in to go live on Hup',
   hupi: 'Sign in to Hupi',
+  launchpad: 'Sign in to Hup launchpad',
   agents: 'Sign in to your Hup agents',
   follow: 'Sign in to follow on Hup',
 }
@@ -20,7 +21,7 @@ const SESSION_HEADINGS = {
 export const sessionPurpose = (value) => (Object.hasOwn(SESSION_HEADINGS, value) ? value : 'chat')
 
 /**
- * @param {{address: string, nonce: string, issuedAt: number, purpose?: 'chat'|'live'|'hupi'|'agents'|'follow'}} claim
+ * @param {{address: string, nonce: string, issuedAt: number, purpose?: 'chat'|'live'|'hupi'|'launchpad'|'agents'|'follow'}} claim
  * @returns {string}
  */
 export const chatSessionMessage = ({ address, nonce, issuedAt, purpose }) =>

@@ -1,0 +1,565 @@
+.bridge {
+  &__percents {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.4rem;
+
+    button {
+      min-width: 0;
+      padding: 0.65rem 0.2rem;
+      border: none;
+      border-radius: 12px;
+      background-color: var(--card-well);
+      color: var(--foreground);
+      font: inherit;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      cursor: pointer;
+
+      &:hover:not(:disabled) {
+        background-color: var(--card-pill);
+      }
+
+      &:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+    }
+  }
+}
+
+.page {
+  // PageTitle's spacer already clears Hup's fixed header
+  padding: 1rem clamp(0.75rem, 2vw, 1.25rem) 4rem;
+
+  &__container {
+    container: coin / inline-size;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+}
+
+// Keep community, market data and actions in separate columns when space permits.
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(260px, 300px) minmax(0, 1fr) minmax(300px, 360px);
+  grid-template-areas: 'community main side';
+  align-items: start;
+  gap: 1.25rem;
+
+  @container coin (max-width: 1180px) {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+    grid-template-areas:
+      'main side'
+      'community side';
+  }
+
+  @container coin (max-width: 760px) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'main'
+      'side'
+      'community';
+  }
+
+  &__community,
+  &__main,
+  &__side {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-width: 0;
+  }
+
+  &__community {
+    grid-area: community;
+  }
+
+  &__main {
+    grid-area: main;
+  }
+
+  &__side {
+    grid-area: side;
+    position: sticky;
+    top: calc(var(--header-height) + 1rem);
+
+    @container coin (max-width: 760px) {
+      position: static;
+    }
+  }
+}
+
+.skeleton {
+  height: 320px;
+  border-radius: 20px;
+}
+
+.markets {
+  display: flex;
+  flex-direction: column;
+  padding: 0.25rem 1.1rem;
+  border-radius: 18px;
+  background-color: var(--card);
+
+  &__title {
+    margin: 0;
+    padding: 0.85rem 0 0.35rem;
+    color: var(--foreground);
+    font-size: 0.95rem;
+    font-weight: 700;
+  }
+}
+
+// One row per chain: the chain on the left, its figures across
+.market {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 1rem;
+  padding: 0.85rem 0;
+  border-top: 1px solid var(--border);
+
+  @media (max-width: 600px) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.6rem;
+  }
+
+  &--waiting {
+    opacity: 0.85;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+
+    img {
+      border-radius: 50%;
+    }
+
+    strong {
+      overflow: hidden;
+      color: var(--foreground);
+      font-size: 0.9rem;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    a {
+      display: inline-flex;
+      color: var(--text-muted);
+    }
+  }
+
+  &__loading {
+    height: 40px;
+    border-radius: 12px;
+  }
+
+  &__note {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.875rem;
+  }
+
+  &__launch {
+    justify-self: start;
+    height: 36px;
+    padding: 0 1rem;
+    border: 0;
+    border-radius: 12px;
+    background-color: var(--brand);
+    color: var(--on-brand);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+  }
+
+  &__stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(4.75rem, 1fr));
+    gap: 0.75rem;
+    margin: 0;
+
+    dt {
+      display: flex;
+      align-items: center;
+      gap: 0.25rem;
+      color: var(--text-muted);
+      font-size: 0.75rem;
+    }
+
+    dd {
+      margin: 0.15rem 0 0;
+      overflow: hidden;
+      color: var(--foreground);
+      font-size: 0.9rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  &__graduation dd {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  &__progress {
+    display: block;
+    flex: 1 1 auto;
+    max-width: 5rem;
+    height: 6px;
+    overflow: hidden;
+    border-radius: 999px;
+    background-color: var(--card-pill);
+  }
+
+  // Grows in from nothing when it appears, then a slow, soft sheen runs across it: the bar reads as
+  // live progress rather than a static stub, even at a few percent
+  &__progressFill {
+    position: relative;
+    display: block;
+    min-width: 6px;
+    height: 100%;
+    overflow: hidden;
+    border-radius: inherit;
+    background-color: var(--brand);
+    transform-origin: left center;
+    transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+    animation: graduation-grow 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, color-mix(in srgb, white 45%, transparent), transparent);
+      transform: translateX(-100%);
+      animation: graduation-sheen 2.8s ease-in-out 1s infinite;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+      animation: none;
+
+      &::after { display: none; }
+    }
+  }
+}
+
+.spread {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+
+  strong {
+    color: var(--foreground);
+  }
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1.25rem;
+  border-radius: 20px;
+  background-color: var(--card);
+
+  &__title {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin: 0;
+    color: var(--foreground);
+    font-size: 1.0625rem;
+    font-weight: 600;
+  }
+
+  &__subtitle {
+    margin: 0.35rem 0 0;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--border);
+    color: var(--foreground);
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+
+  &__note,
+  &__quote {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.875rem;
+  }
+
+  &__row {
+    display: flex;
+    gap: 0.6rem;
+
+    > * {
+      flex: 1;
+    }
+  }
+
+  &__button,
+  &__secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    height: 46px;
+    padding: 0 1rem;
+    border-radius: 14px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.15s ease;
+
+    &:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    &:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+  }
+
+  &__button {
+    border: 0;
+    background-color: var(--brand);
+    color: var(--on-brand);
+  }
+
+  &__secondary {
+    border: 1px solid var(--border);
+    background-color: transparent;
+    color: var(--foreground);
+  }
+
+  &__track {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    color: var(--brand-ink);
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  &__foot {
+    margin: 0;
+    font-size: 0.8125rem;
+
+    a {
+      color: var(--brand-ink);
+      text-decoration: none;
+    }
+  }
+}
+
+.route {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+
+  &__end {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+
+    img {
+      flex: none;
+      border-radius: 50%;
+    }
+
+    select {
+      min-width: 0;
+      padding: 0.2rem 0.1rem;
+      border: 0;
+      background: transparent;
+      color: var(--foreground);
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+  }
+
+  &__flip {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background-color: var(--surface-muted);
+    color: var(--brand-ink);
+    cursor: pointer;
+  }
+}
+
+// The fast switch in the move card: what it does, or why it is off
+.fast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+
+  &__text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+
+    strong {
+      color: var(--foreground);
+      font-size: 0.875rem;
+    }
+
+    span {
+      color: var(--text-muted);
+      font-size: 0.75rem;
+    }
+  }
+}
+
+// The route's shared, refilling allowance in the move card
+.limit {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+
+  &__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.25rem 0.75rem;
+    font-size: 0.8125rem;
+
+    span {
+      color: var(--text-muted);
+    }
+
+    strong {
+      color: var(--foreground);
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  &__track {
+    height: 6px;
+    overflow: hidden;
+    border-radius: 999px;
+    background-color: var(--card-well);
+  }
+
+  &__fill {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background-color: var(--brand-ink);
+    transition: width 0.3s ease;
+
+    &--short {
+      background-color: var(--status-error);
+    }
+  }
+
+  &__note {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    line-height: 1.45;
+  }
+}
+
+// The bridge card's protocol line, under its title
+.protocols {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  margin: -0.4rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+
+  a {
+    color: var(--foreground);
+    font-weight: 600;
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+
+  &__chainlink {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+
+    &,
+    &:hover {
+      color: var(--chainlink-ink);
+    }
+  }
+}
+
+// The last bridge send's delivery, under the bridge card's button
+.delivery {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+
+  &__state {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    color: var(--text-muted);
+    font-size: 0.875rem;
+    font-weight: 600;
+
+    &--delivered {
+      color: var(--status-success);
+    }
+
+    &--failed {
+      color: var(--status-error);
+    }
+  }
+}
+
+@keyframes graduation-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes graduation-sheen {
+  0% { transform: translateX(-100%); }
+  60%, 100% { transform: translateX(100%); }
+}

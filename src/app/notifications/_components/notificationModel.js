@@ -40,6 +40,8 @@ const DEFAULT_META = { icon: BellIcon, tone: 'neutral', group: 'none' }
 //                or quote that caused it.
 export const ACTION_META = {
   achievement_earned: { icon: TrophyIcon, tone: 'neutral', weight: 'fill', group: 'none' },
+  launchpad_creator_update: { icon: PencilSimpleIcon, tone: 'reply', group: 'none' },
+  launchpad_milestone: { icon: ChartLineUpIcon, tone: 'neutral', group: 'none' },
   post_received_like: { icon: HeartIcon, tone: 'like', weight: 'fill', group: 'entity', verb: 'liked your post', previewFrom: 'entity' },
   content_liked: { icon: HeartIcon, tone: 'like', weight: 'fill', group: 'entity', verb: 'liked your post', previewFrom: 'entity' },
   // Likes always target the original post, so a reposter is credited through their own row keyed

@@ -59,7 +59,6 @@ export const ACTIVE_SOURCES = [
   { table: 'launches', wallet: 'creator', time: 'created_at', unix: true },
   { table: 'launch_trades', wallet: 'trader', time: 'traded_at', unix: true },
   { table: 'launchpad_launches', wallet: 'creator', time: 'created_at' },
-  { table: 'launchpad_presales', wallet: 'creator', time: 'created_at' },
   { table: 'launchpad_trades', wallet: 'trader', time: 'traded_at' },
   { table: 'swap_activity', wallet: 'wallet_address', time: 'created_at', unix: true },
   // Apps, agents and the miner

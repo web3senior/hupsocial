@@ -92,12 +92,13 @@ export default function MediaGallery({ data = [] }) {
     watchDrag: (_, event) => !event.target.closest?.('[data-no-drag]'),
   })
 
-  // Restore persisted sound prefs after mount (post-hydration, so SSR markup stays in sync)
+  /* Restore the persisted volume after mount (post-hydration, so SSR markup stays in sync). The
+     mute flag is deliberately not restored: feed videos autoplay, and they always do so muted —
+     a remembered unmute would have every card scrolling into view start talking. */
   useEffect(() => {
     const prefs = loadSoundPrefs()
     volumeRef.current = prefs.volume
     setVolume(prefs.volume)
-    setIsMuted(prefs.muted)
     videoRefs.current.forEach((video) => {
       if (video) video.volume = prefs.volume
     })
@@ -268,15 +269,23 @@ export default function MediaGallery({ data = [] }) {
   }
 
   // Video visibility observer. Scrolling a video out of view always pauses it — a player the
-  // reader can no longer see should not keep running — but starting one is gated on the
-  // autoplay preference, which is off unless they turned it on in Settings.
+  // reader can no longer see should not keep running — and scrolling one in starts it muted,
+  // unless the reader turned autoplay off in Settings.
   useEffect(() => {
     const observerOptions = { threshold: 0.6 }
     const handleIntersection = (entries) => {
       entries.forEach((entry) => {
         const video = entry.target
         if (entry.isIntersecting) {
-          if (autoplay) video.play().catch(() => {})
+          if (!autoplay) return
+          /* A card the reader unmuted earlier may come back into view without a fresh tap, and
+             browsers refuse autoplay with sound then — fall back to muted rather than a still */
+          video.play().catch((error) => {
+            if (error?.name !== 'NotAllowedError' || video.muted) return
+            setIsMuted(true)
+            video.muted = true
+            video.play().catch(() => {})
+          })
         } else {
           video.pause()
         }

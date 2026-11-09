@@ -24,6 +24,7 @@ export const GECKOTERMINAL_NETWORKS = {
   43114: 'avax',
   143: 'monad',
   295: 'hedera-hashgraph',
+  999: 'hyperevm',
   1868: 'soneium',
   4663: 'robinhood',
   5042: 'arc',

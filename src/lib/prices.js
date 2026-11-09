@@ -18,6 +18,7 @@ const CHAIN_SLUGS = {
   137: 'polygon',
   143: 'monad',
   43114: 'avax',
+  999: 'hyperliquid',
   1868: 'soneium',
   8453: 'base',
   42161: 'arbitrum',
@@ -33,6 +34,7 @@ const NATIVE_KEYS = {
   43114: 'coingecko:avalanche-2',
   143: 'coingecko:monad',
   295: 'coingecko:hedera-hashgraph',
+  999: 'coingecko:hyperliquid',
   1868: 'coingecko:ethereum',
   4663: 'coingecko:ethereum',
   // Arc pays gas in USDC itself

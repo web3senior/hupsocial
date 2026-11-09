@@ -1,0 +1,13 @@
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+
+  strong {
+    display: block;
+    color: var(--foreground);
+    font-variant-numeric: tabular-nums;
+  }
+}

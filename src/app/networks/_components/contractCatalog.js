@@ -33,7 +33,6 @@ const FEATURE_CONTRACTS = [
   { key: 'apps', label: 'HupApps', description: 'Mini app registry' },
   { key: 'polls', label: 'HupPolls', description: 'Onchain polls' },
   { key: 'drops', label: 'HupDrops', description: 'NFT drop launchpad engine' },
-  { key: 'launch', label: 'HupLaunch', description: 'Token launchpad on Uniswap v3 pools' },
   { key: 'miner', label: 'HupMiner', description: 'Daily onchain mini game' },
 ]
 

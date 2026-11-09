@@ -9,7 +9,8 @@ import { config } from '@/config/wagmi'
 import { appChains, SESSION_CALL_ALLOWLIST } from '@/config/contracts'
 import { createMiniAppBridge, pushSessionUpdate } from '@/lib/miniAppBridge'
 import { createUpProviderBridge } from '@/lib/upProviderBridge'
-import { sendRawWithBurnerSession, unlockBurnerWithMaster } from '@/lib/burnerSession'
+import { getBurnerVersion, sendRawWithBurnerSession, unlockBurnerWithMaster } from '@/lib/burnerSession'
+import { requestVaultUnlock } from '@/lib/vaultUnlockBus'
 import { clearMasterSecret, unlockMaster } from '@/lib/securityVault'
 import { ArrowClockwiseIcon, ArrowSquareOutIcon, CornersInIcon, CornersOutIcon, PlayIcon, PuzzlePieceIcon, WarningIcon } from '@phosphor-icons/react'
 import clsx from 'clsx'
@@ -212,7 +213,13 @@ export default function MiniAppEmbed({ reference, contextAddress }) {
       if (err?.code !== 'VAULT_LOCKED') throw err
 
       // The vault PIN is never asked on a frame's behalf silently — but the host may ask in
-      // its own UI. One PIN + one signature here unlocks the whole tab, then retry once.
+      // its own UI. A Key Vault v2 session key goes through the shell's v2 dialog (PIN + two
+      // signatures); an original one keeps this in-place dialog. Either way, retry once.
+      if (getBurnerVersion() === 'v2') {
+        await requestVaultUnlock({ version: 'v2', reason: app?.name ? `${app.name} needs your session key` : undefined })
+        return sendCall()
+      }
+
       await vaultDialogRef.current.unlock({
         app,
         execute: async (pin) => {

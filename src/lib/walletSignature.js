@@ -38,8 +38,8 @@ const candidateChains = (chainId) => {
   return [...new Set(ordered.filter(Boolean))]
 }
 
-/** Whether `account` answers ERC-1271 for this message on one chain. */
-async function validOnChain(chainId, account, message, signature) {
+/** Whether `account` answers ERC-1271 for this digest on one chain. */
+async function validOnChain(chainId, account, digest, signature) {
   const client = getServerPublicClient(chainId)
   if (!client) return false
 
@@ -48,7 +48,7 @@ async function validOnChain(chainId, account, message, signature) {
       address: account,
       abi: ERC1271_ABI,
       functionName: 'isValidSignature',
-      args: [ethers.hashMessage(message), signature],
+      args: [digest, signature],
     })
     return String(result).toLowerCase() === ERC1271_MAGIC_VALUE
   } catch {
@@ -81,7 +81,40 @@ export async function verifyWalletSignature(address, message, signature, { chain
   }
 
   for (const id of candidateChains(chainId)) {
-    if (await validOnChain(id, address, message, signature)) return true
+    if (await validOnChain(id, address, ethers.hashMessage(message), signature)) return true
+  }
+
+  return false
+}
+
+/**
+ * Whether `address` signed EIP-712 typed data. Same two paths as verifyWalletSignature: recovered
+ * locally for an EOA, asked of the account through ERC-1271 for a smart account.
+ *
+ * @param {string} address The account the signature is claimed for.
+ * @param {{domain: object, types: object, message: object}} typedData Without EIP712Domain in `types`.
+ * @param {string} signature The `eth_signTypedData_v4` result.
+ * @param {{chainId?: number|string}} [options] Where to ask first when the account is a contract.
+ * @returns {Promise<boolean>}
+ */
+export async function verifyWalletTypedData(address, { domain, types, message }, signature, { chainId } = {}) {
+  if (!isEvmAddress(address) || typeof signature !== 'string') return false
+
+  try {
+    if (sameAddress(ethers.verifyTypedData(domain, types, message, signature), address)) return true
+  } catch {
+    /* Not a recoverable ECDSA signature — a smart account's may be anything, so keep going. */
+  }
+
+  let digest
+  try {
+    digest = ethers.TypedDataEncoder.hash(domain, types, message)
+  } catch {
+    return false
+  }
+
+  for (const id of candidateChains(chainId)) {
+    if (await validOnChain(id, address, digest, signature)) return true
   }
 
   return false

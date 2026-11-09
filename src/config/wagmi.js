@@ -8,6 +8,7 @@ import {
   bsc,
   celo,
   hedera,
+  hyperEvm,
   lukso,
   mainnet,
   monad,
@@ -23,6 +24,7 @@ import { emailWallet } from '@/lib/embeddedWallet/connector'
 import { lazyWalletConnect } from '@/lib/lazyWalletConnect'
 import { CHAIN_ICONS } from './chainIcons'
 import { appChains, arc, CONTRACTS, robinhood } from './contracts'
+import { LAUNCH_CHAINS } from './launchpadChains'
 
 // Chain data and contract addresses live in config/contracts.js so server code
 // can import them without evaluating this module; re-exported here for the
@@ -121,6 +123,11 @@ avalanche.primaryColor = `#E84142`
 avalanche.textColor = `#fff`
 avalanche.isNew = true
 
+// HyperEVM
+hyperEvm.primaryColor = `#1D1D1D`
+hyperEvm.textColor = `#97FCE4`
+hyperEvm.isNew = true
+
 // The logos themselves live in config/chainIcons.js, keyed by chain id, so server code can
 // reach one without pulling this module's connectors in with it. Stamped onto the shared chain
 // objects here because that is where every client caller already reads them from.
@@ -149,6 +156,7 @@ const iconChains = [
   hedera,
   polygon,
   avalanche,
+  hyperEvm,
 ]
 iconChains.forEach((chain) => {
   chain.icon = CHAIN_ICONS[chain.id]
@@ -168,6 +176,8 @@ export const BROWSER_RPC_URLS = {
   [robinhood.id]: ['https://robinhood-rpc.publicnode.com'],
   // sepolia.base.org refuses server callers; publicnode leads
   [baseSepolia.id]: ['https://base-sepolia-rpc.publicnode.com', 'https://sepolia.base.org'],
+  // Coin chains (config/launchpadChains): the same order the coin pages read from
+  [arbitrumSepolia.id]: ['https://sepolia-rollup.arbitrum.io/rpc', 'https://arbitrum-sepolia-rpc.publicnode.com'],
   // Both keyless endpoints reflect the request Origin; arc-scan covers the official one's 503s
   [arc.id]: ['https://rpc.mainnet.arc.io', 'https://rpc.arc-scan.org'],
   [avalanche.id]: ['https://avalanche-c-chain-rpc.publicnode.com', 'https://api.avax.network/ext/bc/C/rpc'],
@@ -198,14 +208,22 @@ const readStore = () => {
 
 const lastSession = isBrowser ? readStore() : null
 
+// Coins (/launchpad) also launch on chains the rest of Hup does not list (a testnet, Avalanche);
+// wagmi must know them to switch to and send on them, while appChains keeps driving every network
+// picker. Read from the launch table, so a launch chain can never be missing here.
+const launchOnlyChains = Object.values(LAUNCH_CHAINS)
+  .map((item) => item.chain)
+  .filter((chain) => !appChains.some((item) => item.id === chain.id))
+const walletChains = [...appChains, ...launchOnlyChains]
+
 export const config = createConfig({
-  chains: appChains,
+  chains: walletChains,
   // WalletConnect's provider touches browser-only storage (indexedDB) the
   // moment it is constructed, and this module also evaluates on the server
   // (SSR and any API route reaching wagmi through an import chain) — so
   // connectors only exist in the browser.
   connectors: isBrowser ? [injected(), lazyWalletConnect({ projectId }), safe(), emailWallet()] : [],
-  transports: Object.fromEntries(appChains.map((chain) => [chain.id, browserTransport(chain.id)])),
+  transports: Object.fromEntries(walletChains.map((chain) => [chain.id, browserTransport(chain.id)])),
   ssr: true,
   // storage: createStorage({
   //   storage: noopStorage, // <-- Tell wagmi to use a no-op storage on the server

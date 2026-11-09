@@ -294,8 +294,8 @@ export default function TokenTradeCard({ trade, author }) {
 
   // --- labels ---
 
-  const symbol = swap.launchMeta?.symbol ?? swap.symbol ?? quoteMarket?.symbol ?? active.symbol ?? 'token'
-  const tokenName = swap.launchMeta?.name ?? swap.name ?? quoteMarket?.name ?? null
+  const symbol = swap.symbol ?? quoteMarket?.symbol ?? active.symbol ?? 'token'
+  const tokenName = swap.name ?? quoteMarket?.name ?? null
   // Solana has no chain to be on the wrong one of — the wallet is separate from the EVM one
   // and a cluster is not something a wallet switches between mid-session
   const walletHere = onSolana ? solanaConnected : isConnected
@@ -389,7 +389,7 @@ export default function TokenTradeCard({ trade, author }) {
 
       <header className={styles.tokenTrade__head}>
         <TokenIcon
-          token={{ logo: swap.launchMeta?.logo ?? logoFor(active), address: active.address, symbol }}
+          token={{ logo: logoFor(active), address: active.address, symbol }}
           chainId={chainId}
           size="md"
           badge={chainBadge}

@@ -78,29 +78,6 @@ export const v4PairKey = (coin, token, tier) => {
   }
 }
 
-/**
- * The pool key for a launchpad pool, built from the factory's own constants rather than found
- * by probing — the hook included.
- *
- * This is the one place a hooked pool is quoted, and the reason it is safe is that nothing here
- * is guessed: the hook address comes from the factory the token was launched by, the fee and
- * tick spacing are that factory's immutables, and the quote asset is recorded on the launch.
- * Currencies sort numerically, so native (0x0) is currency0 whenever it is involved.
- *
- * @param {{token: string, quote: string, fee: number|bigint, tickSpacing: number, hook?: string}} launch
- */
-export const launchPoolKey = ({ token, quote, fee, tickSpacing, hook }) => {
-  const tokenIsCurrency0 = String(token).toLowerCase() < String(quote).toLowerCase()
-
-  return {
-    currency0: tokenIsCurrency0 ? token : quote,
-    currency1: tokenIsCurrency0 ? quote : token,
-    fee: Number(fee),
-    tickSpacing: Number(tickSpacing),
-    hooks: hook || NO_HOOKS,
-  }
-}
-
 const SWAP_FIELDS = [
   {
     name: 'poolKey',

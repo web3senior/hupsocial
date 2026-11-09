@@ -80,6 +80,7 @@ export default function TrendChart({ title, data, series }) {
               name={s.label}
               stroke={s.color}
               strokeWidth={2}
+              isAnimationActive={false}
               dot={{ r: 4, fill: s.color, stroke: 'var(--surface-muted)', strokeWidth: 2 }}
               activeDot={{ r: 5, fill: s.color, stroke: 'var(--surface-muted)', strokeWidth: 2 }}
             />

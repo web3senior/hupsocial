@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="solana" x1="0" y1="1" x2="1" y2="0">
+      <stop stop-color="#9945ff"/>
+      <stop offset="1" stop-color="#14f195"/>
+    </linearGradient>
+  </defs>
+  <circle cx="32" cy="32" r="32" fill="#101114"/>
+  <path fill="url(#solana)" d="M17 16h34l-7 8H10zm-7 12h34l7 8H17zm7 12h34l-7 8H10z"/>
+</svg>

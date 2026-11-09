@@ -68,6 +68,7 @@ export default function BreakdownPieChart({ title, data = [], colorByNetwork, to
                   strokeWidth={2}
                   startAngle={90}
                   endAngle={-270}
+                  isAnimationActive={false}
                 >
                   {slices.map((slice) => (
                     <Cell key={slice.network_id} fill={slice.fill} />

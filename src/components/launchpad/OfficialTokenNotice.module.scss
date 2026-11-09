@@ -1,0 +1,36 @@
+.notice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0.625rem 0.75rem;
+  border-radius: 3px;
+  background: #ffe135;
+  color: #171714;
+
+  &::before,
+  &::after {
+    position: absolute;
+    inset-inline: 0;
+    height: 3px;
+    background: repeating-linear-gradient(-55deg, #171714 0 8px, #ffe135 8px 16px);
+    content: '';
+  }
+
+  &::before { top: 0; }
+  &::after { bottom: 0; }
+
+  &__icon { flex: none; }
+
+  &__text {
+    font-size: 0.75rem;
+    font-weight: 800;
+    line-height: 1.4;
+    letter-spacing: 0.04em;
+    text-align: center;
+    text-transform: uppercase;
+  }
+}

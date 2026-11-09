@@ -72,6 +72,11 @@ export const onboardingChainId = () => {
 // Delete is windowed as tightly as unlike, and for the same reason: post→delete→post and
 // repost→un-repost→repost are drain cycles, each spending exactly one sponsored delete per
 // round, so cycles stop at this bucket's max.
+//
+// Opening a poll is authoring, not a tap — it stores a CID and possibly a gate list — so it
+// gets create's cooldown and a tighter window than posting. It throttles apart from create
+// because a poll is usually followed straight away by the post it is attached to, and a
+// shared cooldown would bounce exactly that post to the wallet.
 export const GASLESS_POLICY = {
   create: { cooldownMs: 60000, windowMs: 3600000, max: 20 },
   edit: { cooldownMs: 30000, windowMs: 3600000, max: 20 },
@@ -80,6 +85,7 @@ export const GASLESS_POLICY = {
   unlike: { cooldownMs: 0, windowMs: 3600000, max: 5 },
   repost: { cooldownMs: 0, windowMs: 3600000, max: 30 },
   poll: { cooldownMs: 0, windowMs: 3600000, max: 40 },
+  pollCreate: { cooldownMs: 60000, windowMs: 3600000, max: 10 },
 }
 
 export const gaslessPolicyFor = (bucket) => GASLESS_POLICY[bucket] ?? GASLESS_POLICY.create
@@ -100,11 +106,12 @@ export const GASLESS_BUCKETS = {
 
 // Sponsored selectors on the HupPolls contract. Deliberately a separate map from
 // GASLESS_BUCKETS: that one is resolved against the Hup Core ABI on both sides of the wire,
-// so a poll function name looked up there would throw rather than simply miss. Only `vote`
-// is here — createPoll writes a string to storage and closePoll is a moderation-shaped
-// action, and neither is a tap the trial exists to make free.
+// so a poll function name looked up there would throw rather than simply miss. closePoll and
+// the requirement setters stay off the list — they are moderation-shaped, and nothing the
+// trial exists to make free.
 export const GASLESS_POLL_BUCKETS = {
   vote: 'poll',
+  createPoll: 'pollCreate',
 }
 
 // ContentType.Repost in the Hup contract, mirrored here because this file must stay

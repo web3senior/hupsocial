@@ -1,0 +1,40 @@
+.page {
+  min-height: 85svh;
+  padding-bottom: 4rem;
+
+  &__container {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    min-width: 0;
+    padding: 1.25rem;
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--page-border-radius);
+
+    @media (max-width: 600px) {
+      padding: 1rem;
+      border: none;
+      border-radius: 0;
+    }
+  }
+
+  &__header {
+    padding-bottom: 1.5rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  &__title {
+    margin: 0 0 0.5rem;
+    font-size: clamp(1.25rem, 2.5vw, 1.75rem);
+    letter-spacing: -0.035em;
+  }
+
+  &__lead {
+    max-width: 60ch;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    line-height: 1.6;
+  }
+}

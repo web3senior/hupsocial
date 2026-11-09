@@ -1,0 +1,47 @@
+.page {
+  // PageTitle's spacer already clears Hup's fixed header
+  padding: 1rem clamp(0.75rem, 2vw, 1.25rem) 4rem;
+
+  &__container {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+  }
+
+  &__unlock {
+    align-self: flex-start;
+    padding: 0.75rem 1rem;
+    border: none;
+    border-radius: 12px;
+    background-color: var(--brand);
+    color: var(--foreground);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
+
+  &__head {
+    p {
+      max-width: 46rem;
+      margin: 0;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  &__warning {
+    padding: 0.75rem 1rem;
+    border: 1px solid color-mix(in srgb, var(--brand) 35%, transparent);
+    border-radius: 14px;
+    background: var(--brand-soft);
+  }
+}

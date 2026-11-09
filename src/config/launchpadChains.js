@@ -164,6 +164,8 @@ const MAINNET_CHAINS = {
     rpc: ['https://bsc-rpc.publicnode.com', 'https://bsc-dataseed.bnbchain.org'],
     explorer: 'https://bscscan.com',
     iconUrl: iconUrl(bsc),
+    // DefiLlama's key for the gas coin's USD price: it is not ETH here (config/launchpadStocks.js)
+    nativePriceKey: 'coingecko:binancecoin',
     primaryColor: '#F0B90B',
     // Fast finality within seconds: CCIP's own processing dominates; estimates, to measure before launch
     // Final within seconds: a fast move would gain nothing, so none is offered
@@ -188,6 +190,8 @@ const MAINNET_CHAINS = {
     rpc: ['https://avalanche-c-chain-rpc.publicnode.com', 'https://api.avax.network/ext/bc/C/rpc'],
     explorer: 'https://snowscan.xyz',
     iconUrl: iconUrl(avalanche),
+    // DefiLlama's key for the gas coin's USD price: it is not ETH here (config/launchpadStocks.js)
+    nativePriceKey: 'coingecko:avalanche-2',
     primaryColor: '#E84142',
     // Final in about a second: CCIP's own processing dominates; estimates, to measure before launch
     // Final within seconds: a fast move would gain nothing, so none is offered
@@ -212,6 +216,8 @@ const MAINNET_CHAINS = {
     rpc: ['https://rpc.monad.xyz', 'https://monad-mainnet-rpc.publicnode.com'],
     explorer: 'https://monadscan.com',
     iconUrl: iconUrl(monad),
+    // DefiLlama's key for the gas coin's USD price: it is not ETH here (config/launchpadStocks.js)
+    nativePriceKey: 'coingecko:monad',
     primaryColor: '#836EF9',
     // Final within a second or two: CCIP's own processing dominates; estimates, to measure before launch
     // Final within seconds: a fast move would gain nothing, so none is offered
@@ -283,9 +289,7 @@ export const SHARED = {
   // the address carries Uniswap's beforeInitialize flag (lib/launchpad/protocol.js factorySalt):
   // CreateX lets only that deployer use it, on any chain. The label is only a salt, never a
   // release number (every contract is version 1.0.0); a new one gives a new factory address.
-  // hup-launchpad-2: coins list their own chains, and an admin can add chains for new coins.
-  // hup-launchpad-3: every chain of a coin launches inside one window, or never.
-  factoryLabel: 'hup-launchpad-3',
+  factoryLabel: 'hup-launchpad-7',
 }
 
 // What the factory is deployed with (IHupLaunchpad.Settings), fixed for good once it is: the
@@ -298,17 +302,16 @@ export const LAUNCH_SETTINGS = {
   tickSpacing: 200,
   // Hup's share of every trading fee; the creator earns the rest
   protocolShareBps: 2_000,
-  // The creator's opening buy is capped at 1% of each chain's own market
-  maxOpeningBuyBps: 100,
-  // A presale's pot buys at most 10% of each chain's own market, and stays open 30 days at most
-  maxPresaleBps: 1_000,
-  maxPresaleSeconds: 30 * 24 * 3600,
+  // The creator's opening buy is capped at 5% of each chain's own market
+  maxOpeningBuyBps: 500,
   // Every chain of a coin launches within one day of its launchBy, or never: a chain still missing
   // when the window closes stays out, so no chain can open later at a stale price
   launchWindowSeconds: 24 * 3600,
-  // Each CCIP bucket holds 5% of the worldwide supply, refilled in an hour; fast transfers 1%
-  rateLimitBps: 500,
-  fastRateLimitBps: 100,
+  // Each CCIP bucket holds 10% of the worldwide supply, refilled in an hour; fast transfers 3%.
+  // Read a coin's real limits from its pool (lib/launchpad/market.js readBridgeLimits), never from
+  // these: a coin keeps the limits its factory launched it with
+  rateLimitBps: 1_000,
+  fastRateLimitBps: 300,
   rateLimitRefillSeconds: 3_600,
   // What a fast move may wait for instead of finality (Chainlink's FinalityCodec): the `safe` head,
   // or at least 10 blocks. Chainlink's lanes take only block depths today; `safe` is kept for when

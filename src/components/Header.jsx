@@ -20,6 +20,7 @@ import styles from './Header.module.scss'
 const DESKTOP_QUERY = '(min-width: 768px)'
 // /networks/{networkId}/{postId}, the post page — not the network list or a network's own page
 const POST_ROUTE = /^\/networks\/[^/]+\/[^/]+\/?$/
+const COIN_ROUTE = /^\/launchpad\/0x[a-fA-F0-9]{40}\/?$/
 
 // The page's bordered shell: the first wide container in <main> that draws a side border
 // An explicit shell avoids selecting a nested card whose border changes when marked.
@@ -119,7 +120,7 @@ export default function Header() {
   // containers, clearing the aside the same way. With a measured shell it sits over that shell
   // instead.
   const titleBar = hasTitle && (
-    <div className={clsx(styles.header__bar, cell && styles['header__bar--cell'])} style={cellStyle || undefined}>
+    <div className={clsx(styles.header__bar, cell && styles['header__bar--cell'], COIN_ROUTE.test(pathname ?? '') && styles['header__bar--borderless'])} style={cellStyle || undefined}>
       <div className={clsx('__container', styles.header__inner)} data-width={cell ? undefined : width || undefined}>
         {back && <BackLink href={back.href} label={back.label} className={styles.back} />}
         {title && (

@@ -4,7 +4,7 @@
  * instead of config/wagmi, which constructs wallet connectors on evaluation.
  */
 
-import { arbitrum, avalanche, base, baseSepolia, bsc, celo, hedera, lukso, mainnet, monad, polygon, soneium } from 'wagmi/chains'
+import { arbitrum, avalanche, base, baseSepolia, bsc, celo, hedera, hyperEvm, lukso, mainnet, monad, polygon, soneium } from 'wagmi/chains'
 import { defineChain } from 'viem'
 
 soneium.name = 'Soneium'
@@ -81,6 +81,11 @@ arbitrum.rpcUrls = {
 }
 celo.rpcUrls = { ...celo.rpcUrls, default: { http: ['https://celo-rpc.publicnode.com', ...celo.rpcUrls.default.http] } }
 soneium.rpcUrls = { ...soneium.rpcUrls, default: { http: ['https://soneium-rpc.publicnode.com', ...soneium.rpcUrls.default.http] } }
+// The official HyperEVM endpoint caps each IP at 100 requests a minute; it stays last
+hyperEvm.rpcUrls = {
+  ...hyperEvm.rpcUrls,
+  default: { http: ['https://hyperliquid-rpc.publicnode.com', 'https://hyperliquid.drpc.org', ...hyperEvm.rpcUrls.default.http] },
+}
 polygon.rpcUrls = { ...polygon.rpcUrls, default: { http: ['https://polygon-bor-rpc.publicnode.com', 'https://polygon.drpc.org', ...polygon.rpcUrls.default.http] } }
 avalanche.rpcUrls = { ...avalanche.rpcUrls, default: { http: ['https://avalanche-c-chain-rpc.publicnode.com', ...avalanche.rpcUrls.default.http] } }
 
@@ -106,8 +111,9 @@ export const toEvmNativeUnits = (chainId, amount) => amount / evmNativeScale(cha
 export const fromEvmNativeUnits = (chainId, amount) => amount * evmNativeScale(chainId)
 
 // Drives the wagmi `chains` tuple and server-side RPC lookups. L1s first, then L2s.
-// Hedera joins once its core set is deployed and confirmed at the chain295 addresses below.
-export const appChains = [mainnet, lukso, bsc, polygon, avalanche, monad, arc, /* hedera, */ soneium, arbitrum, base, celo, robinhood, baseSepolia]
+// Hedera and HyperEVM join once their core sets are deployed and confirmed at the chain295 and
+// chain999 addresses below.
+export const appChains = [mainnet, lukso, bsc, polygon, avalanche, monad, arc, /* hedera, */ /* hyperEvm, */ soneium, arbitrum, base, celo, robinhood, baseSepolia]
 
 // ''            — not deployed on that chain.
 // hupForwarder  — only where Hup core trusts a different forwarder than `forwarder`.
@@ -141,7 +147,7 @@ export const CONTRACTS = {
     tasks: '',
     premium: '',
     drops: '',
-    splits: '',
+    splits: '0x0e12F47E8EE3488343A68bb792C89c934c428349',
     nativeGate: '',
     univ3Router: '0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45',
     univ3Quoter: '0x61fFE014bA17989E743c5F6cB21bF9697530B21e',
@@ -390,7 +396,6 @@ export const CONTRACTS = {
   //   predict: '0x15C42Cf47D0Fe1D5314A91E5B23da35c72b129D9',
   //   apps: '0x16D02878DEA645209D64e1AC2b22131C7ee128FB',
   //   miner: '0x859F3cC26446f39Bc68DBA31197824f05716465D',
-  //   launch: '0x5AAd99c0b7865C6e178Ec77e841Da1bDFaEccC72',
   // },
   chain42161: {
     name: 'arbitrum',
@@ -412,7 +417,7 @@ export const CONTRACTS = {
     tasks: '',
     premium: '',
     drops: '',
-    splits: '',
+    splits: '0x0e12F47E8EE3488343A68bb792C89c934c428349',
     nativeGate: '',
     univ3Router: '0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45',
     univ3Quoter: '0x61fFE014bA17989E743c5F6cB21bF9697530B21e',
@@ -445,7 +450,6 @@ export const CONTRACTS = {
     drops: '',
     splits: '',
     nativeGate: '',
-    launch: '',
     univ3Router: '',
     univ3Quoter: '',
     wnative: '0x4200000000000000000000000000000000000006',
@@ -537,6 +541,33 @@ export const CONTRACTS = {
     univ3Router: '',
     univ3Quoter: '',
   },
+  // PREDICTED CREATE2 addresses under the default salt, as for Polygon — core set only. Confirm each
+  // has code before enabling HyperEVM in appChains. No LSP26 and no Uniswap on HyperEVM.
+  chain999: {
+    name: 'hyperevm',
+    forwarder: '0x218D9A09134365B843777198ed211a7290bC8596',
+    forwarderName: 'HupChatForwarder',
+    hup: '0xD7Cc29e9DbE744dbA5978A47ffa886258410d1A2',
+    status: '0xC09FbaA0aDF928d0Ff41D28c74b3b57Eb9cF27b5',
+    followerSystem: '',
+    community: '',
+    sell: '',
+    tipper: '0xfECd93B665518AA84D41fDbD9ECe92E8CbA1906b',
+    trade: '',
+    offers: '',
+    events: '',
+    predict: '',
+    apps: '',
+    polls: '0x5FFb711AD7d061a501a711b3A9E1795daf0c2b5F',
+    fund: '',
+    tasks: '',
+    premium: '',
+    drops: '',
+    splits: '',
+    nativeGate: '',
+    univ3Router: '',
+    univ3Quoter: '',
+  },
   chain5042: {
     name: 'arc',
     forwarder: '0xc407722d150c8a65e890096869f8015D90a89EfD',
@@ -568,13 +599,6 @@ export const CONTRACTS = {
     // WETH9 binding for it and WRAP_ETH reverts.
     wnative: '0x3600000000000000000000000000000000000000',
     nativeIsErc20: true,
-    // The Arco launchpad's factory (the app never launches anything — this is read-only, for
-    // resolving a launch's pool key). Its pools carry ArcoOracleHook, which the hookless probe
-    // in lib/uniswap-v4.js will never find, so the key is taken from the factory's own
-    // constants instead: hook(), TICK_SPACING(), LAUNCH_FEE() and the launch's quote asset.
-    // Verified 2026-09-18: rebuilding the key that way reproduces the stored poolId of
-    // launches 1, 2 and 3 exactly.
-    arcoLaunch: '0xE998A15234aF788152254E8F75e04009e945F569',
     // Uniswap's v4 deployment on Arc, every address probed onchain 2026-09-18
     univ4Router: '0x4fcA4a51Ab4F23A7447b3284fBd7D73289A89Fb1',
     // A newer periphery build: its swap params carry minHopPriceX36 (lib/uniswap-v4.js)

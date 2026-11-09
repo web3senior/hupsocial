@@ -1,0 +1,278 @@
+// Comments under a coin: a borderless card on --card like the panels above it, the box to write
+// in a well, each comment a face beside its text, replies indented one level
+.comments {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+  padding: 0;
+
+  &__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 0;
+    color: var(--foreground);
+    font-size: 1.0625rem;
+    font-weight: 600;
+  }
+
+  &__count {
+    padding: 0.05rem 0.5rem;
+    border-radius: 999px;
+    background-color: var(--card-well);
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__loading {
+    height: 120px;
+    border-radius: 14px;
+  }
+}
+
+// Not signed in: one line and the button that fixes it
+.gate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.8rem 0.9rem;
+  border-radius: 14px;
+  background-color: var(--card-well);
+  color: var(--text-muted);
+  font-size: 0.875rem;
+
+  &__button {
+    height: 36px;
+    padding: 0 1rem;
+    border: none;
+    border-radius: 999px;
+    background-color: var(--brand);
+    color: var(--on-brand);
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+  }
+}
+
+.composer {
+  display: flex;
+  gap: 0.65rem;
+
+  &--compact {
+    margin-top: 0.5rem;
+  }
+
+  &__box {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    border-radius: 14px;
+    background-color: var(--card-well);
+
+    &:focus-within {
+      outline: 2px solid var(--brand);
+      outline-offset: -2px;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 3.2rem;
+      padding: 0.7rem 0.85rem 0.3rem;
+      border: none;
+      background: transparent;
+      color: var(--foreground);
+      font: inherit;
+      font-size: 0.9rem;
+      line-height: 1.5;
+      resize: vertical;
+
+      &:focus {
+        outline: none;
+      }
+
+      &::placeholder {
+        color: var(--text-muted);
+      }
+    }
+  }
+
+  &__bar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.6rem;
+    padding: 0.35rem 0.5rem 0.5rem;
+  }
+
+  &__count {
+    margin-right: auto;
+    padding-left: 0.35rem;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__send {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 4.5rem;
+    height: 32px;
+    padding: 0 0.9rem;
+    border: none;
+    border-radius: 999px;
+    background-color: var(--brand);
+    color: var(--on-brand);
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.comment {
+  display: flex;
+  gap: 0.65rem;
+  padding: 0.85rem 0;
+  border-top: 1px solid var(--card-well);
+
+  &:first-child {
+    border-top: none;
+    padding-top: 0.25rem;
+  }
+
+  &__main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  &__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+  }
+
+  &__author {
+    color: var(--foreground);
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+
+  &__you {
+    padding: 0 0.4rem;
+    border-radius: 6px;
+    background-color: var(--brand-soft);
+    color: var(--brand-ink);
+    font-size: 0.68rem;
+    font-style: normal;
+    font-weight: 700;
+  }
+
+  &__body {
+    margin: 0;
+    color: var(--foreground);
+    font-size: 0.9rem;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+
+    a {
+      color: var(--brand-ink);
+    }
+  }
+
+  &__actions {
+    display: flex;
+    gap: 0.75rem;
+  }
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--foreground);
+  }
+
+  &--danger:hover {
+    color: var(--status-error);
+  }
+}
+
+// Replies, one level in, under the comment they answer
+.replies {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin: 0.5rem 0 0;
+  padding: 0 0 0 0.75rem;
+  border-left: 2px solid var(--card-well);
+  list-style: none;
+}
+
+.reply {
+  display: flex;
+  gap: 0.55rem;
+}
+
+.more {
+  display: inline-flex;
+  align-self: center;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 1rem;
+  border: none;
+  border-radius: 999px;
+  background-color: var(--card-well);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:disabled {
+    cursor: wait;
+  }
+}

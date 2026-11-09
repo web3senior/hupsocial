@@ -33,6 +33,7 @@ const STATIC_ROUTES = [
   { path: '/articles', priority: 0.9, changeFrequency: 'daily' },
   { path: '/apps', priority: 0.7, changeFrequency: 'daily' },
   { path: '/bazaar', priority: 0.7, changeFrequency: 'daily' },
+  { path: '/launchpad', priority: 0.7, changeFrequency: 'hourly' },
   { path: '/communities', priority: 0.7, changeFrequency: 'daily' },
   { path: '/drops', priority: 0.7, changeFrequency: 'daily' },
   { path: '/events', priority: 0.7, changeFrequency: 'daily' },

@@ -1,0 +1,342 @@
+// Hup coins retain their launch-aware fast transfer and delivery tracking.
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  align-items: start;
+  gap: 1.25rem;
+
+  @container bridge (max-width: 700px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  &__main {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    min-width: 0;
+  }
+
+  &__loading {
+    height: 320px;
+    border-radius: 20px;
+  }
+
+  &__selected {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+    padding: 0.25rem 0.25rem 0.5rem;
+  }
+
+  &__art {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+  }
+
+  &__identity {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+
+    strong,
+    span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    span {
+      color: var(--text-muted);
+      font-size: 0.75rem;
+    }
+  }
+
+  &__coin {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.35rem;
+    color: var(--brand-ink);
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+.cta {
+  padding: 0.45rem 0.9rem;
+  border-radius: 10px;
+  background-color: var(--brand);
+  color: var(--on-brand);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.select {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 1rem;
+  border-radius: 20px;
+  background-color: var(--card);
+
+  &__heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  &__count {
+    padding: 0.2rem 0.5rem;
+    border-radius: 8px;
+    background-color: var(--card-well);
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 1.0625rem;
+    font-weight: 600;
+  }
+
+  &__loading {
+    height: 72px;
+    border-radius: 12px;
+  }
+
+  &__art {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    font-size: 0.8rem;
+  }
+
+  &__name {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+
+    strong {
+      overflow: hidden;
+      font-size: 0.95rem;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    span {
+      overflow: hidden;
+      color: var(--text-muted);
+      font-size: 0.78rem;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  &__search {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.75rem;
+    border-radius: 12px;
+    background-color: var(--card-well);
+    color: var(--text-muted);
+
+    &:focus-within {
+      outline: 2px solid var(--brand);
+      outline-offset: 2px;
+    }
+
+    input {
+      flex: 1;
+      min-width: 0;
+      border: none;
+      background: transparent;
+      color: var(--foreground);
+      font: inherit;
+      font-size: 0.875rem;
+
+      &:focus {
+        outline: none;
+      }
+    }
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    max-height: 320px;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    list-style: none;
+
+    @container bridge (max-width: 700px) {
+      max-height: 192px;
+    }
+  }
+
+  &__option {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    width: 100%;
+    padding: 0.5rem 0.6rem;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--foreground);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+      background-color: var(--hover);
+    }
+
+    &--active {
+      background-color: var(--card-well);
+      border-color: color-mix(in srgb, var(--brand) 45%, transparent);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--brand);
+      outline-offset: -2px;
+    }
+
+    > svg {
+      margin-left: auto;
+    }
+  }
+
+  &__none {
+    padding: 0.75rem;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+  }
+}
+
+.recent {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 1.1rem 1.25rem;
+  border-radius: 20px;
+  background-color: var(--card);
+
+  &__title {
+    margin: 0;
+    color: var(--foreground);
+    font-size: 1.0625rem;
+    font-weight: 600;
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.6rem 0;
+    border-top: 1px solid var(--card-well);
+    font-size: 0.85rem;
+
+    &:first-child {
+      border-top: none;
+    }
+  }
+
+  &__route {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    color: var(--text-muted);
+
+    img {
+      border-radius: 4px;
+    }
+  }
+
+  &__amount {
+    overflow: hidden;
+    color: var(--foreground);
+    font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__status {
+    color: var(--text-muted);
+    font-weight: 600;
+    white-space: nowrap;
+
+    &--delivered {
+      color: var(--status-success);
+    }
+
+    &--failed {
+      color: var(--status-error);
+    }
+  }
+
+  &__when {
+    color: var(--text-muted);
+    font-weight: 400;
+  }
+
+  &__track {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    color: var(--chainlink-ink);
+    font-weight: 600;
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  @container bridge (max-width: 480px) {
+    &__row {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 0.5rem;
+    }
+
+    &__status {
+      grid-column: 2;
+      grid-row: 2;
+      white-space: normal;
+    }
+
+    &__track {
+      grid-column: 3;
+      grid-row: 1 / 3;
+    }
+  }
+}

@@ -1,0 +1,148 @@
+.directory {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-width: 0;
+
+  &__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0;
+    color: var(--foreground);
+    font-size: 1.25rem;
+    font-weight: 700;
+  }
+
+  &__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+  }
+
+  &__sorts {
+    display: flex;
+    gap: 0.4rem;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  &__sort {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0.4rem;
+    height: 38px;
+    padding: 0 1rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background-color: transparent;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease;
+
+    &:hover {
+      color: var(--foreground);
+    }
+
+    &--active {
+      background-color: var(--hover);
+      color: var(--foreground);
+    }
+  }
+
+  &__tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  // The grid/list toggle at the chain select's 38px, so the two read as one row of controls.
+  // [data-size] matches SegmentedControl's own size rule, which this has to outrank.
+  &__tools &__view[data-size] {
+    --segmented-height: 38px;
+  }
+}
+
+// The chain filter: a pill trigger like the sort tabs, opening a list of chains
+.select {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 38px;
+  padding: 0 0.85rem 0 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background-color: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover {
+    background-color: var(--hover);
+  }
+
+  img {
+    border-radius: 4px;
+  }
+
+  svg:last-child {
+    color: var(--text-muted);
+  }
+
+  &__panel {
+    min-width: 220px;
+    padding: 0.35rem;
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__option {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    width: 100%;
+    padding: 0.55rem 0.65rem;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--foreground);
+    font: inherit;
+    font-size: 0.875rem;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+      background-color: var(--hover);
+    }
+
+    span {
+      flex: 1;
+    }
+
+    img {
+      border-radius: 4px;
+    }
+
+    &--active {
+      font-weight: 600;
+    }
+  }
+}

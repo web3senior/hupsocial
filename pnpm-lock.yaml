@@ -223,6 +223,9 @@ importers:
       '@foundry-rs/anvil-win32-amd64':
         specifier: 1.7.1
         version: 1.7.1
+      '@foundry-rs/forge-win32-amd64':
+        specifier: 1.7.1
+        version: 1.7.1
 
 packages:
 
@@ -479,6 +482,12 @@ packages:
     os: [win32]
     hasBin: true
 
+  '@foundry-rs/forge-win32-amd64@1.7.1':
+    resolution: {integrity: sha512-WK+gWWlWYpgrsrKcle4hzV5k5TPoVE8acsnNnmckQhvcbcZBG2VukpkqFCJgOpPX1xuSYtskHTIhJbCx1w854w==}
+    engines: {node: '>=20'}
+    cpu: [x64]
+    os: [win32]
+    hasBin: true
 
   '@gemini-wallet/core@0.3.2':
     resolution: {integrity: sha512-Z4aHi3ECFf5oWYWM3F1rW83GJfB9OvhBYPTmb5q+VyK3uvzvS48lwo+jwh2eOoCRWEuT/crpb9Vwp2QaS5JqgQ==}
@@ -5377,6 +5386,8 @@ snapshots:
   '@foundry-rs/anvil-win32-amd64@1.7.1':
     optional: true
 
+  '@foundry-rs/forge-win32-amd64@1.7.1':
+    optional: true
 
   '@gemini-wallet/core@0.3.2(supports-color@7.2.0)(viem@2.53.1(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@6.0.6)(zod@4.4.3))':
     dependencies:

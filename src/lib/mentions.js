@@ -26,6 +26,9 @@ export const mentionLabel = (name, address) => {
   return clean ||`${address.slice(0, 6)}…${address.slice(-4)}`
 }
 
+/** Text with every mention link reduced to its `@Name`, for places that show plain text. */
+export const mentionsAsText = (text) => String(text ?? '').replace(MENTION_LINK_PATTERN, '@$1')
+
 /** Markdown for one mention, or '' when the address is not a wallet. */
 export const mentionMarkdown = (name, address) => {
   let checksummed

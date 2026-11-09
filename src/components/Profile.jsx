@@ -26,7 +26,7 @@ import { CaretRightIcon, UsersThreeIcon } from '@phosphor-icons/react'
 import UPlogo from '@/../public/up.png'
 import styles from './Profile.module.scss'
 
-export default function Profile({ creator, createdAt, networkId, variant = 'full', size = 32, hoverCard = true, fingerprint = true, linkBox = false, onNavigate, className, fallback, tag = null, community = null, showAddress = true }) {
+export default function Profile({ creator, createdAt, networkId, variant = 'full', size = 32, hoverCard = true, imageCard = false, fingerprint = true, linkBox = false, onNavigate, className, fallback, tag = null, community = null, showAddress = true }) {
   const router = useRouter()
   // `fallback` is the name and picture a post row already carries (profileFallbackFromRow):
   // the byline paints with it at once and the fetched profile replaces it
@@ -169,8 +169,21 @@ export default function Profile({ creator, createdAt, networkId, variant = 'full
 
   return (
     <Container {...containerProps} className={clsx(styles.profile, linkBox && styles['profile--linked'], 'flex', className)} style={avatarBox}>
-      {/* Only the name opens the card; the picture always links straight to the profile */}
-      {linkBox ? <span className={styles.imageWrapper}>{picture}</span> : (
+      {/* Only the name opens the card, and the picture links straight to the profile; `imageCard`
+          lets a face shown alone (a coin card's creator) open the card too */}
+      {linkBox ? <span className={styles.imageWrapper}>{picture}</span> : imageCard && variant === 'imageOnly' ? withCard(
+        <Link
+          href={profileHref}
+          prefetch={false}
+          className={styles.imageWrapper}
+          onClick={(e) => e.stopPropagation()}
+          onMouseEnter={() => creator && router.prefetch(profileHref)}
+          onFocus={() => creator && router.prefetch(profileHref)}
+          aria-label={`Open the profile of ${profile.name}`}
+        >
+          {picture}
+        </Link>,
+      ) : (
         <Link
           href={profileHref}
           prefetch={false}

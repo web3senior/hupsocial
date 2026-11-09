@@ -25,6 +25,15 @@
     margin-bottom: 1.25rem;
   }
 
+  &__content {
+    transition: opacity 0.2s ease;
+
+    &--stale {
+      opacity: 0.55;
+      pointer-events: none;
+    }
+  }
+
   &__headerTitle {
     margin: 0;
     font-size: 1.1rem;

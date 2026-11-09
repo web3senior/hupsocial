@@ -1,0 +1,123 @@
+.ticker {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-block: 1px solid var(--border);
+
+  @media (max-width: 600px) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  &__tabs {
+    display: flex;
+    flex-shrink: 0;
+    gap: 0.2rem;
+    padding: 0.35rem;
+
+    button {
+      padding: 0.4rem 0.55rem;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--text-muted);
+      font: inherit;
+      font-size: 0.75rem;
+      white-space: nowrap;
+      cursor: pointer;
+
+      &[aria-pressed='true'] {
+        background-color: var(--card-pill);
+        color: var(--foreground);
+      }
+    }
+  }
+
+  &__scroll {
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: thin;
+  }
+
+  &__stat,
+  &__empty {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+  }
+
+  &__empty {
+    margin: 0;
+    padding: 0.5rem 0.85rem;
+  }
+
+  &__list {
+    display: flex;
+    align-items: center;
+    width: max-content;
+    margin: 0;
+    padding: 0.5rem 0;
+    list-style: none;
+  }
+
+  &__item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding-inline: 0.85rem;
+    border-inline-end: 1px solid var(--border);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    white-space: nowrap;
+
+    &:last-child {
+      border-inline-end: none;
+    }
+  }
+
+  &__coin {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: var(--foreground);
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  &__art {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    overflow: hidden;
+    border-radius: 50%;
+    background-color: var(--card-pill);
+    font-size: 0.6rem;
+  }
+
+  &__trader {
+    max-width: 9rem;
+  }
+
+  &__amount {
+    font-variant-numeric: tabular-nums;
+    text-decoration: none;
+
+    &--buy {
+      color: var(--status-success, #22c55e);
+    }
+
+    &--sell {
+      color: var(--status-error, #ef4444);
+    }
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}

@@ -1,0 +1,398 @@
+.composer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
+  align-items: start;
+  gap: clamp(1.25rem, 3vw, 2.5rem);
+
+  @media (max-width: 900px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  &__form {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-width: 0;
+  }
+
+  // Sticky panel is a child of the grid item, never the grid item itself (Chrome)
+  &__aside {
+    min-width: 0;
+    height: 100%;
+  }
+
+  &__notice {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0.75rem 1rem;
+    border: 1px solid color-mix(in srgb, var(--status-warning) 45%, transparent);
+    border-radius: 14px;
+    background-color: color-mix(in srgb, var(--status-warning) 10%, transparent);
+    color: var(--foreground);
+    font-size: 0.875rem;
+  }
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background-color: var(--surface);
+
+  &__title {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin: 0;
+    color: var(--foreground);
+    font-size: 1.0625rem;
+    font-weight: 600;
+  }
+
+  &__lead {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.875rem;
+  }
+
+  &__row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 0.75rem;
+  }
+
+  &__missing {
+    margin: 0;
+    color: var(--status-warning);
+    font-size: 0.875rem;
+  }
+
+  // One chain's pair picker: its name, the choices, then what the choice means
+  &__pair {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  &__pairChain {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: var(--foreground);
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
+}
+
+// The chosen stock under a chain's pair picker: company and price, then its contract
+.stock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+
+  &__name {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.4rem;
+  }
+
+  &__price {
+    color: var(--foreground);
+    font-size: 0.75rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__contract {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.15rem;
+    min-width: 0;
+  }
+
+  &__address {
+    margin-right: 0.2rem;
+    font-size: 0.75rem;
+  }
+
+  &__action {
+    display: inline-grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: none;
+    color: var(--text-muted);
+    cursor: pointer;
+
+    &:hover {
+      background: var(--card-well);
+      color: var(--foreground);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--brand);
+      outline-offset: 1px;
+    }
+  }
+}
+
+.done {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+
+  &__link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: var(--brand-ink);
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  &__reset {
+    border: 0;
+    background: none;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.875rem;
+    cursor: pointer;
+  }
+}
+
+.preview {
+  position: sticky;
+  top: calc(var(--header-height) + 1rem);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.25rem;
+  border: 1px solid color-mix(in srgb, var(--brand) 35%, var(--border));
+  border-radius: 20px;
+  background-color: var(--surface);
+  box-shadow: 0 0 0 6px var(--brand-soft);
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+
+    div {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    strong {
+      overflow: hidden;
+      color: var(--foreground);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    span {
+      color: var(--text-muted);
+      font-size: 0.8125rem;
+    }
+  }
+
+  &__avatar {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    overflow: hidden;
+    border-radius: 14px;
+    background-color: var(--brand);
+    color: var(--on-brand);
+    font-weight: 700;
+    text-transform: uppercase;
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+
+  &__rows {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin: 0;
+
+    dt {
+      color: var(--text-muted);
+      font-size: 0.75rem;
+    }
+
+    dd {
+      margin: 0.15rem 0 0;
+      color: var(--foreground);
+      font-size: 0.875rem;
+    }
+
+    code {
+      font-family: var(--font-geist-mono), monospace;
+      font-size: 0.75rem;
+      word-break: break-all;
+    }
+  }
+
+  &__prices {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin: 0.5rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__price {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+  }
+
+  &__network {
+    color: var(--text-muted);
+  }
+
+  &__amount {
+    margin-inline-start: auto;
+    overflow-wrap: anywhere;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__mark {
+    padding: 0 0.1em;
+    border-radius: 3px;
+    background: var(--brand-soft);
+    color: var(--brand-ink);
+    font-weight: 600;
+  }
+}
+
+.composer__placeholder {
+  height: 640px;
+  border-radius: 20px;
+}
+
+.advanced {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1rem;
+
+  > .section + .section {
+    margin-block-start: 1rem;
+  }
+
+  &__summary {
+    cursor: pointer;
+    font-weight: 600;
+    padding-bottom: 1rem;
+  }
+}
+
+// The coin's chains: every chain, one checkbox each, two columns where there is room
+.chain-picker {
+  &__list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 0.25rem 0.75rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+
+  &__legend {
+    grid-column: 1 / -1;
+    padding: 0 0 0.35rem;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  &__option {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.45rem 0.5rem;
+    border-radius: calc(var(--global-border-radius) / 1.5);
+    color: var(--text-muted);
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--brand-soft);
+    }
+
+    input {
+      margin: 0;
+      accent-color: var(--brand);
+      cursor: inherit;
+    }
+
+    img {
+      border-radius: 50%;
+    }
+
+    small {
+      margin-left: auto;
+      font-size: 0.7rem;
+      font-weight: 500;
+      color: var(--status-warning);
+    }
+
+    &--on {
+      color: var(--foreground);
+    }
+
+    &:has(input:disabled) {
+      cursor: not-allowed;
+    }
+  }
+
+  &__name {
+    flex: 1;
+  }
+
+  &__shortcut {
+    grid-column: 1 / -1;
+    justify-self: start;
+    padding: 0.35rem 0.5rem;
+    border: 0;
+    background: transparent;
+    color: var(--brand);
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+
+    &:disabled {
+      cursor: not-allowed;
+      opacity: 0.6;
+    }
+  }
+}

@@ -1,0 +1,589 @@
+// The trade ticket. Flat: wells
+// and tracks (--card-well) on the card (--card), no borders
+.ticket {
+  font-size: 0.875rem;
+  line-height: 1.4;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1rem;
+  border-radius: 20px;
+  background-color: var(--card);
+
+  &__header {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 0;
+    color: var(--foreground);
+    font-size: 0.875rem;
+
+    h2 {
+      margin: 0;
+      font-size: inherit;
+      font-weight: 700;
+    }
+  }
+
+  &__chains,
+  &__tabs {
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    gap: 0.2rem;
+    padding: 0.2rem;
+    border-radius: 999px;
+    background-color: var(--card-well);
+
+    button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.35rem;
+      padding: 0.5rem;
+      border: none;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--text-muted);
+      font: inherit;
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+
+      &[aria-selected='true'],
+      &[aria-checked='true'] {
+        background-color: var(--card-pill);
+        color: var(--foreground);
+      }
+    }
+
+    img {
+      border-radius: 50%;
+    }
+  }
+
+  &__field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding: 0.85rem 0.9rem;
+    border-radius: 16px;
+    background-color: var(--card-well);
+
+    &--error {
+      outline: 1px solid var(--status-error);
+    }
+  }
+
+  &__fieldLabel {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    color: var(--text-muted);
+    font-size: 0.875rem;
+  }
+
+  &__fieldRow {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+
+  &__amount {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--foreground);
+    font: inherit;
+    font-size: 1.25rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+
+    &::placeholder {
+      color: var(--text-muted);
+    }
+
+    &:focus {
+      outline: none;
+    }
+  }
+
+  &__denom {
+    flex-shrink: 0;
+    padding: 0.4rem 0.75rem;
+    border-radius: 999px;
+    background-color: var(--card-pill);
+    color: var(--foreground);
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
+  &__link {
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--brand-ink);
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  &__terms {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    margin: 0;
+    font-size: 0.875rem;
+
+    > div {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+
+    dt {
+      color: var(--text-muted);
+    }
+
+    dd {
+      margin: 0;
+      color: var(--foreground);
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+    }
+
+    small {
+      color: var(--text-muted);
+    }
+  }
+
+  &__chain {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+
+    img {
+      border-radius: 50%;
+    }
+  }
+
+  &__submit {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 52px;
+    padding: 0.85rem 1rem;
+    border: none;
+    border-radius: 14px;
+    background-color: var(--brand);
+    color: var(--on-brand);
+    font: inherit;
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      opacity: 0.9;
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+
+  &__note {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.875rem;
+
+    &--warn {
+      color: var(--status-warning);
+    }
+  }
+
+  // Buy / Sell with the slippage settings beside it
+  &__sideRow {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+
+    > :first-child {
+      flex: 1;
+    }
+  }
+
+  &__gear {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: none;
+    border-radius: 999px;
+    background-color: var(--card-well);
+    color: var(--text-muted);
+    cursor: pointer;
+
+    &:hover {
+      color: var(--foreground);
+    }
+  }
+
+  &__settings {
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 230px;
+
+    &:global(:popover-open) {
+      display: flex !important;
+    }
+  }
+
+  &__settingsTitle {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  &__prefix {
+    color: var(--text-muted);
+    font-size: 1.25rem;
+    font-weight: 600;
+  }
+
+  // The spend in another unit, beside and below the amount
+  &__hint {
+    flex-shrink: 0;
+    max-width: 40%;
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__below {
+    margin: -0.4rem 0 0;
+    padding: 0 0.25rem;
+    color: var(--text-muted);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__unit {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.4rem 0.7rem;
+    border: none;
+    border-radius: 999px;
+    background-color: var(--card-pill);
+    color: var(--foreground);
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  &__percents {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.4rem;
+
+    button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.35rem;
+      padding: 0.55rem;
+      border: none;
+      border-radius: 12px;
+      background-color: var(--card-well);
+      color: var(--foreground);
+      font: inherit;
+      font-size: 0.875rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+
+      &:hover:not(:disabled) {
+        background-color: var(--card-pill);
+      }
+
+      &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+    }
+  }
+
+  &__balance {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin: 0;
+    color: var(--foreground);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+
+    small {
+      margin-left: 0.25rem;
+      color: var(--text-muted);
+    }
+  }
+
+  &__instant {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  &__instantAmount {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    min-width: 0;
+    min-height: 36px;
+    padding: 0.5rem 0.3rem;
+    border: none;
+    border-radius: 8px;
+    background-color: color-mix(in srgb, var(--up) 12%, transparent);
+    color: var(--up);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+
+    &--sell {
+      background-color: color-mix(in srgb, var(--down) 12%, transparent);
+      color: var(--down);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
+
+  &__editPresets {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 36px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+
+  &__presetEditor {
+    form {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      font-size: 0.8125rem;
+    }
+
+    label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+
+    input {
+      width: 6rem;
+      padding: 0.4rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background-color: var(--card-well);
+      color: var(--foreground);
+      font: inherit;
+    }
+
+    button {
+      padding: 0.5rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background-color: var(--card-pill);
+      color: var(--foreground);
+      font: inherit;
+      cursor: pointer;
+    }
+  }
+
+  // A heavy price impact: beats the terms' own ink by specificity
+  &__terms &__warn {
+    color: var(--status-error);
+  }
+
+  // The connected wallet's own holding and profit, at the foot of the ticket
+  &__position {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    margin-top: 0.25rem;
+    padding-top: 0.9rem;
+    border-top: 1px solid var(--border);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__positionRow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+
+  &__positionLabel {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+  }
+
+  &__positionValue {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.45rem;
+    min-width: 0;
+    color: var(--foreground);
+    font-size: 1.125rem;
+    font-weight: 700;
+
+    small {
+      font-size: 0.8125rem;
+      font-weight: 600;
+    }
+  }
+
+  &__holding {
+    padding: 0.15rem 0.5rem;
+    border-radius: 6px;
+    background-color: var(--card-well);
+    color: var(--foreground);
+    font-size: 0.75rem;
+    font-weight: 600;
+
+    &--closed {
+      color: var(--text-muted);
+    }
+  }
+
+  &__profit--up {
+    color: var(--up);
+  }
+
+  &__profit--down {
+    color: var(--status-error);
+  }
+
+  &__positionMeta {
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+
+    b {
+      color: var(--foreground);
+      font-weight: 600;
+    }
+
+    // The all-chains profit keeps its colour over the row's own ink
+    b.ticket__profit--up {
+      color: var(--up);
+    }
+
+    b.ticket__profit--down {
+      color: var(--status-error);
+    }
+  }
+
+  &__iconButton,
+  &__ring {
+    display: inline-grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-muted);
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      color: var(--foreground);
+    }
+  }
+
+  &__ring:disabled {
+    cursor: default;
+  }
+
+  // "You'd receive" opens the rest of the trade's terms
+  &__disclosure {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  &__caret {
+    color: var(--text-muted);
+    transition: transform 0.15s ease;
+
+    &--open {
+      transform: rotate(180deg);
+    }
+  }
+
+  // A countdown, not a spinner: the arc empties over one refresh cycle and restarts with the next
+  &__ringTrack,
+  &__ringProgress {
+    fill: none;
+    stroke-width: 2.5;
+  }
+
+  &__ringTrack {
+    stroke: var(--border);
+  }
+
+  &__ringProgress {
+    stroke: currentColor;
+    stroke-dasharray: 100;
+    stroke-linecap: round;
+    transform: rotate(-90deg);
+    transform-origin: center;
+    animation-name: ticket-countdown;
+    animation-timing-function: linear;
+    animation-fill-mode: forwards;
+  }
+}
+
+@keyframes ticket-countdown {
+  from {
+    stroke-dashoffset: 0;
+  }
+
+  to {
+    stroke-dashoffset: 100;
+  }
+}

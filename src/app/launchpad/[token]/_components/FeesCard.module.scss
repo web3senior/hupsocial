@@ -1,0 +1,504 @@
+@mixin button-base {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 36px;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+}
+
+@mixin button-primary {
+  @include button-base;
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+@mixin button-secondary {
+  @include button-base;
+  text-decoration: none;
+  border-color: var(--border);
+  background: transparent;
+  color: var(--foreground);
+}
+
+@mixin button-link {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--brand-ink);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+
+  &:hover:not(:disabled) { text-decoration: underline; }
+  &:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  &:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+}
+
+.fees {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-width: 0;
+
+  &__header {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  &__title {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  &__lede {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    line-height: 1.6;
+  }
+
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+    // Cards in a row share one height, so a longer note on one chain doesn't leave its neighbour short
+    align-items: stretch;
+    gap: 0.75rem;
+  }
+}
+
+.chain {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 0.8125rem;
+
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  &__name {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 0;
+    font-size: 0.9375rem;
+    font-weight: 600;
+
+    img {
+      flex-shrink: 0;
+      border-radius: 50%;
+      object-fit: contain;
+    }
+  }
+
+  &__refresh {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+
+    &:disabled { opacity: 0.5; cursor: default; }
+  }
+
+  &__label {
+    color: var(--text-muted);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  &__hint,
+  &__note {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+
+  &__note { margin: 0; }
+
+  &__hint a {
+    color: inherit;
+    font-family: var(--font-mono);
+  }
+
+  &__destination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.75rem 0.85rem;
+    border-radius: 12px;
+    background: var(--card-well);
+  }
+
+  &__destinationText {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+  }
+
+  &__recipient {
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+
+  &__amount {
+    overflow-wrap: anywhere;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__badge {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.3rem 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text-muted);
+    font-size: 0.6875rem;
+    white-space: nowrap;
+
+    &--locked { color: var(--status-success); }
+  }
+
+  &__update {
+    @include button-secondary;
+    flex-shrink: 0;
+    min-height: 32px;
+    padding: 0.3rem 0.65rem;
+    background: var(--card);
+  }
+
+  &__primary { @include button-primary; }
+  &__secondary { @include button-secondary; }
+  &__link { @include button-link; }
+
+  &__section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    padding: 0.75rem 0.85rem;
+    border-radius: 12px;
+    background: var(--card-well);
+
+    // The last block grows into any spare height, so its border lines up with the neighbouring card's
+    &--wallet {
+      flex: 1;
+      border: 1px solid var(--border);
+      background: transparent;
+    }
+  }
+
+  &__buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+
+    button {
+      flex: 1 1 auto;
+      background: var(--card);
+    }
+  }
+
+  &__walletHeader {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+
+    > :last-child:not(:nth-child(2)) {
+      margin-inline-start: auto;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  &__role {
+    padding: 0.15rem 0.45rem;
+    border-radius: 6px;
+    background: var(--card-well);
+    font-size: 0.6875rem;
+    font-weight: 600;
+  }
+
+  &__claim {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+
+    button {
+      flex-shrink: 0;
+      min-height: 36px;
+      padding: 0.3rem 1.1rem;
+    }
+  }
+
+  &__claimText {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+
+    .chain__amount {
+      font-size: 1.125rem;
+    }
+  }
+
+  &__claimLabel {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+  }
+
+  &__state {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  &__pending {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+  }
+
+  &__loading {
+    height: 180px;
+    border-radius: 12px;
+  }
+}
+
+.split {
+  display: flex;
+  flex-direction: column;
+  font-variant-numeric: tabular-nums;
+
+  &__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+    align-items: baseline;
+    gap: 0.6rem;
+    padding: 0.4rem 0;
+
+    & + & { border-top: 1px solid var(--border); }
+    &:first-child { padding-top: 0; }
+  }
+
+  &__side,
+  &__value {
+    text-align: end;
+    overflow-wrap: anywhere;
+  }
+
+  &__side {
+    font-size: 0.75rem;
+    font-weight: 600;
+
+    small {
+      display: block;
+      color: var(--text-muted);
+      font-size: 0.6875rem;
+      font-weight: 500;
+    }
+  }
+
+  &__name {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+  }
+
+  &__value { font-weight: 600; }
+}
+
+.dialog {
+  flex-direction: column;
+  gap: 0.85rem;
+  width: min(440px, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  padding: 1.1rem;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 0.8125rem;
+
+  &[open] { display: flex; }
+
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  &__title {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+
+    img { border-radius: 50%; }
+  }
+
+  &__close {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+
+    &:hover { background: var(--card-well); }
+  }
+
+  &__note {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    line-height: 1.6;
+  }
+
+  &__options {
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  &__option {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.65rem;
+    padding: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    cursor: pointer;
+
+    &--selected {
+      border-color: var(--brand);
+      background: var(--card-well);
+    }
+  }
+
+  &__radio {
+    margin: 0.2rem 0 0;
+    accent-color: var(--brand);
+  }
+
+  &__optionText {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+
+    strong {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      color: var(--foreground);
+      font-size: 0.8125rem;
+    }
+
+    a { color: var(--brand-ink); }
+  }
+
+  &__address { font-family: var(--font-mono); }
+
+  &__current {
+    padding: 0.1rem 0.4rem;
+    border-radius: 6px;
+    background: var(--card-well);
+    color: var(--text-muted);
+    font-size: 0.6875rem;
+    font-weight: 500;
+  }
+
+  &__warning {
+    margin: 0;
+    padding: 0.6rem 0.75rem;
+    border-radius: 10px;
+    background: var(--card-well);
+    font-size: 0.75rem;
+    line-height: 1.5;
+  }
+
+  &__primary { @include button-primary; }
+  &__secondary { @include button-secondary; }
+  &__link { @include button-link; display: inline; }
+
+  &__lock {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--border);
+  }
+
+  &__confirm {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.75rem;
+    cursor: pointer;
+
+    input { accent-color: var(--brand); }
+  }
+}

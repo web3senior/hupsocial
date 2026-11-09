@@ -1,0 +1,297 @@
+// The trade-page header. The identity block
+// wears no card; the figures each get a tile.
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding-bottom: 1rem;
+
+  &__image {
+    flex-shrink: 0;
+    width: 56px;
+    height: 56px;
+    overflow: hidden;
+    border-radius: 16px;
+    font-size: 1.5rem;
+
+    @media (max-width: 600px) {
+      width: 56px;
+      height: 56px;
+    }
+  }
+
+  &__identity {
+    display: flex;
+    flex: 1 1 14rem;
+    flex-direction: column;
+    gap: 0.35rem;
+    min-width: 0;
+
+    h1 {
+      margin: 0;
+      overflow: hidden;
+      color: var(--foreground);
+      font-size: 1.5rem;
+      font-weight: 600;
+      // Leave room for descenders (g, j, p, q, y) inside the ellipsis clipping box.
+      line-height: 1.35;
+      letter-spacing: -0.02em;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+
+      @media (max-width: 600px) {
+        font-size: 1.5rem;
+      }
+    }
+  }
+
+  // Symbol, contract, venue and creator on one line, separated by rules rather than dots so they
+  // read as distinct facts instead of one run-on sentence
+  &__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.75rem;
+  }
+
+  &__summary {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+    margin: 0;
+    margin-inline-start: auto;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+
+    dt {
+      margin-bottom: 0.35rem;
+      color: var(--text-muted);
+      font-size: 0.75rem;
+    }
+
+    dd {
+      margin: 0;
+      color: var(--foreground);
+      font-size: 1.5rem;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+  }
+
+  &__symbol {
+    color: var(--text-muted);
+    font-weight: 500;
+  }
+
+  &__rule {
+    width: 1px;
+    height: 1.1rem;
+    background-color: var(--border);
+
+    @media (max-width: 600px) {
+      display: none;
+    }
+  }
+
+  &__address {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-inline-start: -0.4rem;
+    padding: 0.15rem 0.4rem;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+      background-color: var(--surface-muted);
+      color: var(--foreground);
+    }
+  }
+
+  &__creator {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: var(--foreground);
+    font-weight: 600;
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  &__wallet {
+    img {
+      flex-shrink: 0;
+      width: 16px;
+      height: 16px;
+      object-fit: contain;
+    }
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.2rem 0.55rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background-color: var(--surface-muted);
+    color: var(--foreground);
+    font: inherit;
+    font-size: var(--font-size-12, 0.75rem);
+    font-weight: 600;
+    line-height: 1.5;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      background-color: var(--card-pill);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
+
+  &__face {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background-color: var(--brand);
+  }
+
+  &__description {
+    margin: 0.15rem 0 0;
+    color: var(--text-muted);
+    font-size: var(--font-size-14, 0.875rem);
+    line-height: 1.5;
+  }
+}
+
+// The Uniswap badge, for both protocols, each mark in its own file
+.badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.7rem 0.2rem 0.55rem;
+  border-radius: 999px;
+  background-color: var(--surface-muted);
+  color: var(--foreground);
+  font-size: var(--font-size-12, 0.75rem);
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+
+  img {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    object-fit: contain;
+  }
+
+  // A pair with no logo of its own: its ticker's first letter on a disc
+  &__mark {
+    display: inline-grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background-color: var(--card-well);
+    color: var(--foreground);
+    font-size: 0.5625rem;
+    font-weight: 700;
+    line-height: 1;
+  }
+}
+
+// Open, not tiled: hairlines between figures. Each draws its divider on its left as a shadow, and the
+// row clips it, so whichever figure starts a wrapped line shows none
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  margin: 0;
+  overflow: hidden;
+  border-top: 1px solid var(--border);
+
+  > div {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    min-width: 0;
+    padding: 0.75rem 0.6rem 0;
+    box-shadow: -1px 0 0 var(--border);
+  }
+
+  dt {
+    color: var(--text-muted);
+    font-size: 0.875rem;
+  }
+
+  dd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.2rem 0.45rem;
+    max-width: 100%;
+    min-width: 0;
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  b {
+    overflow: hidden;
+    color: var(--foreground);
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  em {
+    flex-shrink: 0;
+    font-size: var(--font-size-12);
+    font-style: normal;
+    font-weight: 600;
+  }
+
+  @media (max-width: 600px) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+
+    > div {
+      padding: 0.7rem 0.75rem;
+    }
+
+    b {
+      font-size: 1.15rem;
+    }
+  }
+}
+
+// Direction is the point of these figures; written after .stats b, at its weight, so they win
+b.stats__delta--up,
+em.stats__delta--up {
+  color: var(--up);
+}
+
+b.stats__delta--down,
+em.stats__delta--down {
+  color: var(--down);
+}
+
+.header__aside {
+  flex-shrink: 0;
+  margin-inline-start: auto;
+}

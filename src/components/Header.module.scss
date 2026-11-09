@@ -94,6 +94,10 @@
     }
   }
 
+  &__bar--borderless {
+    border: 0;
+  }
+
   &__inner {
     display: flex;
     align-items: center;

@@ -53,7 +53,6 @@ const NAV_COMPONENTS = {
 // Inline pills a nav item can opt into via `badge` in the store. Colors are theme tokens
 // (Globals.scss defines each pair per theme), so nothing here changes per theme.
 const NAV_BADGES = {
-  beta: { label: 'BETA', background: 'var(--beta-badge-background)', color: 'var(--beta-badge-color)' },
   new: { label: 'NEW', background: 'var(--new-badge-background)', color: 'var(--new-badge-color)' },
   'new-orange': { label: 'NEW', background: 'var(--new-orange-badge-background)', color: 'var(--new-orange-badge-color)' },
 }
@@ -187,7 +186,7 @@ const NavLink = ({ item, isActive, isCompact, showTooltip, unreadCount, onNaviga
   )
 }
 
-export default function Aside({ inLayoutGrid = false }) {
+export default function Aside({ inLayoutGrid = false, hideFloatingActions = false }) {
   const pathname = usePathname()
   const isAgentsPage = isActivePath(pathname, '/agents')
   // Identity follows the active network (hooks/useActiveWallet): profile link, avatar and
@@ -458,7 +457,7 @@ export default function Aside({ inLayoutGrid = false }) {
       {/* The composer must stay outside the drawer that closes when Post is tapped. */}
       {isComponentOpen && <NewPost onClose={() => setIsComponentOpen(false)} />}
 
-      <div className={styles.floatingActions}>
+      {!hideFloatingActions && <div className={styles.floatingActions}>
         {!isAgentsPage && (
           <>
             <Hupi className={styles.floatingActions__button} />
@@ -479,7 +478,7 @@ export default function Aside({ inLayoutGrid = false }) {
         >
           <PlusIcon/>
         </button>
-      </div>
+      </div>}
     </>
   )
 }

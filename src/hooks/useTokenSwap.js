@@ -15,34 +15,26 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { encodeFunctionData, erc20Abi, isAddress, parseAbiItem } from 'viem'
+import { encodeFunctionData, erc20Abi, isAddress } from 'viem'
 import {
   useBalance,
   useReadContract,
   useReadContracts,
   useWaitForTransactionReceipt,
-  useConfig,
   useWriteContract,
 } from 'wagmi'
-import { getPublicClient, readContracts } from 'wagmi/actions'
+import { readContracts } from 'wagmi/actions'
 import { CONTRACTS } from '@/config/contracts'
 import { FEE_TIERS, ROUTER_ADDRESS_THIS, afterFee, clampFeeBps, withSlippage } from '@/lib/uniswap'
-import { V4_PROBE_TIERS, V4_NATIVE, buildV4SwapForKey, launchPoolKey, v4PairKey } from '@/lib/uniswap-v4'
+import { V4_PROBE_TIERS, V4_NATIVE, buildV4SwapForKey, v4PairKey } from '@/lib/uniswap-v4'
 import uniAbi from '@/abis/UniswapV3Periphery.json'
 import v4Abi from '@/abis/UniswapV4.json'
 import sushiAbi from '@/abis/SushiV2Router.json'
-import launchAbi from '@/abis/ArcoLaunch.read.json'
-import { resolveStorageImageUrl } from '@/lib/storageHelper'
 
 const ZERO = '0x0000000000000000000000000000000000000000'
 
 // Every EVM chain this app trades on denominates its native currency in 18 decimals
 const NATIVE_DECIMALS = 18
-
-// The launchpad announces a new token with its metadata CID; nothing else carries the artwork
-const LAUNCH_CREATED_EVENT = parseAbiItem(
-  'event LaunchCreated(uint256 indexed launchId, address indexed creator, address indexed token, bytes32 poolId, address quote, uint256 positionTokenId, string name, string symbol, uint160 sqrtPriceX96, uint16 creatorShareBps, string metadata)',
-)
 
 // 2.5%, matching the tolerance the rest of the app's trading surfaces default to
 export const DEFAULT_SLIPPAGE_BPS = 250
@@ -98,7 +90,7 @@ export const canSwapOn = (chainId) => {
  * fails its slot inside the batch and drops out of the race — nothing has to know in advance
  * which tiers exist.
  */
-const buildCandidates = ({ chainId, venues, buying, token, amountIn, feeBps, launchPool, coinErc20Decimals }) => {
+const buildCandidates = ({ chainId, venues, buying, token, amountIn, feeBps, coinErc20Decimals }) => {
   if (!token || amountIn <= 0n) return []
 
   const { univ3Quoter, univ4Quoters, v2Routers, wnative, nativeIsErc20 } = venues
@@ -121,34 +113,10 @@ const buildCandidates = ({ chainId, venues, buying, token, amountIn, feeBps, lau
   const spendAmount = (face) => (buying ? coinAmountFor(face) : amountIn)
 
   // The faces the chain's coin can appear as in a pool. Normally just the native currency, which
-  // v4 holds as 0x0. On Arc both exist and both are in real use — its launchpad pools quote
-  // against the ERC20 face while other pools quote against native — and since the two are one
-  // balance to the holder, either is spendable. Probing only one would hide half the chain.
+  // v4 holds as 0x0. On Arc both exist and both are in real use — some pools quote against the
+  // ERC20 face while others quote against native — and since the two are one balance to the
+  // holder, either is spendable. Probing only one would hide half the chain.
   const v4Coins = nativeIsErc20 && wnative ? [wnative, V4_NATIVE] : [V4_NATIVE]
-
-  // A launchpad pool is quoted from the key the factory dictates, never probed. It is the only
-  // hooked pool this app will touch, and only because every constant in the key came from the
-  // factory that minted the token — see launchPoolKey.
-  if (launchPool) {
-    // resolveLaunchPool reports the direction of a buy; a sell runs the same pool backwards
-    const zeroForOne = buying ? launchPool.zeroForOne : !launchPool.zeroForOne
-    const exactAmount = spendAmount(launchPool.quote)
-    for (const quoter of univ4Quoters) {
-      list.push({
-        venue: 'launch',
-        poolKey: launchPool.poolKey,
-        zeroForOne,
-        amountIn: exactAmount,
-        contract: {
-          abi: v4Abi.quoter,
-          address: quoter,
-          functionName: 'quoteExactInputSingle',
-          args: [{ poolKey: launchPool.poolKey, zeroForOne, exactAmount, hookData: '0x' }],
-          chainId,
-        },
-      })
-    }
-  }
 
   // v3 speaks WNATIVE on the native leg, so both sides always resolve to ERC20 addresses
   const inAddress = buying ? wnative : token
@@ -229,110 +197,6 @@ const buildCandidates = ({ chainId, venues, buying, token, amountIn, feeBps, lau
   return list
 }
 
-/**
- * The launchpad pool for a token, or null when the token was not launched by the factory this
- * chain names. Every constant comes from the factory, so the hook is known rather than guessed.
- *
- * A launch is only offered when it is priced against the chain's own coin — either the native
- * currency, or the ERC20 face of it on a chain like Arc. Those are the two things a reader is
- * guaranteed to be holding. A launch priced against some third asset quotes perfectly well but
- * could not be bought without first acquiring that asset, and surfacing it would just move the
- * dead end one step later.
- *
- * @returns {Promise<{poolKey: object, zeroForOne: boolean, quote: string}|null>}
- */
-export async function resolveLaunchPool(config, { chainId, token }) {
-  const factory = CONTRACTS[`chain${chainId}`]?.arcoLaunch
-  if (!factory || !token || !isAddress(token)) return null
-
-  try {
-    const [launchId, hook, tickSpacing, fee] = await readContracts(config, {
-      contracts: [
-        { abi: launchAbi, address: factory, functionName: 'launchIdOf', args: [token], chainId },
-        { abi: launchAbi, address: factory, functionName: 'hook', chainId },
-        { abi: launchAbi, address: factory, functionName: 'TICK_SPACING', chainId },
-        { abi: launchAbi, address: factory, functionName: 'LAUNCH_FEE', chainId },
-      ],
-    })
-    if (launchId?.status !== 'success' || BigInt(launchId.result) === 0n) return null
-    if (hook?.status !== 'success' || tickSpacing?.status !== 'success' || fee?.status !== 'success') return null
-
-    const record = await readContracts(config, {
-      contracts: [{ abi: launchAbi, address: factory, functionName: 'getLaunch', args: [launchId.result], chainId }],
-    })
-    const quote = record?.[0]?.status === 'success' ? record[0].result?.quote : null
-    if (!quote) return null
-
-    const coin = CONTRACTS[`chain${chainId}`]?.wnative
-    const spendable = quote.toLowerCase() === ZERO || (coin && quote.toLowerCase() === coin.toLowerCase())
-    if (!spendable) return null
-
-    const poolKey = launchPoolKey({ token, quote, fee: fee.result, tickSpacing: tickSpacing.result, hook: hook.result })
-    // Spending the quote asset to receive the token: whichever currency the quote sorted into
-    return {
-      poolKey,
-      zeroForOne: poolKey.currency0.toLowerCase() === quote.toLowerCase(),
-      quote,
-      // For the artwork lookup below. The launch record knows the exact block, which turns an
-      // unbounded log scan into a single-block one — the only reason this is affordable here.
-      launchId: launchId.result,
-      createdBlock: record[0].result?.createdBlock ?? null,
-    }
-  } catch {
-    return null
-  }
-}
-
-/**
- * A launch's name, symbol and artwork.
- *
- * No logo CDN carries these: GeckoTerminal indexes Arc but returns `image_url: null` for every
- * token on it, and TrustWallet has never heard of the chain. The artwork only exists in the
- * metadata document the creator wrote at launch, referenced by CID in the LaunchCreated event —
- * so that event is where it has to come from.
- *
- * @returns {Promise<{name: string|null, symbol: string|null, logo: string|null}|null>}
- */
-export async function resolveLaunchMeta(config, { chainId, launchId, createdBlock }) {
-  const factory = CONTRACTS[`chain${chainId}`]?.arcoLaunch
-  if (!factory || launchId === undefined || launchId === null || createdBlock === null) return null
-
-  try {
-    const client = getPublicClient(config, { chainId })
-    const logs = await client.getLogs({
-      address: factory,
-      event: LAUNCH_CREATED_EVENT,
-      args: { launchId: BigInt(launchId) },
-      fromBlock: BigInt(createdBlock),
-      toBlock: BigInt(createdBlock),
-    })
-
-    const created = logs[0]?.args
-    if (!created) return null
-
-    const cid = typeof created.metadata === 'string' ? created.metadata.replace(/^ipfs:\/\//, '') : ''
-    let image = null
-    if (cid) {
-      // Through the app's own gateway proxy, which already handles fallbacks and CORS
-      const meta = await fetch(`/api/ipfs/object?cid=${encodeURIComponent(cid)}`)
-        .then((res) => (res.ok ? res.json() : null))
-        .catch(() => null)
-      image = typeof meta?.image === 'string' ? meta.image : null
-    }
-
-    return {
-      name: created.name || null,
-      symbol: created.symbol || null,
-      logo: image ? resolveStorageImageUrl(image) : null,
-      // The unresolved reference as well. A caller that stores this keeps a CID rather than one
-      // gateway's URL, so the artwork survives whichever gateway is serving it today.
-      image: image || null,
-    }
-  } catch {
-    return null
-  }
-}
-
 // A nominal buy used only to ask "does any pool exist for this token at all". Small enough to
 // quote against a thin pool, large enough not to round to zero out of a fat one.
 const ROUTE_PROBE_AMOUNT = 10n ** 16n
@@ -343,8 +207,8 @@ const ROUTE_PROBE_AMOUNT = 10n ** 16n
  * that says "no route" in every reader's feed.
  *
  * This is the check that makes the chain-level gate honest: `canSwapOn` only says a chain has
- * plumbing, and on the launchpad chains most pools sit behind hooks or non-standard tick
- * spacings that the hookless probe cannot reach. Only a real quote settles it per token.
+ * plumbing, and on some chains most pools sit behind hooks or non-standard tick spacings
+ * that the hookless probe cannot reach. Only a real quote settles it per token.
  *
  * @param {Object} config wagmi config
  * @param {{chainId: number, token: string}} params
@@ -355,8 +219,7 @@ const ROUTE_PROBE_AMOUNT = 10n ** 16n
  */
 export async function probeRoute(config, { chainId, token }) {
   const venues = venuesFor(chainId)
-  const launchPool = await resolveLaunchPool(config, { chainId, token })
-  const candidates = buildCandidates({ chainId, venues, buying: true, token, amountIn: ROUTE_PROBE_AMOUNT, feeBps: 0, launchPool })
+  const candidates = buildCandidates({ chainId, venues, buying: true, token, amountIn: ROUTE_PROBE_AMOUNT, feeBps: 0 })
   if (candidates.length === 0) return { route: 'no-route', feeCapable: false }
 
   // A pool that does not exist reverts; an endpoint that is rate-limiting or down also reverts,
@@ -414,7 +277,7 @@ const bestOf = (results, candidates) => {
   const { venue, fees, tier, path, poolKey, zeroForOne, amountIn, router, label, feeCapable } = candidates[bestIndex]
   // amountIn travels with the winner: it is the figure scaled to THAT pool's input currency,
   // and spending the unscaled one would be a different trade entirely
-  // Uniswap covers v3, v4 and the launchpad pools; a classic AMM names itself
+  // Uniswap covers v3 and v4; a classic AMM names itself
   return { amountOut: bestOut, amountIn, venue, fees, tier, path, poolKey, zeroForOne, router, feeCapable, label: label ?? 'Uniswap' }
 }
 
@@ -502,40 +365,6 @@ export function useTokenSwap({
   const identity = useTokenIdentity(chainId, token, account)
   const { decimals, symbol, name, tokenBalance, nativeBalance, nativeSymbol } = identity
 
-  // --- the launchpad pool, when this token came from one ---
-
-  // Resolved once per token and then held: a launch's hook, tier and quote asset are immutable,
-  // so this is four reads that never need repeating for the life of the card.
-  const wagmiConfig = useConfig()
-  // Stamped with the pair it was resolved for rather than cleared on change: clearing would be
-  // a synchronous state write inside the effect, and a stale pool key belonging to the previous
-  // token is exactly the kind of thing that must never reach a swap.
-  const [resolved, setResolved] = useState(null)
-  useEffect(() => {
-    let cancelled = false
-    if (!hasToken || !chainId) return undefined
-
-    resolveLaunchPool(wagmiConfig, { chainId, token })
-      .then(async (pool) => {
-        if (cancelled) return
-        setResolved({ chainId, token, pool })
-        if (!pool) return
-        // Artwork is a second, slower step behind an IPFS fetch — the pool lands first so the
-        // card can quote while the logo is still coming
-        const meta = await resolveLaunchMeta(wagmiConfig, { chainId, launchId: pool.launchId, createdBlock: pool.createdBlock }).catch(() => null)
-        if (!cancelled && meta) setResolved({ chainId, token, pool, meta })
-      })
-      .catch(() => {})
-
-    return () => {
-      cancelled = true
-    }
-  }, [wagmiConfig, chainId, token, hasToken])
-
-  const launchPool = resolved && resolved.chainId === chainId && resolved.token === token ? resolved.pool : null
-  // Name and artwork for a launchpad token, which no logo CDN carries
-  const launchMeta = resolved && resolved.chainId === chainId && resolved.token === token ? (resolved.meta ?? null) : null
-
   // --- the quote race ---
 
   // The coin's token face can be scaled differently from its native form (Arc: 6 against 18).
@@ -557,10 +386,9 @@ export function useTokenSwap({
         token: hasToken ? token : null,
         amountIn,
         feeBps: fee.bps,
-        launchPool,
         coinErc20Decimals: Number.isFinite(Number(coinErc20Decimals)) ? Number(coinErc20Decimals) : undefined,
       }),
-    [chainId, venues, buying, token, hasToken, amountIn, fee.bps, launchPool, coinErc20Decimals],
+    [chainId, venues, buying, token, hasToken, amountIn, fee.bps, coinErc20Decimals],
   )
 
   const { data: quoteResults, isLoading: isQuoting } = useReadContracts({
@@ -608,8 +436,7 @@ export function useTokenSwap({
   const spendIsNative = !spendCurrency || spendCurrency.toLowerCase() === ZERO
   const spendToken = spendIsNative ? null : spendCurrency
   const spendingErc20 = Boolean(spendToken) && spendAmountIn > 0n
-  // A launch pool is a v4 pool: same router, same Permit2 grants when selling into it
-  const wonOnV4 = best?.venue === 'v4' || best?.venue === 'launch'
+  const wonOnV4 = best?.venue === 'v4'
 
   const { data: v3Allowance = 0n, refetch: refetchV3 } = useReadContract({
     abi: erc20Abi,
@@ -713,24 +540,6 @@ export function useTokenSwap({
     }
 
     setLastAction('swap')
-
-    if (best.venue === 'launch') {
-      // The launchpad's own pool, through the same UniversalRouter the probed v4 legs use. The
-      // key travelled with the winning quote, so nothing is rebuilt or re-derived here.
-      const swap = buildV4SwapForKey(best.poolKey, best.zeroForOne, spendAmountIn, minOut, {
-        chainId,
-        fee: effectiveFee.bps > 0 ? effectiveFee : null,
-      })
-      writeContract({
-        abi: v4Abi.universalRouter,
-        address: venues.univ4Router,
-        functionName: 'execute',
-        args: [swap.commands, swap.inputs, deadline],
-        value: swap.value,
-        chainId,
-      })
-      return
-    }
 
     if (best.venue === 'v4') {
       // The winning candidate carries its own key and direction, so an ERC20-coin chain needs no
@@ -872,7 +681,6 @@ export function useTokenSwap({
     nativeBalance,
     nativeSymbol,
     // Scales for display: the coin has two faces on some chains and they differ
-    launchMeta,
     spendAmountIn,
     spendDecimals,
     receiveDecimals,
@@ -900,23 +708,3 @@ export function useTokenSwap({
 
 export default useTokenSwap
 
-/**
- * A launchpad token's own name, ticker and artwork, or null when the token did not come from
- * one. Composes the pool and metadata lookups so a caller that only wants identity does not
- * have to know about pool keys.
- *
- * Worth storing on a post, unlike a logo from a CDN: a launch's artwork exists nowhere else —
- * no logo service indexes these chains — so a switcher pill showing a token that is not the
- * active one has no other way to find it.
- *
- * @returns {Promise<{name: string|null, symbol: string|null, image: string|null}|null>}
- */
-export async function fetchLaunchIdentity(config, { chainId, token }) {
-  if (!CONTRACTS[`chain${chainId}`]?.arcoLaunch) return null
-
-  const pool = await resolveLaunchPool(config, { chainId, token })
-  if (!pool) return null
-
-  const meta = await resolveLaunchMeta(config, { chainId, launchId: pool.launchId, createdBlock: pool.createdBlock })
-  return meta ? { name: meta.name, symbol: meta.symbol, image: meta.image } : null
-}

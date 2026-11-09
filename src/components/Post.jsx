@@ -65,7 +65,6 @@ import ProposalEmbed from './ProposalEmbed'
 import FundCard from './FundCard'
 import TaskCard from './TaskCard'
 import SealedSubmission from './SealedSubmission'
-import { arcoLaunchHref } from '@/lib/arco'
 import MiniAppEmbed from './MiniAppEmbed'
 import CashtagStrip from './CashtagStrip'
 import TokenTradeCard from './TokenTradeCard'
@@ -439,12 +438,6 @@ export default function Post({ item, showContent, actions, chainId, hasCommentBe
                   parentId={displayItem.is_comment ?? displayItem.parent_id}
                   replyId={displayItem.id}
                 />
-              )}
-
-              {displayItem?.content?.tokenLaunch && (
-                <a href={arcoLaunchHref(displayItem.content.tokenLaunch)} target="_blank" rel="noopener noreferrer">
-                  View this launch on Arco
-                </a>
               )}
 
               {displayItem?.content?.nftDrop && (
@@ -1339,11 +1332,6 @@ const QuotedPost = ({ networkId, quoteId, quotedBy }) => {
       {quotedPost?.content?.hupFund && <FundCard fundRef={quotedPost.content.hupFund} />}
       {quotedPost?.content?.hupTask && (
         <TaskCard taskRef={quotedPost.content.hupTask} networkId={networkId} postId={quotedPost.id} author={quotedPost.wallet_address} />
-      )}
-      {quotedPost?.content?.tokenLaunch && (
-        <a href={arcoLaunchHref(quotedPost.content.tokenLaunch)} target="_blank" rel="noopener noreferrer">
-          View this launch on Arco
-        </a>
       )}
       {quotedPost?.content?.nftDrop && (
         // Quoting a drop is a referral channel like reposting: mints made from this

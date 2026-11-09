@@ -1,0 +1,235 @@
+// The About card, borderless like the ticket
+.about {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1rem;
+  border-radius: 20px;
+  background-color: var(--card);
+
+  &__title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    color: var(--foreground);
+    font-size: 1rem;
+  }
+
+  &__on {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+
+    img {
+      border-radius: 50%;
+    }
+  }
+
+  // Four windows across, always: the row is read as one scale
+  &__windows {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.35rem;
+  }
+
+  &__window {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.15rem;
+    padding: 0.5rem 0.2rem;
+    border: none;
+    border-radius: 12px;
+    background-color: var(--card-well);
+    color: inherit;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+
+    &:hover {
+      background-color: var(--hover);
+    }
+
+    &--active {
+      background-color: var(--card-pill);
+      outline: 1px solid var(--text-muted);
+    }
+  }
+
+  &__windowLabel {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  &__windowMove {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-style: normal;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+
+    &--up {
+      color: var(--up);
+    }
+
+    &--down {
+      color: var(--down);
+    }
+  }
+
+  &__split {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+
+  &__splitRow {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+
+    b {
+      color: var(--foreground);
+      font-size: 0.875rem;
+      font-weight: 600;
+    }
+  }
+
+  &__figure {
+    &--buy b {
+      color: var(--up);
+    }
+
+    &--sell {
+      text-align: right;
+
+      b {
+        color: var(--down);
+      }
+    }
+  }
+
+  // One track, two segments, set from a single --split
+  &__bar {
+    display: flex;
+    gap: 2px;
+    height: 6px;
+    overflow: hidden;
+    border-radius: 999px;
+
+    &--buy {
+      width: var(--split);
+      border-radius: 999px;
+      background-color: var(--up);
+    }
+
+    &--sell {
+      flex: 1;
+      border-radius: 999px;
+      background-color: var(--down);
+    }
+
+    // Nothing traded in this window: an even bar would claim a split that never happened
+    &[data-empty] {
+      .about__bar--buy,
+      .about__bar--sell {
+        background-color: var(--card-well);
+      }
+    }
+  }
+
+  &__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  &__search {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem 0.7rem;
+    border-radius: 999px;
+    background-color: var(--card-well);
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    text-decoration: none;
+
+    &:hover {
+      color: var(--foreground);
+    }
+  }
+
+  &__toggle {
+    display: inline-flex;
+    align-self: center;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.25rem 0.5rem;
+    border: 0;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--foreground);
+    }
+
+    &[aria-expanded='true'] svg {
+      transform: rotate(180deg);
+    }
+  }
+
+  &__facts {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin: 0;
+    font-size: 0.75rem;
+
+    div {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+
+    dt {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      color: var(--text-muted);
+    }
+
+    dd {
+      margin: 0;
+      color: var(--foreground);
+      font-weight: 600;
+      text-align: right;
+    }
+  }
+
+  &__contract {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+
+    a {
+      color: inherit;
+      text-decoration: none;
+
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+  }
+}

@@ -35,7 +35,7 @@ const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : us
  *   accessible name and the tooltip.
  * @param {string} [props.className] Extra class for toolbar placement.
  */
-export default function SegmentedControl({ options, value, onChange, label = 'View', as = 'group', size = 'md', iconOnly = false, className }) {
+export default function SegmentedControl({ options, value, onChange, label = 'View', as = 'group', size = 'md', iconOnly = false, fullWidth = false, className }) {
   const shellRef = useRef(null)
   const trackRef = useRef(null)
   // First placement jumps, later ones glide — an animated scroll on mount reads as the control
@@ -138,7 +138,7 @@ export default function SegmentedControl({ options, value, onChange, label = 'Vi
   }
 
   return (
-    <div ref={shellRef} className={clsx(styles.segmented, iconOnly && styles['segmented--iconOnly'], className)} data-size={size}>
+    <div ref={shellRef} className={clsx(styles.segmented, iconOnly && styles['segmented--iconOnly'], fullWidth && styles['segmented--fullWidth'], className)} data-size={size}>
       <div ref={trackRef} className={styles.segmented__track} role={isTabs ? 'tablist' : 'group'} aria-label={label} onKeyDown={handleKeyDown}>
         {slider && <span className={styles.segmented__slider} aria-hidden="true" style={{ '--segmented-x': `${slider.x}px`, '--segmented-w': `${slider.w}px` }} />}
 
@@ -149,6 +149,8 @@ export default function SegmentedControl({ options, value, onChange, label = 'Vi
           return (
             <button
               key={option.value}
+              id={option.id}
+              aria-controls={isTabs ? option.panelId : undefined}
               type="button"
               role={isTabs ? 'tab' : undefined}
               aria-selected={isTabs ? isActive : undefined}

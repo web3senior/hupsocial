@@ -2,7 +2,7 @@
  * @file lib/relayGasless.js
  * @description Trial gasless path for the actions we sponsor: creating content (posts,
  * replies, quotes, reposts), editing it, deleting it (un-repost included), liking and
- * unliking. Instead of prompting for a transaction, the app signs an ERC-2771 ForwardRequest
+ * unliking, plus opening and voting on polls. Instead of prompting for a transaction, the app signs an ERC-2771 ForwardRequest
  * and posts it to /api/v1/relay, where our relayer pays the gas. Deliberately self-contained:
  * the experiment reverts by deleting this file plus its call sites in components/NewPost.jsx,
  * components/Post.jsx, components/ui/Like.jsx, components/ui/Repost.jsx, hooks/useBatchLike.js,
@@ -52,6 +52,9 @@ const RELAY_GAS = {
   // own packed row. Headroom above that covers a gated poll, which also pays for up to three
   // gas-capped requirement reads and a Merkle proof before it writes anything.
   vote: 300000n,
+  // The poll row plus its CID string, and for a gated poll up to three requirement entries,
+  // a balanceOf probe per asset gate and the allowlist root
+  createPoll: 500000n,
 }
 
 // Sponsored actions are fire-and-forget, so a request has no reason to stay signable for long
@@ -259,7 +262,7 @@ export const readForwarderNonce = async (publicClient, forwarderAddress, from) =
  * @param {Object} params.chain Viem chain object for the target network (RPC + id).
  * @param {Object} params.publicClient Viem client on that same chain.
  * @param {string} params.owner Connected wallet — the account the action is attributed to.
- * @param {string} params.functionName Function to relay (create / update / deleteContent / batchLike / unlike / vote).
+ * @param {string} params.functionName Function to relay (create / update / deleteContent / batchLike / unlike / vote / createPoll).
  * @param {Array} params.args Arguments for that function, owner-first as Hup expects.
  * @param {Function} [params.signTypedDataAsync] wagmi signer, used when no session exists.
  * @param {boolean} [params.useSessionKey] Sign with the burner instead of the wallet.

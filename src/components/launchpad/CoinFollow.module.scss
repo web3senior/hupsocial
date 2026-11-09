@@ -1,0 +1,134 @@
+.follow {
+  &.follow--compact {
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+
+    .follow__heading {
+      justify-content: flex-start;
+      gap: 0.5rem;
+    }
+
+    .follow__button {
+      min-height: 26px;
+      padding: 0.15rem 0.5rem;
+      font: inherit;
+      font-size: 0.6875rem;
+      font-weight: 500;
+    }
+  }
+
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+
+  &__heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-weight: 600;
+  }
+
+  &__count {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  &__button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 38px;
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--hover);
+    color: var(--foreground);
+    cursor: pointer;
+
+    &:disabled { opacity: 0.6; cursor: wait; }
+  }
+
+  &__preferences {
+    display: grid;
+    gap: 0.75rem;
+    margin: 1rem 0 0;
+    padding: 0;
+    border: 0;
+
+    legend { margin-bottom: 0.75rem; font-weight: 600; }
+    label { display: flex; align-items: center; gap: 0.5rem; }
+    input { accent-color: var(--brand); }
+  }
+
+  p { margin-bottom: 0; font-size: 0.75rem; line-height: 1.5; color: var(--text-muted); }
+}
+
+// The coin page's follow control: a pill that reads as an action on the coin, the count beneath
+.pill {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.3rem;
+
+  &__button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-width: 8.5rem;
+    min-height: 40px;
+    padding: 0.5rem 1rem;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: var(--foreground);
+    color: var(--background, var(--card));
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+
+    &:disabled { opacity: 0.6; cursor: wait; }
+
+    &:focus-visible {
+      outline: 2px solid var(--brand);
+      outline-offset: 2px;
+    }
+
+    // Following: a quiet outlined state that turns into Unfollow on hover
+    &--on {
+      border-color: var(--border);
+      background: transparent;
+      color: var(--foreground);
+
+      &:hover:not(:disabled) {
+        border-color: color-mix(in srgb, var(--down, #ef4444) 50%, transparent);
+        color: var(--down, #ef4444);
+      }
+    }
+  }
+
+  &__off { display: none; }
+
+  &__button--on:hover:not(:disabled) &__on { display: none; }
+  &__button--on:hover:not(:disabled) &__off { display: inline; }
+
+  &__count {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__error {
+    max-width: 14rem;
+    color: var(--down, #ef4444);
+    font-size: 0.75rem;
+    text-align: end;
+  }
+}

@@ -5,6 +5,12 @@ picker is labelled with its artifact's own file date and time (local, from the s
 `Last-Modified`), so what shows in the list is always the freshness of the bytes on disk — if a
 `.sol` was edited after that stamp, recompile before deploying.
 
+## Hyperlane bridge
+
+The picker includes **Hyperlane v2** `ERC20BridgeVault` (deploy on the source chain) and `LSP7BridgeRouter` (deploy on LUKSO). Rebuild from `src/contracts/bridge` with `pnpm build`; run `pnpm test` for local round-trip checks. These use **solc 0.8.30, optimizer 200, no viaIR, Shanghai**. Their JSON artifacts include bridge-version, compiler-version, and source-identifier metadata, and verification loads `verification/hyperlane.json` from this directory. Both v1 endpoints must be replaced; v2 registration and message encoding are incompatible with v1.
+
+Each endpoint takes a local mailbox, local ISM, remote Hyperlane domain, and explicit administrator address. The administrator prefills from your wallet. After deployment, use `/hyperlane` → **Route setup** to enter the v2 addresses and enroll remotes. Any user can then use **Add a token** to register a source ERC20 and pay for authenticated LSP7 creation on LUKSO. No administrator token allowlist is needed. See `src/contracts/bridge/README.md` for the old Base/LUKSO addresses, migration notes, full setup, and security assumptions. The build itself does not deploy or validate live delivery.
+
 ## Salt
 
 Every HupDrops-suite deploy through `deploy.html` uses the page's default salt, which is
@@ -37,6 +43,15 @@ the factory the constructor's caller is the factory itself.
 
 On Hedera (295) the deploying account must exist first. Send it HBAR before anything else, because
 an EVM address with no account cannot even simulate.
+
+On HyperEVM (999) Hup (~3.43M gas) and HupPolls (~3.01M) exceed the 3M small-block limit, and the
+wallet rejects them with "exceeds block gas limit". Switch the deploying address to big blocks
+(30M, about one a minute) first: Hyperliquid's `evmUserModify` action with `usingBigBlocks: true`,
+which a MetaMask address can sign at hyperevm-block-toggle.vercel.app. The action only works for an
+existing HyperCore user, so if `userRole` on api.hyperliquid.xyz/info answers `missing`, give the
+address a Core balance first (send it HYPE on Core, or send HYPE from it to the system address
+`0x2222222222222222222222222222222222222222` on HyperEVM). Check the switch with the
+`eth_usingBigBlocks` RPC method, and switch back afterwards with `usingBigBlocks: false`.
 
 ## Order matters
 

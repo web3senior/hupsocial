@@ -10,8 +10,8 @@ import { isEvmAddress, normalizeAddress } from './address.js'
 const MAX_SIGNATURE_AGE_MS = 5 * 60_000
 
 export const STATUS_MAX_LENGTH = 160
-/** Hours a status may last before it clears itself; 0 keeps it until the owner clears it. */
-export const STATUS_PERIODS = [24, 8, 6, 4, 1, 0]
+/** Hours a status may last before it clears itself. */
+export const STATUS_PERIODS = [24, 8, 6, 4, 1]
 
 export class StatusError extends Error {
   constructor(message, status = 400) {

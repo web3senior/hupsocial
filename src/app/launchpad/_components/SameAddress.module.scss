@@ -1,0 +1,71 @@
+@use '../../../styles/components/responsive' as *;
+
+// One quiet bar: the address, the chains, and which one it is on now
+.address {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin: 0;
+  padding: 0.6rem 0.6rem 0.6rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background-color: var(--surface);
+
+  @include sm-down {
+    flex-direction: column;
+    gap: 0.6rem;
+    padding: 0.85rem 1rem;
+    border-radius: 20px;
+  }
+
+  &__value {
+    color: var(--foreground);
+    font-family: var(--font-geist-mono), monospace;
+    font-size: 0.95rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  &__chains {
+    display: flex;
+    gap: 0.35rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  // The others recede, so the eye follows the one named in the caption
+  &__chain {
+    display: flex;
+    opacity: 0.35;
+    filter: grayscale(1);
+    transition: opacity 0.3s ease, filter 0.3s ease;
+
+    img {
+      border-radius: 50%;
+    }
+
+    &--current {
+      opacity: 1;
+      filter: none;
+    }
+  }
+
+  &__caption {
+    // Room for the longest chain name, so the bar never resizes as the names change
+    min-width: 14.5rem;
+    padding: 0.4rem 0.85rem;
+    border-radius: 999px;
+    background-color: var(--hover);
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+    // Pinned left, so "Same address on" stays put and only the name changes; the hero centres text
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  &__name {
+    color: var(--foreground);
+    font-weight: 600;
+  }
+}

@@ -1,0 +1,168 @@
+// One row of compact cards that scrolls sideways: art, name and age, then market cap and change
+.top {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-width: 0;
+
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  &__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0;
+    color: var(--foreground);
+    font-size: 1.25rem;
+    font-weight: 700;
+  }
+
+  &__arrows {
+    display: flex;
+    flex-shrink: 0;
+    gap: 0.35rem;
+  }
+
+  &__arrow {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background-color: var(--surface);
+    color: var(--foreground);
+    cursor: pointer;
+    transition:
+      border-color 0.15s ease,
+      opacity 0.15s ease;
+
+    &:hover:not(:disabled) {
+      border-color: var(--text-muted);
+    }
+
+    &:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+  }
+
+  &__rail {
+    display: flex;
+    gap: 0.85rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  &__card {
+    flex: 0 0 auto;
+    width: 19rem;
+    max-width: 85vw;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background-color: var(--surface);
+    scroll-snap-align: start;
+    transition: border-color 0.15s ease;
+
+    &:hover {
+      border-color: var(--brand);
+    }
+  }
+
+  &__link {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem;
+    color: var(--foreground);
+    text-decoration: none;
+  }
+
+  &__art {
+    flex: none;
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    font-size: 0.9rem;
+  }
+
+  &__body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  &__nameRow {
+    display: flex;
+    align-items: baseline;
+    gap: 0.35rem;
+    min-width: 0;
+
+    strong {
+      overflow: hidden;
+      font-size: 0.95rem;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    span {
+      flex: none;
+      color: var(--text-muted);
+      font-size: 0.8rem;
+    }
+  }
+
+  &__meta {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+  }
+
+  &__figures {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.15rem;
+    font-variant-numeric: tabular-nums;
+
+    strong {
+      font-size: 0.95rem;
+    }
+
+    span {
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+  }
+
+  &__change--up {
+    color: var(--chart-up);
+  }
+
+  &__change--down {
+    color: var(--chart-down);
+  }
+
+  &__change--flat {
+    color: var(--text-muted);
+  }
+}

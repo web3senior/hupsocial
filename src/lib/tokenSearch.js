@@ -17,6 +17,7 @@ const GECKOTERMINAL_NETWORKS = {
   56: 'bsc',
   137: 'polygon_pos',
   43114: 'avax',
+  999: 'hyperevm',
   1868: 'soneium',
   8453: 'base',
   42161: 'arbitrum',

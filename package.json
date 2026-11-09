@@ -14,6 +14,12 @@
     "build:webpack": "next build --webpack",
     "ngrok": "ngrok http 3000",
     "clean:cache": "rm -rf .next",
+    "launchpad:contracts": "node scripts/launchpad-contracts.mjs",
+    "launchpad:test:forge": "node scripts/launchpad-forge.mjs",
+    "launchpad:test:mainnet": "node scripts/launchpad-forge.mjs --mainnet -vv --threads 4",
+    "launchpad:test": "node --import ./src/tests/launchpad/loader.mjs --test src/tests/launchpad/addresses.test.mjs",
+    "launchpad:alerts": "node scripts/launchpad-alerts.mjs",
+    "launchpad:test:retention": "node --import ./src/tests/launchpad/loader.mjs --test src/tests/launchpad/retention*.test.mjs",
     "init:env": "copy .env.example .env",
     "release:patch": "npm version patch -m 'chore: bump version to %s'",
     "release:minor": "npm version minor -m 'chore: bump version to %s'",
@@ -38,11 +44,11 @@
     "@safe-global/safe-deployments": "^1.37.66",
     "@scure/bip39": "^2.3.0",
     "@solana/web3.js": "^1.98.4",
+    "@tanstack/react-db": "1.0.0-rc.1",
     "@tanstack/react-query": "^5.100.10",
     "@wallet-standard/app": "^1.1.1",
     "@walletconnect/ethereum-provider": "^2.23.9",
     "@yogesharc/thinking-orbs": "^0.1.1",
-    "@tanstack/react-db": "1.0.0-rc.1",
     "bs58": "^6.0.0",
     "chainkeep": "0.1.0",
     "clsx": "^2.1.1",
@@ -94,6 +100,7 @@
     "sass": "^1.100.0"
   },
   "optionalDependencies": {
-    "@foundry-rs/anvil-win32-amd64": "1.7.1"
+    "@foundry-rs/anvil-win32-amd64": "1.7.1",
+    "@foundry-rs/forge-win32-amd64": "1.7.1"
   }
 }

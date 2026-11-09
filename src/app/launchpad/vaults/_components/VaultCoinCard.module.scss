@@ -1,0 +1,187 @@
+// The launch card's frame, with the vault's figure where the market cap sits
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background-color: var(--surface);
+  color: var(--foreground);
+  transition: border-color 0.15s ease;
+
+  &:hover {
+    border-color: var(--brand);
+  }
+
+  // Stretched over the card, under the creator link
+  &__link {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+  }
+
+  // The creator's face in the top corner, above the card's stretched link
+  &__creator {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    z-index: 1;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    min-width: 0;
+    padding-right: 2.75rem;
+  }
+
+  &__art {
+    flex: none;
+    width: 56px;
+    height: 56px;
+    border-radius: 12px;
+    font-size: 1rem;
+  }
+
+  &__heading {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    min-width: 0;
+  }
+
+  &__title {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4rem;
+    min-width: 0;
+
+    strong {
+      overflow: hidden;
+      font-size: 1rem;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    span {
+      flex: none;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+    }
+  }
+
+  &__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  &__figure {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    font-variant-numeric: tabular-nums;
+
+    strong {
+      overflow: hidden;
+      font-size: 1.1rem;
+      font-weight: 700;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  &__figureLabel {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+  }
+
+  &__chains {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__chain {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+    font-size: 0.8rem;
+    font-variant-numeric: tabular-nums;
+
+    img {
+      flex: none;
+      border-radius: 50%;
+    }
+  }
+
+  &__chainName {
+    flex: none;
+    font-weight: 600;
+  }
+
+  &__chainText {
+    overflow: hidden;
+    color: var(--text-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__chainLock {
+    flex: none;
+    margin-left: auto;
+    color: var(--brand-ink);
+  }
+
+  &__stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+    margin: auto 0 0;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border);
+    font-variant-numeric: tabular-nums;
+
+    dt {
+      color: var(--text-muted);
+      font-size: 0.7rem;
+    }
+
+    dd {
+      overflow: hidden;
+      margin: 0.1rem 0 0;
+      font-size: 0.85rem;
+      font-weight: 600;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background-color: var(--hover);
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  white-space: nowrap;
+
+  &--locked {
+    background-color: var(--brand-soft);
+    color: var(--brand-ink);
+  }
+}

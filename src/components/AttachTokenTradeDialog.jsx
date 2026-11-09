@@ -9,7 +9,7 @@ import { appChains } from '@/config/contracts'
 import { SOLANA_TRADE_CHAINS, isSolanaNetworkId } from '@/config/solana'
 import { fetchSolanaTokenInfo, isMint } from '@/lib/solanaSwap'
 import { MAX_FEE_BPS } from '@/lib/uniswap'
-import { canSwapOn, fetchLaunchIdentity, probeRoute } from '@/hooks/useTokenSwap'
+import { canSwapOn, probeRoute } from '@/hooks/useTokenSwap'
 import useTokenMarket from '@/hooks/useTokenMarket'
 import { resolveStorageImageUrl } from '@/lib/storageHelper'
 import { XIcon } from '@phosphor-icons/react'
@@ -147,20 +147,14 @@ const AttachTokenTradeDialog = forwardRef(function AttachTokenTradeDialog({ valu
           return
         }
 
-        // A launchpad token's name and artwork exist only in its launch metadata — no logo
-        // service indexes these chains — so they are captured here. Stored as the raw reference
-        // rather than a gateway URL, and only for launches, where nothing else can supply it.
-        const launch = await fetchLaunchIdentity(config, { chainId: Number(chainId), token: trimmed }).catch(() => null)
-
         setTokens((current) => [
           ...current,
           {
             chainId: Number(chainId),
             address: trimmed,
-            symbol: launch?.symbol ?? symbol ?? null,
+            symbol: symbol ?? null,
             decimals: Number(decimals),
             feeCapable,
-            ...(launch?.image ? { logo: launch.image } : {}),
           },
         ])
         // Reached only when the chain answered nothing at all. The token is added rather than

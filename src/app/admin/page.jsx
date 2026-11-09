@@ -2694,6 +2694,24 @@ export default function Page() {
                 Refresh all balances
               </button>
 
+              <button
+                type="button"
+                onClick={adminPass.lock}
+                className={clsx(styles['admin-contracts__button'], styles['admin-contracts__button--secondary'])}
+              >
+                Lock
+              </button>
+
+              <Link href="/admin/launchpad" className={styles['admin-contracts__tool-link']}>
+                <span className={styles['admin-contracts__tool-name']}>🚀 Deploy the launchpad</span>
+                <span className={styles['admin-contracts__tool-hint']}>Place the launch factory, pool store and test stocks on every launch chain</span>
+              </Link>
+
+              <Link href="/admin/bot" className={styles['admin-contracts__tool-link']}>
+                <span className={styles['admin-contracts__tool-name']}>Arbitrage bot</span>
+                <span className={styles['admin-contracts__tool-hint']}>Manage the browser wallet and run arbitrage across launchpad markets</span>
+              </Link>
+
               <Link href="/admin/decorations" className={styles['admin-contracts__tool-link']}>
                 <span className={styles['admin-contracts__tool-name']}>✨ Avatar decorations</span>
                 <span className={styles['admin-contracts__tool-hint']}>Prices, profile-only and shop listing for every decoration, plus sales</span>

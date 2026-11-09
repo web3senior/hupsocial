@@ -1,0 +1,336 @@
+// The price chart: a transparent canvas on the card, so it follows the theme. Flat:
+// no dot grid, no gradients
+.chart {
+  &__chainLabel {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+
+    img {
+      flex-shrink: 0;
+      border-radius: 50%;
+      object-fit: contain;
+    }
+  }
+
+  &__tokenInfo {
+    min-width: 0;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 1rem;
+  border-radius: 20px;
+  background-color: var(--card);
+
+  &:fullscreen {
+    padding: 1.25rem;
+    border-radius: 0;
+  }
+
+  &__empty {
+    margin: 0;
+    padding: 2.5rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+    text-align: center;
+  }
+
+  &__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+  }
+
+  &__controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  &__maximize {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background-color: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+
+    &:hover {
+      color: var(--foreground);
+    }
+  }
+
+  // One steady ink, so the row does not flicker green and red as the crosshair travels; only
+  // the close carries direction
+  &__ohlc {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem 0.7rem;
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+
+    div {
+      display: flex;
+      align-items: baseline;
+      gap: 0.25rem;
+    }
+
+    dt {
+      color: var(--text-muted);
+      font-size: 0.75rem;
+    }
+
+    dd {
+      margin: 0;
+      color: var(--foreground);
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+
+    // The whole readout takes the candle's colour, as on a trading terminal
+    &--up dd {
+      color: var(--chart-up);
+    }
+
+    &--down dd {
+      color: var(--chart-down);
+    }
+  }
+
+  &__bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    min-width: 0;
+  }
+
+  &__pickers {
+    display: flex;
+    flex-shrink: 0;
+    gap: 0.4rem;
+    margin-inline-start: auto;
+  }
+
+  // A compact pill for the metric and interval menus
+  &__picker {
+    min-height: 34px;
+    padding: 0.35rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: transparent;
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+
+  &__legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1rem;
+    margin: 0;
+    padding: 0;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    list-style: none;
+
+    li {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    i {
+      width: 10px;
+      height: 3px;
+      border-radius: 2px;
+      background-color: var(--chain-color);
+    }
+
+    strong {
+      color: var(--foreground);
+    }
+  }
+
+  // The viewer's averages beside each chain in All, tinted like the levels on a chain's own chart
+  &__average {
+    padding: 0.05rem 0.4rem;
+    border-radius: 999px;
+    font-size: 0.6875rem;
+    font-weight: 600;
+
+    &--entry {
+      background-color: color-mix(in srgb, var(--brand) 14%, transparent);
+      color: var(--brand);
+    }
+
+    &--exit {
+      background-color: color-mix(in srgb, var(--status-warning) 16%, transparent);
+      color: var(--status-warning);
+    }
+  }
+
+  // The plot's own panel, in the platform theme's colours: the canvas reads these tokens at
+  // creation and again on every theme change
+  &__stage {
+    --chart-bg: var(--background);
+    --chart-ink: var(--text-muted);
+    --chart-grid: var(--border);
+    --chart-candle-up: var(--chart-up);
+    --chart-candle-down: var(--chart-down);
+    // The viewer's own average entry and exit levels
+    --chart-entry: var(--brand);
+    --chart-exit: var(--status-warning);
+
+    position: relative;
+    height: clamp(300px, 46svh, 460px);
+    overflow: hidden;
+    border-radius: 14px;
+    background-color: var(--chart-bg);
+  }
+
+  &__readout {
+    position: absolute;
+    z-index: 1;
+    top: 0.75rem;
+    width: 250px;
+    max-width: calc(100% - 1rem);
+    box-sizing: border-box;
+    padding: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--foreground);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+
+    time {
+      color: var(--text-muted);
+    }
+
+    dl {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      margin: 0.65rem 0 0;
+    }
+
+    dl > div {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+
+    dt {
+      border-inline-start: 3px solid var(--chain-color);
+      padding-inline-start: 0.4rem;
+    }
+
+    dd {
+      margin: 0;
+      font-weight: 600;
+      overflow-wrap: anywhere;
+      text-align: right;
+    }
+  }
+
+  &:fullscreen &__stage {
+    flex: 1;
+    height: auto;
+  }
+
+  &__canvas {
+    position: absolute;
+    inset: 0;
+
+    // Lightweight Charts owns this layout table, including its canvas dimensions.
+    // Keep the app's padded, responsive data-table rules out of it.
+    table {
+      border: 0;
+      border-collapse: separate;
+      table-layout: auto;
+    }
+
+    tr {
+      display: table-row;
+      margin: 0;
+      padding: 0;
+      border: 0;
+
+      &:hover {
+        background-color: transparent;
+      }
+    }
+
+    td {
+      display: table-cell;
+      padding: 0;
+      border: 0;
+      text-align: left;
+
+      &::before {
+        content: none;
+      }
+    }
+
+    canvas {
+      max-width: none;
+    }
+  }
+
+  &__note {
+    position: absolute;
+    top: 0.5rem;
+    left: 0.5rem;
+    margin: 0;
+    padding: 0.2rem 0.5rem;
+    border-radius: 8px;
+    background-color: var(--surface);
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    pointer-events: none;
+  }
+}
+
+// A compact menu for a short pill: wide enough for its label and check, with plain-sized rows.
+// The class is doubled to outrank the picker's own trigger-width rule, whichever loads last.
+.chart__menu.chart__menu {
+  width: auto;
+  min-width: 7.5rem;
+
+  button {
+    align-items: center;
+    padding: 0.5rem 0.65rem;
+  }
+
+  button span {
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
+  svg { margin-top: 0; }
+}
+
+// Dark themes trade on a black panel, as on a trading terminal, with faint solid price levels
+:global([data-theme='dark']) .chart__stage,
+:global([data-theme='terminal']) .chart__stage {
+  --chart-bg: #000;
+  --chart-grid: rgb(255 255 255 / 7%);
+}
