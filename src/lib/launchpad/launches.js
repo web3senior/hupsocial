@@ -121,6 +121,20 @@ export async function listLaunches({ limit = 24, creator, sort = 'new', chain, f
   return rows.map((row) => ({ ...toLaunch(row, chains[row.token]), sparkline: sparklines[row.token] }))
 }
 
+/**
+ * The artwork of whichever of these addresses are launchpad coins, keyed by lowercase address. A
+ * coin has one address on every chain, so the chain plays no part.
+ */
+export async function launchImages(addresses) {
+  const wanted = [...new Set(addresses.filter(Boolean).map((address) => String(address).toLowerCase()))]
+  if (wanted.length === 0) return new Map()
+  const [rows] = await pool.query(
+    `SELECT token, image_url FROM launchpad_launches WHERE image_url IS NOT NULL AND LOWER(token) IN (${wanted.map(() => '?').join(', ')})`,
+    wanted,
+  )
+  return new Map(rows.map((row) => [String(row.token).toLowerCase(), row.image_url]))
+}
+
 /** Trending uses actual hourly volume and distinct traders, never the size of a price jump. */
 export async function listTrendingLaunches({ limit = 12 } = {}) {
   const [rows] = await pool.query(

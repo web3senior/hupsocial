@@ -12,6 +12,7 @@
 import { NextResponse } from 'next/server'
 import { fetchUsdChange24h, fetchUsdPrices, priceKeyFor } from '@/lib/prices'
 import { cachedTokenPrices, fetchTokenChange24h, fetchTokenLogos, logoKeyFor } from '@/lib/tokenLogos'
+import { launchImages } from '@/lib/launchpad/launches'
 
 export const runtime = 'nodejs'
 
@@ -37,10 +38,13 @@ export async function POST(request) {
     // One DefiLlama key per row; unpriceable chains (testnets) resolve to null and drop out
     const priceKeys = tokens.map((token) => priceKeyFor(token.chainId, token.address ?? NATIVE_TOKEN))
 
-    const [prices, changes, logos] = await Promise.all([
+    const [prices, changes, logos, launchLogos] = await Promise.all([
       fetchUsdPrices(priceKeys),
       fetchUsdChange24h(priceKeys),
       fetchTokenLogos(tokens.filter((token) => token.address)),
+      // A Hup launchpad coin's artwork is the creator's own upload: no outside index has one for a
+      // coin launched minutes ago, and Hup's is the real one whenever it does
+      launchImages(tokens.map((token) => token.address)).catch(() => new Map()),
     ])
 
     // DefiLlama has no slug for every chain the app trades on — Arc and Robinhood are absent, so
@@ -59,7 +63,7 @@ export async function POST(request) {
       const geckoKey = token.address ? logoKeyFor(token.chainId, token.address) : null
       const usd = (priceKey ? prices.get(priceKey) : undefined) ?? (geckoKey ? gecko.get(geckoKey) : undefined)
       const change24h = (priceKey ? changes.get(priceKey) : undefined) ?? (geckoKey ? geckoChanges.get(geckoKey) : undefined)
-      const logo = token.address ? logos.get(logoKeyFor(token.chainId, token.address)) : undefined
+      const logo = token.address ? (launchLogos.get(token.address) ?? logos.get(logoKeyFor(token.chainId, token.address))) : undefined
       if (usd === undefined && change24h === undefined && logo === undefined) return
 
       data[`${token.chainId}:${token.address ?? 'native'}`] = {
