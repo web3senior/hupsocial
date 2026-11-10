@@ -24,6 +24,7 @@
 import { createWalletClient, erc20Abi, fallback, formatEther, getAddress, http, isAddress, maxUint48, parseEther, zeroAddress } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { LAUNCH_CHAIN_KEYS, LAUNCH_CHAINS, SHARED } from '@/config/launchpadChains'
+import { nativePair } from '@/config/launchpadStocks'
 import { permit2Abi, stateViewAbi, universalRouterAbi } from '@/lib/launchpad/abis'
 import { publicClient, quoteSwap } from '@/lib/launchpad/market'
 import { encodeSwap, ethPoolKey, minimumOut, poolIdOfKey, poolKey, priceFromSqrt, spreadBps } from '@/lib/launchpad/protocol'
@@ -135,9 +136,16 @@ export function ladder(max, steps) {
  * on, the dearest to sell on. Carries `skip` when there is no gap worth a look.
  */
 export async function priceGap(target, settings) {
-  const chains = selectedChains(settings).filter((key) => target.chains[key])
+  const listed = selectedChains(settings).filter((key) => target.chains[key])
   const base = { id: target.id, symbol: target.symbol, source: target.source }
-  if (chains.length < 2) return { ...base, skip: 'not on two chosen chains' }
+  if (listed.length < 2) return { ...base, skip: 'not on two chosen chains' }
+  // Every figure here is ETH: prices, spend, fees, gas and profit. A chain that pays in another gas
+  // coin (MON, BNB, AVAX) would be compared and netted in the wrong unit, so it is left out
+  const chains = listed.filter((key) => nativePair(key).kind === 'eth')
+  if (chains.length < 2) {
+    const others = listed.filter((key) => !chains.includes(key)).map((key) => `${LAUNCH_CHAINS[key].shortName} (${nativePair(key).symbol})`)
+    return { ...base, skip: `the bot trades only between chains that pay in ETH, which leaves out ${others.join(', ')}` }
+  }
 
   const prices = Object.fromEntries(await Promise.all(chains.map(async (key) => [key, await readPoolPrice(key, target.chains[key].pool).catch(() => 0n)])))
   const missing = chains.find((key) => prices[key] === 0n)

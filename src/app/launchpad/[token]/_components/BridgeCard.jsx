@@ -12,16 +12,20 @@ import ToggleSwitch from '@/components/ui/ToggleSwitch'
 import { Spinner } from '@/components/Loading'
 import { WalletConnectDialog } from '@/components/ConnectWallet'
 import { LAUNCH_CHAIN_KEYS, LAUNCH_CHAINS } from '@/config/launchpadChains'
+import { nativePair } from '@/config/launchpadStocks'
 import { ccipRouterAbi } from '@/lib/launchpad/abis'
 import { useDebounced } from '@/hooks/launchpad/useDebounced'
 import { fetchData } from '@/hooks/launchpad/useLaunches'
+import { usePairPrices } from '@/hooks/launchpad/useMarkets'
 import { postJson, useSendTx } from '@/hooks/launchpad/useSendTx'
-import { formatAmount, formatEth } from '@/lib/launchpad/format'
+import { formatAmount, formatPair } from '@/lib/launchpad/format'
 import { fastTransferStatus, publicClient, quoteCcipFee, readBridgeLimits } from '@/lib/launchpad/market'
+import { fromWei } from '@/lib/launchpad/pairs'
 import { artifacts } from '@/lib/launchpad/protocol'
 import styles from './CoinPage.module.scss'
 
-// Refuses a CCIP fee above this; the lane has been quoting ~0.0001 ETH
+// Refuses a CCIP fee worth more than this in ETH; the lanes have been quoting ~0.0001 ETH. The fee is
+// paid in the source chain's gas coin, so the cap is restated in it (MON on Monad) before comparing
 const FEE_CAP = parseEther('0.01')
 const PERCENTS = [10, 25, 50, 70, 100]
 
@@ -104,13 +108,25 @@ export default function BridgeCard({ launch, markets, balances, onDone }) {
       .then(({ fee: quoted }) => ({ value: quoted }))
       .catch((error) => ({ error: error.shortMessage || 'CCIP would not quote this transfer' })),
   )
+  // The gas coin the fee is paid in, and the cap in that coin: null while its price is unknown
+  const gasCoin = nativePair(from)
+  const { data: usd, isLoading: pricesLoading } = usePairPrices()
+  const feeCap = fromWei(FEE_CAP, gasCoin, usd)
+  const feeProblem =
+    fee?.value == null || (feeCap == null && pricesLoading)
+      ? null
+      : feeCap == null
+        ? `The ${gasCoin.symbol} price is unavailable, so the CCIP fee cannot be checked. Try again shortly`
+        : fee.value > feeCap
+          ? `The CCIP fee (${formatPair(fee.value, gasCoin)}) is over the ${formatPair(feeCap, gasCoin)} cap`
+          : null
+
   const held = balances?.[from]?.balance
   const problem = !amount
     ? null
     : held != null && held < amount
       ? `You hold ${formatAmount(held)} on ${source.shortName}`
-      : limitProblem(bucket, amount, fast) ||
-          fee?.error || (fee?.value > FEE_CAP ? `The CCIP fee (${formatEth(fee.value)}) is over the ${formatEth(FEE_CAP)} cap` : null)
+      : limitProblem(bucket, amount, fast) || fee?.error || feeProblem
 
   const submit = async () => {
     if (!address) return connectRef.current?.open()
@@ -132,7 +148,7 @@ export default function BridgeCard({ launch, markets, balances, onDone }) {
 
     // Fresh fee and message right before signing
     const quoted = await quoteCcipFee(from, to, launch.token, address, amount, { fast }).catch(() => null)
-    if (!quoted || quoted.fee > FEE_CAP) return
+    if (!quoted || feeCap == null || quoted.fee > feeCap) return
     const receipt = await send({
       chainId,
       label: `Send ${launch.symbol} to ${destination.name}${fast ? ' (fast)' : ''}`,
@@ -220,7 +236,7 @@ export default function BridgeCard({ launch, markets, balances, onDone }) {
           </div>
           {bucket && <BridgeLimit bucket={bucket} amount={amount} fast={fast} destination={destination.shortName} />}
           <p className={styles.card__quote}>
-            {fee?.value != null ? `CCIP fee ${formatEth(fee.value)} plus gas, paid on ${source.shortName}` : 'Enter an amount for the CCIP fee'} · arrives in about{' '}
+            {fee?.value != null ? `CCIP fee ${formatPair(fee.value, gasCoin)} plus gas, paid on ${source.shortName}` : 'Enter an amount for the CCIP fee'} · arrives in about{' '}
             {minutes} min
           </p>
           <button type="button" className={styles.card__button} disabled={Boolean(pending) || (address && (!amount || Boolean(problem) || fee?.value == null))} onClick={submit}>
