@@ -12,7 +12,12 @@ import { onboardingChainId } from '@/config/gasless'
 import { renderMarkdown } from '@/lib/markdown'
 import { carryOutProposal, deleteAgentSession, fetchAgent, resolveAgentProposal, streamAgentChat } from '@/lib/agentWallet'
 import { AGENT_POST_MAX } from '@/lib/hostedAgentMessages'
-import { EDITABLE_PROPOSAL_KINDS, PROPOSAL_FILE_MAX, PROPOSAL_FILE_MAX_BYTES, proposalFileType } from '@/lib/agentProposalContent'
+import useSWR from 'swr'
+import { formatEther, parseEther } from 'viem'
+import { EDITABLE_PROPOSAL_KINDS, PROPOSAL_FILE_MAX, PROPOSAL_FILE_MAX_BYTES, proposalFileType, readTrade } from '@/lib/agentProposalContent'
+import { launchChainById } from '@/config/launchpadChains'
+import { quoteSwap } from '@/lib/launchpad/market'
+import { poolKey } from '@/lib/launchpad/protocol'
 import { uploadFileToIPFS } from '@/lib/ipfs'
 import { resolveIPFSUrl } from '@/lib/storageHelper'
 import MediaGallery from '@/components/Gallery'
@@ -41,7 +46,11 @@ const CARD_COPY = {
   tip: { label: 'Tip from its wallet', approve: 'Approve tip', done: 'Tipped', success: 'sent the tip' },
   transfer: { label: 'Send from its wallet', approve: 'Approve transfer', done: 'Sent', success: 'sent the transfer' },
   profile: { label: 'Change its profile', approve: 'Approve change', done: 'Updated', success: 'updated its profile' },
+  trade: { label: 'Trade from its wallet', approve: 'Approve trade', done: 'Traded', success: 'made the trade' },
 }
+
+const tradeAmount = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 6 })
+const formatTradeAmount = (value) => tradeAmount.format(Number(value))
 
 // A profile card stores the change and the profile before it as JSON: { name?, description? }
 const readProfile = (value) => {
@@ -342,6 +351,37 @@ export default function AgentChat({ token, agent, initialSession = null }) {
   )
 }
 
+/**
+ * What a trade card will do, with the coin's address so the owner checks what is being traded, and
+ * while the card waits, what it would give at the price right now. The trade reads the price again
+ * when it is approved.
+ */
+function TradeDetails({ proposal, live }) {
+  const trade = readTrade(proposal.text)
+  const network = launchChainById(proposal.networkId)
+  const ready = Boolean(trade && network && proposal.recipient && proposal.amount)
+  const { data: estimate } = useSWR(
+    ready && live ? ['agent-trade-quote', proposal.id] : null,
+    async () => (await quoteSwap(network.key, proposal.recipient, trade.side === 'buy', parseEther(proposal.amount), poolKey(proposal.recipient))).amountOut,
+    { refreshInterval: 20_000, shouldRetryOnError: false },
+  )
+  if (!ready) return <p className={styles.proposal__amount}>This trade could not be read.</p>
+
+  const buy = trade.side === 'buy'
+  const coinSymbol = network.chain.nativeCurrency.symbol
+  const [spends, gets] = buy ? [coinSymbol, trade.symbol] : [trade.symbol, coinSymbol]
+  return (
+    <p className={styles.proposal__amount}>
+      {buy ? 'Buy' : 'Sell'} <strong>{trade.name} ({trade.symbol})</strong> on {network.name}: spends{' '}
+      <strong>
+        {formatTradeAmount(proposal.amount)} {spends}
+      </strong>
+      {estimate !== undefined && ` for about ${formatTradeAmount(formatEther(estimate))} ${gets} at the price right now`}
+      <code className={styles.proposal__address}>{proposal.recipient}</code>
+    </p>
+  )
+}
+
 function ProposalCard({ proposal, onApprove, onDiscard, onSave, uploadAddress }) {
   const isPublishing = proposal.status === 'publishing'
   const kind = proposal.kind ?? 'post'
@@ -442,6 +482,7 @@ function ProposalCard({ proposal, onApprove, onDiscard, onSave, uploadAddress })
           {proposal.recipient && <code className={styles.proposal__address}>{proposal.recipient}</code>}
         </p>
       )}
+      {kind === 'trade' && <TradeDetails proposal={proposal} live={proposal.status === 'pending'} />}
       {kind === 'profile' && <ProfileChange before={readProfile(proposal.originalText)} after={readProfile(proposal.text)} />}
       {isEditing ? (
         <div className={styles.proposal__editor}>
@@ -461,6 +502,7 @@ function ProposalCard({ proposal, onApprove, onDiscard, onSave, uploadAddress })
         </div>
       ) : (
         kind !== 'transfer' &&
+        kind !== 'trade' &&
         kind !== 'profile' && (
           <p className={clsx(styles.proposal__text, kind === 'delete' && styles['proposal__text--removed'])}>
             {kind === 'delete' || kind === 'like' || kind === 'tip' ? proposal.originalText : proposal.text}

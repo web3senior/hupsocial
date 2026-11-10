@@ -15,7 +15,11 @@ import { config, CONTRACTS } from '@/config/wagmi'
 import hupAbi from '@/abi/post.json'
 import { ContentType } from './content'
 import { uploadFileToIPFS, uploadObjectToIPFS, withAuthor } from './ipfs'
-import { proposalElements } from './agentProposalContent'
+import { proposalElements, readTrade } from './agentProposalContent'
+import { launchChainById } from '@/config/launchpadChains'
+import { ensureSellAllowance, swap } from './launchpad/botEngine'
+import { quoteSwap, readBalances } from './launchpad/market'
+import { poolKey } from './launchpad/protocol'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { deriveChildV2, KEY_LABELS } from './keyDerivationV2.mjs'
 import { deriveKeyFromMasterV2, ensureMasterV2, rejectMasterV2 } from './keyVaultV2'
@@ -549,6 +553,55 @@ export const withdrawFromAgent = async ({ agent, chainId, to, amount }) => {
   return { txHash: tx.hash, value }
 }
 
+// What a trade may lose to price movement between the quote and the block it lands in, in percent
+const TRADE_SLIPPAGE_PERCENT = 2.5
+
+/**
+ * Buys or sells a Hup launchpad coin from the agent's wallet, in the coin's own pool against the
+ * network's native coin. The price is read here, at approval, not taken from the draft; a sell
+ * first lets Uniswap's router spend the coin through Permit2, which can add two transactions.
+ * @param {{agent: object, proposal: {text: string, amount: string, recipient: string, networkId: number}}} params
+ * @returns {Promise<{txHash: string, networkId: number}>}
+ */
+export const tradeFromAgent = async ({ agent, proposal }) => {
+  const network = launchChainById(proposal.networkId)
+  const trade = readTrade(proposal.text)
+  if (!network || !trade || !ethers.isAddress(proposal.recipient)) throw new Error('This trade could not be read')
+  const buy = trade.side === 'buy'
+  const token = ethers.getAddress(proposal.recipient)
+  const pool = poolKey(token)
+  const coinSymbol = network.chain.nativeCurrency.symbol
+
+  let amountIn
+  try {
+    amountIn = ethers.parseEther(String(proposal.amount))
+  } catch {
+    throw new Error('This trade has no readable amount')
+  }
+
+  const wallet = await walletForAgent(agent, buy ? 'Buying from your agent’s wallet' : 'Selling from your agent’s wallet')
+  const balances = await readBalances(network.key, token, wallet.address)
+  if (buy && balances.eth <= amountIn) {
+    throw new Error(`${agent.name} holds ${ethers.formatEther(balances.eth)} ${coinSymbol} on ${network.name}, which does not cover ${proposal.amount} plus gas`)
+  }
+  if (!buy && balances.balance < amountIn) {
+    throw new Error(`${agent.name} holds ${ethers.formatEther(balances.balance)} ${trade.symbol} on ${network.name}, less than this trade sells`)
+  }
+  if (!buy && balances.eth === 0n) throw new Error(`${agent.name} has no ${coinSymbol} on ${network.name} to pay gas`)
+
+  let amountOut
+  try {
+    ;({ amountOut } = await quoteSwap(network.key, token, buy, amountIn, pool))
+  } catch {
+    throw new Error(`${trade.symbol}'s market on ${network.name} cannot fill this trade right now`)
+  }
+
+  if (!buy) await ensureSellAllowance(wallet.privateKey, network.key, token, amountIn)
+  const target = { source: 'coin', chains: { [network.key]: { token, pool } } }
+  const receipt = await swap(wallet.privateKey, network.key, target, buy, amountIn, amountOut, TRADE_SLIPPAGE_PERCENT, `${buy ? 'Buy' : 'Sell'} ${trade.symbol}`)
+  return { txHash: receipt.transactionHash, networkId: network.chain.id }
+}
+
 /**
  * Replaces the agent's profile picture with an image the owner picked. The agent's own key signs
  * the profile save, so its vault opens if it is locked.
@@ -766,6 +819,9 @@ export const carryOutProposal = async ({ agent, proposal, chain, owner = null })
      fails here, not onchain. */
   const isController = agent.kind === 'controller'
   const asProfile = isController && (proposal.kind === 'post' || proposal.kind === 'reply')
+  // A trade runs on the launchpad's chains from the agent's own key, like a transfer of its own coin
+  if (proposal.kind === 'trade') return tradeFromAgent({ agent, proposal })
+
   if (isController && !asProfile && proposal.kind !== 'transfer') {
     throw new Error(`${agent.name} can post, reply and send its own coin, but cannot ${proposal.kind} as your Universal Profile`)
   }

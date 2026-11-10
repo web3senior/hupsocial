@@ -19,6 +19,22 @@ export const proposalContentSchema = z.object({
   attachments: proposalAttachmentsSchema.default([]),
 })
 
+/**
+ * A trade card's details, stored in the proposal's text as JSON: which side, and the coin's name
+ * and ticker as they were when it was drafted. The coin's address, the amount in and the network
+ * sit in the proposal's own recipient, amount and networkId.
+ * @returns {{side: 'buy'|'sell', symbol: string, name: string}|null} Null when unreadable.
+ */
+export const readTrade = (text) => {
+  try {
+    const trade = JSON.parse(text)
+    if (trade?.side !== 'buy' && trade?.side !== 'sell') return null
+    return { side: trade.side, symbol: String(trade.symbol ?? ''), name: String(trade.name ?? '') }
+  } catch {
+    return null
+  }
+}
+
 export const proposalFileType = (file) => {
   const type = file.type.split('/')[0]
   return ['image', 'video', 'audio'].includes(type) ? type : 'file'

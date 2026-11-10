@@ -2,8 +2,26 @@ import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { streamRound, streamToolRound } from '../../lib/hupiModel.js'
+import { readTrade } from '../../lib/agentProposalContent.js'
 
-const state = { rounds: [], requests: [], proposals: [], charges: [], messages: [] }
+const state = { rounds: [], requests: [], proposals: [], charges: [], messages: [], trades: [] }
+// A wallet with 0.5 ETH and 1,000 coins; one coin quotes at 0.000001 ETH
+const SAMECAT = '0xCF054755122565Ea16CD0A10E9BE7b2914Ea6540'
+const resolveTrade = async (input) => {
+  state.trades.push(input)
+  if (input.coin !== 'SAMECAT') return { error: 'No Hup launchpad coin has that ticker' }
+  const buy = input.side === 'buy'
+  const amountText = input.amount === 'all' ? '1000' : input.amount
+  return { launch: { token: SAMECAT, name: 'Same Cat', symbol: 'SAMECAT' }, network: { name: 'Base', chain: { id: 8453 } }, buy, amountText, held: buy ? 0.5 : 1000 }
+}
+const describeTrade = (trade) => ({
+  coin: trade.launch.token,
+  name: trade.launch.name,
+  symbol: trade.launch.symbol,
+  side: trade.buy ? 'buy' : 'sell',
+  pay: trade.amountText,
+  ...(Number(trade.amountText) > trade.held ? { warning: 'Your wallet does not hold enough for this trade.' } : {}),
+})
 const client = { chat: { completions: { create: async (request) => {
   state.requests.push(structuredClone(request))
   assert.ok(state.rounds.length, 'unexpected model request')
@@ -51,6 +69,8 @@ const modules = {
   '@/lib/agentMcp': { agentMcpTools: async () => [], isAgentMcpTool: () => false, runAgentMcpTool: noop },
   '@/lib/agentFeeds': { FEED_ITEMS_MAX: 10, readFeed: noop },
   '@/lib/agentPrices': { PRICE_SYMBOLS_MAX: 10, readPrices: noop },
+  '@/lib/agentCoins': { COINS_LIST_MAX: 20, listCoins: async () => ({ coins: [] }), resolveTrade, describeTrade },
+  '@/lib/agentProposalContent': { readTrade },
 }
 globalThis.__agentRuntimeTestModules = modules
 const hooks = registerHooks({
@@ -112,4 +132,45 @@ test('repeated malformed output fails clearly, bills usage, and creates no propo
   assert.equal(state.messages.length, 0)
   assert.equal(state.requests.length, 2)
   assert.equal(state.charges[0].credits, 4)
+})
+
+test('a trade the owner asked for becomes a card naming the coin, side, amount and network', async () => {
+  const { events } = await run([[call('propose_trade', { coin: 'SAMECAT', network: 'Base', side: 'buy', amount: '0.01' })], [{ content: 'Here is the trade.' }]])
+  assert.equal(state.proposals.length, 1)
+  const [card] = state.proposals
+  assert.equal(card.kind, 'trade')
+  assert.equal(card.recipient, SAMECAT)
+  assert.equal(card.amount, '0.01')
+  assert.equal(card.networkId, 8453)
+  assert.deepEqual(readTrade(card.text), { side: 'buy', symbol: 'SAMECAT', name: 'Same Cat' })
+  assert.equal(state.trades[0].account, 'agent-wallet', 'quoted for the agent wallet, not the owner')
+  assert.equal(events.filter((event) => event.type === 'proposal').length, 1)
+})
+
+test('selling everything stores the balance that was read, not the word', async () => {
+  await run([[call('propose_trade', { coin: 'SAMECAT', network: 'Base', side: 'sell', amount: 'all' })], [{ content: 'Here is the trade.' }]])
+  assert.equal(state.proposals[0].amount, '1000')
+  assert.equal(readTrade(state.proposals[0].text).side, 'sell')
+})
+
+test('a quote, an unknown coin and a trade the wallet cannot cover make no card', async () => {
+  await run([
+    [call('launchpad_quote', { coin: 'SAMECAT', network: 'Base', side: 'buy', amount: '0.01' })],
+    [call('propose_trade', { coin: 'FAKECAT', network: 'Base', side: 'buy', amount: '0.01' })],
+    [call('propose_trade', { coin: 'SAMECAT', network: 'Base', side: 'buy', amount: '5' })],
+    [{ content: 'I could not draft that.' }],
+  ])
+  assert.equal(state.proposals.length, 0)
+  const results = state.requests.at(-1).messages.filter((message) => message.role === 'tool').map((message) => JSON.parse(message.content))
+  assert.equal(results[0].side, 'buy')
+  assert.match(results[1].error, /No Hup launchpad coin/)
+  assert.match(results[2].error, /does not hold enough/)
+})
+
+test('quotes are capped per turn', async () => {
+  await run([
+    Array.from({ length: 5 }, (_, index) => ({ tool_calls: [{ index, id: `quote-${index}`, function: { name: 'launchpad_quote', arguments: JSON.stringify({ coin: 'SAMECAT', network: 'Base', side: 'buy', amount: '0.01' }) } }] })),
+    [{ content: 'Done.' }],
+  ])
+  assert.equal(state.trades.length, 4)
 })
