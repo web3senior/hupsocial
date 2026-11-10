@@ -12,6 +12,12 @@ import { useConfig } from 'wagmi'
 import useSWR from 'swr'
 import { fetchWalletAssets, normalizeAddress } from '@/lib/walletAssets'
 
+const fetchLaunchpadCoins = (holder) =>
+  fetch(`/api/v1/launchpad/holdings?address=${holder}`)
+    .then((response) => response.json())
+    .then((body) => (Array.isArray(body?.data) ? body.data.map((coin) => ({ chainId: Number(coin.chainId), address: coin.token })) : NO_PINS))
+    .catch(() => NO_PINS)
+
 const storageKey = (owner) => `hup:pinned-tokens:${owner.toLowerCase()}`
 
 // Stable empty reference — a fresh [] from getSnapshot would loop useSyncExternalStore forever
@@ -83,9 +89,17 @@ export function useWalletAssets(owner) {
 
   const pinKey = pins.map((pin) => `${pin.chainId}:${pin.address}`).join(',')
 
+  // The wallet's Hup launchpad coins: no curated list names them, so Hup says where to look and
+  // the balance is still read onchain. A miss here only means they are not probed this time.
+  const { data: coins = NO_PINS } = useSWR(holder ? ['wallet-launchpad-coins', holder] : null, () => fetchLaunchpadCoins(holder), {
+    revalidateOnFocus: false,
+    refreshInterval: 60_000,
+  })
+  const coinKey = coins.map((coin) => `${coin.chainId}:${coin.address}`).join(',')
+
   const { data, error, isLoading, mutate } = useSWR(
-    holder ? ['wallet-assets', holder, pinKey] : null,
-    () => fetchWalletAssets(config, holder, pins),
+    holder ? ['wallet-assets', holder, pinKey, coinKey] : null,
+    () => fetchWalletAssets(config, holder, pins, coins),
     {
       revalidateOnFocus: true,
       // Balances move without the user doing anything, but nine chains of RPC is not free

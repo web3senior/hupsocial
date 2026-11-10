@@ -69,7 +69,13 @@ const modules = {
   '@/lib/agentMcp': { agentMcpTools: async () => [], isAgentMcpTool: () => false, runAgentMcpTool: noop },
   '@/lib/agentFeeds': { FEED_ITEMS_MAX: 10, readFeed: noop },
   '@/lib/agentPrices': { PRICE_SYMBOLS_MAX: 10, readPrices: noop },
-  '@/lib/agentCoins': { COINS_LIST_MAX: 20, listCoins: async () => ({ coins: [] }), resolveTrade, describeTrade },
+  '@/lib/agentCoins': {
+    COINS_LIST_MAX: 20,
+    listCoins: async () => ({ coins: [] }),
+    readHoldings: async (account) => ({ asked: account, coins: [{ symbol: 'SAMECAT', balance: '1000' }] }),
+    resolveTrade,
+    describeTrade,
+  },
   '@/lib/agentProposalContent': { readTrade },
 }
 globalThis.__agentRuntimeTestModules = modules
@@ -173,4 +179,12 @@ test('quotes are capped per turn', async () => {
     [{ content: 'Done.' }],
   ])
   assert.equal(state.trades.length, 4)
+})
+
+test('balances are read for the agent wallet and make no card', async () => {
+  await run([[call('launchpad_balances')], [{ content: 'I hold 1,000 SAMECAT.' }]])
+  const [result] = state.requests.at(-1).messages.filter((message) => message.role === 'tool').map((message) => JSON.parse(message.content))
+  assert.equal(result.asked, 'agent-wallet')
+  assert.equal(result.coins[0].symbol, 'SAMECAT')
+  assert.equal(state.proposals.length, 0)
 })

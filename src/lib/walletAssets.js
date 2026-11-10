@@ -98,10 +98,11 @@ const decodeLsp4Symbol = (bytes) => {
  * Every fungible balance `owner` holds across appChains, plus each network's own coin even at zero.
  *
  * `customTokens` are user-pinned `{ chainId, address }` pairs, folded in alongside the curated
- * candidates. Returns plain-serialisable rows — balances are decimal strings, not BigInt, so the
+ * candidates. `knownTokens` are more candidates of the same shape that the wallet is thought to
+ * hold (its Hup launchpad coins): probed like the curated ones, and listed only above zero. Returns plain-serialisable rows — balances are decimal strings, not BigInt, so the
  * query cache and any devtools inspection stay safe.
  */
-export async function fetchWalletAssets(config, owner, customTokens = []) {
+export async function fetchWalletAssets(config, owner, customTokens = [], knownTokens = []) {
   const holder = normalizeAddress(owner)
   if (!holder) return []
 
@@ -113,12 +114,20 @@ export async function fetchWalletAssets(config, owner, customTokens = []) {
     pinnedByChain.set(chainId, [...(pinnedByChain.get(chainId) ?? []), { address, pinned: true }])
   }
 
+  const knownByChain = new Map()
+  for (const known of knownTokens) {
+    const address = normalizeAddress(known?.address)
+    const chainId = Number(known?.chainId)
+    if (!address || !appChains.some((chain) => chain.id === chainId)) continue
+    knownByChain.set(chainId, [...(knownByChain.get(chainId) ?? []), { address }])
+  }
+
   // One flat target list; readContracts carries a per-contract chainId and batches each chain
   // into its own multicall3, falling back to individual reads on the chains without one.
   const targets = []
   for (const chain of appChains) {
     const merged = new Map()
-    for (const token of [...candidateTokensFor(chain.id), ...(pinnedByChain.get(chain.id) ?? [])]) {
+    for (const token of [...candidateTokensFor(chain.id), ...(knownByChain.get(chain.id) ?? []), ...(pinnedByChain.get(chain.id) ?? [])]) {
       const key = token.address.toLowerCase()
       merged.set(key, { ...merged.get(key), ...token })
     }

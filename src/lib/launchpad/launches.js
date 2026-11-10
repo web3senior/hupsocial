@@ -135,6 +135,30 @@ export async function launchImages(addresses) {
   return new Map(rows.map((row) => [String(row.token).toLowerCase(), row.image_url]))
 }
 
+// A wallet's coins are probed onchain one by one, so the list is bounded
+const WALLET_COINS_MAX = 60
+
+/**
+ * The launchpad coins a wallet holds or has traded, per chain: where to look, not how much. Holder
+ * rows are replayed from Transfer events and can lag a fresh buy, and trades are indexed within
+ * seconds but miss coins that were sent or bridged in, so both are asked. The caller reads the
+ * balance onchain, which is the only figure shown.
+ * @returns {Promise<{token: string, chainId: number, name: string, symbol: string, imageUrl: string|null}[]>}
+ */
+export async function walletCoins(address) {
+  const [rows] = await pool.query(
+    `SELECT l.token, l.name, l.symbol, l.image_url, held.chain_id
+     FROM (
+       SELECT token, chain_id FROM launchpad_holder_balances WHERE holder = ? AND balance > 0
+       UNION
+       SELECT token, chain_id FROM launchpad_trades WHERE trader = ?
+     ) held JOIN launchpad_launches l ON l.token = held.token
+     ORDER BY l.created_at DESC, held.chain_id LIMIT ${WALLET_COINS_MAX}`,
+    [address, address],
+  )
+  return rows.map((row) => ({ token: row.token, chainId: Number(row.chain_id), name: row.name, symbol: row.symbol, imageUrl: row.image_url }))
+}
+
 /** Trending uses actual hourly volume and distinct traders, never the size of a price jump. */
 export async function listTrendingLaunches({ limit = 12 } = {}) {
   const [rows] = await pool.query(

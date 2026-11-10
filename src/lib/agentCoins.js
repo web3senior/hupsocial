@@ -11,8 +11,8 @@
 
 import { formatEther, getAddress, isAddress, parseEther, zeroAddress } from 'viem'
 import { LAUNCH_CHAINS } from '@/config/launchpadChains'
-import { getLaunch, listLaunches } from '@/lib/launchpad/launches'
-import { quoteSwap, readBalances } from '@/lib/launchpad/market'
+import { getLaunch, listLaunches, walletCoins } from '@/lib/launchpad/launches'
+import { publicClient, quoteSwap, readBalances } from '@/lib/launchpad/market'
 import { pairOf, poolKey, tickerKey } from '@/lib/launchpad/protocol'
 import { launchpadDb as pool } from '@/lib/launchpad/schema'
 
@@ -121,6 +121,41 @@ export const resolveTrade = async ({ coin, network: networkName, side, amount, a
 
   // amountText is the exact amount in as a decimal, so "all" becomes the balance that was read
   return { launch, network, buy, amountIn, amountText: formatEther(amountIn), amountOut, balances }
+}
+
+/**
+ * What a wallet holds on the launchpad's networks: each network's own coin, and every Hup launchpad
+ * coin it holds, read onchain. A network that cannot be reached is named rather than shown empty.
+ */
+export const readHoldings = async (account) => {
+  const networks = Object.values(LAUNCH_CHAINS)
+  const [known, natives] = await Promise.all([
+    walletCoins(account),
+    Promise.allSettled(networks.map((network) => publicClient(network.key).getBalance({ address: account }))),
+  ])
+  const tradable = known.map((coin) => ({ ...coin, network: networks.find((network) => network.chain.id === coin.chainId) })).filter((coin) => coin.network)
+  const balances = await Promise.allSettled(tradable.map((coin) => readBalances(coin.network.key, coin.token, account)))
+
+  const coins = tradable
+    .map((coin, index) => ({ coin, held: balances[index].status === 'fulfilled' ? balances[index].value.balance : null }))
+    .filter(({ held }) => held === null || held > 0n)
+    .map(({ coin, held }) => ({
+      coin: coin.token,
+      name: coin.name,
+      symbol: coin.symbol,
+      network: networkLabel(coin.network),
+      balance: held === null ? 'could not be read right now' : formatEther(held),
+      link: `/launchpad/${coin.token}`,
+    }))
+
+  return {
+    network_coins: networks.map((network, index) => ({
+      network: networkLabel(network),
+      balance: natives[index].status === 'fulfilled' ? `${formatEther(natives[index].value)} ${network.chain.nativeCurrency.symbol}` : 'could not be read right now',
+    })),
+    coins,
+    ...(coins.length === 0 ? { note: 'Your wallet holds no Hup launchpad coins.' } : {}),
+  }
 }
 
 /** A resolved trade in the words and numbers the agent repeats to its owner. */
