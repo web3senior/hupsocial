@@ -62,6 +62,33 @@
     }
   }
 
+  // Chains outgrow equal columns: tabs take their own width, and the strip scrolls when the card is narrower than the row.
+  // From four chains up only the selected one keeps its name, so the whole row still fits the card
+  &__chains {
+    &--compact button:not([aria-selected='true']) span {
+      display: none;
+    }
+
+    display: flex;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+
+    button {
+      flex: 1 0 auto;
+      padding: 0.5rem 0.7rem;
+      white-space: nowrap;
+    }
+
+    img {
+      flex-shrink: 0;
+    }
+  }
+
   &__field {
     display: flex;
     flex-direction: column;

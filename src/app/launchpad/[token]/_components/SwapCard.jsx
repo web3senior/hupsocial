@@ -308,11 +308,19 @@ export default function SwapCard({ launch, markets, balances, trades, transfers,
       </header>
 
       {live.length > 1 && (
-        <div className={styles.ticket__chains} role="tablist" aria-label="Chain">
+        <div className={clsx(styles.ticket__chains, live.length > 3 && styles['ticket__chains--compact'])} role="tablist" aria-label="Chain">
           {live.map((item) => (
-            <button key={item} type="button" role="tab" aria-selected={item === key} onClick={() => onChainChange(item)}>
+            <button
+              key={item}
+              type="button"
+              role="tab"
+              aria-selected={item === key}
+              aria-label={LAUNCH_CHAINS[item].shortName}
+              title={LAUNCH_CHAINS[item].shortName}
+              onClick={() => onChainChange(item)}
+            >
               <img src={LAUNCH_CHAINS[item].iconUrl} alt="" width={16} height={16} />
-              {LAUNCH_CHAINS[item].shortName}
+              <span>{LAUNCH_CHAINS[item].shortName}</span>
             </button>
           ))}
         </div>
