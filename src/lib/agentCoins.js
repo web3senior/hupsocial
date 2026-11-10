@@ -169,8 +169,9 @@ const launchedNetworks = (launch) => launch.chains.filter((chain) => chain.statu
  * could never be delivered.
  *
  * @param {{coin: string, from: string, to: string, amount: string, speed?: string, account: string}} input
- *   `amount` is in the launchpad coin, or "all". `speed` is "standard" (waits for finality) or
- *   "fast" (a few minutes, where the lane and the coin's pool allow it).
+ *   `amount` is in the launchpad coin, or "all". With no `speed` the move is fast (a few minutes)
+ *   where the lane, the coin's pool and the fast limit allow it, and standard (waits for finality)
+ *   otherwise; "fast" insists on it and "standard" opts out of it.
  */
 export const resolveBridge = async ({ coin, from: fromName, to: toName, amount, speed, account }) => {
   const found = await findCoin(coin)
@@ -185,7 +186,7 @@ export const resolveBridge = async ({ coin, from: fromName, to: toName, amount, 
   if (!from || !to) return { error: `${launch.symbol} is live on: ${listed}. Bridge between two of these.` }
   if (from.key === to.key) return { error: 'Pick two different networks' }
 
-  const fast = String(speed ?? 'standard').trim().toLowerCase() === 'fast'
+  const wanted = String(speed ?? '').trim().toLowerCase()
   const balances = await readBalances(from.key, launch.token, account)
   let amountIn
   if (String(amount ?? '').trim().toLowerCase() === 'all') {
@@ -197,25 +198,35 @@ export const resolveBridge = async ({ coin, from: fromName, to: toName, amount, 
     amountIn = parseEther(text)
   }
 
-  if (fast) {
-    const status = await fastTransferStatus(from.key, to.key, launch.token, launch.ccipPool, account)
-    if (!status.available) return { error: `A fast move from ${from.name} to ${to.name} is not available for ${launch.symbol}. Use the standard speed.` }
+  const limits = await readBridgeLimits(from.key, to.key, launch.ccipPool).catch(() => null)
+
+  // Fast unless standard was asked for: minutes instead of waiting for finality. It needs the lane
+  // and the coin's pool to allow it, and the amount to fit the fast bucket, which is the smaller one.
+  let fast = false
+  let fastNote = null
+  if (wanted !== 'standard') {
+    const status = await fastTransferStatus(from.key, to.key, launch.token, launch.ccipPool, account).catch(() => ({ available: false }))
+    const fits = Boolean(limits?.fast) && amountIn <= limits.fast.tokens
+    fast = status.available && fits
+    if (!fast) {
+      fastNote = status.available
+        ? `A fast move takes at most ${formatEther(limits?.fast?.tokens ?? 0n)} ${launch.symbol} on this lane right now; a larger amount waits for finality.`
+        : `A fast move from ${from.name} to ${to.name} is not available for ${launch.symbol}.`
+      if (wanted === 'fast') return { error: `${fastNote} Use the standard speed, or a smaller amount.` }
+    }
   }
 
-  const [limits, quoted] = await Promise.all([
-    readBridgeLimits(from.key, to.key, launch.ccipPool).catch(() => null),
-    quoteCcipFee(from.key, to.key, launch.token, account, amountIn, { fast }),
-  ])
   const bucket = fast ? limits?.fast : limits?.normal
   if (bucket && amountIn > bucket.tokens) {
     return { error: `The ${from.name} to ${to.name} lane lets ${formatEther(bucket.tokens)} ${launch.symbol} through right now, and it refills over time. Bridge that much or less.` }
   }
+  const quoted = await quoteCcipFee(from.key, to.key, launch.token, account, amountIn, { fast })
 
-  return { launch, from, to, fast, amountIn, amountText: formatEther(amountIn), fee: quoted.fee, balances }
+  return { launch, from, to, fast, fastNote, amountIn, amountText: formatEther(amountIn), fee: quoted.fee, balances }
 }
 
 /** A resolved bridge in the words and numbers the agent repeats to its owner. */
-export const describeBridge = ({ launch, from, to, fast, amountIn, fee, balances }) => {
+export const describeBridge = ({ launch, from, to, fast, fastNote = null, amountIn, fee, balances }) => {
   const coinSymbol = from.chain.nativeCurrency.symbol
   const minutes = fast ? from.transferMinutes?.fast : from.transferMinutes?.finality
   const short = amountIn > balances.balance
@@ -230,6 +241,7 @@ export const describeBridge = ({ launch, from, to, fast, amountIn, fee, balances
     from: networkLabel(from),
     to: networkLabel(to),
     speed: fast ? 'fast' : 'standard',
+    ...(fastNote ? { why_not_fast: fastNote } : {}),
     send: `${formatEther(amountIn)} ${launch.symbol}`,
     arrives: `the same amount, in your own wallet on ${to.name}${minutes ? `, in about ${minutes} minutes` : ''}`,
     ccip_fee: `${formatEther(fee)} ${coinSymbol}, paid on ${from.name}, plus gas`,
