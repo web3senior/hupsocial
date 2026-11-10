@@ -14,9 +14,9 @@ import { carryOutProposal, deleteAgentSession, fetchAgent, resolveAgentProposal,
 import { AGENT_POST_MAX } from '@/lib/hostedAgentMessages'
 import useSWR from 'swr'
 import { formatEther, parseEther } from 'viem'
-import { EDITABLE_PROPOSAL_KINDS, PROPOSAL_FILE_MAX, PROPOSAL_FILE_MAX_BYTES, proposalFileType, readTrade } from '@/lib/agentProposalContent'
+import { EDITABLE_PROPOSAL_KINDS, PROPOSAL_FILE_MAX, PROPOSAL_FILE_MAX_BYTES, proposalFileType, readBridge, readTrade } from '@/lib/agentProposalContent'
 import { launchChainById } from '@/config/launchpadChains'
-import { quoteSwap } from '@/lib/launchpad/market'
+import { quoteCcipFee, quoteSwap } from '@/lib/launchpad/market'
 import { poolKey } from '@/lib/launchpad/protocol'
 import { uploadFileToIPFS } from '@/lib/ipfs'
 import { resolveIPFSUrl } from '@/lib/storageHelper'
@@ -47,6 +47,7 @@ const CARD_COPY = {
   transfer: { label: 'Send from its wallet', approve: 'Approve transfer', done: 'Sent', success: 'sent the transfer' },
   profile: { label: 'Change its profile', approve: 'Approve change', done: 'Updated', success: 'updated its profile' },
   trade: { label: 'Trade from its wallet', approve: 'Approve trade', done: 'Traded', success: 'made the trade' },
+  bridge: { label: 'Bridge between its wallets', approve: 'Approve bridge', done: 'Sent over CCIP', success: 'sent the coins over CCIP' },
 }
 
 const tradeAmount = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 6 })
@@ -382,6 +383,39 @@ function TradeDetails({ proposal, live }) {
   )
 }
 
+/**
+ * What a bridge card will do: which coin, how much, from where to where and how long it takes,
+ * with the coin's address and, while the card waits, what CCIP charges right now. The coins go to
+ * the agent's own wallet on the other network; the fee is read again at approval.
+ */
+function BridgeDetails({ proposal, live }) {
+  const bridge = readBridge(proposal.text)
+  const from = launchChainById(proposal.networkId)
+  const to = bridge ? launchChainById(bridge.to) : null
+  const ready = Boolean(bridge && from && to && proposal.recipient && proposal.amount)
+  const { data: fee } = useSWR(
+    ready && live ? ['agent-bridge-fee', proposal.id] : null,
+    // The fee does not depend on who receives; the coin's own address stands in for the estimate
+    async () => (await quoteCcipFee(from.key, to.key, proposal.recipient, proposal.recipient, parseEther(proposal.amount), { fast: bridge.fast })).fee,
+    { refreshInterval: 60_000, shouldRetryOnError: false },
+  )
+  if (!ready) return <p className={styles.proposal__amount}>This bridge could not be read.</p>
+
+  const minutes = bridge.fast ? from.transferMinutes?.fast : from.transferMinutes?.finality
+  return (
+    <p className={styles.proposal__amount}>
+      Move{' '}
+      <strong>
+        {formatTradeAmount(proposal.amount)} {bridge.symbol}
+      </strong>{' '}
+      ({bridge.name}) from {from.name} to its own wallet on <strong>{to.name}</strong>, over Chainlink CCIP
+      {minutes && `, about ${minutes} minutes${bridge.fast ? ' (fast)' : ''}`}
+      {fee !== undefined && `. CCIP fee right now: about ${formatTradeAmount(formatEther(fee))} ${from.chain.nativeCurrency.symbol}`}
+      <code className={styles.proposal__address}>{proposal.recipient}</code>
+    </p>
+  )
+}
+
 function ProposalCard({ proposal, onApprove, onDiscard, onSave, uploadAddress }) {
   const isPublishing = proposal.status === 'publishing'
   const kind = proposal.kind ?? 'post'
@@ -483,6 +517,7 @@ function ProposalCard({ proposal, onApprove, onDiscard, onSave, uploadAddress })
         </p>
       )}
       {kind === 'trade' && <TradeDetails proposal={proposal} live={proposal.status === 'pending'} />}
+      {kind === 'bridge' && <BridgeDetails proposal={proposal} live={proposal.status === 'pending'} />}
       {kind === 'profile' && <ProfileChange before={readProfile(proposal.originalText)} after={readProfile(proposal.text)} />}
       {isEditing ? (
         <div className={styles.proposal__editor}>
@@ -503,6 +538,7 @@ function ProposalCard({ proposal, onApprove, onDiscard, onSave, uploadAddress })
       ) : (
         kind !== 'transfer' &&
         kind !== 'trade' &&
+        kind !== 'bridge' &&
         kind !== 'profile' && (
           <p className={clsx(styles.proposal__text, kind === 'delete' && styles['proposal__text--removed'])}>
             {kind === 'delete' || kind === 'like' || kind === 'tip' ? proposal.originalText : proposal.text}

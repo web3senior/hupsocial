@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { streamRound, streamToolRound } from '../../lib/hupiModel.js'
-import { readTrade } from '../../lib/agentProposalContent.js'
+import { readBridge, readTrade } from '../../lib/agentProposalContent.js'
 
-const state = { rounds: [], requests: [], proposals: [], charges: [], messages: [], trades: [] }
+const state = { rounds: [], requests: [], proposals: [], charges: [], messages: [], trades: [], bridges: [] }
 // A wallet with 0.5 ETH and 1,000 coins; one coin quotes at 0.000001 ETH
 const SAMECAT = '0xCF054755122565Ea16CD0A10E9BE7b2914Ea6540'
 const resolveTrade = async (input) => {
@@ -75,8 +75,22 @@ const modules = {
     readHoldings: async (account) => ({ asked: account, coins: [{ symbol: 'SAMECAT', balance: '1000' }] }),
     resolveTrade,
     describeTrade,
+    // 1,000 coins on Base; the lane to Robinhood Chain is open, the one to "Mars" is not a network
+    resolveBridge: async (input) => {
+      state.bridges.push(input)
+      if (input.to === 'Mars') return { error: 'SAMECAT is live on: Base, Robinhood Chain. Bridge between two of these.' }
+      const amountText = input.amount === 'all' ? '1000' : input.amount
+      return { launch: { token: SAMECAT, name: 'Same Cat', symbol: 'SAMECAT' }, from: { chain: { id: 8453 } }, to: { chain: { id: 4663 } }, fast: input.speed === 'fast', amountText }
+    },
+    describeBridge: (bridge) => ({
+      coin: bridge.launch.token,
+      name: bridge.launch.name,
+      symbol: bridge.launch.symbol,
+      send: bridge.amountText,
+      ...(Number(bridge.amountText) > 1000 ? { warning: 'Your wallet does not hold enough for this bridge.' } : {}),
+    }),
   },
-  '@/lib/agentProposalContent': { readTrade },
+  '@/lib/agentProposalContent': { readBridge, readTrade },
 }
 globalThis.__agentRuntimeTestModules = modules
 const hooks = registerHooks({
@@ -187,4 +201,30 @@ test('balances are read for the agent wallet and make no card', async () => {
   assert.equal(result.asked, 'agent-wallet')
   assert.equal(result.coins[0].symbol, 'SAMECAT')
   assert.equal(state.proposals.length, 0)
+})
+
+test('a bridge the owner asked for becomes a card naming the coin, amount and both networks', async () => {
+  await run([[call('propose_bridge', { coin: 'SAMECAT', from: 'Base', to: 'Robinhood Chain', amount: 'all' })], [{ content: 'Here is the bridge.' }]])
+  assert.equal(state.proposals.length, 1)
+  const [card] = state.proposals
+  assert.equal(card.kind, 'bridge')
+  assert.equal(card.recipient, SAMECAT)
+  assert.equal(card.amount, '1000')
+  assert.equal(card.networkId, 8453)
+  assert.deepEqual(readBridge(card.text), { symbol: 'SAMECAT', name: 'Same Cat', to: 4663, fast: false })
+  assert.equal(state.bridges[0].account, 'agent-wallet', 'quoted for the agent wallet, which is also where the coins land')
+})
+
+test('a bridge quote, an unknown network and a bridge the wallet cannot cover make no card', async () => {
+  await run([
+    [call('launchpad_bridge_quote', { coin: 'SAMECAT', from: 'Base', to: 'Robinhood Chain', amount: '10' })],
+    [call('propose_bridge', { coin: 'SAMECAT', from: 'Base', to: 'Mars', amount: '10' })],
+    [call('propose_bridge', { coin: 'SAMECAT', from: 'Base', to: 'Robinhood Chain', amount: '5000' })],
+    [{ content: 'I could not draft that.' }],
+  ])
+  assert.equal(state.proposals.length, 0)
+  const results = state.requests.at(-1).messages.filter((message) => message.role === 'tool').map((message) => JSON.parse(message.content))
+  assert.equal(results[0].send, '10')
+  assert.match(results[1].error, /Bridge between two of these/)
+  assert.match(results[2].error, /does not hold enough/)
 })

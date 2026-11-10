@@ -6,13 +6,14 @@
  *
  * A coin trades in its own Uniswap v4 pool on each chain it launched on, against that chain's
  * native coin. A chain where it is paired with a tokenized stock is left out: an agent's wallet
- * holds coin, not stock tokens.
+ * holds coin, not stock tokens. A coin moves between its chains over Chainlink CCIP, whatever it is
+ * paired with: burned where it leaves and minted where it lands.
  */
 
 import { formatEther, getAddress, isAddress, parseEther, zeroAddress } from 'viem'
 import { LAUNCH_CHAINS } from '@/config/launchpadChains'
 import { getLaunch, listLaunches, walletCoins } from '@/lib/launchpad/launches'
-import { publicClient, quoteSwap, readBalances } from '@/lib/launchpad/market'
+import { fastTransferStatus, publicClient, quoteCcipFee, quoteSwap, readBalances, readBridgeLimits } from '@/lib/launchpad/market'
 import { pairOf, poolKey, tickerKey } from '@/lib/launchpad/protocol'
 import { launchpadDb as pool } from '@/lib/launchpad/schema'
 
@@ -155,6 +156,85 @@ export const readHoldings = async (account) => {
     })),
     coins,
     ...(coins.length === 0 ? { note: 'Your wallet holds no Hup launchpad coins.' } : {}),
+  }
+}
+
+/** Every chain a coin is live on: where it can be bridged from and to. */
+const launchedNetworks = (launch) => launch.chains.filter((chain) => chain.status === 'launched' && LAUNCH_CHAINS[chain.chainKey]).map((chain) => LAUNCH_CHAINS[chain.chainKey])
+
+/**
+ * Everything a bridge needs, checked: the coin, both networks, the exact amount, what CCIP charges
+ * right now, what the lane still lets through, and what the wallet holds where the coins leave.
+ * The destination must already be live for the coin: coins sent to a chain it never launched on
+ * could never be delivered.
+ *
+ * @param {{coin: string, from: string, to: string, amount: string, speed?: string, account: string}} input
+ *   `amount` is in the launchpad coin, or "all". `speed` is "standard" (waits for finality) or
+ *   "fast" (a few minutes, where the lane and the coin's pool allow it).
+ */
+export const resolveBridge = async ({ coin, from: fromName, to: toName, amount, speed, account }) => {
+  const found = await findCoin(coin)
+  if (found.error) return found
+  const { launch } = found
+
+  const networks = launchedNetworks(launch)
+  if (networks.length < 2) return { error: `${launch.symbol} is live on one network only, so there is nowhere to bridge it` }
+  const listed = networks.map(networkLabel).join(', ')
+  const from = networkFor(fromName, networks)
+  const to = networkFor(toName, networks)
+  if (!from || !to) return { error: `${launch.symbol} is live on: ${listed}. Bridge between two of these.` }
+  if (from.key === to.key) return { error: 'Pick two different networks' }
+
+  const fast = String(speed ?? 'standard').trim().toLowerCase() === 'fast'
+  const balances = await readBalances(from.key, launch.token, account)
+  let amountIn
+  if (String(amount ?? '').trim().toLowerCase() === 'all') {
+    amountIn = balances.balance
+    if (amountIn === 0n) return { error: `Your wallet holds no ${launch.symbol} on ${from.name}` }
+  } else {
+    const text = String(amount ?? '').trim()
+    if (!DECIMAL.test(text) || Number(text) <= 0) return { error: 'Give the amount as a plain decimal, like "1000"' }
+    amountIn = parseEther(text)
+  }
+
+  if (fast) {
+    const status = await fastTransferStatus(from.key, to.key, launch.token, launch.ccipPool, account)
+    if (!status.available) return { error: `A fast move from ${from.name} to ${to.name} is not available for ${launch.symbol}. Use the standard speed.` }
+  }
+
+  const [limits, quoted] = await Promise.all([
+    readBridgeLimits(from.key, to.key, launch.ccipPool).catch(() => null),
+    quoteCcipFee(from.key, to.key, launch.token, account, amountIn, { fast }),
+  ])
+  const bucket = fast ? limits?.fast : limits?.normal
+  if (bucket && amountIn > bucket.tokens) {
+    return { error: `The ${from.name} to ${to.name} lane lets ${formatEther(bucket.tokens)} ${launch.symbol} through right now, and it refills over time. Bridge that much or less.` }
+  }
+
+  return { launch, from, to, fast, amountIn, amountText: formatEther(amountIn), fee: quoted.fee, balances }
+}
+
+/** A resolved bridge in the words and numbers the agent repeats to its owner. */
+export const describeBridge = ({ launch, from, to, fast, amountIn, fee, balances }) => {
+  const coinSymbol = from.chain.nativeCurrency.symbol
+  const minutes = fast ? from.transferMinutes?.fast : from.transferMinutes?.finality
+  const short = amountIn > balances.balance
+    ? `Your wallet holds only ${formatEther(balances.balance)} ${launch.symbol} on ${from.name}: not enough for this bridge.`
+    : fee >= balances.eth
+      ? `Your wallet holds ${formatEther(balances.eth)} ${coinSymbol} on ${from.name}, which does not cover the ${formatEther(fee)} ${coinSymbol} CCIP fee plus gas.`
+      : null
+  return {
+    coin: launch.token,
+    name: launch.name,
+    symbol: launch.symbol,
+    from: networkLabel(from),
+    to: networkLabel(to),
+    speed: fast ? 'fast' : 'standard',
+    send: `${formatEther(amountIn)} ${launch.symbol}`,
+    arrives: `the same amount, in your own wallet on ${to.name}${minutes ? `, in about ${minutes} minutes` : ''}`,
+    ccip_fee: `${formatEther(fee)} ${coinSymbol}, paid on ${from.name}, plus gas`,
+    your_wallet_on_source: { [coinSymbol]: formatEther(balances.eth), [launch.symbol]: formatEther(balances.balance) },
+    ...(short ? { warning: short } : {}),
   }
 }
 

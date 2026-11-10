@@ -35,6 +35,23 @@ export const readTrade = (text) => {
   }
 }
 
+/**
+ * A bridge card's details, stored in the proposal's text as JSON: the coin's name and ticker, the
+ * network the coins go to and whether the move is fast. The coin's address, the amount and the
+ * network they leave sit in the proposal's own recipient, amount and networkId.
+ * @returns {{symbol: string, name: string, to: number, fast: boolean}|null} Null when unreadable.
+ */
+export const readBridge = (text) => {
+  try {
+    const bridge = JSON.parse(text)
+    const to = Number(bridge?.to)
+    if (!Number.isInteger(to) || to <= 0) return null
+    return { symbol: String(bridge.symbol ?? ''), name: String(bridge.name ?? ''), to, fast: Boolean(bridge.fast) }
+  } catch {
+    return null
+  }
+}
+
 export const proposalFileType = (file) => {
   const type = file.type.split('/')[0]
   return ['image', 'video', 'audio'].includes(type) ? type : 'file'

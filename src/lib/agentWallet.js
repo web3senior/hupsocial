@@ -15,10 +15,11 @@ import { config, CONTRACTS } from '@/config/wagmi'
 import hupAbi from '@/abi/post.json'
 import { ContentType } from './content'
 import { uploadFileToIPFS, uploadObjectToIPFS, withAuthor } from './ipfs'
-import { proposalElements, readTrade } from './agentProposalContent'
+import { proposalElements, readBridge, readTrade } from './agentProposalContent'
 import { launchChainById } from '@/config/launchpadChains'
-import { ensureSellAllowance, swap } from './launchpad/botEngine'
-import { quoteSwap, readBalances } from './launchpad/market'
+import { ensureSellAllowance, send as sendLaunchpadTx, swap } from './launchpad/botEngine'
+import { publicClient as launchpadClient, quoteCcipFee, quoteSwap, readBalances } from './launchpad/market'
+import { ccipRouterAbi } from './launchpad/abis'
 import { poolKey } from './launchpad/protocol'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { deriveChildV2, KEY_LABELS } from './keyDerivationV2.mjs'
@@ -29,7 +30,7 @@ import { isGaslessEnabled, relayHupAction } from './relayGasless'
 import { agentBillingAddress, TOP_UP_CHAIN_ID } from '@/config/agentModels'
 import { botAvatarPng, resolveBotTraits } from './botAvatar'
 import { erc8004For, identityRegistryAbi, REGISTRATION_TYPE } from './erc8004'
-import { encodeFunctionData, zeroAddress } from 'viem'
+import { encodeFunctionData, erc20Abi, zeroAddress } from 'viem'
 import tipperAbi from '@/abis/HupTipper.json'
 import { fromEvmNativeUnits, toEvmNativeUnits } from '@/config/contracts'
 import { lukso } from 'wagmi/chains'
@@ -553,6 +554,61 @@ export const withdrawFromAgent = async ({ agent, chainId, to, amount }) => {
   return { txHash: tx.hash, value }
 }
 
+/**
+ * Moves a Hup launchpad coin from the agent's wallet on one network to the same wallet on another,
+ * over Chainlink CCIP: the coins are burned here and minted there minutes later. The fee is read
+ * here, at approval. The first move of a coin also lets the CCIP router take it, one more
+ * transaction.
+ * @param {{agent: object, proposal: {text: string, amount: string, recipient: string, networkId: number}}} params
+ * @returns {Promise<{txHash: string, networkId: number}>}
+ */
+export const bridgeFromAgent = async ({ agent, proposal }) => {
+  const bridge = readBridge(proposal.text)
+  const from = launchChainById(proposal.networkId)
+  const to = bridge ? launchChainById(bridge.to) : null
+  if (!bridge || !from || !to || from.key === to.key || !ethers.isAddress(proposal.recipient)) throw new Error('This bridge could not be read')
+  const token = ethers.getAddress(proposal.recipient)
+  const coinSymbol = from.chain.nativeCurrency.symbol
+
+  let amount
+  try {
+    amount = ethers.parseEther(String(proposal.amount))
+  } catch {
+    throw new Error('This bridge has no readable amount')
+  }
+
+  const wallet = await walletForAgent(agent, 'Bridging from your agent’s wallet')
+  const balances = await readBalances(from.key, token, wallet.address)
+  if (balances.balance < amount) {
+    throw new Error(`${agent.name} holds ${ethers.formatEther(balances.balance)} ${bridge.symbol} on ${from.name}, less than this bridge moves`)
+  }
+
+  // Always to the agent's own address: a bridge moves coins between its networks, never to anyone
+  const quoted = await quoteCcipFee(from.key, to.key, token, wallet.address, amount, { fast: bridge.fast })
+  if (balances.eth <= quoted.fee) {
+    throw new Error(`${agent.name} holds ${ethers.formatEther(balances.eth)} ${coinSymbol} on ${from.name}, which does not cover the ${ethers.formatEther(quoted.fee)} ${coinSymbol} CCIP fee plus gas`)
+  }
+
+  const allowance = await launchpadClient(from.key).readContract({ address: token, abi: erc20Abi, functionName: 'allowance', args: [wallet.address, from.router] })
+  if (allowance < amount) {
+    await sendLaunchpadTx(wallet.privateKey, from.key, 'Allow CCIP', { address: token, abi: erc20Abi, functionName: 'approve', args: [from.router, amount] })
+  }
+  const receipt = await sendLaunchpadTx(wallet.privateKey, from.key, `Bridge ${bridge.symbol} to ${to.name}`, {
+    address: from.router,
+    abi: ccipRouterAbi,
+    functionName: 'ccipSend',
+    args: [to.selector, quoted.message],
+    value: quoted.fee,
+  })
+  // On Hup's record, so the bridge page and the coin's activity show it and its delivery is tracked
+  fetch('/api/v1/launchpad/transfers', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chainId: from.chain.id, txHash: receipt.transactionHash }),
+  }).catch(() => {})
+  return { txHash: receipt.transactionHash, networkId: from.chain.id }
+}
+
 // What a trade may lose to price movement between the quote and the block it lands in, in percent
 const TRADE_SLIPPAGE_PERCENT = 2.5
 
@@ -821,6 +877,7 @@ export const carryOutProposal = async ({ agent, proposal, chain, owner = null })
   const asProfile = isController && (proposal.kind === 'post' || proposal.kind === 'reply')
   // A trade runs on the launchpad's chains from the agent's own key, like a transfer of its own coin
   if (proposal.kind === 'trade') return tradeFromAgent({ agent, proposal })
+  if (proposal.kind === 'bridge') return bridgeFromAgent({ agent, proposal })
 
   if (isController && !asProfile && proposal.kind !== 'transfer') {
     throw new Error(`${agent.name} can post, reply and send its own coin, but cannot ${proposal.kind} as your Universal Profile`)
