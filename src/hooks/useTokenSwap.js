@@ -25,6 +25,8 @@ import {
 } from 'wagmi'
 import { readContracts } from 'wagmi/actions'
 import { CONTRACTS } from '@/config/contracts'
+import { LAUNCH_SETTINGS, launchChainById } from '@/config/launchpadChains'
+import { launchHook } from '@/lib/launchpad/protocol'
 import { FEE_TIERS, ROUTER_ADDRESS_THIS, afterFee, clampFeeBps, withSlippage } from '@/lib/uniswap'
 import { V4_PROBE_TIERS, V4_NATIVE, buildV4SwapForKey, v4PairKey } from '@/lib/uniswap-v4'
 import uniAbi from '@/abis/UniswapV3Periphery.json'
@@ -83,6 +85,20 @@ export const canSwapOn = (chainId) => {
   if (nativeIsErc20 && !wnative) return false
 
   return Boolean((univ3Router && univ3Quoter && wnative) || (univ4Router && univ4Quoters.length > 0))
+}
+
+/**
+ * The v4 keys worth quoting for one face of the chain's coin: the hookless tiers, plus the Hup
+ * launchpad's own pool on a launch chain. Third-party hooks are never quoted, since they run
+ * arbitrary code; the launchpad's hook is the one exception because it is Hup's own factory, whose
+ * only hook function guards pool creation and never runs on a swap. Every launchpad coin's market
+ * sits behind it, so without this key no launchpad coin could be attached to a post. Launch pools
+ * pair with the chain's native coin (0x0); one paired with a tokenized stock has no coin route.
+ */
+const v4Tiers = (chainId, coin) => {
+  const hook = launchHook()
+  if (hook === ZERO || !launchChainById(chainId) || coin.toLowerCase() !== V4_NATIVE) return V4_PROBE_TIERS
+  return [...V4_PROBE_TIERS, { fee: LAUNCH_SETTINGS.launchFee, tickSpacing: LAUNCH_SETTINGS.tickSpacing, hooks: hook }]
 }
 
 /**
@@ -148,8 +164,8 @@ const buildCandidates = ({ chainId, venues, buying, token, amountIn, feeBps, coi
     const exactAmount = spendAmount(coin)
     if (exactAmount <= 0n) continue
     for (const quoter of univ4Quoters) {
-      for (const tier of V4_PROBE_TIERS) {
-        const poolKey = v4PairKey(coin, token, tier)
+      for (const tier of v4Tiers(chainId, coin)) {
+        const poolKey = { ...v4PairKey(coin, token, tier), ...(tier.hooks ? { hooks: tier.hooks } : {}) }
         const coinIsCurrency0 = poolKey.currency0.toLowerCase() === coin.toLowerCase()
         const zeroForOne = buying ? coinIsCurrency0 : !coinIsCurrency0
         list.push({
