@@ -52,6 +52,10 @@ const withoutStrandedDividers = (items) =>
     return Boolean(previous) && previous.type !== 'divider' && Boolean(next)
   })
 
+// Rows kept out of the aside for everyone. Their pages stay live and linkable; delete an id here
+// to bring its row back.
+const HIDDEN_NAV = new Set(['token'])
+
 export const NAV_ITEMS_SCHEMA = [
   { id: 'foryou', name: 'Home', path: '/', icon: HouseIcon },
   { id: 'shorts', name: 'Shorts', path: '/shorts', icon: PlayCircleIcon },
@@ -78,7 +82,7 @@ export const NAV_ITEMS_SCHEMA = [
   // Your own sales, so it sits with the rest of your account rather than in the market block
   { id: 'revenue', name: 'Money', path: '/revenue', icon: CurrencyDollarIcon },
   { id: 'personal-vault', name: 'Vault', path: '/vault', icon: VaultIcon },
-]
+].filter((item) => !HIDDEN_NAV.has(item.id))
 
 export const MORE_NAV_ITEMS_SCHEMA = [
   { id: 'achievements', name: 'Achievements', path: '/achievements', icon: MedalIcon },
