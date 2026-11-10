@@ -177,8 +177,11 @@
 }
 
 .pairs {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   color: var(--text-muted);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -206,8 +209,11 @@
   }
 }
 
+// Never shrinks: in a tight row the logos were the only flexible thing, so a coin on four chains
+// got smaller logos than a coin on two. The pair text beside them gives way instead.
 .chains {
   display: flex;
+  flex: none;
   gap: 0.25rem;
   margin: 0;
   padding: 0;
@@ -215,11 +221,14 @@
 
   &__chain {
     display: flex;
+    flex: none;
 
     img {
+      display: block;
+      flex: none;
       border-radius: 50%;
+      object-fit: cover;
       outline: 2px solid var(--surface);
     }
-
   }
 }

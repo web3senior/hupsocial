@@ -163,6 +163,8 @@ function TradesTable({ launch, trades, supplyTokens }) {
   const ethUsd = prices?.[zeroAddress]
   // Dollars at today's ETH price, the ETH amount beneath; ETH alone until that price loads
   const usd = (wei) => Number(formatUnits(BigInt(wei), 18)) * ethUsd
+  // What a trade paid or received, in the asset its chain trades the coin against
+  const paid = (trade) => (trade.quoteAmount ? formatPair(trade.quoteAmount, launchPair(launch, trade.chainKey)) : formatEth(trade.ethWei))
   const { page, pages, setPage, start, end } = usePage(trades.length)
   if (!trades.length) return <EmptyState size="sm">No trades match.</EmptyState>
   return (
@@ -200,19 +202,16 @@ function TradesTable({ launch, trades, supplyTokens }) {
                   </td>
                   <td className={clsx(sell ? styles.sell : styles.buy)}>{sell ? 'Sell' : 'Buy'}</td>
                   <td className={clsx(styles.num, styles.tradeTotal)}>
-                    {/* A stock trade shows its shares too: the ETH figure is converted at the trade's time */}
-                    {trade.quoteAmount ? (
-                      <span className={styles.stack}>
-                        {formatPair(trade.quoteAmount, launchPair(launch, trade.chainKey))}
-                        <small>{formatEth(trade.ethWei)}</small>
-                      </span>
-                    ) : ethUsd > 0 ? (
+                    {/* Every row reads the same way: dollars on top, and beneath them what was really
+                        paid, in the chain's own pair (BNB, MON, a stock's shares) or in ETH. A pair
+                        trade's ETH figure is only a conversion, so it is not shown as the payment. */}
+                    {ethUsd > 0 ? (
                       <span className={styles.stack}>
                         {tinyUsd(usd(trade.ethWei))}
-                        <small>{formatEth(trade.ethWei)}</small>
+                        <small>{paid(trade)}</small>
                       </span>
                     ) : (
-                      formatEth(trade.ethWei)
+                      paid(trade)
                     )}
                   </td>
                   <td className={styles.num}>{formatAmount(trade.tokenWei)}</td>
