@@ -7,6 +7,7 @@ import NativeDialog from '@/components/ui/NativeDialog'
 import { getBurnerVersion, unlockBurnerFromCachedMasters } from '@/lib/burnerSession'
 import { clearMasterSecret, unlockMaster } from '@/lib/securityVault'
 import { generatePassphrase, hasDeviceCheck, rejectMasterV2, unlockMasterV2 } from '@/lib/keyVaultV2'
+import { describeWalletError, isUnauthorizedAccount } from '@/lib/walletErrors'
 import { PASSPHRASE_MIN_LENGTH, passphraseProblem } from '@/lib/keyDerivationV2.mjs'
 import { setVaultUnlockHandler } from '@/lib/vaultUnlockBus'
 import styles from './VaultUnlockDialog.module.scss'
@@ -137,6 +138,12 @@ export default function VaultUnlockDialog() {
       }
       if (err?.code === 'NONDETERMINISTIC_SIGNER' || err?.code === 'PASSPHRASE_TOO_SHORT') {
         setErrorMsg(err.message)
+        return
+      }
+      // A locked wallet, or one switched to another account: fixable in the wallet, so the dialog
+      // stays open for another try once it is
+      if (isUnauthorizedAccount(err)) {
+        setErrorMsg(describeWalletError(err))
         return
       }
       // A rejected signature is the user backing out, not a failure worth reporting upstream

@@ -14,6 +14,7 @@ import { isEvmAddress, sameAddress, shortAddress } from '@/lib/address'
 import { BODY_MAX_CHARS } from '@/lib/chatRows'
 import { toRelativeTime } from '@/lib/dateHelper'
 import { searchRecipients } from '@/lib/recipientSearch'
+import { describeWalletError } from '@/lib/walletErrors'
 import {
   announceDmRequest,
   deleteDmMessage,
@@ -87,7 +88,7 @@ export default function DmPanel({ active, me, parts, onConnect }) {
     try {
       setDmKey(await unlockDmKey({ address: me, signMessageAsync, chainId }))
     } catch (error) {
-      if (!isCancelled(error)) toast(error?.message || 'Could not open your messages', 'error')
+      if (!isCancelled(error)) toast(describeWalletError(error, { fallback: 'Could not open your messages. Try again.' }), 'error')
     } finally {
       setIsUnlocking(false)
     }

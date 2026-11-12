@@ -77,6 +77,16 @@ export const isUserRejection = (error) =>
   )
 
 /**
+ * The wallet refused to act for this account (EIP-1193 4100): it is locked, or it is switched to a
+ * different account than the one Hup shows as connected. viem's own text for it names neither.
+ */
+export const isUnauthorizedAccount = (error) =>
+  errorChain(error).some((link) => link.code === 4100 || link.name === 'UnauthorizedProviderError')
+
+const DEFAULT_UNAUTHORIZED =
+  'Your wallet isn’t letting Hup sign as this account. Unlock it, or switch it to the account Hup shows as connected, then try again.'
+
+/**
  * The same sentence, re-cased to sit mid-line after a dash or colon. describeWalletError always
  * returns something that reads as its own sentence, and half the callers want it as a clause.
  */
@@ -107,6 +117,7 @@ export const describeWalletError = (error, options = {}) => {
   if (isUserRejection(error)) return rejection
   // Before the custom-error map: a throttled node never reached the contract
   if (isRateLimited(error)) return rateLimited
+  if (isUnauthorizedAccount(error)) return DEFAULT_UNAUTHORIZED
 
   const links = errorChain(error)
 
