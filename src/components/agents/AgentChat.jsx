@@ -14,7 +14,8 @@ import { carryOutProposal, deleteAgentSession, fetchAgent, resolveAgentProposal,
 import { AGENT_POST_MAX } from '@/lib/hostedAgentMessages'
 import useSWR from 'swr'
 import { formatEther, parseEther } from 'viem'
-import { EDITABLE_PROPOSAL_KINDS, PROPOSAL_FILE_MAX, PROPOSAL_FILE_MAX_BYTES, proposalFileType, readBridge, readLaunch, readTrade } from '@/lib/agentProposalContent'
+import { EDITABLE_PROPOSAL_KINDS, PROPOSAL_FILE_MAX, PROPOSAL_FILE_MAX_BYTES, proposalFileType, readBridge, readLaunch, readTrade, withLaunchImage } from '@/lib/agentProposalContent'
+import PicturePicker from '@/app/launchpad/launch/_components/PicturePicker'
 import { LAUNCH_CHAINS, launchChainById } from '@/config/launchpadChains'
 import { quoteCcipFee, quoteSwap } from '@/lib/launchpad/market'
 import { chainsOf, CREATOR_SHARE_LABEL, deserializeParams, launchWindowOf, poolKey, SUPPLY_LABEL } from '@/lib/launchpad/protocol'
@@ -222,6 +223,22 @@ export default function AgentChat({ token, agent, initialSession = null }) {
     toast('Draft updated', 'success')
   }
 
+  // A launch card's picture: the owner sets, replaces or removes it before approving. Saved at
+  // once, so the card that gets approved is the card on screen
+  const saveLaunchImage = async (proposal, imageUrl) => {
+    const text = withLaunchImage(proposal.text, imageUrl || null)
+    if (!text) {
+      toast('That picture cannot be used', 'error')
+      return
+    }
+    try {
+      await resolveAgentProposal(token, agent.address, proposal.id, { status: 'pending', image: imageUrl || null })
+      setProposalStatus(proposal.id, 'pending', { text })
+    } catch (error) {
+      toast(error.message || 'The picture could not be saved', 'error')
+    }
+  }
+
   const approve = async (proposal, changes = null) => {
     if (!chain) {
       toast('Agent posting is not set up on this deployment', 'error')
@@ -310,7 +327,7 @@ export default function AgentChat({ token, agent, initialSession = null }) {
         {messages !== null &&
           timeline.map((item) =>
             item.kind === 'proposal' ? (
-              <ProposalCard key={item.key} proposal={item.proposal} onApprove={approve} onDiscard={discard} onSave={saveProposal} uploadAddress={owner} />
+              <ProposalCard key={item.key} proposal={item.proposal} onApprove={approve} onDiscard={discard} onSave={saveProposal} onImage={saveLaunchImage} uploadAddress={owner} />
             ) : item.content ? (
               <div key={item.key} className={clsx(styles.chat__message, styles[`chat__message--${item.role}`])}>
                 {item.role === 'assistant' ? (
@@ -422,7 +439,7 @@ function BridgeDetails({ proposal, live }) {
  * wallet buys as each market opens, who earns the creator's fees and how long the draft stays
  * launchable, with the address the coin will have. Once launched it links to the coin's page.
  */
-function LaunchDetails({ proposal }) {
+function LaunchDetails({ proposal, onImage }) {
   const launch = readLaunch(proposal.text)
   let params = null
   try {
@@ -452,6 +469,15 @@ function LaunchDetails({ proposal }) {
         {launch.feeRecipient && <code className={styles.proposal__address}>{launch.feeRecipient}</code>}
       </p>
       {launch.description && <p className={styles.proposal__text}>{launch.description}</p>}
+      {/* The coin's picture: the owner's to set or change until the launch is approved */}
+      {proposal.status === 'pending' && onImage ? (
+        <PicturePicker value={launch.imageUrl ?? ''} onChange={(imageUrl) => onImage(proposal, imageUrl)} />
+      ) : (
+        launch.imageUrl && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className={styles.proposal__picture} src={launch.imageUrl} alt={`${params.symbol} picture`} width={64} height={64} />
+        )
+      )}
       <p className={styles.proposal__amount}>
         {isPending && `A launch cannot be undone or renamed. Approve by ${sessionDate.format(new Date(launchWindowOf(params).closesAt * 1000))}. `}
         {proposal.status === 'published' ? <a href={`/launchpad/${proposal.recipient}`}>See the coin</a> : isPending ? 'The coin’s address will be:' : 'Its address would have been:'}
@@ -461,7 +487,7 @@ function LaunchDetails({ proposal }) {
   )
 }
 
-function ProposalCard({ proposal, onApprove, onDiscard, onSave, uploadAddress }) {
+function ProposalCard({ proposal, onApprove, onDiscard, onSave, onImage, uploadAddress }) {
   const isPublishing = proposal.status === 'publishing'
   const kind = proposal.kind ?? 'post'
   const copy = CARD_COPY[kind]
@@ -563,7 +589,7 @@ function ProposalCard({ proposal, onApprove, onDiscard, onSave, uploadAddress })
       )}
       {kind === 'trade' && <TradeDetails proposal={proposal} live={proposal.status === 'pending'} />}
       {kind === 'bridge' && <BridgeDetails proposal={proposal} live={proposal.status === 'pending'} />}
-      {kind === 'launch' && <LaunchDetails proposal={proposal} />}
+      {kind === 'launch' && <LaunchDetails proposal={proposal} onImage={onImage} />}
       {kind === 'profile' && <ProfileChange before={readProfile(proposal.originalText)} after={readProfile(proposal.text)} />}
       {isEditing ? (
         <div className={styles.proposal__editor}>

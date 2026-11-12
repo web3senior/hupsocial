@@ -400,6 +400,14 @@
   line-height: 1.5;
 }
 
+// A launch card's picture once the card can no longer be changed
+.proposal__picture {
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  object-fit: cover;
+}
+
 .proposal__address {
   display: block;
   margin-top: 0.25rem;

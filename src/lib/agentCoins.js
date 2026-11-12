@@ -280,12 +280,13 @@ export const describeBridge = ({ launch, from, to, fast, fastNote = null, amount
  * The coin launches from the agent's own wallet, so the agent is its creator onchain. Each network
  * pairs with its own native coin and takes an equal share of the supply.
  *
- * @param {{name: string, symbol: string, description?: string, networks?: string[], startingValue?: string, openingBuyPercent?: number, feesTo?: string, account: string, owner: string}} input
+ * @param {{name: string, symbol: string, description?: string, imageUrl?: string|null, networks?: string[], startingValue?: string, openingBuyPercent?: number, feesTo?: string, account: string, owner: string}} input
  *   `startingValue` is the whole supply's value at the opening price, in ETH. `openingBuyPercent`
  *   is the share of each network's own market the agent buys as it opens. `feesTo` "owner" sends
- *   the creator's fee share to the owner's wallet rather than the agent's.
+ *   the creator's fee share to the owner's wallet rather than the agent's. `imageUrl` is the coin's
+ *   picture, already on Hup's IPFS gateway (lib/launchpad/imageImport.js), or nothing.
  */
-export const resolveLaunch = async ({ name, symbol, description, networks: wanted, startingValue, openingBuyPercent, feesTo, account, owner }) => {
+export const resolveLaunch = async ({ name, symbol, description, imageUrl = null, networks: wanted, startingValue, openingBuyPercent, feesTo, account, owner }) => {
   const coinName = String(name ?? '').trim()
   const ticker = String(symbol ?? '').trim().replace(/^\$+/, '')
   if (!coinName || !ticker) return { error: 'A coin needs a name and a ticker. Ask your owner for both.' }
@@ -359,18 +360,20 @@ export const resolveLaunch = async ({ name, symbol, description, networks: wante
     buys,
     balances,
     feeRecipient,
+    imageUrl,
     // What the card stores: JSON-safe, and all the browser needs to sign exactly this launch
     draft: {
       params: serializeParams(params),
       description: String(description ?? '').trim().slice(0, LAUNCH_DESCRIPTION_MAX),
       feeRecipient,
       buys: Object.fromEntries(keys.map((key) => [key, buys[key].toString()])),
+      ...(imageUrl ? { imageUrl } : {}),
     },
   }
 }
 
 /** A resolved launch in the words and numbers the agent repeats to its owner. */
-export const describeLaunch = ({ token, params, networks, valueText, buyBps, buys, balances, feeRecipient }) => {
+export const describeLaunch = ({ token, params, networks, valueText, buyBps, buys, balances, feeRecipient, imageUrl = null }) => {
   const nativeSymbol = (network) => network.chain.nativeCurrency.symbol
   // Gas is not known here, so a wallet must simply hold more than its opening buy
   const short = networks.find((network) => balances[network.key] != null && balances[network.key] <= buys[network.key])
@@ -385,6 +388,7 @@ export const describeLaunch = ({ token, params, networks, valueText, buyBps, buy
       ? networks.map((network) => `${buyBps / 100}% of the market on ${network.name}, about ${formatEther(buys[network.key])} ${nativeSymbol(network)}`)
       : 'none',
     creator: 'your own wallet',
+    picture: imageUrl ? 'set, shown on the card' : 'none: your owner can add one on the card before approving',
     fees: `${CREATOR_SHARE_LABEL} of every trading fee goes to ${feeRecipient ? 'your owner’s wallet' : 'your own wallet'}`,
     cost: `Gas on each network${buyBps ? ', plus the opening buy' : ''}, from your own wallet`,
     approve_within: `${Math.round(LAUNCH_WINDOW_SECONDS / 3600)} hours: after that this draft can no longer launch`,

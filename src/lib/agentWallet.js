@@ -662,7 +662,8 @@ export const launchFromAgent = async ({ agent, proposal }) => {
       return Boolean(code && code !== '0x')
     }),
   )
-  const record = () => postLaunchpad('/api/v1/launchpad', { token, creator: wallet.address, params: launch.params, description: launch.description })
+  const record = () =>
+    postLaunchpad('/api/v1/launchpad', { token, creator: wallet.address, params: launch.params, description: launch.description, imageUrl: launch.imageUrl ?? undefined })
   const remaining = keys.filter((key, index) => !live[index])
   if (remaining.length === 0) {
     // Launched by an earlier approval whose outcome could not be read: make sure Hup lists it

@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { streamRound, streamToolRound } from '../../lib/hupiModel.js'
-import { readBridge, readLaunch, readTrade } from '../../lib/agentProposalContent.js'
+import { readBridge, readLaunch, readTrade, withLaunchImage } from '../../lib/agentProposalContent.js'
 
-const state = { rounds: [], requests: [], proposals: [], charges: [], messages: [], trades: [], bridges: [], launches: [] }
+const state = { rounds: [], requests: [], proposals: [], charges: [], messages: [], trades: [], bridges: [], launches: [], images: [] }
 // A wallet with 0.5 ETH and 1,000 coins; one coin quotes at 0.000001 ETH
 const SAMECAT = '0xCF054755122565Ea16CD0A10E9BE7b2914Ea6540'
 const resolveTrade = async (input) => {
@@ -24,6 +24,8 @@ const describeTrade = (trade) => ({
 })
 // A new coin lands at one address; "HUP" is reserved, and a wallet with no gas is warned about
 const NEWCAT = '0x1111111111111111111111111111111111111111'
+// A picture on Hup's own gateway, the only host a launch may carry
+const PINNED_PICTURE = `https://ipfs.filebase.io/ipfs/bafkrei${'a'.repeat(52)}`
 const resolveLaunch = async (input) => {
   state.launches.push(input)
   if (input.symbol === 'HUP') return { error: 'That name or ticker is reserved for Hup. Ask your owner for another.' }
@@ -32,7 +34,7 @@ const resolveLaunch = async (input) => {
     token: NEWCAT,
     networks: [{ name: 'Base', chain: { id: 8453 } }],
     broke: input.symbol === 'BROKE',
-    draft: { params, description: input.description ?? '', feeRecipient: input.feesTo === 'owner' ? '0x2222222222222222222222222222222222222222' : null, buys: { base: '0' } },
+    draft: { params, description: input.description ?? '', feeRecipient: input.feesTo === 'owner' ? '0x2222222222222222222222222222222222222222' : null, buys: { base: '0' }, ...(input.imageUrl ? { imageUrl: input.imageUrl } : {}) },
   }
 }
 const describeLaunch = (launch) => ({
@@ -88,6 +90,13 @@ const modules = {
   '@/lib/agentMcp': { agentMcpTools: async () => [], isAgentMcpTool: () => false, runAgentMcpTool: noop },
   '@/lib/agentFeeds': { FEED_ITEMS_MAX: 10, readFeed: noop },
   '@/lib/agentPrices': { PRICE_SYMBOLS_MAX: 10, readPrices: noop },
+  // A link is brought onto Hup's pin before a launch is drafted; one that cannot be is the agent's to fix
+  '@/lib/launchpad/imageImport': {
+    importLaunchImage: async (link) => {
+      state.images.push(link)
+      return link.includes('bad') ? { error: 'That link is not a PNG, JPEG, WebP or GIF picture' } : { url: PINNED_PICTURE }
+    },
+  },
   '@/lib/agentCoins': {
     COINS_LIST_MAX: 20,
     LAUNCH_DESCRIPTION_MAX: 500,
@@ -288,4 +297,38 @@ test('an unreadable launch card reads as null', () => {
   assert.equal(readLaunch('not json'), null)
   assert.equal(readLaunch(JSON.stringify({ params: { name: 'New Cat', symbol: 'NEWCAT', chainSelectors: [] } })), null)
   assert.equal(readLaunch(JSON.stringify({ params: { name: 'New Cat', symbol: 'NEWCAT', chainSelectors: ['1'], quotes: [], openingValues: ['1'], shareBps: [10000] } })), null)
+})
+
+test('a launch carries the picture its owner linked, pinned on Hup, and a link that cannot be used drafts nothing', async () => {
+  state.images.length = 0
+  await run([[call('propose_launch', { name: 'New Cat', symbol: 'NEWCAT', networks: ['Base'], image: 'https://example.com/cat.png' })], [{ content: 'Here is the launch.' }]])
+  assert.deepEqual(state.images, ['https://example.com/cat.png'])
+  assert.equal(state.launches.at(-1).imageUrl, PINNED_PICTURE)
+  assert.equal(readLaunch(state.proposals[0].text).imageUrl, PINNED_PICTURE)
+
+  await run([[call('propose_launch', { name: 'New Cat', symbol: 'NEWCAT', networks: ['Base'], image: 'https://example.com/bad.html' })], [{ content: 'That picture did not work.' }]])
+  assert.equal(state.proposals.length, 0)
+  const [result] = state.requests.at(-1).messages.filter((message) => message.role === 'tool').map((message) => JSON.parse(message.content))
+  assert.match(result.error, /not a PNG, JPEG, WebP or GIF/)
+
+  await run([[call('propose_launch', { name: 'New Cat', symbol: 'NEWCAT', networks: ['Base'] })], [{ content: 'No picture.' }]])
+  assert.equal(state.launches.at(-1).imageUrl, null)
+  assert.equal(readLaunch(state.proposals[0].text).imageUrl, null)
+})
+
+test('a launch card only ever holds a picture on Hup’s gateway, and the owner can set or remove it', () => {
+  const params = { name: 'New Cat', symbol: 'NEWCAT', chainSelectors: ['1'], quotes: ['0x0000000000000000000000000000000000000000'], openingValues: ['1'], shareBps: [10000] }
+  const card = JSON.stringify({ params, description: 'A cat', feeRecipient: null, buys: { base: '0' } })
+  // A draft that somehow names another host reads as having no picture
+  assert.equal(readLaunch(JSON.stringify({ ...JSON.parse(card), imageUrl: 'https://evil.example/cat.png' })).imageUrl, null)
+
+  const withPicture = withLaunchImage(card, PINNED_PICTURE)
+  assert.equal(readLaunch(withPicture).imageUrl, PINNED_PICTURE)
+  // Nothing else on the card moves: the params are what gets signed
+  assert.deepEqual(readLaunch(withPicture).params, params)
+  assert.equal(readLaunch(withPicture).description, 'A cat')
+  assert.equal(readLaunch(withLaunchImage(withPicture, null)).imageUrl, null)
+
+  assert.equal(withLaunchImage(card, 'https://evil.example/cat.png'), null)
+  assert.equal(withLaunchImage('not a launch', PINNED_PICTURE), null)
 })

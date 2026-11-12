@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { AGENT_POST_MAX } from './hostedAgentMessages.js'
+import { isOwnImageUrl } from './launchpad/images.js'
 
 export const PROPOSAL_FILE_MAX = 8
 export const PROPOSAL_FILE_MAX_BYTES = 10 * 1024 * 1024
@@ -58,7 +59,9 @@ export const readBridge = (text) => {
  * the creator's fee share goes (null for the agent's own wallet) and each chain's opening buy in
  * its gas coin's base units, by chain key. The address the coin will have sits in the proposal's
  * recipient.
- * @returns {{params: object, description: string, feeRecipient: string|null, buys: Object<string, string>}|null}
+ * `imageUrl` is the coin's picture on Hup's IPFS gateway, or null for none. It is checked against
+ * the gateway again wherever it is used; a launch never carries any other host.
+ * @returns {{params: object, description: string, feeRecipient: string|null, buys: Object<string, string>, imageUrl: string|null}|null}
  *   Null when unreadable.
  */
 export const readLaunch = (text) => {
@@ -78,10 +81,26 @@ export const readLaunch = (text) => {
       description: String(launch.description ?? ''),
       feeRecipient: /^0x[0-9a-fA-F]{40}$/.test(launch.feeRecipient ?? '') ? launch.feeRecipient : null,
       buys,
+      imageUrl: isOwnImageUrl(launch.imageUrl) ? launch.imageUrl : null,
     }
   } catch {
     return null
   }
+}
+
+/**
+ * A launch card's text with its picture set, replaced or (with null) removed, and nothing else
+ * changed. Null when the text is not a launch or the picture is not on Hup's gateway.
+ * @param {string} text The card's stored text.
+ * @param {string|null} imageUrl
+ */
+export const withLaunchImage = (text, imageUrl) => {
+  if (imageUrl !== null && !isOwnImageUrl(imageUrl)) return null
+  if (!readLaunch(text)) return null
+  const launch = JSON.parse(text)
+  if (imageUrl) launch.imageUrl = imageUrl
+  else delete launch.imageUrl
+  return JSON.stringify(launch)
 }
 
 export const proposalFileType =(file) => {

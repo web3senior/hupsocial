@@ -21,7 +21,7 @@ import { getServerProvider } from '@/lib/serverRpc'
 import { DEFAULT_AGENT_MODEL, isAgentModel } from '@/config/agentModels'
 import { AVATAR_MAX_SIZE, resolveAvatarImageUrl } from '@/lib/storageHelper'
 import { BOT_TRAITS, isBotTraits } from '@/lib/botAvatar'
-import { EDITABLE_PROPOSAL_KINDS, proposalAttachmentsSchema } from '@/lib/agentProposalContent'
+import { EDITABLE_PROPOSAL_KINDS, proposalAttachmentsSchema, withLaunchImage } from '@/lib/agentProposalContent'
 
 export const MEMORY_MAX = 12000
 
@@ -434,6 +434,8 @@ const resolveSchema = z.object({
   // The words as published, when the owner edited a post, edit or reply card before approving
   text: z.string().trim().min(1).max(AGENT_POST_MAX).nullish(),
   attachments: proposalAttachmentsSchema.optional(),
+  // A launch card's picture, set or replaced by the owner before approving (null removes it)
+  image: z.string().max(300).nullable().optional(),
 })
 
 // Cards whose words the owner may change before approving
@@ -454,6 +456,21 @@ export const resolveProposal = async (owner, address, id, input) => {
   if (draft.status !== 'pending') throw new AgentError(409, 'This draft was already handled')
   const hasContent = parsed.data.text != null || parsed.data.attachments !== undefined
   if (hasContent && !EDITABLE_KINDS.has(draft.kind)) throw new AgentError(400, 'This proposal cannot be edited')
+  const hasImage = parsed.data.image !== undefined
+  if (hasImage && draft.kind !== 'launch') throw new AgentError(400, 'Only a launch has a picture')
+  if (parsed.data.status === 'pending' && hasImage) {
+    if (hasContent || parsed.data.txHash != null || parsed.data.networkId != null) throw new AgentError(400, 'Invalid change')
+    // Only a picture on Hup's own gateway: the card never points a coin at any other host
+    const text = withLaunchImage(draft.text, parsed.data.image || null)
+    if (!text) throw new AgentError(400, 'That picture cannot be used')
+    const [result] = await pool.execute("UPDATE agent_proposals SET text = ? WHERE id = ? AND agent_address = ? AND status = 'pending'", [
+      text,
+      Number(id),
+      agent.address,
+    ])
+    if (result.affectedRows === 0) throw new AgentError(409, 'This draft was already handled')
+    return
+  }
   if (parsed.data.status === 'pending') {
     if (!hasContent || parsed.data.txHash != null || parsed.data.networkId != null) throw new AgentError(400, 'Invalid change')
     const text = parsed.data.text ?? draft.text
