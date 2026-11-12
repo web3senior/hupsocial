@@ -31,13 +31,25 @@ export const useChatDockStore = create(
       // The pill's unread count, mirrored for the mobile tab bar's Chat tab. Not persisted
       unread: 0,
       setUnread: (unread) => set({ unread }),
+      // Which side of the card is up: the public room, or private messages
+      tab: 'room',
+      setTab: (tab) => set({ tab }),
+      // The wallet whose private conversation is open, null for the list. Not persisted
+      dmPeer: null,
+      setDmPeer: (dmPeer) => set({ dmPeer }),
+      // Opens the card on a private conversation, from a profile's Message button
+      openDm: (wallet) => set((state) => ({ tab: 'dm', dmPeer: wallet, mode: state.mode === 'minimized' ? 'open' : state.mode })),
+      // Unread private messages, counted by the Messages tab. Not persisted
+      dmUnread: 0,
+      setDmUnread: (dmUnread) => set({ dmUnread }),
     }),
     {
       name: `${prefix}chat-dock`,
       version: 2,
       storage: createJSONStorage(() => localStorage),
-      partialize: (state) => ({ mode: state.mode, lastSeenId: state.lastSeenId, offset: state.offset, lastAddress: state.lastAddress }),
+      partialize: (state) => ({ mode: state.mode, lastSeenId: state.lastSeenId, offset: state.offset, lastAddress: state.lastAddress, tab: state.tab }),
       migrate: (persisted) => ({
+        tab: persisted?.tab === 'dm' ? 'dm' : 'room',
         mode: persisted?.mode ?? (persisted?.isOpen ? 'open' : 'minimized'),
         lastSeenId: persisted?.lastSeenId ?? 0,
         offset: persisted?.offset ?? { x: 0, y: 0 },

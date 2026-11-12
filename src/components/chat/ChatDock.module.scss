@@ -210,6 +210,38 @@ $app-toolbar-clearance: 5.25rem;
     font-size: var(--font-size-17);
   }
 
+  // The card's two sides, named in the bar: the public room and private messages
+  &__tabs {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin-inline-start: -0.5rem;
+  }
+
+  &__tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.375rem 0.5rem;
+    font: inherit;
+    color: var(--dock-text-muted);
+    background: none;
+    border: 0;
+    border-radius: 0.5rem;
+    cursor: pointer;
+    transition: color 0.15s ease;
+
+    @media (hover: hover) {
+      &:hover {
+        color: var(--dock-text);
+      }
+    }
+
+    &--active {
+      color: var(--dock-text);
+    }
+  }
+
   // Which widget script the host page runs; only a framed room has one to show
   &__version {
     font-weight: 500;
@@ -1275,41 +1307,72 @@ $app-toolbar-clearance: 5.25rem;
 }
 
 // Who is in the room, beside the title
+// Who is around, in the bar: the last few faces, a live dot and the count. It sits on the glass
+// bar with lines scrolling beneath it, so it carries a surface and an outline of its own
 .online {
   display: inline-flex;
   align-items: center;
   gap: 0.3125rem;
-  padding: 0.125rem 0.5rem 0.125rem 0.375rem;
+  height: 28px;
+  margin-inline-end: 0.25rem;
+  padding: 0 0.5rem 0 0.25rem;
+  font: inherit;
   font-size: var(--font-size-12);
   font-weight: 600;
-  color: var(--dock-text-muted);
-  background-color: var(--dock-raised);
-  border: 0;
+  line-height: 1;
+  color: var(--dock-text);
+  background-color: var(--dock-surface);
+  border: 1px solid var(--dock-border);
   border-radius: 999px;
   cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
 
-  &:hover {
-    color: var(--dock-text);
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--dock-raised);
+      border-color: var(--dock-border-strong);
+    }
   }
 
+  // Stacked the way a group chat shows its members
+  &__faces {
+    display: inline-flex;
+    flex-shrink: 0;
+    padding-inline-start: 5px;
+
+    &:empty {
+      display: none;
+    }
+  }
+
+  &__face {
+    flex: 0 0 20px;
+    width: 20px;
+    height: 20px;
+    max-width: none;
+    box-sizing: border-box;
+    margin-inline-start: -5px;
+    border: 1.5px solid var(--dock-surface);
+    border-radius: 50%;
+    object-fit: cover;
+    background-color: var(--dock-raised);
+  }
+
+  // A soft halo, so the dot reads as live at this size
   &__dot {
     width: 7px;
     height: 7px;
     flex-shrink: 0;
+    margin-inline-start: 0.125rem;
     border-radius: 50%;
     background-color: var(--dock-online);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--dock-online) 22%, transparent);
   }
 
-  // Hints that the count opens the list of who is here
-  &__caret {
-    flex-shrink: 0;
-    margin-left: -0.0625rem;
-    opacity: 0.7;
-    transition: transform 0.15s ease;
-
-    &--open {
-      transform: rotate(180deg);
-    }
+  &__count {
+    font-variant-numeric: tabular-nums;
   }
 }
 

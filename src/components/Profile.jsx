@@ -11,7 +11,7 @@ import { toRelativeTime } from '@/lib/dateHelper'
 import { config } from '@/config/wagmi'
 import { isSolanaNetworkId, solanaChainFor } from '@/config/solana'
 import { addressTag, isEvmAddress, shortAddress } from '@/lib/address'
-import { tunnelChatUrl } from '@/lib/tunnel'
+import { useChatDockStore } from '@/stores/useChatDockStore'
 import { getAddress } from 'viem'
 import AgentBadge from './ui/AgentBadge'
 import AmbassadorBadge from './ui/AmbassadorBadge'
@@ -316,8 +316,9 @@ const ProfileHoverCard = ({ creator, profile, displayName, profileHref }) => {
     toggle,
   } = useFollowState(creator, { onConfirmed: () => refetchFollowerCount() })
 
-  // Same target the profile page's Message button opens
-  const tunnelTarget = profile.tunnelAddress ?? (isEvmAddress(creator) ? getAddress(creator.toLowerCase()) : null)
+  // Same conversation the profile page's Message button opens: private messages in the chat card
+  const openDm = useChatDockStore((state) => state.openDm)
+  const messageTarget = isEvmAddress(creator) ? creator.toLowerCase() : null
 
   // The byline already names the account by its handle, so the card leads with the chosen name
   // and keeps the handle as the line under it. Without a claimed handle the address row below
@@ -385,10 +386,10 @@ const ProfileHoverCard = ({ creator, profile, displayName, profileHref }) => {
           >
             {isBusy ? 'Saving...' : isFollowingTarget ? 'Unfollow' : 'Follow'}
           </button>}
-          {tunnelTarget && (
-            <a className={styles.hoverCard__btn} href={tunnelChatUrl(tunnelTarget)} target="_blank" rel="noopener noreferrer">
+          {messageTarget && (
+            <button type="button" className={styles.hoverCard__btn} onClick={() => openDm(messageTarget)}>
               Message
-            </a>
+            </button>
           )}
         </div>
       )}

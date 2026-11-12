@@ -41,6 +41,8 @@ export const KEY_LABELS = Object.freeze({
   agentWorkspace: (index) => `hup:agent:${Number(index)}:workspace:v2`,
   // Encrypts the keys of agents made from an existing wallet, which cannot be derived
   importedAgentKeys: 'hup:imported-agent-keys:v2',
+  // The messages identity: its public half is published, and every conversation key hangs off it
+  dm: 'hup:dm:v1',
 })
 
 // secp256k1 group order: a private key must sit in [1, n), and a signature's s is normalized to

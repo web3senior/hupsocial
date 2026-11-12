@@ -14,7 +14,8 @@ import { INTEREST_OPTIONS, MAX_INTERESTS, normalizeInterests } from '@/config/in
 import InterestIcon from '@/components/ui/InterestIcon'
 import ProfileInterests from './ProfileInterests'
 import { isCountryCode } from '@/lib/origin'
-import { parseTunnelAddress, tunnelChatUrl, tunnelLookupText } from '@/lib/tunnel'
+import { parseTunnelAddress, tunnelLookupText } from '@/lib/tunnel'
+import { useChatDockStore } from '@/stores/useChatDockStore'
 import { formatName } from 'readable-sdk'
 import { useQuery } from '@tanstack/react-query'
 import { readableRegistry } from '@/config/readable'
@@ -29,7 +30,6 @@ import { getActiveChain } from '@/lib/communication'
 import { CommunityBadge } from '@/components/Profile'
 import { useBalance, useConnection, useDisconnect, usePublicClient, useSignMessage } from 'wagmi'
 import { lukso } from 'wagmi/chains'
-import { getAddress } from 'viem'
 import moment from 'moment'
 import { ThreeDotIcon } from '@/components/Icons'
 import { SealCheckIcon } from '@phosphor-icons/react'
@@ -635,9 +635,11 @@ const Profile = ({ addr }) => {
   const birthdayLabel = formatBirthday(profile.birthday)
   const isCelebratingBirthday = isBirthdayToday(profile.birthday)
   const cover = coverFailed ? null : profile.profileHeader
-  /* The Tunnel account the owner set in Edit profile, else the wallet itself, which is a Tunnel
-     account only when it was linked there. Tunnel only takes EVM addresses. */
-  const tunnelTarget = profile.tunnelAddress ?? (isEvmAddress(targetWallet) ? getAddress(targetWallet.toLowerCase()) : null)
+  /* Message opens a private conversation with this wallet in the chat card. Messages keys are
+     secp256k1, so only an EVM wallet can be written to. */
+  const messageTarget = isEvmAddress(targetWallet) ? targetWallet.toLowerCase() : null
+  // Read at click time: this sits below the early returns, where a hook may not be called
+  const openDm = (wallet) => useChatDockStore.getState().openDm(wallet)
 
   return (
     <>
@@ -873,17 +875,16 @@ const Profile = ({ addr }) => {
 
             {isConnected && address.toString().toLowerCase() !== targetWallet.toString().toLowerCase() && (
               <li className="w-100 flex align-items-center gap-1">
-                {tunnelTarget && (
-                  <a
+                {messageTarget && (
+                  <button
+                    type="button"
                     className={clsx(styles.profile__btnMessage, 'flex-1')}
-                    href={tunnelChatUrl(tunnelTarget)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title="Message on Tunnel"
+                    onClick={() => openDm(messageTarget)}
+                    title="Send a private message"
                   >
                     <img alt="" src="/tunnel.svg" width={20} height={20} />
                     Message
-                  </a>
+                  </button>
                 )}
                 <button
                   className={`${styles.profile__btnFollow} flex-1`}

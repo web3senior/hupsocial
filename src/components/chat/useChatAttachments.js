@@ -28,9 +28,12 @@ let nextKey = 0
  * recording whose send failed, each uploading from the moment it is staged so Send rarely has
  * anything left to wait for.
  * An item's `ready` resolves to `{cid, width, height}` and rejects when the upload fails.
- * @param {{address?: string|null}} options the uploading wallet
+ * @param {{address?: string|null, upload?: Function}} options the uploading wallet, and where the
+ *   bytes go when it is not the public pin: private messages seal a file before it leaves the
+ *   browser. `upload(file, {signal, address, onProgress})` resolves to whatever the sender names
+ *   the upload by, handed back as `cid`.
  */
-export function useChatAttachments({ address = null } = {}) {
+export function useChatAttachments({ address = null, upload = uploadFileToIPFS } = {}) {
   const [items, setItems] = useState([])
   // Read by add/take between renders, where the state would be a render behind
   const itemsRef = useRef([])
@@ -55,7 +58,7 @@ export function useChatAttachments({ address = null } = {}) {
 
       const measured = checked.kind === 'image' ? measureImage(previewUrl) : Promise.resolve({ width: null, height: null })
       measured.then((size) => patch(size))
-      const uploaded = uploadFileToIPFS(file, {
+      const uploaded = upload(file, {
         signal: controller.signal,
         address,
         onProgress: (progress) => patch({ progress }),
@@ -74,7 +77,7 @@ export function useChatAttachments({ address = null } = {}) {
 
       return { key, ...checked, previewUrl, width: null, height: null, progress: 0, status: 'uploading', controller, ready }
     },
-    [address, update]
+    [address, update, upload]
   )
 
   const add = useCallback(

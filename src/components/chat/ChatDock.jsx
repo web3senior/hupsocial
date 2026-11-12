@@ -78,6 +78,7 @@ import VoiceMessage from '@/components/voice/VoiceMessage'
 import VoiceRecorder from '@/components/voice/VoiceRecorder'
 import ImageViewer from './ImageViewer'
 import { useChatAttachments } from './useChatAttachments'
+import DmPanel from './DmPanel'
 import { useEmbedBridge } from './useEmbedBridge'
 import styles from './ChatDock.module.scss'
 
@@ -267,6 +268,13 @@ export default function ChatDock({ embedded = false }) {
   const offset = useChatDockStore((state) => state.offset)
   const setOffset = useChatDockStore((state) => state.setOffset)
   const isOpen = mode !== 'minimized'
+  // The card has two sides: the public room and private messages. A framed room is the room only
+  const storedTab = useChatDockStore((state) => state.tab)
+  const setTab = useChatDockStore((state) => state.setTab)
+  const dmUnread = useChatDockStore((state) => state.dmUnread)
+  const tab = embedded ? 'room' : storedTab
+  const roomActive = isOpen && tab === 'room'
+  const dmActive = isOpen && tab === 'dm'
 
   const me = isConnected && address ? address.toLowerCase() : null
 
@@ -316,7 +324,9 @@ export default function ChatDock({ embedded = false }) {
   // The room's data loads the first time the reader opens it, not on every page behind a
   // minimized pill; once opened it stays loaded so reopening lands where they left
   const [hasOpened, setHasOpened] = useState(false)
-  if (isOpen && !hidden && !hasOpened) setHasOpened(true)
+  if (roomActive && !hidden && !hasOpened) setHasOpened(true)
+  const [hasOpenedDm, setHasOpenedDm] = useState(false)
+  if (dmActive && !hidden && !hasOpenedDm) setHasOpenedDm(true)
 
   const { data: chatMe, mutate: mutateChatMe } = useSWR(token && hasOpened ? ['chat-me', token] : null, () => fetchChatMe(token), {
     revalidateOnFocus: false,
@@ -388,14 +398,15 @@ export default function ChatDock({ embedded = false }) {
   // Mirrored to the store: on a phone the pill hides and the tab bar's Chat tab carries the dot
   const setDockUnread = useChatDockStore((state) => state.setUnread)
   useEffect(() => {
-    setDockUnread(unread)
-  }, [unread, setDockUnread])
+    setDockUnread(unread + dmUnread)
+  }, [unread, dmUnread, setDockUnread])
   const [recentSenders, setRecentSenders] = useState([])
   // Unread lines that mention the reader: the badge turns into an @ and opening lands on the first
   const [mentionAlert, setMentionAlert] = useState({ count: 0, firstId: 0 })
   const pageVisible = usePageVisible()
   useEffect(() => {
-    if (hidden || isOpen || !pageVisible) return undefined
+    // Also while the card shows private messages, so the Chat tab can say what it is holding
+    if (hidden || roomActive || !pageVisible) return undefined
     let cancelled = false
     const check = async () => {
       try {
@@ -416,7 +427,7 @@ export default function ChatDock({ embedded = false }) {
       cancelled = true
       clearInterval(timer)
     }
-  }, [hidden, isOpen, pageVisible, me, token, adoptReadCursor])
+  }, [hidden, roomActive, pageVisible, me, token, adoptReadCursor])
 
   // Who is around, refreshed by the room's own poll while it is open
   const [presence, setPresence] = useState({ wallets: [], count: 0 })
@@ -425,14 +436,14 @@ export default function ChatDock({ embedded = false }) {
   const wasOpenRef = useRef(false)
   useEffect(() => {
     const wasOpen = wasOpenRef.current
-    wasOpenRef.current = isOpen && !hidden
+    wasOpenRef.current = roomActive && !hidden
     if (!token) return undefined
     if (wasOpen && !wasOpenRef.current) leaveRoom(token).catch(() => {})
     if (!wasOpenRef.current) return undefined
     const onPageHide = () => leaveRoom(token).catch(() => {})
     window.addEventListener('pagehide', onPageHide)
     return () => window.removeEventListener('pagehide', onPageHide)
-  }, [isOpen, hidden, token])
+  }, [roomActive, hidden, token])
 
   // The search panel stands in for the room's lines while it is up
   const [searching, setSearching] = useState(false)
@@ -483,9 +494,35 @@ export default function ChatDock({ embedded = false }) {
           {/* Framed, the card fills a frame the host page moves, so the bar reports the drag to it */}
           <header className={styles.dock__bar} {...(embedded ? embedDrag.barProps : dragProps)}>
             <div className={styles.dock__title}>
-              <span>Chat</span>
-              {badge}
-              {presence.count > 0 && <OnlineChip presence={presence} />}
+              {embedded ? (
+                <>
+                  <span>Chat</span>
+                  {badge}
+                </>
+              ) : (
+                <div className={styles.dock__tabs} role="tablist" aria-label="Chat">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === 'room'}
+                    className={clsx(styles.dock__tab, tab === 'room' && styles['dock__tab--active'])}
+                    onClick={() => setTab('room')}
+                  >
+                    Chat
+                    {tab !== 'room' && badge}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === 'dm'}
+                    className={clsx(styles.dock__tab, tab === 'dm' && styles['dock__tab--active'])}
+                    onClick={() => setTab('dm')}
+                  >
+                    Messages
+                    {dmUnread > 0 && <span className={styles.badge}>{compactCount.format(dmUnread)}</span>}
+                  </button>
+                </div>
+              )}
               {widgetVersion && (
                 <span className={styles.dock__version} title="Chat widget version">
                   v{widgetVersion}
@@ -493,7 +530,9 @@ export default function ChatDock({ embedded = false }) {
               )}
             </div>
             <div className={styles.dock__actions}>
-              {!roomPending && (
+              {/* Beside the room's own tools, so the tabs keep the title to themselves */}
+              {tab === 'room' && presence.count > 0 && <OnlineChip presence={presence} />}
+              {!roomPending && tab === 'room' && (
                 <button
                   type="button"
                   className={clsx(styles.dock__iconButton, searching && styles['dock__iconButton--active'])}
@@ -519,7 +558,7 @@ export default function ChatDock({ embedded = false }) {
               </button>
             </div>
           </header>
-          {roomPending && <RoomSkeleton />}
+          {roomPending && tab === 'room' && <RoomSkeleton />}
         </>
       ) : (
         <button
@@ -532,7 +571,7 @@ export default function ChatDock({ embedded = false }) {
         >
           <span className={styles.pill__icon}>
             <ChatCircleIcon size={22} />
-            {badge}
+            {badge || (dmUnread > 0 && <span className={styles.badge}>{compactCount.format(dmUnread)}</span>)}
           </span>
           <span className={styles.pill__label}>Chat</span>
           {recentSenders.length > 0 && (
@@ -548,9 +587,9 @@ export default function ChatDock({ embedded = false }) {
       {/* Mounted on first open and kept across close/open, so reopening lands exactly where the
           reader left instead of refetching and re-scrolling; hidden, it neither polls nor marks seen */}
       {!roomPending && hasOpened && (
-        <div className={styles.dock__room} hidden={!isOpen}>
+        <div className={styles.dock__room} hidden={!roomActive}>
           <Room
-            active={isOpen}
+            active={roomActive}
             searching={searching}
             onCloseSearch={closeSearch}
             focusId={mentionAlert.firstId}
@@ -566,6 +605,14 @@ export default function ChatDock({ embedded = false }) {
             onConnect={() => openConnect() || minimize()}
             onModerated={() => mutateChatMe()}
           />
+        </div>
+      )}
+
+      {/* Private messages: the other side of the same card, drawn with the room's own lines and
+          composer. Mounted on first visit and kept, keyed by wallet so a switch starts clean */}
+      {hasOpenedDm && !isSettling && (
+        <div className={styles.dock__room} hidden={!dmActive}>
+          <DmPanel key={me ?? 'guest'} active={dmActive} me={me} parts={DM_PARTS} onConnect={() => openConnect() || minimize()} />
         </div>
       )}
     </section>
@@ -1682,7 +1729,8 @@ function ChatLine({
 function LineStatus({ message, mine, last }) {
   const now = useClock()
   const sentAt = parseTime(message.createdAt)
-  const seen = message.views > 0 ? `Seen by ${viewCount.format(message.views)}` : mine ? 'Not seen yet' : null
+  // A private line carries no view count at all: who has read it is not something the server knows
+  const seen = message.views == null ? null : message.views > 0 ? `Seen by ${viewCount.format(message.views)}` : mine ? 'Not seen yet' : null
   const ago = now - sentAt < JUST_NOW_MS ? 'now' : toRelativeTime(message.createdAt)
   const label = (
     <span className={styles.status__parts}>
@@ -1717,10 +1765,11 @@ function LineStatus({ message, mine, last }) {
 }
 
 // A video opened in its bubble. It stops when nobody can see it: the room stays mounted while minimized
-function ChatVideo({ file, onFail }) {
+function ChatVideo({ file, src = null, onFail }) {
   const videoRef = useRef(null)
   const [box, setBox] = useState(VIDEO_BOX_PENDING)
-  const sources = resolveIPFSStreamUrls(`ipfs://${file.cid}`)
+  // A private video is handed over already opened; a public one streams from the gateways
+  const sources = src ? [src] : resolveIPFSStreamUrls(`ipfs://${file.cid}`)
   // A dead last source and the player's own error can both report the one failure
   const failedRef = useRef(false)
   const fail = () => {
@@ -1769,7 +1818,20 @@ function ChatVideo({ file, onFail }) {
 // downloads it, and a framed room may get no tab at all
 function FileChip({ file, title }) {
   const [player, setPlayer] = useState('idle')
-  const canPlay = Boolean(file.cid) && file.mime?.startsWith('video/') && player !== 'failed'
+  // A private video is sealed where it is stored: `file.open` fetches and opens it, then it plays here
+  const [opened, setOpened] = useState(null)
+  const canPlay = Boolean(file.cid || file.open) && file.mime?.startsWith('video/') && player !== 'failed'
+  const play = async () => {
+    if (!file.open) return setPlayer('open')
+    setPlayer('opening')
+    try {
+      setOpened(await file.open())
+      setPlayer('open')
+    } catch {
+      setPlayer('idle')
+      toast(`${file.name} could not be opened`, 'error')
+    }
+  }
   const Icon = canPlay ? (player === 'open' ? DownloadSimpleIcon : PlayIcon) : FileIcon
   const body = (
     <>
@@ -1788,14 +1850,20 @@ function FileChip({ file, title }) {
   }
   return (
     <div className={clsx(styles.bubble, styles.file)} title={title}>
-      {canPlay && player === 'open' && <ChatVideo file={file} onFail={fail} />}
-      {canPlay && player === 'idle' ? (
+      {canPlay && player === 'open' && <ChatVideo file={file} src={opened} onFail={fail} />}
+      {canPlay && (player === 'idle' || player === 'opening') ? (
         <button
           type="button"
           className={clsx(styles.file__link, styles['file__link--play'])}
-          onClick={() => setPlayer('open')}
+          onClick={play}
+          disabled={player === 'opening'}
           aria-label={`Play ${file.name}`}
         >
+          {body}
+        </button>
+      ) : file.download ? (
+        // A private file is sealed where it is pinned: it is opened here, then saved
+        <button type="button" className={styles.file__link} onClick={file.download} aria-label={`Download ${file.name}`}>
           {body}
         </button>
       ) : file.cid ? (
@@ -1880,34 +1948,41 @@ function LineEditor({ body, onSave, onCancel }) {
   )
 }
 
+// How many of the people around show their face in the header chip
+const ONLINE_FACES = 3
+
+// A face inside the chip button: a link would nest an interactive element in another
+function OnlineFace({ wallet }) {
+  const { profile } = useProfile(wallet)
+  return <Avatar src={profile?.profileImage} size={20} alt="" className={styles.online__face} />
+}
+
 /**
- * Who is in the room, in the header. A green dot and a count that opens the list on hover or on
- * click, so it is reachable by touch too. Only wallets signed in to chat can be counted.
+ * Who is in the room, in the header: the last few faces, a green dot and the count. It opens the
+ * list on hover or on click, so it is reachable by touch too. Only wallets signed in to chat can
+ * be counted.
  */
 function OnlineChip({ presence }) {
   const [opened, setOpened] = useState(false)
-  const [isOpen, setIsOpen] = useState(false)
   const extra = presence.count - presence.wallets.length
 
   return (
     <NativePopover
       openOnHover
-      placement="bottom-start"
+      placement="bottom-end"
       className={styles.who}
       onToggle={(event) => {
-        setIsOpen(event.newState === 'open')
         if (event.newState === 'open') setOpened(true)
       }}
       trigger={
-        <button type="button" className={styles.online} aria-label={`${presence.count} in the room, show who`}>
+        <button type="button" className={styles.online} aria-label={`${presence.count} online, show who`} title="Who is online">
+          <span className={styles.online__faces} aria-hidden="true">
+            {presence.wallets.slice(0, ONLINE_FACES).map((wallet) => (
+              <OnlineFace key={wallet} wallet={wallet} />
+            ))}
+          </span>
           <span className={styles.online__dot} aria-hidden="true" />
-          {compactCount.format(presence.count)}
-          <CaretDownIcon
-            size={10}
-            weight="bold"
-            className={clsx(styles.online__caret, isOpen && styles['online__caret--open'])}
-            aria-hidden="true"
-          />
+          <span className={styles.online__count}>{compactCount.format(presence.count)}</span>
         </button>
       }
     >
@@ -1916,11 +1991,11 @@ function OnlineChip({ presence }) {
           <>
             <div className={styles.who__head}>
               <span className={styles.online__dot} aria-hidden="true" />
-              <span>{presence.count} in the room</span>
+              <span>{compactCount.format(presence.count)} online now</span>
             </div>
             <div className={styles.who__list}>
               {presence.wallets.map((wallet) => (
-                <Profile key={wallet} creator={wallet} variant="fullWithoutTime" size={20} hoverCard={false} fingerprint={false} />
+                <Profile key={wallet} creator={wallet} variant="fullWithoutTime" size={24} hoverCard={false} fingerprint={false} />
               ))}
               {extra > 0 && <span className={styles.who__more}>and {extra} more</span>}
             </div>
@@ -2177,7 +2252,7 @@ function SearchHit({ message, query, onPick }) {
   )
 }
 
-function Composer({ onSend, viewer, replyTo, onCancelReply, onTyping }) {
+function Composer({ onSend, viewer, replyTo, onCancelReply, onTyping, upload }) {
   const [draft, setDraft] = useState('')
   const [isSending, setIsSending] = useState(false)
   const inputRef = useRef(null)
@@ -2192,7 +2267,7 @@ function Composer({ onSend, viewer, replyTo, onCancelReply, onTyping }) {
   const [gif, setGif] = useState(null)
   const [sticker, setSticker] = useState(null)
   // Pictures and files picked or pasted, uploading while the caption is written
-  const attachments = useChatAttachments({ address: viewer })
+  const attachments = useChatAttachments({ address: viewer, upload })
   const fileInputRef = useRef(null)
   // A line carries one attachment, so staging files puts a waiting GIF away
   const attach = (files) => {
@@ -2547,3 +2622,6 @@ function Composer({ onSend, viewer, replyTo, onCancelReply, onTyping }) {
     </form>
   )
 }
+
+// What private messages borrow from the room, so both sides of the card draw a line the same way
+const DM_PARTS = { ChatRun, Composer, groupRuns, mergeSorted }

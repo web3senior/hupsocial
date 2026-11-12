@@ -9,6 +9,7 @@
     "start": "next start",
     "lint": "eslint",
     "achievements:test": "node --import ./src/tests/achievements/loader.mjs --test src/tests/achievements/*.test.mjs",
+    "dm:test": "node --import ./src/tests/personal-vault/loader.mjs --test src/tests/dm/*.test.mjs",
     "vault:test": "node --import ./src/tests/personal-vault/loader.mjs --test src/tests/personal-vault/*.test.mjs",
     "dev:webpack": "next dev --webpack",
     "build:webpack": "next build --webpack",
