@@ -164,10 +164,14 @@ $app-toolbar-clearance: 5.25rem;
       inset: 0 0 -1.5rem;
       z-index: -1;
       pointer-events: none;
+      // Solid along the top edge: a see-through start let lines scrolling under the bar, and the
+      // blur sampling past its edge, show through as a thin bright line against the card's rim
       background: linear-gradient(
         to bottom,
-        color-mix(in srgb, var(--dock-surface) 85%, transparent),
-        color-mix(in srgb, var(--dock-surface) 35%, transparent) 65%,
+        var(--dock-surface),
+        var(--dock-surface) 25%,
+        color-mix(in srgb, var(--dock-surface) 85%, transparent) 45%,
+        color-mix(in srgb, var(--dock-surface) 35%, transparent) 70%,
         transparent
       );
       backdrop-filter: blur(4px) saturate(1.3);
