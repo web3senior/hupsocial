@@ -1,6 +1,7 @@
 'use client'
 
 import { useRef } from 'react'
+import Link from 'next/link'
 import clsx from 'clsx'
 import { useConnection } from 'wagmi'
 import { CaretDownIcon, CoinsIcon, EyeIcon, EyeSlashIcon, PencilSimpleLineIcon, PlusIcon } from '@phosphor-icons/react'
@@ -95,11 +96,10 @@ export default function HeaderActions() {
               <PencilSimpleLineIcon size={20} aria-hidden="true" />
               New post
             </button>
-            {/* Shown but off until coin launches open to everyone */}
-            <button type="button" className={styles.menu__item} disabled>
+            <Link href="/launchpad/launch" className={styles.menu__item} onClick={close}>
               <CoinsIcon size={20} aria-hidden="true" />
               New coin
-            </button>
+            </Link>
           </>
         )}
       </NativePopover>
