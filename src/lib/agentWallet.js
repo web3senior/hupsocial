@@ -15,12 +15,12 @@ import { config, CONTRACTS } from '@/config/wagmi'
 import hupAbi from '@/abi/post.json'
 import { ContentType } from './content'
 import { uploadFileToIPFS, uploadObjectToIPFS, withAuthor } from './ipfs'
-import { proposalElements, readBridge, readTrade } from './agentProposalContent'
-import { launchChainById } from '@/config/launchpadChains'
+import { proposalElements, readBridge, readLaunch, readTrade } from './agentProposalContent'
+import { LAUNCH_CHAINS, launchChainById } from '@/config/launchpadChains'
 import { ensureSellAllowance, send as sendLaunchpadTx, swap } from './launchpad/botEngine'
-import { publicClient as launchpadClient, quoteCcipFee, quoteSwap, readBalances } from './launchpad/market'
+import { configuredFactory, publicClient as launchpadClient, quoteCcipFee, quoteSwap, readBalances } from './launchpad/market'
 import { ccipRouterAbi } from './launchpad/abis'
-import { poolKey } from './launchpad/protocol'
+import { artifacts as launchpadArtifacts, chainsOf, deserializeParams, launchWindowOf, pairOf, poolKey, predictLaunch } from './launchpad/protocol'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { deriveChildV2, KEY_LABELS } from './keyDerivationV2.mjs'
 import { deriveKeyFromMasterV2, ensureMasterV2, rejectMasterV2 } from './keyVaultV2'
@@ -609,6 +609,116 @@ export const bridgeFromAgent = async ({ agent, proposal }) => {
   return { txHash: receipt.transactionHash, networkId: from.chain.id }
 }
 
+const postLaunchpad = (path, body) =>
+  fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((response) => {
+    if (!response.ok) throw new Error(`${path} answered ${response.status}`)
+  })
+
+/**
+ * Launches the coin an agent drafted, from the agent's own wallet, on every network of the draft
+ * that does not hold it yet: one transaction each, all with the params frozen when it was drafted,
+ * so the coin lands at the address on its card everywhere. Each network pairs with its own native
+ * coin, which also pays that network's opening buy.
+ *
+ * A network that fails leaves the ones before it launched and the card waiting: approving again
+ * launches only what is missing. The launch window (about a day from the draft) is part of the
+ * params, so a draft approved after it has closed is refused here rather than onchain.
+ * @param {{agent: object, proposal: {text: string, recipient: string}}} params
+ * @returns {Promise<{txHash: string, networkId: number}>} The first network this approval launched.
+ */
+export const launchFromAgent = async ({ agent, proposal }) => {
+  const launch = readLaunch(proposal.text)
+  if (!launch || !ethers.isAddress(proposal.recipient)) throw new Error('This launch could not be read')
+  let params
+  let keys
+  try {
+    params = deserializeParams(launch.params)
+    keys = chainsOf(params)
+    // Only networks this app knows, each paired with its native coin: all an agent's wallet can pay
+    if (keys.length !== params.chainSelectors.length || keys.some((key) => pairOf(key, params).quote !== zeroAddress)) throw new Error('unsupported')
+  } catch {
+    throw new Error('This launch could not be read')
+  }
+  const factory = configuredFactory()
+  if (!factory) throw new Error('Launching is switched off on this deployment')
+  if (Date.now() / 1000 > launchWindowOf(params).closesAt) {
+    throw new Error(`The time to launch ${params.symbol} has run out. Discard this card and ask ${agent.name} for a new draft.`)
+  }
+
+  const wallet = await walletForAgent(agent, 'Launching a coin from your agent’s wallet')
+  const { token } = predictLaunch(factory, wallet.address, params)
+  // The card shows the address the server predicted: sign only a launch that lands exactly there
+  if (token.toLowerCase() !== proposal.recipient.toLowerCase()) {
+    throw new Error(`This launch no longer matches the coin address on its card. Discard it and ask ${agent.name} for a new draft.`)
+  }
+
+  const live = await Promise.all(
+    keys.map(async (key) => {
+      const code = await launchpadClient(key)
+        .getCode({ address: token })
+        .catch(() => {
+          throw new Error(`${LAUNCH_CHAINS[key].name} could not be reached right now`)
+        })
+      return Boolean(code && code !== '0x')
+    }),
+  )
+  const record = () => postLaunchpad('/api/v1/launchpad', { token, creator: wallet.address, params: launch.params, description: launch.description })
+  const remaining = keys.filter((key, index) => !live[index])
+  if (remaining.length === 0) {
+    // Launched by an earlier approval whose outcome could not be read: make sure Hup lists it
+    await record().catch(() => {})
+    throw new Error(`${params.symbol} is already live on every network of this draft. Discard this card.`)
+  }
+
+  // Every network is checked before the first is signed, so a wallet that is short launches nowhere
+  const buyOn = (key) => BigInt(launch.buys[key] ?? 0)
+  const balances = await Promise.all(remaining.map((key) => launchpadClient(key).getBalance({ address: wallet.address })))
+  remaining.forEach((key, index) => {
+    if (balances[index] > buyOn(key)) return
+    const network = LAUNCH_CHAINS[key]
+    const held = `${ethers.formatEther(balances[index])} ${network.chain.nativeCurrency.symbol}`
+    throw new Error(`${agent.name} holds ${held} on ${network.name}, which does not cover ${buyOn(key) > 0n ? 'the opening buy plus gas' : 'the gas a launch costs'}`)
+  })
+
+  // Hup lists one coin per ticker; a coin refused there would trade onchain but never show on Hup
+  if (remaining.length === keys.length) {
+    const ticker = await fetch(`/api/v1/launchpad/tickers?${new URLSearchParams({ symbol: params.symbol, token })}`)
+      .then((response) => response.json())
+      .catch(() => null)
+    if (ticker?.data && !ticker.data.available) throw new Error(`${ticker.data.reason}. Discard this card and ask ${agent.name} for another ticker.`)
+  }
+
+  let first = null
+  for (const key of remaining) {
+    const network = LAUNCH_CHAINS[key]
+    const buy = buyOn(key)
+    let receipt
+    try {
+      receipt = await sendLaunchpadTx(wallet.privateKey, key, `Launch ${params.symbol} on ${network.name}`, {
+        address: factory,
+        abi: launchpadArtifacts.factoryAbi,
+        functionName: 'launch',
+        // The zero address pays the creator's fee share to the creator: the agent's own wallet
+        args: [params, launch.feeRecipient ?? zeroAddress, buy],
+        value: buy,
+      })
+    } catch (error) {
+      if (!first) throw error
+      throw new Error(`${error.message}. ${params.symbol} is live on the networks before ${network.name}: approve again to launch the rest.`)
+    }
+    first ??= { txHash: receipt.transactionHash, networkId: network.chain.id }
+    // On Hup's record once the first network confirms; each later one flips its network to launched
+    await record().catch((error) => console.error('[AGENT_LAUNCH_RECORD_ERROR]:', error.message))
+    // The opening buy is a swap inside the launch transaction, recorded like any trade
+    if (buy > 0n) {
+      await postLaunchpad('/api/v1/launchpad/trades', { chainId: network.chain.id, txHash: receipt.transactionHash, token }).catch((error) =>
+        console.error('[AGENT_LAUNCH_TRADE_RECORD_ERROR]:', error.message),
+      )
+    }
+  }
+  return first
+}
+
 // What a trade may lose to price movement between the quote and the block it lands in, in percent
 const TRADE_SLIPPAGE_PERCENT = 2.5
 
@@ -878,6 +988,7 @@ export const carryOutProposal = async ({ agent, proposal, chain, owner = null })
   // A trade runs on the launchpad's chains from the agent's own key, like a transfer of its own coin
   if (proposal.kind === 'trade') return tradeFromAgent({ agent, proposal })
   if (proposal.kind === 'bridge') return bridgeFromAgent({ agent, proposal })
+  if (proposal.kind === 'launch') return launchFromAgent({ agent, proposal })
 
   if (isController && !asProfile && proposal.kind !== 'transfer') {
     throw new Error(`${agent.name} can post, reply and send its own coin, but cannot ${proposal.kind} as your Universal Profile`)

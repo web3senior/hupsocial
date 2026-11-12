@@ -170,6 +170,20 @@ export function mainChainOf(params) {
 /** The most the creator's opening buy may take on one chain, in tokens (HupLaunchpad.maxOpeningBuyBps). */
 export const maxOpeningBuyTokens = () => (SUPPLY_UNIT * BigInt(MAX_OPENING_BUY_BPS)) / BigInt(BPS)
 
+/**
+ * What buys `bps` of one chain's own market at the opening price, in that chain's pair: the opening
+ * price times the tokens, grossed up for the 1% fee. The price only rises as the buy fills, so the
+ * real share is a little less, and at MAX_OPENING_BUY_BPS it stays under the factory's cap.
+ */
+export const openingBuyFor = (key, params, bps) =>
+  (pairOf(key, params).openingValue * localSupply(key, params) * BigInt(bps) * 100n) / (totalSupplyOf(params) * BigInt(BPS) * 99n)
+
+// Hup's own coin name and ticker: no launch may claim them. Compared after folding case, width and
+// punctuation, so "$hup", "H.U.P" and fullwidth "ＨＵＰ" are caught too.
+const RESERVED_NAMES = new Set(['hup'])
+export const RESERVED_NAME_MESSAGE = 'Reserved for Hup'
+export const isReservedName = (text) => RESERVED_NAMES.has(String(text).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''))
+
 const byteLength = (value) => new TextEncoder().encode(value).length
 
 /** Every chain paired with ETH at one opening value: the default, and every coin before v9. */

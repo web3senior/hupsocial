@@ -14,10 +14,10 @@ import { carryOutProposal, deleteAgentSession, fetchAgent, resolveAgentProposal,
 import { AGENT_POST_MAX } from '@/lib/hostedAgentMessages'
 import useSWR from 'swr'
 import { formatEther, parseEther } from 'viem'
-import { EDITABLE_PROPOSAL_KINDS, PROPOSAL_FILE_MAX, PROPOSAL_FILE_MAX_BYTES, proposalFileType, readBridge, readTrade } from '@/lib/agentProposalContent'
-import { launchChainById } from '@/config/launchpadChains'
+import { EDITABLE_PROPOSAL_KINDS, PROPOSAL_FILE_MAX, PROPOSAL_FILE_MAX_BYTES, proposalFileType, readBridge, readLaunch, readTrade } from '@/lib/agentProposalContent'
+import { LAUNCH_CHAINS, launchChainById } from '@/config/launchpadChains'
 import { quoteCcipFee, quoteSwap } from '@/lib/launchpad/market'
-import { poolKey } from '@/lib/launchpad/protocol'
+import { chainsOf, CREATOR_SHARE_LABEL, deserializeParams, launchWindowOf, poolKey, SUPPLY_LABEL } from '@/lib/launchpad/protocol'
 import { uploadFileToIPFS } from '@/lib/ipfs'
 import { resolveIPFSUrl } from '@/lib/storageHelper'
 import MediaGallery from '@/components/Gallery'
@@ -48,6 +48,7 @@ const CARD_COPY = {
   profile: { label: 'Change its profile', approve: 'Approve change', done: 'Updated', success: 'updated its profile' },
   trade: { label: 'Trade from its wallet', approve: 'Approve trade', done: 'Traded', success: 'made the trade' },
   bridge: { label: 'Bridge between its wallets', approve: 'Approve bridge', done: 'Sent over CCIP', success: 'sent the coins over CCIP' },
+  launch: { label: 'Launch a coin from its wallet', approve: 'Approve launch', done: 'Launched', success: 'launched the coin' },
 }
 
 const tradeAmount = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 6 })
@@ -416,6 +417,50 @@ function BridgeDetails({ proposal, live }) {
   )
 }
 
+/**
+ * What a launch card will do: the coin's name and ticker, the networks it launches on, what its
+ * wallet buys as each market opens, who earns the creator's fees and how long the draft stays
+ * launchable, with the address the coin will have. Once launched it links to the coin's page.
+ */
+function LaunchDetails({ proposal }) {
+  const launch = readLaunch(proposal.text)
+  let params = null
+  try {
+    params = launch && deserializeParams(launch.params)
+  } catch {
+    params = null
+  }
+  const keys = params ? chainsOf(params) : []
+  if (!params || keys.length === 0 || !proposal.recipient) return <p className={styles.proposal__amount}>This launch could not be read.</p>
+
+  const names = new Intl.ListFormat(undefined, { type: 'conjunction' }).format(keys.map((key) => LAUNCH_CHAINS[key].name))
+  const buys = keys
+    .filter((key) => BigInt(launch.buys[key] ?? 0) > 0n)
+    .map((key) => `${formatTradeAmount(formatEther(BigInt(launch.buys[key])))} ${LAUNCH_CHAINS[key].chain.nativeCurrency.symbol} on ${LAUNCH_CHAINS[key].name}`)
+  const isPending = proposal.status === 'pending' || proposal.status === 'publishing'
+  return (
+    <>
+      <p className={styles.proposal__amount}>
+        Launch{' '}
+        <strong>
+          {params.name} ({params.symbol})
+        </strong>{' '}
+        on <strong>{names}</strong>: a new coin with a supply of {SUPPLY_LABEL}
+        {keys.length > 1 && ', shared equally between them'}, created by its own wallet.{' '}
+        {buys.length > 0 ? `Its wallet buys as each market opens: ${buys.join(', ')}, plus gas.` : 'Its wallet pays only gas.'} {CREATOR_SHARE_LABEL} of every trading fee
+        goes to {launch.feeRecipient ? 'this wallet:' : 'its own wallet.'}
+        {launch.feeRecipient && <code className={styles.proposal__address}>{launch.feeRecipient}</code>}
+      </p>
+      {launch.description && <p className={styles.proposal__text}>{launch.description}</p>}
+      <p className={styles.proposal__amount}>
+        {isPending && `A launch cannot be undone or renamed. Approve by ${sessionDate.format(new Date(launchWindowOf(params).closesAt * 1000))}. `}
+        {proposal.status === 'published' ? <a href={`/launchpad/${proposal.recipient}`}>See the coin</a> : isPending ? 'The coin’s address will be:' : 'Its address would have been:'}
+        <code className={styles.proposal__address}>{proposal.recipient}</code>
+      </p>
+    </>
+  )
+}
+
 function ProposalCard({ proposal, onApprove, onDiscard, onSave, uploadAddress }) {
   const isPublishing = proposal.status === 'publishing'
   const kind = proposal.kind ?? 'post'
@@ -518,6 +563,7 @@ function ProposalCard({ proposal, onApprove, onDiscard, onSave, uploadAddress })
       )}
       {kind === 'trade' && <TradeDetails proposal={proposal} live={proposal.status === 'pending'} />}
       {kind === 'bridge' && <BridgeDetails proposal={proposal} live={proposal.status === 'pending'} />}
+      {kind === 'launch' && <LaunchDetails proposal={proposal} />}
       {kind === 'profile' && <ProfileChange before={readProfile(proposal.originalText)} after={readProfile(proposal.text)} />}
       {isEditing ? (
         <div className={styles.proposal__editor}>
@@ -539,6 +585,7 @@ function ProposalCard({ proposal, onApprove, onDiscard, onSave, uploadAddress })
         kind !== 'transfer' &&
         kind !== 'trade' &&
         kind !== 'bridge' &&
+        kind !== 'launch' &&
         kind !== 'profile' && (
           <p className={clsx(styles.proposal__text, kind === 'delete' && styles['proposal__text--removed'])}>
             {kind === 'delete' || kind === 'like' || kind === 'tip' ? proposal.originalText : proposal.text}

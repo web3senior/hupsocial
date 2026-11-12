@@ -36,6 +36,7 @@ import {
   deserializeParams,
   equalShares,
   FEE_LABEL,
+  isReservedName as isReserved,
   LAUNCH_WINDOW_SECONDS,
   launchWindowOf,
   localSupply,
@@ -43,6 +44,7 @@ import {
   planLaunchBy,
   predictLaunch,
   PROTOCOL_SHARE_LABEL,
+  RESERVED_NAME_MESSAGE as RESERVED_MESSAGE,
   serializeParams,
   SUPPLY_LABEL,
   SUPPLY_UNIT,
@@ -53,12 +55,6 @@ import styles from './LaunchComposer.module.scss'
 import flow from './LaunchFlow.module.scss'
 
 const DRAFT_KEY = 'hup_coins_launch_draft'
-
-// Hup's own coin name and ticker: no launch may claim them. Compared after folding case, width and
-// punctuation, so "$hup", "H.U.P" and fullwidth "ＨＵＰ" are caught too.
-const RESERVED = new Set(['hup'])
-const RESERVED_MESSAGE = 'Reserved for Hup'
-const isReserved = (text) => RESERVED.has(String(text).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''))
 
 // A fresh nonce per draft: the same name launched twice by one wallet still lands at a new address
 const freshNonce = () => Math.floor(Math.random() * 2 ** 48)

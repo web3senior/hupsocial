@@ -52,7 +52,39 @@ export const readBridge = (text) => {
   }
 }
 
-export const proposalFileType = (file) => {
+/**
+ * A launch card's details, stored in the proposal's text as JSON: the factory's params exactly as
+ * drafted (JSON-safe, as protocol.js serializeParams writes them), the coin's description, where
+ * the creator's fee share goes (null for the agent's own wallet) and each chain's opening buy in
+ * its gas coin's base units, by chain key. The address the coin will have sits in the proposal's
+ * recipient.
+ * @returns {{params: object, description: string, feeRecipient: string|null, buys: Object<string, string>}|null}
+ *   Null when unreadable.
+ */
+export const readLaunch = (text) => {
+  try {
+    const launch = JSON.parse(text)
+    const params = launch?.params
+    if (typeof params?.name !== 'string' || typeof params.symbol !== 'string') return null
+    if (!['chainSelectors', 'quotes', 'openingValues', 'shareBps'].every((field) => Array.isArray(params[field]) && params[field].length === params.chainSelectors.length)) return null
+    if (params.chainSelectors.length === 0) return null
+    const buys = Object.fromEntries(
+      Object.entries(launch.buys ?? {})
+        .filter(([, value]) => /^\d{1,40}$/.test(String(value)))
+        .map(([key, value]) => [key, String(value)]),
+    )
+    return {
+      params,
+      description: String(launch.description ?? ''),
+      feeRecipient: /^0x[0-9a-fA-F]{40}$/.test(launch.feeRecipient ?? '') ? launch.feeRecipient : null,
+      buys,
+    }
+  } catch {
+    return null
+  }
+}
+
+export const proposalFileType =(file) => {
   const type = file.type.split('/')[0]
   return ['image', 'video', 'audio'].includes(type) ? type : 'file'
 }

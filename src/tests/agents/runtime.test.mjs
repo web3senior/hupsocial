@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { streamRound, streamToolRound } from '../../lib/hupiModel.js'
-import { readBridge, readTrade } from '../../lib/agentProposalContent.js'
+import { readBridge, readLaunch, readTrade } from '../../lib/agentProposalContent.js'
 
-const state = { rounds: [], requests: [], proposals: [], charges: [], messages: [], trades: [], bridges: [] }
+const state = { rounds: [], requests: [], proposals: [], charges: [], messages: [], trades: [], bridges: [], launches: [] }
 // A wallet with 0.5 ETH and 1,000 coins; one coin quotes at 0.000001 ETH
 const SAMECAT = '0xCF054755122565Ea16CD0A10E9BE7b2914Ea6540'
 const resolveTrade = async (input) => {
@@ -21,6 +21,25 @@ const describeTrade = (trade) => ({
   side: trade.buy ? 'buy' : 'sell',
   pay: trade.amountText,
   ...(Number(trade.amountText) > trade.held ? { warning: 'Your wallet does not hold enough for this trade.' } : {}),
+})
+// A new coin lands at one address; "HUP" is reserved, and a wallet with no gas is warned about
+const NEWCAT = '0x1111111111111111111111111111111111111111'
+const resolveLaunch = async (input) => {
+  state.launches.push(input)
+  if (input.symbol === 'HUP') return { error: 'That name or ticker is reserved for Hup. Ask your owner for another.' }
+  const params = { name: input.name, symbol: input.symbol, chainSelectors: ['1'], quotes: ['0x0000000000000000000000000000000000000000'], openingValues: ['1000000000000000000'], shareBps: [10000] }
+  return {
+    token: NEWCAT,
+    networks: [{ name: 'Base', chain: { id: 8453 } }],
+    broke: input.symbol === 'BROKE',
+    draft: { params, description: input.description ?? '', feeRecipient: input.feesTo === 'owner' ? '0x2222222222222222222222222222222222222222' : null, buys: { base: '0' } },
+  }
+}
+const describeLaunch = (launch) => ({
+  coin: launch.token,
+  name: launch.draft.params.name,
+  symbol: launch.draft.params.symbol,
+  ...(launch.broke ? { warning: 'Your wallet holds 0 ETH on Base: not enough for the gas a launch costs.' } : {}),
 })
 const client = { chat: { completions: { create: async (request) => {
   state.requests.push(structuredClone(request))
@@ -71,6 +90,9 @@ const modules = {
   '@/lib/agentPrices': { PRICE_SYMBOLS_MAX: 10, readPrices: noop },
   '@/lib/agentCoins': {
     COINS_LIST_MAX: 20,
+    LAUNCH_DESCRIPTION_MAX: 500,
+    resolveLaunch,
+    describeLaunch,
     listCoins: async () => ({ coins: [] }),
     readHoldings: async (account) => ({ asked: account, coins: [{ symbol: 'SAMECAT', balance: '1000' }] }),
     resolveTrade,
@@ -90,7 +112,7 @@ const modules = {
       ...(Number(bridge.amountText) > 1000 ? { warning: 'Your wallet does not hold enough for this bridge.' } : {}),
     }),
   },
-  '@/lib/agentProposalContent': { readBridge, readTrade },
+  '@/lib/agentProposalContent': { readBridge, readLaunch, readTrade },
 }
 globalThis.__agentRuntimeTestModules = modules
 const hooks = registerHooks({
@@ -227,4 +249,43 @@ test('a bridge quote, an unknown network and a bridge the wallet cannot cover ma
   assert.equal(results[0].send, '10')
   assert.match(results[1].error, /Bridge between two of these/)
   assert.match(results[2].error, /does not hold enough/)
+})
+
+test('a launch the owner asked for becomes a card holding the frozen params and the coin address', async () => {
+  await run([[call('propose_launch', { name: 'New Cat', symbol: 'NEWCAT', description: 'A cat, again', networks: ['Base'], fees_to: 'owner' })], [{ content: 'Here is the launch.' }]])
+  assert.equal(state.proposals.length, 1)
+  const [card] = state.proposals
+  assert.equal(card.kind, 'launch')
+  assert.equal(card.recipient, NEWCAT)
+  assert.equal(card.networkId, 8453)
+  const launch = readLaunch(card.text)
+  assert.equal(launch.params.name, 'New Cat')
+  assert.equal(launch.params.symbol, 'NEWCAT')
+  assert.equal(launch.description, 'A cat, again')
+  assert.equal(launch.feeRecipient, '0x2222222222222222222222222222222222222222')
+  assert.equal(state.launches[0].account, 'agent-wallet', 'the agent wallet is the creator')
+  assert.equal(state.launches[0].owner, 'owner-wallet')
+})
+
+test('a reserved ticker and a wallet with no gas make no launch card, and one turn drafts one launch', async () => {
+  await run([
+    [call('propose_launch', { name: 'Hup', symbol: 'HUP' })],
+    [call('propose_launch', { name: 'Broke Cat', symbol: 'BROKE' })],
+    [call('propose_launch', { name: 'New Cat', symbol: 'NEWCAT' })],
+    [call('propose_launch', { name: 'Other Cat', symbol: 'OTHERCAT' })],
+    [{ content: 'One launch is waiting for you.' }],
+  ])
+  assert.equal(state.proposals.length, 1)
+  assert.equal(readLaunch(state.proposals[0].text).params.symbol, 'NEWCAT')
+  const results = state.requests.at(-1).messages.filter((message) => message.role === 'tool').map((message) => JSON.parse(message.content))
+  assert.match(results[0].error, /reserved for Hup/)
+  assert.match(results[1].error, /not enough for the gas/)
+  assert.equal(results[2].status, 'shown_to_owner')
+  assert.match(results[3].error, /already drafted a launch/)
+})
+
+test('an unreadable launch card reads as null', () => {
+  assert.equal(readLaunch('not json'), null)
+  assert.equal(readLaunch(JSON.stringify({ params: { name: 'New Cat', symbol: 'NEWCAT', chainSelectors: [] } })), null)
+  assert.equal(readLaunch(JSON.stringify({ params: { name: 'New Cat', symbol: 'NEWCAT', chainSelectors: ['1'], quotes: [], openingValues: ['1'], shareBps: [10000] } })), null)
 })

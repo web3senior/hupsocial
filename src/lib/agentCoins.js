@@ -8,16 +8,38 @@
  * native coin. A chain where it is paired with a tokenized stock is left out: an agent's wallet
  * holds coin, not stock tokens. A coin moves between its chains over Chainlink CCIP, whatever it is
  * paired with: burned where it leaves and minted where it lands.
+ *
+ * An agent can also draft a new coin: launched from its own wallet, which makes it the coin's
+ * creator onchain, on the chains its owner names and paired with each chain's native coin.
  */
 
 import { formatEther, getAddress, isAddress, parseEther, zeroAddress } from 'viem'
-import { LAUNCH_CHAINS } from '@/config/launchpadChains'
+import { LAUNCH_CHAIN_KEYS, LAUNCH_CHAINS, MAX_OPENING_BUY_BPS } from '@/config/launchpadChains'
+import { nativePair } from '@/config/launchpadStocks'
 import { getLaunch, listLaunches, walletCoins } from '@/lib/launchpad/launches'
-import { fastTransferStatus, publicClient, quoteCcipFee, quoteSwap, readBalances, readBridgeLimits } from '@/lib/launchpad/market'
-import { pairOf, poolKey, tickerKey } from '@/lib/launchpad/protocol'
+import { fastTransferStatus, publicClient, quoteCcipFee, quoteSwap, readBalances, readBridgeLimits, readStack } from '@/lib/launchpad/market'
+import { pairUsdPrices } from '@/lib/launchpad/pairPrices'
+import { fromWei } from '@/lib/launchpad/pairs'
+import {
+  buildParams,
+  CREATOR_SHARE_LABEL,
+  equalShares,
+  isReservedName,
+  LAUNCH_WINDOW_SECONDS,
+  openingBuyFor,
+  pairOf,
+  planLaunchBy,
+  poolKey,
+  predictLaunch,
+  serializeParams,
+  SUPPLY_LABEL,
+  tickerKey,
+} from '@/lib/launchpad/protocol'
 import { launchpadDb as pool } from '@/lib/launchpad/schema'
+import { tickerConflict } from '@/lib/launchpad/tickers'
 
 export const COINS_LIST_MAX = 20
+export const LAUNCH_DESCRIPTION_MAX = 500
 
 // "0.5", never "1e-3" or "-1": what a wallet would accept as an amount
 const DECIMAL = /^\d{1,12}(\.\d{1,18})?$/
@@ -247,6 +269,133 @@ export const describeBridge = ({ launch, from, to, fast, fastNote = null, amount
     ccip_fee: `${formatEther(fee)} ${coinSymbol}, paid on ${from.name}, plus gas`,
     your_wallet_on_source: { [coinSymbol]: formatEther(balances.eth), [launch.symbol]: formatEther(balances.balance) },
     ...(short ? { warning: short } : {}),
+  }
+}
+
+/**
+ * Everything a launch needs, checked: a name and ticker Hup will list, the networks, the factory's
+ * params frozen now (every network must be signed with the same ones, or the coin lands at another
+ * address), the address the coin will have, each network's opening buy, and what the wallet holds.
+ *
+ * The coin launches from the agent's own wallet, so the agent is its creator onchain. Each network
+ * pairs with its own native coin and takes an equal share of the supply.
+ *
+ * @param {{name: string, symbol: string, description?: string, networks?: string[], startingValue?: string, openingBuyPercent?: number, feesTo?: string, account: string, owner: string}} input
+ *   `startingValue` is the whole supply's value at the opening price, in ETH. `openingBuyPercent`
+ *   is the share of each network's own market the agent buys as it opens. `feesTo` "owner" sends
+ *   the creator's fee share to the owner's wallet rather than the agent's.
+ */
+export const resolveLaunch = async ({ name, symbol, description, networks: wanted, startingValue, openingBuyPercent, feesTo, account, owner }) => {
+  const coinName = String(name ?? '').trim()
+  const ticker = String(symbol ?? '').trim().replace(/^\$+/, '')
+  if (!coinName || !ticker) return { error: 'A coin needs a name and a ticker. Ask your owner for both.' }
+  if (isReservedName(coinName) || isReservedName(ticker)) return { error: 'That name or ticker is reserved for Hup. Ask your owner for another.' }
+
+  const stack = await readStack()
+  const placed = LAUNCH_CHAIN_KEYS.filter((key) => stack.chains[key]).map((key) => LAUNCH_CHAINS[key])
+  if (!stack.factory || placed.length === 0) return { error: 'Launching is switched off right now' }
+
+  // The owner picks where: gas differs a great deal between networks, and the wallet pays it
+  const listed = placed.map(networkLabel).join(', ')
+  const asked = (Array.isArray(wanted) ? wanted : wanted ? [wanted] : []).map((value) => networkFor(value, placed))
+  if (asked.includes(null)) return { error: `A coin can launch on: ${listed}. Pick from these.` }
+  if (asked.length === 0 && placed.length > 1) return { error: `Ask your owner which networks to launch on. A coin can launch on: ${listed}.` }
+  const chosen = asked.length ? placed.filter((network) => asked.includes(network)) : placed
+  const keys = chosen.map((network) => network.key)
+
+  const valueText = String(startingValue ?? '1').trim()
+  if (!DECIMAL.test(valueText) || Number(valueText) <= 0) return { error: 'Give the starting value in ETH as a plain decimal, like "1"' }
+  const buyBps = openingBuyPercent == null ? 0 : Math.round(Number(openingBuyPercent) * 100)
+  if (!Number.isInteger(buyBps) || buyBps < 0 || buyBps > MAX_OPENING_BUY_BPS) {
+    return { error: `The opening buy is a percent of each network's market, from 0 to ${MAX_OPENING_BUY_BPS / 100}` }
+  }
+
+  let feeRecipient = null
+  if (feesTo === 'owner') {
+    if (!isAddress(String(owner ?? ''))) return { error: 'Your owner’s wallet could not be read, so the fees cannot be pointed at it' }
+    feeRecipient = getAddress(owner)
+  }
+
+  // One opening price everywhere: a network whose native coin is not ETH opens at the same ETH value
+  const openingWei = parseEther(valueText)
+  const usd = keys.some((key) => nativePair(key).kind !== 'eth') ? await pairUsdPrices() : null
+  const pairs = {}
+  for (const key of keys) {
+    const pair = nativePair(key)
+    const openingValue = fromWei(openingWei, pair, usd)
+    if (openingValue == null) return { error: `The ${pair.symbol} price is unavailable right now. Try again shortly.` }
+    pairs[key] = { quote: zeroAddress, openingValue }
+  }
+
+  let params
+  try {
+    params = buildParams({
+      name: coinName,
+      symbol: ticker,
+      chains: keys,
+      pairs,
+      shares: equalShares(keys),
+      launchBy: planLaunchBy(Math.floor(Date.now() / 1000)),
+      // A fresh nonce per draft: the same name drafted twice still lands at a new address
+      nonce: Math.floor(Math.random() * 2 ** 48),
+    })
+  } catch (error) {
+    return { error: error.message }
+  }
+  const { token } = predictLaunch(stack.factory, getAddress(account), params)
+  const conflict = await tickerConflict({ symbol: ticker, token })
+  if (conflict) return { error: `${conflict}. Ask your owner for another ticker.` }
+
+  const buys = Object.fromEntries(keys.map((key) => [key, buyBps ? openingBuyFor(key, params, buyBps) : 0n]))
+  const held = await Promise.allSettled(chosen.map((network) => publicClient(network.key).getBalance({ address: account })))
+  const balances = Object.fromEntries(keys.map((key, index) => [key, held[index].status === 'fulfilled' ? held[index].value : null]))
+
+  return {
+    token,
+    params,
+    networks: chosen,
+    valueText,
+    buyBps,
+    buys,
+    balances,
+    feeRecipient,
+    // What the card stores: JSON-safe, and all the browser needs to sign exactly this launch
+    draft: {
+      params: serializeParams(params),
+      description: String(description ?? '').trim().slice(0, LAUNCH_DESCRIPTION_MAX),
+      feeRecipient,
+      buys: Object.fromEntries(keys.map((key) => [key, buys[key].toString()])),
+    },
+  }
+}
+
+/** A resolved launch in the words and numbers the agent repeats to its owner. */
+export const describeLaunch = ({ token, params, networks, valueText, buyBps, buys, balances, feeRecipient }) => {
+  const nativeSymbol = (network) => network.chain.nativeCurrency.symbol
+  // Gas is not known here, so a wallet must simply hold more than its opening buy
+  const short = networks.find((network) => balances[network.key] != null && balances[network.key] <= buys[network.key])
+  return {
+    coin: token,
+    name: params.name,
+    symbol: params.symbol,
+    networks: networks.map(networkLabel),
+    supply: `${SUPPLY_LABEL} coins${networks.length > 1 ? ', shared equally between the networks' : ''}`,
+    starting_value: `${valueText} ETH for the whole supply`,
+    opening_buy: buyBps
+      ? networks.map((network) => `${buyBps / 100}% of the market on ${network.name}, about ${formatEther(buys[network.key])} ${nativeSymbol(network)}`)
+      : 'none',
+    creator: 'your own wallet',
+    fees: `${CREATOR_SHARE_LABEL} of every trading fee goes to ${feeRecipient ? 'your owner’s wallet' : 'your own wallet'}`,
+    cost: `Gas on each network${buyBps ? ', plus the opening buy' : ''}, from your own wallet`,
+    approve_within: `${Math.round(LAUNCH_WINDOW_SECONDS / 3600)} hours: after that this draft can no longer launch`,
+    your_wallet: Object.fromEntries(
+      networks.map((network) => [network.name, balances[network.key] == null ? 'could not be read right now' : `${formatEther(balances[network.key])} ${nativeSymbol(network)}`]),
+    ),
+    ...(short
+      ? {
+          warning: `Your wallet holds ${formatEther(balances[short.key])} ${nativeSymbol(short)} on ${short.name}: not enough for ${buys[short.key] > 0n ? 'the opening buy plus gas' : 'the gas a launch costs'}.`,
+        }
+      : {}),
   }
 }
 
