@@ -161,21 +161,21 @@ $app-toolbar-clearance: 5.25rem;
     &::before {
       content: '';
       position: absolute;
-      inset: 0 0 -1.5rem;
+      // Starts a little above the card: a blurred backdrop's outermost row comes out sharp, and at
+      // the card's top edge that row showed as a thin bright line. Up here the card's own rounded
+      // clip cuts it off. The stops below are offset by the same amount, so the glass is unchanged
+      --glass-lead: 1rem;
+      inset: calc(-1 * var(--glass-lead)) 0 -1.5rem;
       z-index: -1;
       pointer-events: none;
-      // Solid along the top edge: a see-through start let lines scrolling under the bar, and the
-      // blur sampling past its edge, show through as a thin bright line against the card's rim
       background: linear-gradient(
         to bottom,
-        var(--dock-surface),
-        var(--dock-surface) 25%,
-        color-mix(in srgb, var(--dock-surface) 85%, transparent) 45%,
-        color-mix(in srgb, var(--dock-surface) 35%, transparent) 70%,
+        color-mix(in srgb, var(--dock-surface) 85%, transparent) var(--glass-lead),
+        color-mix(in srgb, var(--dock-surface) 35%, transparent) calc(var(--glass-lead) + (100% - var(--glass-lead)) * 0.65),
         transparent
       );
       backdrop-filter: blur(4px) saturate(1.3);
-      mask-image: linear-gradient(to bottom, #000 35%, transparent);
+      mask-image: linear-gradient(to bottom, #000 calc(var(--glass-lead) + (100% - var(--glass-lead)) * 0.35), transparent);
     }
 
     @include md-down() {
