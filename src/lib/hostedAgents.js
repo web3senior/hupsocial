@@ -63,6 +63,9 @@ const isUniversalProfileOwner = async (owner) => {
   }
 }
 
+const pickBotTraits = (traits) =>
+  Object.fromEntries(Object.keys(BOT_TRAITS).map((name) => [name, traits[name]]))
+
 const updateSchema = z.object({
   name: z.string().trim().min(1).max(AGENT_NAME_MAX).optional(),
   persona: z.string().trim().min(1).max(AGENT_PERSONA_MAX).optional(),
@@ -72,14 +75,14 @@ const updateSchema = z.object({
   // Only the known traits are kept, so the stored JSON stays small and exactly what draws. null
   // goes back to the look the address picks — what an uploaded picture does
   avatar: z
-    .union([z.null(), z.custom(isBotTraits).transform((traits) => Object.fromEntries(Object.keys(BOT_TRAITS).map((name) => [name, traits[name]])))])
+    .union([z.null(), z.custom(isBotTraits).transform(pickBotTraits)])
     .optional(),
 })
 
 const parseAvatar = (value) => {
   try {
     const parsed = value ? JSON.parse(value) : null
-    return isBotTraits(parsed) ? parsed : null
+    return isBotTraits(parsed) ? pickBotTraits(parsed) : null
   } catch {
     return null
   }
