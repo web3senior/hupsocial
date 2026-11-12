@@ -6,6 +6,7 @@ import { WagmiProvider } from 'wagmi'
 import { config } from './../config/wagmi'
 import { announceUpProvider } from '@/lib/upProviderClient'
 import { watchLuksoProvider } from '@/lib/luksoConnector'
+import { watchStaleConnection } from '@/lib/staleConnection'
 import SolanaWalletBootstrap from '@/components/SolanaWalletBootstrap'
 
 const queryClient = new QueryClient()
@@ -19,6 +20,9 @@ export default function WagmiContext({ children }) {
 
   // A wallet an in-app browser injects as window.lukso, announcing nothing for wagmi to discover
   useEffect(() => watchLuksoProvider(config), [])
+
+  // A remembered session whose wallet never came back, which would fail on the first transaction
+  useEffect(() => watchStaleConnection(config), [])
 
   return (
     <WagmiProvider config={config}>
