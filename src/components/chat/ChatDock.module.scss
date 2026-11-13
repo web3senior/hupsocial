@@ -402,6 +402,11 @@ $app-toolbar-clearance: 5.25rem;
   scroll-padding-top: calc(var(--dock-bar-height) + 0.75rem);
   overflow-y: auto;
   overscroll-behavior: contain;
+  // The list starts 1px above the card (under the bar's lift). On GPU-composited Chrome the
+  // bar's glass and this list are clipped to the card's rounded edge separately, and the two
+  // antialiased edges don't line up, leaving a 1px row of sharp, unglassed messages along the
+  // card's top. Messages never need to paint in those two rows, so they are cut off here.
+  clip-path: inset(2px 0 0);
 
   // Kept mounted behind search; the attribute must win over any display
   &[hidden] {
