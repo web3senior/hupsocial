@@ -60,3 +60,7 @@ src/contracts/forge-test/cache*/
 src/contracts/launchpad/out/
 src/contracts/launchpad/cache/
 src/contracts/launchpad/lib/
+
+# staking pool contracts: forge outputs
+src/contracts/staking/out/
+src/contracts/staking/cache/
