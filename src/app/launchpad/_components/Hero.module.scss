@@ -174,21 +174,27 @@
   }
 
   // One quiet line under the actions: present, but never louder than the launch
+  // Inline, not flex: on a narrow screen the sentence wraps as text, with the icon at its start
+  // and the hint at its end, rather than the hint dropping to a line of its own
   &__caution {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 0.35rem;
+    max-width: 100%;
     margin-top: -0.25rem;
     color: var(--text-muted);
     font-size: 0.75rem;
     font-weight: 500;
     line-height: 1.4;
+    text-wrap: balance;
 
     > svg {
-      flex: none;
+      display: inline;
+      margin-right: 0.35rem;
       color: var(--warning);
+      vertical-align: -0.15em;
+    }
+
+    > button {
+      margin-left: 0.35rem;
+      vertical-align: middle;
     }
   }
 
@@ -219,6 +225,23 @@
   &__launch {
     background-color: var(--brand);
     color: var(--on-brand);
+  }
+
+  // On a phone the launch takes its own row and the three ways around share the next,
+  // so no single button is left over on a third line
+  @include sm-down {
+    &__actions {
+      width: 100%;
+    }
+
+    &__launch {
+      flex: 1 0 100%;
+    }
+
+    &__secondary {
+      flex: 1 1 auto;
+      padding-inline: 0.75rem;
+    }
   }
 
   &__secondary {

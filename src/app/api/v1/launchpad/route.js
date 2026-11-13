@@ -1,7 +1,8 @@
 /**
  * @file api/v1/launchpad/route.js
  * @description GET lists launches: `sort` is new (default), top (most trades) or active (latest
- * trade); `creator` narrows to one wallet and `chain` (a LAUNCH_CHAINS key) to coins live there.
+ * trade); `creator` narrows to one wallet and `chain` (a LAUNCH_CHAINS key) to coins live there;
+ * `limit` and `offset` page through the result.
  * POST records a launch once its transaction confirms: the params must reproduce the token address
  * and the factory must know it on at least one chain. Posting again after another chain's launch
  * flips that chain from waiting to launched.
@@ -25,8 +26,10 @@ export async function GET(request) {
     if (creator && !isAddress(creator)) throw new VerifyError('creator must be an address')
     if (!LAUNCH_SORTS[sort]) throw new VerifyError(`sort must be one of ${Object.keys(LAUNCH_SORTS).join(', ')}`)
     if (chain && !LAUNCH_CHAINS[chain]) throw new VerifyError('chain must be a launch chain')
+    // The directory's "Show more" pages through with offset; anything unreadable starts at the top
+    const offset = Math.max(Number.parseInt(searchParams.get('offset') || '0', 10) || 0, 0)
     return ok(
-      await listLaunches({ limit: limitFrom(searchParams, 24), creator: creator ? getAddress(creator) : undefined, sort, chain: chain || undefined }),
+      await listLaunches({ limit: limitFrom(searchParams, 24), offset, creator: creator ? getAddress(creator) : undefined, sort, chain: chain || undefined }),
     )
   } catch (error) {
     return fail(error)

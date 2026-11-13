@@ -15,12 +15,16 @@
 
   &__cta {
     padding: 0.45rem 0.9rem;
+    // Also a <button> (Try again), so the button defaults are reset here
+    border: none;
     border-radius: 10px;
     background-color: var(--brand);
     color: var(--on-brand);
+    font: inherit;
     font-size: 0.875rem;
     font-weight: 600;
     text-decoration: none;
+    cursor: pointer;
   }
 }
 

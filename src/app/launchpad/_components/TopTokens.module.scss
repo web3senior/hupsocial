@@ -83,6 +83,15 @@
     }
   }
 
+  // A loading card: the real card's width, and its height (48px art inside 0.75rem padding and a border)
+  &__skeleton {
+    flex: 0 0 auto;
+    width: 19rem;
+    max-width: 85vw;
+    height: calc(48px + 1.5rem + 2px);
+    border-radius: 16px;
+  }
+
   &__link {
     display: flex;
     align-items: center;

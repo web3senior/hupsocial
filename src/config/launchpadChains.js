@@ -289,7 +289,7 @@ export const SHARED = {
   // the address carries Uniswap's beforeInitialize flag (lib/launchpad/protocol.js factorySalt):
   // CreateX lets only that deployer use it, on any chain. The label is only a salt, never a
   // release number (every contract is version 1.0.0); a new one gives a new factory address.
-  factoryLabel: 'hup-launchpad-7',
+  factoryLabel: 'hup-launchpad-7', // hup-launchpad-7 main one in production
 }
 
 // What the factory is deployed with (IHupLaunchpad.Settings), fixed for good once it is: the

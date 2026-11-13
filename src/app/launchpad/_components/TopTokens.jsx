@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { CaretLeftIcon, CaretRightIcon } from '@phosphor-icons/react'
 import InfoHint from '@/components/ui/InfoHint'
+import Shimmer from '@/components/ui/Shimmer'
 import { LaunchArt, LaunchChains, formatChange, launchTrend, useLaunchUsd } from '@/components/launchpad/LaunchCard'
 import { useLaunches } from '@/hooks/launchpad/useLaunches'
 import useRailScroll from '@/hooks/launchpad/useRailScroll'
@@ -46,7 +47,23 @@ function TopTokenCard({ launch }) {
  */
 export default function TopTokens() {
   const { railRef, canScrollLeft, canScrollRight, scrollByPage } = useRailScroll()
-  const { data } = useLaunches({ limit: SHOWN, sort: 'new' })
+  const { data, isLoading } = useLaunches({ limit: SHOWN, sort: 'new' })
+
+  // The rail's own height while it loads, so the directory below is not pushed down when it arrives
+  if (isLoading) {
+    return (
+      <section className={styles.top} aria-label="Recently launched" aria-busy="true">
+        <header className={styles.top__header}>
+          <h2 className={styles.top__title}>Recently launched</h2>
+        </header>
+        <div className={styles.top__rail}>
+          {Array.from({ length: 4 }, (_, i) => (
+            <Shimmer key={i} className={styles.top__skeleton} />
+          ))}
+        </div>
+      </section>
+    )
+  }
 
   // No empty state: the directory below already says there are no coins yet
   if (!data?.length) return null

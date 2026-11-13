@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import PageTitle from '@/components/PageTitle'
 import clsx from 'clsx'
 import Hero from './_components/Hero'
@@ -18,7 +19,10 @@ export default function CoinsPage() {
           <Hero />
           <Performance />
           <TopTokens />
-          <LaunchDirectory />
+          {/* The directory reads its sort, chain and layout from the query string (useSearchParams), which needs a boundary */}
+          <Suspense fallback={null}>
+            <LaunchDirectory />
+          </Suspense>
         </div>
       </div>
     </>

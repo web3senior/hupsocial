@@ -88,8 +88,8 @@ export default function LaunchGrid({ limit = 24, sort = 'new', chain, creator, v
   return <LaunchResults data={data} error={error} isLoading={isLoading} limit={limit} chain={chain} creator={creator} view={view} />
 }
 
-export function LaunchResults({ data, error, isLoading, limit = 24, chain, creator, view = 'grid', following = false }) {
-
+/** `onRetry`, when given, puts a Try again button beside the failure. */
+export function LaunchResults({ data, error, isLoading, limit = 24, chain, creator, view = 'grid', following = false, onRetry }) {
   if (isLoading) {
     return (
       <div className={styles.grid} aria-busy="true">
@@ -100,7 +100,22 @@ export function LaunchResults({ data, error, isLoading, limit = 24, chain, creat
     )
   }
 
-  if (error) return <EmptyState icon={PlanetIcon}>Coins could not be loaded. Is the database reachable?</EmptyState>
+  if (error) {
+    return (
+      <EmptyState
+        icon={PlanetIcon}
+        action={
+          onRetry && (
+            <button type="button" className={styles.grid__cta} onClick={onRetry}>
+              Try again
+            </button>
+          )
+        }
+      >
+        Coins could not be loaded right now.
+      </EmptyState>
+    )
+  }
 
   if (!data?.length) {
     return (

@@ -1,14 +1,16 @@
 'use client'
 
-import useSWR from 'swr'
 import InfoHint from '@/components/ui/InfoHint'
-import { fetchData } from '@/hooks/launchpad/useLaunches'
+import { useStats } from '@/hooks/launchpad/useLaunches'
 import { formatCount } from '@/lib/launchpad/format'
 import styles from './Performance.module.scss'
 
 /** The launchpad in five numbers, in one row; how they are counted sits behind the hint. */
 export default function Performance() {
-  const { data, error } = useSWR('/api/v1/launchpad/stats', fetchData, { refreshInterval: 60_000 })
+  const { data, error } = useStats()
+  // Before the first launch every figure is zero, and a row of zeros says less than no row
+  if (data?.launches === 0) return null
+
   const items = [
     ['Coins launched', data?.launches],
     ['Active · 24h', data?.active24h],

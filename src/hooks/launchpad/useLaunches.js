@@ -1,6 +1,7 @@
 'use client'
 
 import useSWR from 'swr'
+import useSWRInfinite from 'swr/infinite'
 
 export const fetchData = async (url) => {
   const response = await fetch(url)
@@ -12,6 +13,37 @@ export const fetchData = async (url) => {
 export function useLaunches({ limit = 24, creator, sort, chain } = {}) {
   const query = new URLSearchParams({ limit: String(limit), ...(creator ? { creator } : {}), ...(sort ? { sort } : {}), ...(chain ? { chain } : {}) })
   return useSWR(`/api/v1/launchpad?${query}`, fetchData, { refreshInterval: 30_000 })
+}
+
+export const LAUNCH_PAGE_SIZE = 48
+
+/**
+ * The directory's launches, a page at a time. The pages are flattened into one list and a coin
+ * that moved between pages while they loaded (the order is live) is kept once. While a new sort
+ * or chain loads, the previous list stays up and `isStale` says so.
+ * @returns {{launches: Array|undefined, error: Error|undefined, isLoading: boolean, isStale: boolean, isLoadingMore: boolean, hasMore: boolean, loadMore: Function, retry: Function}}
+ */
+export function useLaunchPages({ sort, chain, enabled = true } = {}) {
+  const getKey = (index, previous) => {
+    if (!enabled || (previous && previous.length < LAUNCH_PAGE_SIZE)) return null
+    const query = new URLSearchParams({ limit: String(LAUNCH_PAGE_SIZE), offset: String(index * LAUNCH_PAGE_SIZE), ...(sort ? { sort } : {}), ...(chain ? { chain } : {}) })
+    return `/api/v1/launchpad?${query}`
+  }
+  const { data: pages, error, isLoading, isValidating, size, setSize, mutate } = useSWRInfinite(getKey, fetchData, { refreshInterval: 30_000, keepPreviousData: true })
+
+  const seen = new Set()
+  const launches = pages?.flat().filter((launch) => !seen.has(launch.token) && seen.add(launch.token))
+  const isLoadingMore = Boolean(pages) && size > pages.length && isValidating
+  return {
+    launches,
+    error,
+    isLoading: isLoading && !pages,
+    isStale: isLoading && Boolean(pages),
+    isLoadingMore,
+    hasMore: Boolean(pages?.length) && pages.at(-1).length === LAUNCH_PAGE_SIZE,
+    loadMore: () => setSize(size + 1),
+    retry: () => mutate(),
+  }
 }
 
 export function useLaunch(token) {

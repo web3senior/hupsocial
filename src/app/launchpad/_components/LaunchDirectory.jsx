@@ -1,14 +1,17 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
+import { useSearchParams } from 'next/navigation'
 import clsx from 'clsx'
 import { CaretDownIcon, ChartBarIcon, CheckIcon, FireIcon, GlobeIcon, GridFourIcon, ListDashesIcon, SparkleIcon, HeartIcon } from '@phosphor-icons/react'
 import InfoHint from '@/components/ui/InfoHint'
 import NativePopover from '@/components/ui/NativePopover'
 import SegmentedControl from '@/components/ui/SegmentedControl'
-import LaunchGrid from '@/components/launchpad/LaunchGrid'
+import { Spinner } from '@/components/Loading'
+import { LaunchResults } from '@/components/launchpad/LaunchGrid'
 import FollowingLaunches from '@/components/launchpad/FollowingLaunches'
 import { LAUNCH_CHAINS } from '@/config/launchpadChains'
+import { LAUNCH_PAGE_SIZE, useLaunchPages } from '@/hooks/launchpad/useLaunches'
 import styles from './LaunchDirectory.module.scss'
 
 // The sorts lib/launches.js knows (LAUNCH_SORTS)
@@ -18,6 +21,8 @@ const SORTS = [
   { key: 'top', label: 'Top', icon: ChartBarIcon },
   { key: 'following', label: 'Following', icon: HeartIcon },
 ]
+
+const DEFAULT_SORT = 'active'
 
 export const ALL_CHAINS = 'all'
 
@@ -78,9 +83,31 @@ const VIEWS = [
  * layout on the right. Grid for recognising a coin, list for comparing them.
  */
 export default function LaunchDirectory() {
-  const [sort, setSort] = useState('active')
-  const [chain, setChain] = useState(ALL_CHAINS)
-  const [view, setView] = useState('grid')
+  // The URL holds the three choices, so Back from a coin returns to the same list and a filtered
+  // directory can be shared. Anything unrecognised reads as the default.
+  const searchParams = useSearchParams()
+  const sortParam = searchParams.get('sort')
+  const chainParam = searchParams.get('chain')
+  const sort = SORTS.some((option) => option.key === sortParam) ? sortParam : DEFAULT_SORT
+  const chain = LAUNCH_CHAINS[chainParam] ? chainParam : ALL_CHAINS
+  const view = searchParams.get('view') === 'list' ? 'list' : 'grid'
+  const following = sort === 'following'
+
+  // replaceState, not push: a filter is not a stop the back button should make on the way out.
+  // Next tracks it for useSearchParams, so the values above follow without a server round trip.
+  const setParam = (key, value, fallback) => {
+    const params = new URLSearchParams(searchParams.toString())
+    if (value === fallback) params.delete(key)
+    else params.set(key, value)
+    const query = params.toString()
+    window.history.replaceState(null, '', query ? `${window.location.pathname}?${query}` : window.location.pathname)
+  }
+  const setSort = (value) => setParam('sort', value, DEFAULT_SORT)
+  const setChain = (value) => setParam('chain', value, ALL_CHAINS)
+  const setView = (value) => setParam('view', value, 'grid')
+
+  const chainKey = chain === ALL_CHAINS ? undefined : chain
+  const { launches, error, isLoading, isStale, isLoadingMore, hasMore, loadMore, retry } = useLaunchPages({ sort, chain: chainKey, enabled: !following })
 
   return (
     <section className={styles.directory} aria-labelledby="all-launches-title">
@@ -92,13 +119,13 @@ export default function LaunchDirectory() {
       </h2>
 
       <div className={styles.directory__toolbar}>
-        <div className={styles.directory__sorts} role="tablist" aria-label="Sort coins">
+        {/* Toggle buttons, not tabs: they re-order one list rather than switch between panels */}
+        <div className={styles.directory__sorts} role="group" aria-label="Sort coins">
           {SORTS.map(({ key, label, icon: Icon }) => (
             <button
               key={key}
               type="button"
-              role="tab"
-              aria-selected={sort === key}
+              aria-pressed={sort === key}
               className={clsx(styles.directory__sort, sort === key && styles['directory__sort--active'])}
               onClick={() => setSort(key)}
             >
@@ -114,7 +141,28 @@ export default function LaunchDirectory() {
         </div>
       </div>
 
-      {sort === 'following' ? <FollowingLaunches key={chain} chain={chain === ALL_CHAINS ? undefined : chain} view={view} /> : <LaunchGrid limit={48} sort={sort} chain={chain === ALL_CHAINS ? undefined : chain} view={view} />}
+      {following ? (
+        <FollowingLaunches key={chain} chain={chainKey} view={view} />
+      ) : (
+        <>
+          {/* The last list stays up, dimmed, while the next sort or chain loads */}
+          <div className={clsx(styles.directory__results, isStale && styles['directory__results--stale'])} aria-busy={isStale}>
+            <LaunchResults data={launches} error={error} isLoading={isLoading} limit={LAUNCH_PAGE_SIZE} chain={chainKey} view={view} onRetry={retry} />
+          </div>
+
+          {hasMore && !error && (
+            <button type="button" className={styles.directory__more} disabled={isLoadingMore || isStale} onClick={loadMore}>
+              {isLoadingMore ? (
+                <>
+                  <Spinner size={16} label="Loading more coins" /> Loading
+                </>
+              ) : (
+                'Show more'
+              )}
+            </button>
+          )}
+        </>
+      )}
     </section>
   )
 }
