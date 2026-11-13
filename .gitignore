@@ -51,6 +51,7 @@ next-env.d.ts
 
 # local agent config
 .claude
+.agents
 
 # forge test outputs
 src/contracts/forge-test/out*/
