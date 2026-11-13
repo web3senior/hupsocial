@@ -113,6 +113,30 @@ export async function lookupDmKeys(addresses) {
  * @returns {Promise<string>} The messages private key.
  * @throws {Error} The vault's or the wallet's own rejection.
  */
+/**
+ * Whether the key kept in this tab is still the one the directory holds for the wallet. It may not
+ * be: the directory was reset, or the wallet published another key from another device. A kept key
+ * that is not published is dropped, so the next unlock publishes it again; nobody could write to it.
+ * A directory that cannot be read keeps the key, so a network blip never signs anyone out.
+ * @returns {Promise<boolean>}
+ */
+export async function confirmPublished(address, key) {
+  const wallet = String(address).toLowerCase()
+  let published
+  try {
+    published = await fetchDmKey(wallet)
+  } catch {
+    return true
+  }
+  if (isSamePublicKey(published?.publicKey, publicKeyOf(key).toLowerCase())) return true
+  try {
+    sessionStorage.removeItem(slotFor(wallet))
+  } catch {
+    // Nothing kept to drop
+  }
+  return false
+}
+
 export async function unlockDmKey({ address, signMessageAsync, chainId }) {
   const wallet = String(address).toLowerCase()
   const kept = getOpenDmKey(wallet)

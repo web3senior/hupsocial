@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import clsx from 'clsx'
 import Link from 'next/link'
-import { useChainId, useSignMessage } from 'wagmi'
+import { useChainId, useConnection, useSignMessage } from 'wagmi'
 import { ArrowDownIcon, ArrowLeftIcon, BookmarkSimpleIcon, ChatCircleIcon, LockKeyIcon } from '@phosphor-icons/react'
 import Avatar from '@/components/ui/Avatar'
 import EmptyState from '@/components/ui/EmptyState'
@@ -14,7 +14,8 @@ import { isEvmAddress, sameAddress, shortAddress } from '@/lib/address'
 import { BODY_MAX_CHARS } from '@/lib/chatRows'
 import { toRelativeTime } from '@/lib/dateHelper'
 import { searchRecipients } from '@/lib/recipientSearch'
-import { describeWalletError } from '@/lib/walletErrors'
+import { EMAIL_CONNECTOR_ID, openEmailLogin, restoreEmbeddedAccount } from '@/lib/embeddedWallet/connector'
+import { describeWalletError, isUnauthorizedAccount } from '@/lib/walletErrors'
 import {
   announceDmRequest,
   deleteDmMessage,
@@ -28,7 +29,7 @@ import {
 } from '@/lib/dm/dmApi'
 import { EMPTY_BOOK, loadBook, roomsFor, updateBook, withContact, withoutContact } from '@/lib/dm/dmBook'
 import { dropReplays, openRequest, sealBytes, sealPayload, sealRequest } from '@/lib/dm/dmEnvelope'
-import { getOpenDmKey, lookupDmKey, lookupDmKeys, unlockDmKey } from '@/lib/dm/dmIdentity'
+import { confirmPublished, getOpenDmKey, lookupDmKey, lookupDmKeys, unlockDmKey } from '@/lib/dm/dmIdentity'
 import { buildPayload, lineSummary, openDmMedia, openRow, openRows, rememberDmMedia, saveDmFile, toLine } from '@/lib/dm/dmLines'
 import { DM_ATTACHMENT_MAX_BYTES } from '@/lib/dm/dmSignature'
 import { useChatDockStore } from '@/stores/useChatDockStore'
@@ -41,7 +42,8 @@ import styles from './DmPanel.module.scss'
 const HEADS_OPEN_MS = 15_000
 const HEADS_AWAY_MS = 180_000
 const THREAD_POLL_MS = 5_000
-const REQUESTS_EVERY_MS = 5 * 60_000
+// One read of the requests filed for this wallet, which comes back empty when nothing is new
+const REQUESTS_EVERY_MS = 20_000
 const EDGE_PX = 120
 const SEARCH_DEBOUNCE_MS = 300
 const NO_READS = Object.freeze({})
@@ -72,6 +74,8 @@ const isCancelled = (error) => error?.code === 4001 || error?.name === 'UserReje
 export default function DmPanel({ active, me, parts, onConnect }) {
   const { signMessageAsync } = useSignMessage()
   const chainId = useChainId()
+  const { connector } = useConnection()
+  const isEmailWallet = connector?.id === EMAIL_CONNECTOR_ID
   const peer = useChatDockStore((state) => state.dmPeer)
   const setPeer = useChatDockStore((state) => state.setDmPeer)
   const setDmUnread = useChatDockStore((state) => state.setDmUnread)
@@ -81,14 +85,36 @@ export default function DmPanel({ active, me, parts, onConnect }) {
   // --- The messages key ---
 
   const [dmKey, setDmKey] = useState(() => getOpenDmKey(me))
+  // A key kept from an earlier unlock is used only while the directory still holds it; otherwise
+  // the gate comes back, and opening messages publishes it again with one signature
+  useEffect(() => {
+    if (!me || !dmKey) return undefined
+    let cancelled = false
+    confirmPublished(me, dmKey).then((published) => {
+      if (!cancelled && !published) setDmKey(null)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [me, dmKey])
   const [isUnlocking, setIsUnlocking] = useState(false)
   const unlock = async () => {
     if (!me || isUnlocking) return
     setIsUnlocking(true)
     try {
+      // The email wallet holds its key only while its session lasts: an expired one refuses to
+      // sign (4100) until it is restored, silently when this browser still has its share
+      if (isEmailWallet) await restoreEmbeddedAccount().catch(() => {})
       setDmKey(await unlockDmKey({ address: me, signMessageAsync, chainId }))
     } catch (error) {
-      if (!isCancelled(error)) toast(describeWalletError(error, { fallback: 'Could not open your messages. Try again.' }), 'error')
+      if (isEmailWallet && isUnauthorizedAccount(error)) {
+        toast('Your email wallet signed out on this browser. Sign in again, then open messages.', 'error')
+        try {
+          openEmailLogin()
+        } catch {
+          // No sign-in surface mounted: the toast says what to do
+        }
+      } else if (!isCancelled(error)) toast(describeWalletError(error, { fallback: 'Could not open your messages. Try again.' }), 'error')
     } finally {
       setIsUnlocking(false)
     }
@@ -162,7 +188,8 @@ export default function DmPanel({ active, me, parts, onConnect }) {
       cancelled = true
       clearInterval(timer)
     }
-  }, [dmKey, stored, active, pageVisible, me])
+    // Back on the list, look again at once: that is where a new request shows
+  }, [dmKey, stored, active, pageVisible, me, peer])
 
   // --- Each conversation's newest line and unread count ---
 
@@ -515,7 +542,9 @@ function DmThread({ active, me, dmKey, peer, isSelf, peerKeys, lookupStatus, isR
   const { profile } = useProfile(peer)
   const pageVisible = usePageVisible()
   const markRead = useDmStore((state) => state.markRead)
-  const markAnnounced = useDmStore((state) => state.markAnnounced)
+  // Whether this conversation was announced since it was opened. Not remembered across visits: a
+  // flag kept forever went stale whenever the request it stood for was lost, and the peer never heard
+  const announcedRef = useRef(false)
 
   const rooms = useMemo(() => roomsFor(dmKey, me, { address: peer, keys: peerKeys }), [dmKey, me, peer, peerKeys])
   const topics = useMemo(() => rooms.map((room) => room.topic), [rooms])
@@ -744,17 +773,18 @@ function DmThread({ active, me, dmKey, peer, isSelf, peerKeys, lookupStatus, isR
     [current]
   )
 
-  /* Tells a peer who has never heard from this wallet that a conversation exists, once per room on
-     this device. Best effort: the message itself is already sent, and the next send tries again. */
+  /* Tells a peer who has not written back that a conversation exists: once each time the
+     conversation is opened, until they reply. The recipient keeps one request per sender, so a
+     repeat costs a row and shows nothing twice. Best effort: the message itself is already sent. */
   const announce = async () => {
-    if (isSelf || !current?.publicKey) return
-    if ((useDmStore.getState().announced[me] ?? []).includes(current.topic)) return
+    if (isSelf || !current?.publicKey || announcedRef.current) return
     if ((lines ?? []).some((line) => !sameAddress(line.sender, me))) return
+    announcedRef.current = true
     try {
       await announceDmRequest(peer, await sealRequest(current.publicKey, me))
-      markAnnounced(me, current.topic)
     } catch {
-      /* Tried again with the next message */
+      // Tried again with the next message
+      announcedRef.current = false
     }
   }
 

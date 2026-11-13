@@ -494,16 +494,34 @@ export default function ChatDock({ embedded = false }) {
           {/* Framed, the card fills a frame the host page moves, so the bar reports the drag to it */}
           <header className={styles.dock__bar} {...(embedded ? embedDrag.barProps : dragProps)}>
             <div className={styles.dock__title}>
-              {!embedded && tab === 'dm' ? (
-                <button type="button" className={styles.dock__tab} onClick={() => setTab('room')}>
-                  Chat
-                  {badge}
-                </button>
-              ) : (
+              {embedded ? (
                 <>
                   <span>Chat</span>
                   {badge}
                 </>
+              ) : (
+                <div className={styles.dock__tabs} role="tablist" aria-label="Chat">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === 'room'}
+                    className={clsx(styles.dock__tab, tab === 'room' && styles['dock__tab--active'])}
+                    onClick={() => setTab('room')}
+                  >
+                    Chat
+                    {tab !== 'room' && badge}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === 'dm'}
+                    className={clsx(styles.dock__tab, tab === 'dm' && styles['dock__tab--active'])}
+                    onClick={() => setTab('dm')}
+                  >
+                    Messages
+                    {dmUnread > 0 && <span className={styles.badge}>{compactCount.format(dmUnread)}</span>}
+                  </button>
+                </div>
               )}
               {widgetVersion && (
                 <span className={styles.dock__version} title="Chat widget version">
