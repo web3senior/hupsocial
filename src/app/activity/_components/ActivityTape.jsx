@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import clsx from 'clsx'
 import { getChainIconUrl } from '@/lib/chains'
@@ -14,7 +15,9 @@ import styles from './ActivityTape.module.scss'
  */
 export default function ActivityTape({ rows, newUids }) {
   return (
-    <div className={styles.tape} role="table" aria-label="Activity tape">
+    // A list, not a table: the rows had no cells, and a row that was also a link broke the
+    // table structure a screen reader expects
+    <div className={styles.tape} role="list" aria-label="Activity tape">
       {rows.map((row) => (
         <TapeRow key={row.uid} row={row} isNew={newUids.has(row.uid)} />
       ))}
@@ -36,23 +39,24 @@ function TapeRow({ row, isNew }) {
     <div
       className={clsx(styles.tape__row, href && styles['tape__row--clickable'], isNew && styles['tape__row--enter'])}
       data-tone={meta.tone}
-      role={href ? 'link' : 'row'}
-      tabIndex={href ? 0 : undefined}
+      role="listitem"
       onClick={() => href && router.push(href)}
-      onKeyDown={(event) => {
-        if (!href || (event.key !== 'Enter' && event.key !== ' ')) return
-        event.preventDefault()
-        router.push(href)
-      }}
     >
       <span className={styles.tape__time}>{toRelativeTimestamp(row.ts)}</span>
       <span className={styles.tape__block} data-network={row.network_id ?? undefined}>
         {row.block_number === null ? '—' : `#${row.block_number}`}
       </span>
       <span className={styles.tape__icon} title={meta.label}>
-        <Icon size={14} weight={meta.weight || 'regular'} />
+        <Icon size={14} weight={meta.weight || 'regular'} aria-hidden="true" />
       </span>
-      <span className={styles.tape__verb}>{meta.label}</span>
+      {/* The verb is the row's real link: Tab reaches it, Enter opens it, new tabs work */}
+      {href ? (
+        <Link href={href} className={clsx(styles.tape__verb, styles['tape__verb--link'])} onClick={(event) => event.stopPropagation()}>
+          {meta.label}
+        </Link>
+      ) : (
+        <span className={styles.tape__verb}>{meta.label}</span>
+      )}
       <span className={styles.tape__actor}>{resolved || shortAddress(row.actor)}</span>
       <span className={styles.tape__value}>{amount || subjectOf(row)}</span>
       <span className={styles.tape__chain} title={row.network_name}>

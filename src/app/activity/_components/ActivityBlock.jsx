@@ -14,13 +14,13 @@ const blockNumberFormat = new Intl.NumberFormat('en')
  * actions that landed in it. `isNew` plays the arrival animation exactly once — the stream clears
  * the flag after the paint, so scrolling or a tab switch never re-runs it.
  */
-export default function ActivityBlock({ block, isNew }) {
+export default function ActivityBlock({ block, isNew, deferred = false }) {
   const fresh = isFresh(block.ts)
   const chainIcon = getChainIconUrl(block.networkId)
 
   return (
     <article
-      className={clsx(styles.block, block.loose && styles['block--loose'], isNew && styles['block--enter'], fresh && styles['block--fresh'])}
+      className={clsx(styles.block, block.loose && styles['block--loose'], isNew && styles['block--enter'], fresh && styles['block--fresh'], deferred && styles['block--deferred'])}
       data-network={block.networkId ?? undefined}
     >
       <div className={styles.block__rail} aria-hidden="true">

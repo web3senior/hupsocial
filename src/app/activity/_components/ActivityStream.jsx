@@ -1,6 +1,6 @@
 'use client'
 
-import { PageLoader, Spinner } from '@/components/Loading'
+import { Spinner } from '@/components/Loading'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { ArrowClockwiseIcon, ArrowUpIcon, CubeIcon, ListDashesIcon, PulseIcon } from '@phosphor-icons/react'
@@ -8,6 +8,7 @@ import useStoredChoice from '@/hooks/useStoredChoice'
 import SegmentedControl from '@/components/ui/SegmentedControl'
 import ActivityBlock, { BlockGap } from './ActivityBlock'
 import ActivityTape from './ActivityTape'
+import ActivitySkeleton from './ActivitySkeleton'
 import { TABS, groupIntoBlocks, skippedBlocksBetween } from './activityModel'
 import styles from './ActivityStream.module.scss'
 
@@ -18,6 +19,8 @@ const REFRESH_MS = 45_000
 // Below this scroll depth new blocks are simply prepended; past it they would yank the reading
 // position, so the pill offers the jump instead.
 const PILL_SCROLL_THRESHOLD = 220
+// Blocks from here on skip rendering while offscreen; a long session merges in hundreds
+const DEFERRED_RENDER_FROM_INDEX = 6
 
 const VIEWS = [
   { value: 'blocks', label: 'Blocks', icon: CubeIcon },
@@ -208,19 +211,20 @@ export default function ActivityStream() {
           disabled={isRefreshing || isLoading}
           aria-label="Refresh activity"
         >
-          {isRefreshing ? <Spinner size={16} color="currentColor" label="Refreshing" /> : <ArrowClockwiseIcon size={16} />}
+          {isRefreshing ? <Spinner size={16} color="currentColor" label="Refreshing" /> : <ArrowClockwiseIcon size={16} aria-hidden="true" />}
         </button>
       </header>
 
       {pendingCount > 0 && (
         <button type="button" className={styles.stream__pill} onClick={jumpToNewest}>
-          <ArrowUpIcon size={13} weight="bold" />
+          <ArrowUpIcon size={13} weight="bold" aria-hidden="true" />
           {pendingCount} new {pendingCount === 1 ? 'action' : 'actions'}
         </button>
       )}
 
       {isLoading ? (
-        <PageLoader label="Loading activity" />
+        // The page's own shape rather than a centred spinner, so the first page lands in place
+        <ActivitySkeleton />
       ) : error ? (
         <div className={styles.stream__state}>
           <p>{error}</p>
@@ -244,7 +248,7 @@ export default function ActivityStream() {
                   return (
                     <Fragment key={block.key}>
                       {skipped > 0 && <BlockGap skipped={skipped} networkId={block.networkId} />}
-                      <ActivityBlock block={block} isNew={block.rows.some((row) => newUids.has(row.uid))} />
+                      <ActivityBlock block={block} isNew={block.rows.some((row) => newUids.has(row.uid))} deferred={index >= DEFERRED_RENDER_FROM_INDEX} />
                     </Fragment>
                   )
                 })}
@@ -255,13 +259,10 @@ export default function ActivityStream() {
           </div>
 
           {nextCursor && (
-            <div
-              ref={paginationRef}
-              className={styles.stream__pagination}
-              role="status"
-              aria-label={isPaging ? 'Loading older activity' : 'Scroll for older activity'}
-            >
-              {isPaging && <Spinner color="currentColor" size={16} />}
+            // Just the observer's target. The spinner announces itself (role="status"); a label on
+            // this div was never read, since a status region speaks its content, not its name.
+            <div ref={paginationRef} className={styles.stream__pagination}>
+              {isPaging && <Spinner color="currentColor" size={16} label="Loading older activity" />}
             </div>
           )}
         </>

@@ -61,26 +61,27 @@ export default function ActivityRow({ row }) {
     return typeof post?.content === 'string' ? post.content : ''
   }, [post])
 
+  // The whole row opens its target on click, but it cannot be one <a>: the actor names inside are
+  // links. The kind icon is the row's own link instead — the keyboard and screen-reader route in,
+  // with new-tab and copy-link for free.
   const openTarget = () => href && router.push(href)
-  const handleKeyDown = (event) => {
-    if (event.key !== 'Enter' && event.key !== ' ') return
-    event.preventDefault()
-    openTarget()
-  }
 
   return (
     <div className={styles.entry}>
       <article
         className={clsx(styles.row, href && styles['row--clickable'])}
         data-tone={meta.tone}
-        role={href ? 'link' : undefined}
-        tabIndex={href ? 0 : undefined}
         onClick={openTarget}
-        onKeyDown={href ? handleKeyDown : undefined}
       >
-        <span className={styles.row__icon} title={meta.label}>
-          <Icon size={19} weight={meta.weight || 'regular'} />
-        </span>
+        {href ? (
+          <Link href={href} className={clsx(styles.row__icon, styles['row__icon--link'])} title={meta.label} aria-label={`Open ${meta.label.toLowerCase()}`} onClick={(event) => event.stopPropagation()}>
+            <Icon size={19} weight={meta.weight || 'regular'} aria-hidden="true" />
+          </Link>
+        ) : (
+          <span className={styles.row__icon} title={meta.label}>
+            <Icon size={19} weight={meta.weight || 'regular'} aria-hidden="true" />
+          </span>
+        )}
 
         <div className={styles.row__body}>
           <p className={styles.row__sentence}>
@@ -104,13 +105,15 @@ export default function ActivityRow({ row }) {
             type="button"
             className={styles.row__hash}
             aria-expanded={showReceipt}
+            // The visible hash alone named the button "0x1a2b3c4d"; a tooltip is never read
+            aria-label={`Transaction details, ${row.tx_hash.slice(0, 8)}`}
             title={showReceipt ? 'Hide transaction details' : 'View transaction details'}
             onClick={(event) => {
               event.stopPropagation()
               setShowReceipt((current) => !current)
             }}
           >
-            {showReceipt ? <EyeSlashIcon size={13} /> : <EyeIcon size={13} />}
+            {showReceipt ? <EyeSlashIcon size={13} aria-hidden="true" /> : <EyeIcon size={13} aria-hidden="true" />}
             {row.tx_hash.slice(0, 8)}
           </button>
         )}

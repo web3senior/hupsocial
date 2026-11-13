@@ -229,3 +229,10 @@
     animation: none;
   }
 }
+
+// Blocks past the first screen skip layout and paint until the reader nears them. `auto` remembers
+// each block's real height once drawn; 160px stands in until then.
+.block--deferred {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 160px;
+}
