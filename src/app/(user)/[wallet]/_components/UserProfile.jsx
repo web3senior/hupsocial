@@ -6,7 +6,7 @@ import { isEvmAddress, isSolanaAddress, sameAddress, shortAddress } from '@/lib/
 import { useActiveWallet } from '@/hooks/useActiveWallet'
 import { useSolanaWalletStore } from '@/stores/useSolanaWalletStore'
 import { SOLANA_DEVNET_ID, solanaExplorerUrl } from '@/config/solana'
-import { useEffect, useState, useCallback, useMemo, lazy, useRef } from 'react'
+import { useEffect, useState, useCallback, useMemo, lazy, useRef, useId } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { updateProfile, subscribeUser, unsubscribeUser, sendNotification, getPosts, recordProfileView, getUserBadges, getCountries } from '@/lib/api'
 import { ORIGIN_OPTIONS } from '@/config/originOptions'
@@ -42,6 +42,8 @@ import { syncProfileToUniversalProfile } from '@/lib/profileUpdateTracking'
 import { rememberCardPointerDown, isTextSelectionDrag } from '@/lib/cardClick'
 import AssetsTab from '@/components/tabs/AssetsTab'
 import PostSkeletonGrid from '@/components/ui/PostSkeleton'
+import DialogSheet from '@/components/ui/DialogSheet'
+import { openPost } from '@/stores/usePostOverlayStore'
 import UniversalIdentity from '@/components/ui/UniversalIdentity/UniversalIdentity'
 import { useProfile } from '@/hooks/useProfile'
 import { useFollowState } from '@/hooks/useFollowState'
@@ -278,7 +280,10 @@ export default function UserProfile({ address: routeAddress }) {
   useEffect(() => {
     if (!activeFeedLoadMore) return
 
-    const handleScroll = () => {
+    // Read once per frame: each read forces a layout, and scroll events fire far denser than paints
+    let frame = 0
+    const checkNearEnd = () => {
+      frame = 0
       // Hidden under a post opened in place (PostOverlayHost): the window is scrolling the post
       if (containerRef.current && containerRef.current.getClientRects().length === 0) return
       const { scrollTop, clientHeight, scrollHeight } = document.documentElement
@@ -288,9 +293,15 @@ export default function UserProfile({ address: routeAddress }) {
         activeFeedLoadMore()
       }
     }
+    const handleScroll = () => {
+      if (!frame) frame = requestAnimationFrame(checkNearEnd)
+    }
 
     window.addEventListener('scroll', handleScroll, { passive: true })
-    return () => window.removeEventListener('scroll', handleScroll)
+    return () => {
+      window.removeEventListener('scroll', handleScroll)
+      if (frame) cancelAnimationFrame(frame)
+    }
   }, [activeFeedLoadMore])
 
   useEffect(() => {
@@ -301,12 +312,10 @@ export default function UserProfile({ address: routeAddress }) {
     router.prefetch(`/networks/${chainId}/${postId}`)
   }
 
-  const handlePostClick = (postId, chainId) => {
-    if (typeof navigator !== 'undefined' && navigator.vibrate) {
-      navigator.vibrate(200)
-    }
-
-    router.push(`networks/${chainId}/${postId}`)
+  // Opens the post in place, the way the home feed does. The old relative push
+  // (`networks/…`, no leading slash) only landed right because profile paths sit one level deep.
+  const handlePostClick = (item) => {
+    openPost(item, router)
   }
 
   return (
@@ -323,7 +332,10 @@ export default function UserProfile({ address: routeAddress }) {
               {TABS_DATA.map((tab) => (
                 <button
                   key={tab.id}
+                  type="button"
                   className={`${activeTab === tab.id ? styles.activeTab : ''} flex gap-1`}
+                  // The underline marks the open tab for the eye; this says it to a screen reader
+                  aria-pressed={activeTab === tab.id}
                   onClick={() => setActiveTab(tab.id)}
                 >
                   <span>{tab.label}</span>
@@ -388,9 +400,17 @@ export default function UserProfile({ address: routeAddress }) {
  * @param {*} param0
  * @returns
  */
+// Cards from here on skip rendering while offscreen; the profile header pushes the feed far
+// enough down that only the first couple are ever on the first screen
+const DEFERRED_RENDER_FROM_INDEX = 2
+
+// Cards whose media loads at high priority (see MediaGallery's `priority`)
+const PRIORITY_MEDIA_CARDS = 1
+
 const PostFeed = ({ feed, emptyLabel, cardStyle, onPostClick, onPostPrefetch }) => {
-  // Shimmer until the first page settles so the empty state can't flash mid-fetch.
-  if (feed.posts.list.length === 0) return feed.isLoaded ? <NoData name={emptyLabel} /> : <PostSkeletonGrid count={6} />
+  // Shimmer until the first page settles so the empty state can't flash mid-fetch. The grid's
+  // default count fills a tall screen; six rows left the bottom of the page bare.
+  if (feed.posts.list.length === 0) return feed.isLoaded ? <NoData name={emptyLabel} /> : <PostSkeletonGrid />
 
   return (
     <>
@@ -404,14 +424,16 @@ const PostFeed = ({ feed, emptyLabel, cardStyle, onPostClick, onPostPrefetch }) 
               data-post-key={key}
               style={cardStyle(key)}
               // Restored feeds must repaint identically in place — no entrance replay.
-              className={clsx(styles.post, !feed.restored && ['animate', 'fade'])}
+              // Cards below the profile header and first post skip rendering while offscreen
+              className={clsx(styles.post, i >= DEFERRED_RENDER_FROM_INDEX && styles['post--deferred'], !feed.restored && ['animate', 'fade'])}
               onPointerDown={rememberCardPointerDown}
               onClick={(e) => {
                 if (isTextSelectionDrag(e)) return
-                onPostClick(item.id, item.network_id)
+                onPostClick(item)
               }}
+              // Hover only: a touch-scroll starts on every card it crosses, so prefetching on
+              // touch fired a request per card per swipe
               onMouseEnter={() => onPostPrefetch(item.id, item.network_id)}
-              onTouchStart={() => onPostPrefetch(item.id, item.network_id)}
             >
               {item.reply_parent && (
                 <p className={styles.replyContext}>
@@ -425,7 +447,14 @@ const PostFeed = ({ feed, emptyLabel, cardStyle, onPostClick, onPostPrefetch }) 
                   </Link>
                 </p>
               )}
-              <PostCard item={item} networkName={item.network_name} actions={['like', 'comment', 'share', 'repost', 'tip', 'view', 'quote', 'bookmark']} />
+              <PostCard
+                item={item}
+                networkName={item.network_name}
+                actions={['like', 'comment', 'share', 'repost', 'tip', 'view', 'quote', 'bookmark']}
+                // The profile header fills most of the first screen, so only the first card's
+                // media can be in view on load
+                mediaPriority={i < PRIORITY_MEDIA_CARDS}
+              />
               {i < feed.posts.list.length - 1 && <hr />}
             </section>
           )
@@ -611,12 +640,6 @@ const Profile = ({ addr }) => {
     setShowProfileModal(true)
   }
 
-  const handleUniversalProfile = (e) => {
-    const url = `https://universaleverything.io/${addr}`
-
-    window.open(url, '_blank', 'noopener,noreferrer')
-  }
-
   // Isolated sub-rendering wrapper to manage variable text arrays cleanly
   const TagsElement = ({ rawTags }) => {
     let listItems = []
@@ -699,9 +722,12 @@ const Profile = ({ addr }) => {
             sitting inside it; only a profile that has one gets the strip at all. */}
         {cover && (
           <div className={styles.profile__cover}>
+            {/* The largest thing on the first screen, so the likely LCP element: fetched first */}
             <img
               src={cover}
               alt=""
+              fetchPriority="high"
+              decoding="async"
               style={{ objectPosition: coverObjectPosition(readCoverPosition(profile.profileHeaderPosition)) }}
               onError={() => setCoverFailed(true)}
             />
@@ -729,9 +755,16 @@ const Profile = ({ addr }) => {
               <AgentBadge agent={profile.agent} size="lg" />
 
               {profile.source === `universal_profile` && (
-                <div className={styles.badge} onClick={handleUniversalProfile}>
-                  <img alt={`Universal Profile`} src={UPlogo.src} width={14} height={14} />
-                </div>
+                // A real link: reachable by keyboard, and new-tab / copy-link work as expected
+                <a
+                  className={styles.badge}
+                  href={`https://universaleverything.io/${addr}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Open on Universal Everything"
+                >
+                  <img alt="" src={UPlogo.src} width={14} height={14} />
+                </a>
               )}
             </div>
 
@@ -838,12 +871,15 @@ const Profile = ({ addr }) => {
 
               <div className={clsx(`flex gap-025`)}>
                 {profile.source === `universal_profile` && (
-                  <div
+                  <a
                     className={clsx(styles.universalProfileBadge, 'flex align-items-center justify-content-center rounded-full gap-025')}
-                    onClick={handleUniversalProfile}
+                    href={`https://universaleverything.io/${addr}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Open on Universal Everything"
                   >
-                    <img alt={`Universal Profile`} src={UPlogo.src} width={14} height={14} />
-                  </div>
+                    <img alt="" src={UPlogo.src} width={14} height={14} />
+                  </a>
                 )}
 
                 <ProfileQRCode profileUrl={`https://hup.social/${profile.username ? `@${profile.username}` : addr}`} styles={styles} />
@@ -1116,6 +1152,14 @@ const badgeKey = (badge) => (badge ? `${badge.networkId}:${badge.contractAddress
  * @returns {JSX.Element}
  */
 const ProfileModal = ({ profile, setShowProfileModal, getActiveChain, mutate, isUP = false }) => {
+  // Mounted on demand, so it opens as it mounts. Every close path goes through the dialog, so the
+  // exit animation plays before the parent unmounts it (onExited).
+  const dialogRef = useRef(null)
+  const titleId = useId()
+  useEffect(() => {
+    dialogRef.current?.open()
+  }, [])
+  const closeDialog = () => dialogRef.current?.close()
   // Safe helper to parse the tag list from DB and strip away malformed or empty entries. Links
   // go through linksToRows instead: they arrive titled two different ways depending on whether
   // the profile came from our own row or from the LUKSO indexer.
@@ -1340,7 +1384,7 @@ const ProfileModal = ({ profile, setShowProfileModal, getActiveChain, mutate, is
      stored the profile here but never made it onchain — a declined signature, a wallet on the
      wrong network, LUKSO unreachable at the time. */
   const syncOnchain = () => {
-    setShowProfileModal(false)
+    closeDialog()
     syncProfileToUniversalProfile({
       address,
       fields: {
@@ -1559,7 +1603,7 @@ const ProfileModal = ({ profile, setShowProfileModal, getActiveChain, mutate, is
     }
 
     mutate()
-    setShowProfileModal(false)
+    closeDialog()
 
     if (writesOnchain) {
       /* Owns its own toast from here: pinning the document, the signature and the receipt all
@@ -1732,10 +1776,18 @@ const ProfileModal = ({ profile, setShowProfileModal, getActiveChain, mutate, is
     Boolean(savedOrigin) && isCountryCode(savedOrigin.code) && !countries.some((country) => country.iso_code === savedOrigin.code)
 
   return (
-    <div className={`${styles.profileModal} animate fade`} onMouseDown={() => setShowProfileModal(false)}>
-      <div className={styles.profileModal__card} onMouseDown={(e) => e.stopPropagation()}>
+    <DialogSheet
+      ref={dialogRef}
+      className={styles.profileModal}
+      aria-labelledby={titleId}
+      lightDismiss
+      onClose={(e) => e.stopPropagation()}
+      onCancel={(e) => e.stopPropagation()}
+      onExited={() => setShowProfileModal(false)}
+    >
+      <div className={styles.profileModal__card}>
         <header className={styles.profileModal__header}>
-          <button type="button" className={styles.profileModal__closeBtn} aria-label="Close" onClick={() => setShowProfileModal(false)}>
+          <button type="button" className={styles.profileModal__closeBtn} aria-label="Close" onClick={closeDialog}>
             <svg
               fill="none"
               height="16"
@@ -1750,7 +1802,7 @@ const ProfileModal = ({ profile, setShowProfileModal, getActiveChain, mutate, is
               <line x1="6" y1="6" x2="18" y2="18" />
             </svg>
           </button>
-          <h3 className={styles.profileModal__title}>Edit Profile</h3>
+          <h3 id={titleId} className={styles.profileModal__title}>Edit Profile</h3>
           <div className={styles.profileModal__headerSpacer} />
         </header>
 
@@ -1977,10 +2029,11 @@ const ProfileModal = ({ profile, setShowProfileModal, getActiveChain, mutate, is
                   placeholder="Add a tag…"
                   className={styles.profileModal__input}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault()
-                      addTag()
-                    }
+                    // Enter that confirms an IME composition (Chinese, Japanese, Korean input) is
+                    // not a submit: the tag would be added half-typed
+                    if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.keyCode === 229) return
+                    e.preventDefault()
+                    addTag()
                   }}
                 />
                 <button type="button" onClick={addTag} className={styles.profileModal__addBtn}>
@@ -2163,6 +2216,6 @@ const ProfileModal = ({ profile, setShowProfileModal, getActiveChain, mutate, is
           </footer>
         </form>
       </div>
-    </div>
+    </DialogSheet>
   )
 }

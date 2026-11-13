@@ -771,37 +771,19 @@
 }
 
 .profileModal {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  max-height: 100svh;
-  justify-content: center;
-  align-items: flex-end;
-  background-color: rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(4px);
-  z-index: 1000;
-  isolation: isolate;
-
-  @media (min-width: 600px) {
-    align-items: center;
+  // DialogSheet supplies the backdrop, centering, docking and motion; this only widens the
+  // centred sheet to the form's old width. Below sm the sheet docks full-bleed on its own.
+  @media (min-width: 640px) {
+    --dialog-width: min(480px, calc(100vw - 28px));
   }
 
+  // Layout only: the sheet owns the chrome (background, border, radius, shadow)
   &__card {
-    width: 100%;
-    max-width: 480px;
-    max-height: 92svh;
     display: flex;
     flex-direction: column;
-    background-color: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 20px 20px 0 0;
-    box-shadow: var(--shadow-lg);
-    overflow: hidden;
-    color: var(--text);
-
-    @media (min-width: 600px) {
-      border-radius: var(--global-border-radius);
-    }
+    flex: 1;
+    min-height: 0;
+    width: 100%;
   }
 
   &__header {
@@ -1473,5 +1455,15 @@
 
   &:hover {
     color: var(--text);
+  }
+}
+
+// --- Feed cards ---
+.post {
+  /* Cards past the first screen skip layout and paint until the reader nears them. `auto`
+     remembers each card's real height once drawn; 400px only stands in until then. */
+  &--deferred {
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto 400px;
   }
 }
