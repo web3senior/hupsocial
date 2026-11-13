@@ -210,8 +210,9 @@ function NetworkFilter({ options, value, total, onChange }) {
  * Fungible token holdings for the wallet whose profile is open, across every supported chain.
  * The owner gets a Send action per row; everyone else sees the same list read-only.
  */
-// `walletAddress` shows any wallet's holdings outside a profile route (an agent's, on My agents);
-// without it the wallet comes from the profile URL, as before
+// `walletAddress` is the wallet whose holdings to show: the profile passes its resolved address,
+// and My agents passes an agent's. The URL segment is only a fallback, and it is an address only
+// on /0x… links; on /@handle it is the handle, which reads as no wallet at all.
 export default function AssetsTab({ walletAddress: walletOverride = null } = {}) {
   const params = useParams()
   const walletAddress = walletOverride || params?.wallet || ''

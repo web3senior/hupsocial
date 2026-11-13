@@ -372,7 +372,10 @@ export default function UserProfile({ address: routeAddress }) {
 
           {activeTab === 'assets' && (
             <div className={`${styles.tabContent} ${styles.assets} relative`}>
-              <AssetsTab />
+              {/* The resolved wallet, never the URL segment: most profiles are reached as /@handle,
+                  and a handle read as an address skipped the balance read entirely, leaving
+                  "No tokens yet" on wallets the header showed holding thousands */}
+              <AssetsTab walletAddress={profileAddress} />
             </div>
           )}
 
