@@ -16,6 +16,13 @@
     cursor: pointer;
   }
 
+  /* Rows past the first screen skip layout and paint until the reader nears them. `auto`
+     remembers each row's real height once drawn; 88px stands in until then. */
+  &--deferred {
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto 88px;
+  }
+
   &:focus-visible {
     outline: 2px solid var(--tone-color);
     outline-offset: -2px;
@@ -139,6 +146,34 @@
   &__time {
     color: var(--text-muted);
     white-space: nowrap;
+  }
+
+  &__timeLink {
+    color: inherit;
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--tone-color);
+      outline-offset: 2px;
+      border-radius: 4px;
+    }
+  }
+
+  // Read by screen readers, never drawn
+  &__hidden:where(:not(:focus-within, :active)) {
+    position: absolute !important;
+    clip-path: inset(50%) !important;
+    overflow: hidden !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    white-space: nowrap !important;
   }
 
   &__preview {

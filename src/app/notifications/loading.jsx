@@ -1,4 +1,4 @@
-import { SkeletonRows } from './_components/ActivityFeed'
+import { SkeletonFeed } from './_components/ActivityFeed'
 import PageTitle from '@/components/PageTitle'
 import styles from './page.module.scss'
 
@@ -10,7 +10,7 @@ export default function Loading() {
       <PageTitle name="Notifications" />
       <div className={styles.page}>
         <div className={`__container ${styles.page__container}`} data-width="small">
-          <SkeletonRows />
+          <SkeletonFeed />
         </div>
       </div>
     </>

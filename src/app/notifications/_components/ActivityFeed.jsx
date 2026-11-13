@@ -6,7 +6,6 @@ import clsx from 'clsx'
 import { BellIcon, ChecksIcon, UserIcon, WarningCircleIcon } from '@phosphor-icons/react'
 import { useConnection, useSignMessage } from 'wagmi'
 import { Spinner } from '@/components/Loading'
-import { usePageTitleStore } from '@/stores/usePageTitleStore'
 import { openConnect } from '@/lib/connectDialog'
 import NotificationRow from './NotificationRow'
 import { FILTERS, buildGroups } from './notificationModel'
@@ -17,6 +16,12 @@ import styles from './ActivityFeed.module.scss'
 const PAGE_SIZE = 40
 const EMPTY_COUNTS = { inbox: 0, mentions: 0, money: 0, you: 0 }
 const compactNumber = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
+
+// Rows past the first screen skip layout and paint while offscreen (content-visibility)
+const DEFERRED_RENDER_FROM_INDEX = 8
+
+// Post previews whose media may load at high priority: the top of the list, where the LCP image is
+const PRIORITY_MEDIA_ROWS = 2
 
 // Session-lifetime cache of loaded rows per wallet+filter: a revisit (or tab
 // return) paints the previous data instantly and revalidates silently in the
@@ -34,7 +39,6 @@ const readSessionCache = (key) => {
 }
 
 export default function ActivityFeed() {
-  const setHeaderAction = usePageTitleStore((state) => state.setAction)
   const { address, isConnected, chain } = useConnection()
   const { mutateAsync: signMessageAsync } = useSignMessage()
 
@@ -241,16 +245,22 @@ export default function ActivityFeed() {
     [address, refreshCounts],
   )
 
+  // True while the wallet's signature prompt is open, so a second press can't stack a second prompt
+  const [isMarkingAll, setIsMarkingAll] = useState(false)
+
   const markAllAsRead = useCallback(async () => {
     if (!address || totalUnread === 0) return
 
     const message = `Mark all notifications as read\nTimestamp: ${Date.now()}`
 
     let signature
+    setIsMarkingAll(true)
     try {
       signature = await signMessageAsync({ message })
     } catch {
       return
+    } finally {
+      setIsMarkingAll(false)
     }
 
     setNotifications((current) =>
@@ -277,18 +287,6 @@ export default function ActivityFeed() {
     }
   }, [address, chain, totalUnread, refreshCounts, signMessageAsync])
 
-  useEffect(() => {
-    setHeaderAction({
-      pathname: '/notifications',
-      label: 'Mark all as read',
-      icon: ChecksIcon,
-      onClick: markAllAsRead,
-      disabled: !isConnected || totalUnread === 0,
-    })
-
-    return () => setHeaderAction(null)
-  }, [isConnected, totalUnread, markAllAsRead, setHeaderAction])
-
   const groups = useMemo(() => {
     if (!isConnected || !address) return []
 
@@ -305,25 +303,41 @@ export default function ActivityFeed() {
   return (
     <div className={styles.feed}>
       <header className={styles.feed__header}>
-        <nav className={styles.feed__tabs} aria-label="Notification filters">
+        {/* Filters over one list, not page navigation: a group of pressed-state toggles, so a
+            screen reader announces which filter is on (aria-current="page" claimed a page change) */}
+        <div className={styles.feed__tabs} role="group" aria-label="Notification filters">
           {FILTERS.map((entry) => (
             <button
               key={entry.id}
               type="button"
               className={clsx(styles.feed__tab, entry.id === filter && styles['feed__tab--active'])}
-              aria-current={entry.id === filter ? 'page' : undefined}
+              aria-pressed={entry.id === filter}
               onClick={() => selectFilter(entry.id)}
             >
               {entry.label}
               {/* Tabs are fixed equal widths, so a counter coming or going re-centres its own
                   label without moving anything else — no reserved slot needed. */}
               {unreadByFilter[entry.id] > 0 && (
-                <span className={styles.feed__count}>{compactNumber.format(unreadByFilter[entry.id])}</span>
+                <span className={styles.feed__count}>
+                  {compactNumber.format(unreadByFilter[entry.id])}
+                  <span className={styles.feed__hidden}> unread</span>
+                </span>
               )}
             </button>
           ))}
-        </nav>
+        </div>
 
+        {/* Lives with the list it acts on, labelled, and only while there is something to clear.
+            As a bare icon in the page header it was hard to find and harder to read. */}
+        {isConnected && totalUnread > 0 && (
+          <div className={styles.feed__bulk}>
+            <span className={styles.feed__bulkCount}>{compactNumber.format(totalUnread)} unread</span>
+            <button type="button" className={styles.feed__bulkAction} onClick={markAllAsRead} disabled={isMarkingAll}>
+              {isMarkingAll ? <Spinner size={16} color="currentColor" /> : <ChecksIcon size={16} weight="bold" aria-hidden="true" />}
+              Mark all as read
+            </button>
+          </div>
+        )}
       </header>
 
       <div
@@ -356,8 +370,15 @@ export default function ActivityFeed() {
             <button type="button" className={styles.feed__more} onClick={() => openConnect()}>Connect wallet</button>
           </div>
         )}
-        {groups.map((group) => (
-          <NotificationRow key={group.key} group={group} viewerAddress={address} onRead={markAsRead} />
+        {groups.map((group, index) => (
+          <NotificationRow
+            key={group.key}
+            group={group}
+            viewerAddress={address}
+            onRead={markAsRead}
+            deferRender={index >= DEFERRED_RENDER_FROM_INDEX}
+            mediaPriority={index < PRIORITY_MEDIA_ROWS}
+          />
         ))}
       </div>
 
@@ -393,19 +414,69 @@ export default function ActivityFeed() {
   )
 }
 
-export function SkeletonRows() {
+// Each variant mirrors a real row: how many actor avatars it shows, the sentence width, an optional
+// quoted preview (one or two lines) and an optional thumbnail. Mixing them keeps the list from
+// reading as one shape stamped down the page, the way the home feed's skeleton does.
+const SKELETON_VARIANTS = [
+  { avatars: 3, sentence: '62%', preview: ['88%', '54%'], thumb: false },
+  { avatars: 1, sentence: '48%', preview: [], thumb: false },
+  { avatars: 1, sentence: '56%', preview: ['72%'], thumb: true },
+  { avatars: 2, sentence: '44%', preview: [], thumb: false },
+  { avatars: 1, sentence: '66%', preview: ['80%'], thumb: false },
+  { avatars: 4, sentence: '52%', preview: [], thumb: false },
+  { avatars: 1, sentence: '40%', preview: ['92%', '38%'], thumb: true },
+]
+
+// Enough rows to overfill a tall screen: a short stack left the bottom of the page bare while the
+// first page loaded
+const SKELETON_ROW_COUNT = 14
+
+/** Placeholder rows shown while the first page of notifications is in flight. */
+export function SkeletonRows({ count = SKELETON_ROW_COUNT }) {
   return (
-    <div aria-busy="true" aria-live="polite">
-      {Array.from({ length: 6 }).map((_, index) => (
-        <div key={index} className={styles.feed__skeleton}>
-          <span className={styles.feed__skeletonIcon} />
-          <div className={styles.feed__skeletonBody}>
-            <span className={styles.feed__skeletonAvatar} />
-            <span className={styles.feed__skeletonLine} />
-            <span className={clsx(styles.feed__skeletonLine, styles['feed__skeletonLine--short'])} />
+    // The list around it already carries aria-busy; the placeholder itself is decoration
+    <div className={styles.feed__skeletonList} aria-hidden="true">
+      {Array.from({ length: count }).map((_, index) => {
+        const { avatars, sentence, preview, thumb } = SKELETON_VARIANTS[index % SKELETON_VARIANTS.length]
+        return (
+          <div key={index} className={styles.feed__skeleton}>
+            <span className={styles.feed__skeletonIcon} />
+            <div className={styles.feed__skeletonBody}>
+              <div className={styles.feed__skeletonActors}>
+                {Array.from({ length: avatars }).map((_, avatar) => (
+                  <span key={avatar} className={styles.feed__skeletonAvatar} />
+                ))}
+              </div>
+              <span className={styles.feed__skeletonLine} style={{ width: sentence }} />
+              {preview.map((width, line) => (
+                <span key={line} className={clsx(styles.feed__skeletonLine, styles['feed__skeletonLine--muted'])} style={{ width }} />
+              ))}
+            </div>
+            {thumb && <span className={styles.feed__skeletonThumb} />}
           </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/**
+ * The route-level loading shell: the filter strip as it will render, then the rows. Without the
+ * strip the rows painted at the very top and jumped down by its height once the page arrived.
+ */
+export function SkeletonFeed() {
+  return (
+    <div className={styles.feed} aria-busy="true">
+      <header className={styles.feed__header}>
+        <div className={styles.feed__tabs} inert>
+          {FILTERS.map((entry, index) => (
+            <span key={entry.id} className={clsx(styles.feed__tab, index === 0 && styles['feed__tab--active'])}>
+              {entry.label}
+            </span>
+          ))}
         </div>
-      ))}
+      </header>
+      <SkeletonRows />
     </div>
   )
 }

@@ -30,7 +30,12 @@ const compactNumber = new Intl.NumberFormat('en', { notation: 'compact', maximum
 const postFetcher = ([, networkId, postId, viewerAddress]) =>
   getPostById(networkId, postId, viewerAddress || null).then((response) => (Array.isArray(response?.data) ? response.data[0] : response?.data) || null)
 
-export default function NotificationRow({ group, viewerAddress, onRead }) {
+/**
+ * @param {Object} props
+ * @param {boolean} [props.deferRender] Skip rendering while offscreen (rows past the first screen).
+ * @param {boolean} [props.mediaPriority] Passed to a post preview's gallery; see MediaGallery.
+ */
+export default function NotificationRow({ group, viewerAddress, onRead, deferRender = false, mediaPriority }) {
   const router = useRouter()
   const rowRef = useRef(null)
   const hasMarkedRead = useRef(false)
@@ -111,22 +116,19 @@ export default function NotificationRow({ group, viewerAddress, onRead }) {
     }
   }, [isUnread, onRead, unreadIds, post])
 
-  // The row is a link in behaviour but not in markup: actor avatars and names are real anchors, and
-  // an <a> can never nest inside another <a>.
+  // The whole row opens its target on click, but it cannot be one <a>: actor avatars and names are
+  // real anchors, and an <a> can never nest inside another. The timestamp is the row's own link
+  // instead — the keyboard and screen-reader route in, with new-tab and copy-link for free.
   const openTarget = () => href && router.push(href)
-  const handleKeyDown = (event) => {
-    if (event.target !== event.currentTarget) return
-    if (event.key !== 'Enter' && event.key !== ' ') return
-    event.preventDefault()
-    openTarget()
-  }
+  const createdAt = latest.created_at ? new Date(latest.created_at) : null
+  const hasDate = Boolean(createdAt) && !Number.isNaN(createdAt.getTime())
 
   if (meta.previewFrom === 'child' && post) {
     return (
       // <Post> never opens itself — feeds wrap it in the click target, and so must this row
       <div
         ref={rowRef}
-        className={styles.row__post}
+        className={clsx(styles.row__post, deferRender && styles['row--deferred'])}
         onPointerDown={rememberCardPointerDown}
         onClick={(event) => {
           if (isTextSelectionDrag(event) || !href) return
@@ -134,7 +136,7 @@ export default function NotificationRow({ group, viewerAddress, onRead }) {
         }}
         onMouseEnter={() => href && router.prefetch(href)}
       >
-        <Post item={post} actions={['comment', 'repost', 'like', 'view', 'bookmark', 'share']} />
+        <Post item={post} actions={['comment', 'repost', 'like', 'view', 'bookmark', 'share']} mediaPriority={mediaPriority} />
       </div>
     )
   }
@@ -142,12 +144,9 @@ export default function NotificationRow({ group, viewerAddress, onRead }) {
   return (
     <article
       ref={rowRef}
-      className={clsx(styles.row, isUnread && styles['row--unread'], href && styles['row--clickable'])}
+      className={clsx(styles.row, isUnread && styles['row--unread'], href && styles['row--clickable'], deferRender && styles['row--deferred'])}
       data-tone={meta.tone}
-      role={href ? 'link' : undefined}
-      tabIndex={href ? 0 : undefined}
       onClick={openTarget}
-      onKeyDown={href ? handleKeyDown : undefined}
     >
       <span className={styles.row__icon}>
         <Icon size={30} weight={meta.weight || 'regular'} />
@@ -168,8 +167,24 @@ export default function NotificationRow({ group, viewerAddress, onRead }) {
         )}
 
         <p className={styles.row__sentence}>
+          {/* The dot is drawn for the eye only; this is what a screen reader hears, first */}
+          {isUnread && <span className={styles.row__hidden}>Unread: </span>}
           <Sentence group={group} />
-          <span className={styles.row__time}> · {toRelativeTime(latest.created_at)}</span>
+          <span className={styles.row__time}>
+            {' · '}
+            {href ? (
+              <Link href={href} className={styles.row__timeLink} onClick={(event) => event.stopPropagation()}>
+                <span className={styles.row__hidden}>Open, </span>
+                <time dateTime={hasDate ? createdAt.toISOString() : undefined} title={hasDate ? createdAt.toLocaleString() : undefined} suppressHydrationWarning>
+                  {toRelativeTime(latest.created_at)}
+                </time>
+              </Link>
+            ) : (
+              <time dateTime={hasDate ? createdAt.toISOString() : undefined} suppressHydrationWarning>
+                {toRelativeTime(latest.created_at)}
+              </time>
+            )}
+          </span>
         </p>
 
         {(preview?.text || preview?.media) && (
@@ -187,7 +202,7 @@ export default function NotificationRow({ group, viewerAddress, onRead }) {
           <Image src={preview.media} alt="Post attachment" width={96} height={96} unoptimized />
         </span>
       )}
-      {isUnread && <span className={styles.row__dot} aria-label="Unread" />}
+      {isUnread && <span className={styles.row__dot} aria-hidden="true" />}
     </article>
   )
 }
