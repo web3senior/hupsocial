@@ -31,16 +31,16 @@ import styles from './Aside.module.scss'
 // A visible tab revalidates on focus and on every client-side navigation, so its tick only has to
 // cover a reader sitting still on one page. A hidden tab polls for one reason — raising the
 // favicon badge — and nobody is waiting on it, so it ticks far more slowly.
+// Two breakpoint queries instead of a resize listener: `change` fires once per crossing, where
+// resize fired on every pixel of a window drag and re-read the width each time
+const TABLET_QUERY = '(min-width: 768px)'
+const DESKTOP_QUERY = '(min-width: 1024px)'
 const subscribeViewport = (onChange) => {
-  const query = window.matchMedia('(min-width: 768px) and (max-width: 1023px)')
-  window.addEventListener('resize', onChange)
-  query.addEventListener('change', onChange)
-  return () => {
-    window.removeEventListener('resize', onChange)
-    query.removeEventListener('change', onChange)
-  }
+  const queries = [window.matchMedia(TABLET_QUERY), window.matchMedia(DESKTOP_QUERY)]
+  queries.forEach((query) => query.addEventListener('change', onChange))
+  return () => queries.forEach((query) => query.removeEventListener('change', onChange))
 }
-const getViewport = () => window.innerWidth < 768 ? 'mobile' : window.innerWidth < 1024 ? 'tablet' : 'desktop'
+const getViewport = () => (window.matchMedia(DESKTOP_QUERY).matches ? 'desktop' : window.matchMedia(TABLET_QUERY).matches ? 'tablet' : 'mobile')
 const getServerViewport = () => 'desktop'
 
 const NOTIFICATION_POLL_MS = 120_000
@@ -113,6 +113,11 @@ const NavLink = ({ item, isActive, isCompact, showTooltip, unreadCount, onNaviga
   // Match target item flags against common dynamic identifier properties
   const badge = NAV_BADGES[item.badge]
   const isNotificationItem = item.id === 'notifications' || item.path === '/notifications' || item.name === 'Notifications'
+  // The visible label already names an expanded item, so it only needs aria-label when compact
+  // (icon only). Overriding the text in every state hid the unread count from screen readers,
+  // and the compact dot is aria-hidden, so the count rides in the label instead.
+  const unreadLabel = isNotificationItem && unreadCount > 0 ? `, ${unreadCount > 99 ? '99+' : unreadCount} unread` : ''
+  const accessibleName = isCompact ? `${item.name}${unreadLabel}` : undefined
 
   const content = (
     <>
@@ -124,7 +129,7 @@ const NavLink = ({ item, isActive, isCompact, showTooltip, unreadCount, onNaviga
             size={20}
           />
         ) : (
-          <Icon size={20} weight={isActive ? 'fill' : 'regular'} />
+          <Icon size={20} weight={isActive ? 'fill' : 'regular'} aria-hidden="true" />
         )}
 
         {/* Render a tiny alert badge overlay over icon when sidebar is tightly compact */}
@@ -136,7 +141,10 @@ const NavLink = ({ item, isActive, isCompact, showTooltip, unreadCount, onNaviga
 
       {/* Render full numeric indicator tag layout when sidebar is wide/expanded */}
       {isNotificationItem && !isCompact && unreadCount > 0 && (
-        <span className={styles.notificationBadgeCounter}>{unreadCount > 99 ? '99+' : unreadCount}</span>
+        <span className={styles.notificationBadgeCounter}>
+          {unreadCount > 99 ? '99+' : unreadCount}
+          <span className={styles.visuallyHidden}> unread</span>
+        </span>
       )}
     </>
   )
@@ -148,7 +156,7 @@ const NavLink = ({ item, isActive, isCompact, showTooltip, unreadCount, onNaviga
           <button
             type="button"
             className={clsx(styles.link, styles.moreButton)}
-            aria-label={item.name}
+            aria-label={accessibleName}
             onClick={() => {
               // The composer can only publish with a wallet behind it — offer the chooser here
               // rather than letting the author write a whole post into a dialog that cannot submit
@@ -173,7 +181,7 @@ const NavLink = ({ item, isActive, isCompact, showTooltip, unreadCount, onNaviga
         href={item.path}
         prefetch={item.prefetch}
         className={clsx(styles.link, isActive && styles.linkActive)}
-        aria-label={item.name}
+        aria-label={accessibleName}
         aria-current={isActive ? 'page' : undefined}
         onClick={(event) => {
           onLinkClick?.(event)
@@ -378,7 +386,9 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
           <header className={styles.header}>
             <div className={styles.logoWrapper}>
               <Link href="/" className="flex align-items-center gap-025" aria-label="Home">
-                <Image src={logo} alt={`${process.env.NEXT_PUBLIC_NAME || 'Hup'} logo`} width={24} height={24} priority />
+                {/* No `priority`: a 24px mark is never the LCP element, and preloading it at high
+                    priority on every route competed with the image that is */}
+                <Image src={logo} alt={`${process.env.NEXT_PUBLIC_NAME || 'Hup'} logo`} width={24} height={24} />
                 {isExpanded && <span className={styles.logoCap}>hup.social</span>}
               </Link>
             </div>
@@ -392,7 +402,8 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
             )}
           </header>
 
-          <div className={styles.navList} ref={navListRef} onScroll={handleNavListScroll}>
+          {/* The site navigation landmark; the drawer/aside around it is only its container */}
+          <nav className={styles.navList} ref={navListRef} onScroll={handleNavListScroll} aria-label="Primary">
             {navGroups.map((group, groupIndex) => (
               <section key={group.id} className={styles.navSection}>
                 {groupIndex > 0 && <hr className={styles.divider} aria-hidden="true" />}
@@ -417,9 +428,9 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
                     <li>
                       {renderMoreMenu(
                         <Tooltip content={tooltipReady ? 'More' : null} placement="right" size="compact" hoverOnly>
-                          <button type="button" className={clsx(styles.link, styles.moreButton, isMoreActive && styles.linkActive)} aria-label="More">
+                          <button type="button" className={clsx(styles.link, styles.moreButton, isMoreActive && styles.linkActive)} aria-label={isCompact ? 'More' : undefined}>
                             <div className={styles.iconWrapper}>
-                              <EqualsIcon size={20} />
+                              <EqualsIcon size={20} aria-hidden="true" />
                             </div>
                             <span className={styles.linkText}>More</span>
                           </button>
@@ -431,7 +442,7 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
                 </ul>
               </section>
             ))}
-          </div>
+          </nav>
         </div>
       </SidebarSurface>
 
@@ -466,6 +477,7 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
         )}
 
         <button
+          type="button"
           className={clsx(styles.floatingActions__button, styles['floatingActions__button--create'])}
           onClick={() => {
             if (!canCompose) {
@@ -476,7 +488,7 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
           }}
           aria-label="Create new post"
         >
-          <PlusIcon/>
+          <PlusIcon aria-hidden="true" />
         </button>
       </div>}
     </>

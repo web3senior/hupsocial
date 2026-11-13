@@ -163,7 +163,9 @@ export default function Header() {
       {/* Phones without a page title get the brand mark in the middle; the sidebar has it on desktops */}
       {!hasTitle && (
         <Link href="/" className={styles.header__logo} aria-label="Home">
-          <Image src={logo} alt={`${process.env.NEXT_PUBLIC_NAME || 'Hup'} logo`} width={28} height={28} priority />
+          {/* No `priority`: the mark is never the LCP element, and a high-priority preload on
+              every route competed with the image that is (same as the aside's logo) */}
+          <Image src={logo} alt={`${process.env.NEXT_PUBLIC_NAME || 'Hup'} logo`} width={28} height={28} />
         </Link>
       )}
 
