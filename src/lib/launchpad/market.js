@@ -95,15 +95,40 @@ export async function readBalances(key, token, account, quote = zeroAddress) {
   return { eth, balance, pair: pair ?? eth }
 }
 
-/** V4Quoter is a revert-and-decode contract, so it is simulated rather than read. */
+// V4Quoter wraps any revert it does not expect as UnexpectedRevertBytes(bytes), and refuses a swap
+// the pool can only fill in part with NotEnoughLiquidity(bytes32) inside it
+const UNEXPECTED_REVERT = '0x6190b2b0'
+const NOT_ENOUGH_LIQUIDITY_SELECTOR = '7a5ed734'
+// Where the wrapped bytes start: 0x, the outer selector, then the offset and length words
+const WRAPPED_AT = 2 + 8 + 64 + 64
+
+/** The `code` of the error quoteSwap throws when the pool cannot take the whole amount. */
+export const NOT_ENOUGH_LIQUIDITY = 'NOT_ENOUGH_LIQUIDITY'
+
+const lacksLiquidity = (error) => {
+  const raw = error?.walk?.((cause) => typeof cause?.raw === 'string')?.raw
+  return Boolean(raw) && raw.startsWith(UNEXPECTED_REVERT) && raw.slice(WRAPPED_AT, WRAPPED_AT + 8) === NOT_ENOUGH_LIQUIDITY_SELECTOR
+}
+
+/**
+ * V4Quoter is a revert-and-decode contract, so it is simulated rather than read. It quotes only a
+ * swap the pool fills whole: one that would run out of liquidity throws with `code`
+ * NOT_ENOUGH_LIQUIDITY and a message fit to show, rather than the quoter's raw selector.
+ */
 export async function quoteSwap(key, token, buy, amountIn, pool = poolKey(token)) {
-  const { result } = await publicClient(key).simulateContract({
-    address: LAUNCH_CHAINS[key].quoter,
-    abi: quoterAbi,
-    functionName: 'quoteExactInputSingle',
-    args: [{ poolKey: pool, zeroForOne: swapDirection(token, buy, pool), exactAmount: amountIn, hookData: '0x' }],
-  })
-  return { amountOut: result[0], gasEstimate: result[1] }
+  try {
+    const { result } = await publicClient(key).simulateContract({
+      address: LAUNCH_CHAINS[key].quoter,
+      abi: quoterAbi,
+      functionName: 'quoteExactInputSingle',
+      args: [{ poolKey: pool, zeroForOne: swapDirection(token, buy, pool), exactAmount: amountIn, hookData: '0x' }],
+    })
+    return { amountOut: result[0], gasEstimate: result[1] }
+  } catch (error) {
+    if (!lacksLiquidity(error)) throw error
+    const message = 'The pool does not have enough liquidity for that amount'
+    throw Object.assign(new Error(message, { cause: error }), { code: NOT_ENOUGH_LIQUIDITY, shortMessage: message })
+  }
 }
 
 const poolFinalityAbi = parseAbi(['function getAllowedFinalityConfig() view returns (bytes4)'])

@@ -15,7 +15,7 @@ import { LAUNCH_CHAIN_KEYS, LAUNCH_CHAINS } from '@/config/launchpadChains'
 import { useSendTx } from '@/hooks/launchpad/useSendTx'
 import { usePairPrices } from '@/hooks/launchpad/useMarkets'
 import { formatAmount, formatPair, formatUsd, shortAddress } from '@/lib/launchpad/format'
-import { publicClient, quoteSwap, readLaunchRecord } from '@/lib/launchpad/market'
+import { NOT_ENOUGH_LIQUIDITY, publicClient, quoteSwap, readLaunchRecord } from '@/lib/launchpad/market'
 import { readFeeDestination } from '@/lib/launchpad/feeDestination'
 import { creatorShare, readPendingFees } from '@/lib/launchpad/pendingFees'
 import { pairUsd as pairUsdOf } from '@/lib/launchpad/pairs'
@@ -190,21 +190,34 @@ function ChainFees({ launch, markets, chainKey: key }) {
     quoteLock.current = true
     setQuoting(true)
     try {
-      if (sellAmount > 0n) {
+      let selling = sellAmount > 0n
+      if (selling) {
         // Fees only grow between this read and the tx, so quoting on the estimate keeps the minimum conservative
         const fresh = await quoteSwap(key, launch.token, false, sellAmount, poolKey(launch.token, pair.address, launch.factory)).catch((error) => {
+          // The pool holds too little of the pair to buy every coin: they stay credited, the pair is still paid
+          if (error.code === NOT_ENOUGH_LIQUIDITY) return { unsellable: true }
           toast(`Could not price the sale: ${error.shortMessage || error.message}`, 'error')
           return null
         })
-        if (!fresh?.amountOut) return
-        setQuoting(false)
-        const sold = await run({
-          label: `Collect and sell ${fmtCoins(sellAmount)} for ${pair.symbol}`,
-          functionName: 'claimAsNative',
-          args: [data.record.positionTokenId, address, minimumOut(fresh.amountOut, SLIPPAGE)],
-        })
-        if (!sold) return
-      } else if (pendingQuote > 0n) {
+        if (!fresh) return
+        if (fresh.unsellable) {
+          selling = false
+          toast(
+            `The ${network.shortName} pool holds too little ${pair.symbol} to buy ${fmtCoins(sellAmount)} right now. Those fees stay credited to you until it does.`,
+            'info',
+          )
+        } else {
+          if (!fresh.amountOut) return
+          setQuoting(false)
+          const sold = await run({
+            label: `Collect and sell ${fmtCoins(sellAmount)} for ${pair.symbol}`,
+            functionName: 'claimAsNative',
+            args: [data.record.positionTokenId, address, minimumOut(fresh.amountOut, SLIPPAGE)],
+          })
+          if (!sold) return
+        }
+      }
+      if (!selling && pendingQuote > 0n) {
         setQuoting(false)
         if (!(await collect())) return
       }
