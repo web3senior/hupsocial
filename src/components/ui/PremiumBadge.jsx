@@ -3,8 +3,7 @@
 import clsx from 'clsx'
 import blueCheckMark from '@/../public/icons/blue-checkmark.svg'
 import styles from './PremiumBadge.module.scss'
-
-const ICON_SIZE = { sm: 14, lg: 18 }
+import { nameBadgePixels } from '@/components/ui/nameBadgeSize'
 
 /**
  * Premium Badge
@@ -26,7 +25,7 @@ const ICON_SIZE = { sm: 14, lg: 18 }
 export default function PremiumBadge({ premium, size = 'sm', className }) {
   if (!premium?.premium) return null
 
-  const pixels = ICON_SIZE[size] ?? ICON_SIZE.sm
+  const pixels = nameBadgePixels(size)
 
   return (
     <img

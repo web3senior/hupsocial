@@ -5,9 +5,7 @@ import clsx from 'clsx'
 import useAchievementCatalog from '@/hooks/useAchievementCatalog'
 import AchievementEmblem from '@/components/achievements/AchievementEmblem'
 import styles from './AchievementBadge.module.scss'
-
-// The size of the chain and premium marks it sits in a row with
-const EMBLEM_SIZE = { sm: 16, lg: 22 }
+import { nameBadgePixels } from '@/components/ui/nameBadgeSize'
 
 /**
  * Achievement Badge
@@ -20,7 +18,7 @@ export default function AchievementBadge({ featured, size = 'sm', linked = true,
   const item = achievementById(featured?.id)
   if (!item) return null
   const label = `${item.name}${featured.scope ? ` · Season ${featured.scope}` : ''}`
-  const emblem = <AchievementEmblem item={item} size={EMBLEM_SIZE[size] ?? EMBLEM_SIZE.sm} label={linked ? undefined : label} />
+  const emblem = <AchievementEmblem item={item} size={nameBadgePixels(size)} label={linked ? undefined : label} />
   return linked ? (
     <Link className={clsx(styles.achievementBadge, className)} href={`/achievements#${item.id}`} aria-label={label} title={label}>
       {emblem}

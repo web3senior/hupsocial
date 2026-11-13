@@ -5,8 +5,7 @@ import clsx from 'clsx'
 import ambassadorMark from '@/../public/ambassadors.webp'
 import { ROLES } from '@/lib/roles'
 import styles from './AmbassadorBadge.module.scss'
-
-const ICON_SIZE = { sm: 14, lg: 18 }
+import { nameBadgePixels } from '@/components/ui/nameBadgeSize'
 
 /**
  * Ambassador Badge
@@ -30,7 +29,7 @@ export default function AmbassadorBadge({ roles, size = 'sm', linked = true, cla
   if (!roles?.includes('ambassador')) return null
 
   const { label, description } = ROLES.ambassador
-  const pixels = ICON_SIZE[size] ?? ICON_SIZE.sm
+  const pixels = nameBadgePixels(size)
 
   const mark = (
     <img

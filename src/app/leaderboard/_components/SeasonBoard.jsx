@@ -28,11 +28,10 @@ import clsx from 'clsx'
 import { Rise } from 'cube-motion/react'
 import Profile from '@/components/Profile'
 import useAchievementCatalog from '@/hooks/useAchievementCatalog'
-import { ACHIEVEMENT_BONUSES, ACHIEVEMENT_GRANTED_CAP, SOCIAL_SCORE_WEIGHTS, STANDINGS_SORTS, achievementBonusLabel, currentSeason, followerPoints } from '@/config/points'
-import AchievementEmblem from '@/components/achievements/AchievementEmblem'
+import { ACHIEVEMENT_BONUSES, ACHIEVEMENT_GRANTED_CAP, SOCIAL_SCORE_WEIGHTS, STANDINGS_SORTS, currentSeason, followerPoints } from '@/config/points'
+import AchievementMarks from '@/components/achievements/AchievementMarks'
 import { Spinner } from '@/components/Loading'
 import NativePopover from '@/components/ui/NativePopover'
-import Tooltip from '@/components/ui/Tooltip'
 import Shimmer from '@/components/ui/Shimmer'
 import styles from './SeasonBoard.module.scss'
 
@@ -40,8 +39,6 @@ const PAGE_SIZE = 20
 const AVATAR_SIZE = 40
 
 const numberFormatter = new Intl.NumberFormat('en-US')
-// Achievement marks beside a name; the stacked overlap in the stylesheet is a share of this
-const MARK_SIZE = 30
 const compactFormatter = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
 const dateFormatter = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 
@@ -272,7 +269,7 @@ function StandingRow({ row, order, period, pinned = false }) {
       <div className={styles.board__who}>
         {pinned && <span className={styles.board__you}>You</span>}
         <Profile creator={row.wallet_address} variant="fullWithoutTime" size={AVATAR_SIZE} className={styles.board__profile} />
-        <AchievementMarks held={row.achievements} bonuses={row.achievement_bonuses} />
+        <AchievementMarks held={row.achievements} bonuses={row.achievement_bonuses ?? []} />
       </div>
       <ul className={styles.board__activity} aria-label={season ? 'Season activity' : 'All-time activity'}>
         {/* The old leaderboard card's eight figures, then coins launched as the launchpad's own group */}
@@ -430,39 +427,3 @@ function BoardSkeleton() {
   )
 }
 
-/**
- * The achievements a standings row holds, as small glowing marks beside the name: the ones that paid
- * an airdrop bonus this season carry the accent, and every mark's tooltip card says what it is and
- * what it is worth.
- */
-function AchievementMarks({ held = [], bonuses = [] }) {
-  const { achievementById } = useAchievementCatalog()
-  const marks = held.map((id) => achievementById(id)).filter(Boolean)
-  if (!marks.length) return null
-  const paid = new Map(bonuses.map((bonus) => [bonus.id, bonus.points]))
-  return (
-    <ul className={styles.board__marks} style={{ '--mark-size': `${MARK_SIZE}px` }} aria-label="Achievements">
-      {marks.map((item) => {
-        const points = paid.get(item.id)
-        const bonus = achievementBonusLabel(item.id)
-        const worth = points ? `+${numberFormatter.format(points)} points this season` : bonus || 'No airdrop points'
-        const tip = (
-          <>
-            <span className={styles.board__tipName} style={item.color ? { color: item.color } : undefined}>{item.name}</span>
-            {item.description && <span className={styles.board__tipText}>{item.description}</span>}
-            <span className={clsx(styles.board__tipWorth, points && styles['board__tipWorth--paid'])}>{worth}</span>
-          </>
-        )
-        return (
-          <li key={item.id} className={clsx(styles.board__mark, points && styles['board__mark--bonus'])}>
-            <Tooltip content={tip} delay={150} className={clsx(styles.board__tip, styles[`board__tip--${item.rarity}`])}>
-              <span className={styles.board__markHit} tabIndex={0} role="img" aria-label={`${item.name}: ${worth}`}>
-                <AchievementEmblem item={item} size={MARK_SIZE} variant="glow" />
-              </span>
-            </Tooltip>
-          </li>
-        )
-      })}
-    </ul>
-  )
-}

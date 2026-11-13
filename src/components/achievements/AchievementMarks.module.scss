@@ -1,0 +1,114 @@
+@use './rarity' as *;
+
+// A wallet's achievement marks; a mark that paid a bonus this season wears the accent.
+// Each mark tucked 40% under the one after it at rest, so the set reserves little room; hovering
+// or focusing it fans the marks out. --mark-size comes from MARK_SIZE in AchievementMarks.jsx.
+.marks {
+  // The leaderboard's points accent where it is set, the same pink everywhere else
+  --marks-accent: var(--points-accent, #fd1669);
+  --marks-overlap: calc(var(--mark-size, 30px) * -0.4);
+
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 0.4rem;
+  margin: 0;
+  // Room for the emblems' glow and hover lift, so neither is cut by the row
+  padding: 0.2rem 0.1rem;
+  list-style: none;
+
+  &:hover,
+  &:focus-within {
+    --marks-overlap: 0.4rem;
+  }
+
+  // AchievementEmblem draws the mark; this only holds it and lights the ones that paid a bonus
+  &__mark {
+    position: relative;
+    display: inline-flex;
+    transition: margin-inline-start 220ms ease;
+
+    & + & {
+      margin-inline-start: var(--marks-overlap);
+    }
+
+    // The hovered or focused mark rises above its neighbours
+    &:hover,
+    &:focus-within {
+      z-index: 1;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+
+    &--bonus {
+      filter: drop-shadow(0 0 3px color-mix(in srgb, var(--marks-accent) 70%, transparent));
+    }
+  }
+
+  &__hit {
+    display: inline-flex;
+    border-radius: 0.5rem;
+    cursor: help;
+    outline: none;
+
+    &:focus-visible {
+      outline: 2px solid var(--marks-accent);
+      outline-offset: 2px;
+    }
+
+    // A mark that opens something (the profile's achievement dialog)
+    &--button {
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      cursor: pointer;
+    }
+  }
+
+  // The mark's card: tinted by its rarity, name in the rarity colour
+  &__tip {
+    @include rarity-modifiers;
+
+    // Extra selectors outrank the Tooltip's own surface, including its dark-theme override
+    &[role='tooltip'][popover] {
+      // The bubble is dark in every theme, so rarity colours resolve to their dark-theme shades
+      color-scheme: dark;
+      --tooltip-background: color-mix(in srgb, var(--achievement-color) 12%, #141518);
+      --tooltip-border: color-mix(in srgb, var(--achievement-color) 30%, transparent);
+      --tooltip-shadow: 0 12px 28px rgb(0 0 0 / 0.45), 0 0 18px color-mix(in srgb, var(--achievement-color) 18%, transparent);
+
+      max-width: min(260px, calc(100vw - 2rem));
+      border-radius: 14px;
+      background-image: linear-gradient(160deg, color-mix(in srgb, var(--achievement-color) 10%, transparent), transparent 60%);
+    }
+  }
+
+  &__tipName {
+    display: block;
+    color: var(--achievement-color);
+    font-size: 0.95rem;
+    font-weight: 700;
+  }
+
+  &__tipText {
+    display: block;
+    margin-top: 0.15rem;
+    color: #c9cacf;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+  }
+
+  &__tipWorth {
+    display: block;
+    margin-top: 0.35rem;
+    color: #8d8f96;
+    font-size: 0.75rem;
+    font-weight: 600;
+
+    &--paid {
+      color: var(--marks-accent);
+    }
+  }
+}
