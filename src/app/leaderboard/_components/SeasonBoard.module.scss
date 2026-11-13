@@ -1,3 +1,4 @@
+@use '@/styles/components/shimmer' as *;
 
 .season {
   // The leaderboard's own accent and rank scale (page.module.scss), restated for this module
@@ -274,6 +275,66 @@
   margin: 0;
   padding: 0;
   list-style: none;
+
+  // Read by screen readers, never drawn
+  &__hidden:where(:not(:focus-within, :active)) {
+    position: absolute !important;
+    clip-path: inset(50%) !important;
+    overflow: hidden !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    white-space: nowrap !important;
+  }
+
+  // Rows past the first screen skip layout and paint until the reader nears them. `auto`
+  // remembers each row's real height once drawn; 72px stands in until then.
+  &__row--deferred {
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto 72px;
+  }
+
+  // Placeholder rows (BoardSkeleton): the real grid, filled with shimmer shapes
+  &--skeleton > :nth-child(n + 6) {
+    opacity: 0.6;
+  }
+
+  &__skeleton {
+    @include shimmer;
+
+    display: block;
+    border-radius: 999px;
+
+    &--rank {
+      grid-area: rank;
+      width: 2rem;
+      height: 1rem;
+    }
+
+    &--avatar {
+      flex-shrink: 0;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+    }
+
+    &--name {
+      height: 0.9rem;
+    }
+
+    &--figure {
+      width: 2.5rem;
+      height: 0.8rem;
+    }
+
+    &--points {
+      grid-area: points;
+      width: 3.5rem;
+      height: 1.25rem;
+    }
+  }
 
   &__row {
     display: grid;

@@ -95,7 +95,7 @@ function ScoreCard({ address }) {
               Retry
             </button>
           ) : (
-            <button type="button" className={styles.score__button} onClick={() => setRevealed(!revealed)} aria-expanded={revealed} disabled={!ready}>
+            <button type="button" className={styles.score__button} onClick={() => setRevealed(!revealed)} disabled={!ready}>
               <ArrowsClockwiseIcon size={18} aria-hidden="true" />
               {revealed ? 'Show my score' : 'Show breakdown'}
             </button>

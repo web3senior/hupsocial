@@ -32,11 +32,14 @@ import { ACHIEVEMENT_BONUSES, ACHIEVEMENT_GRANTED_CAP, SOCIAL_SCORE_WEIGHTS, STA
 import AchievementMarks from '@/components/achievements/AchievementMarks'
 import { Spinner } from '@/components/Loading'
 import NativePopover from '@/components/ui/NativePopover'
-import Shimmer from '@/components/ui/Shimmer'
 import styles from './SeasonBoard.module.scss'
 
 const PAGE_SIZE = 20
 const AVATAR_SIZE = 40
+// Rows from here on skip rendering while offscreen; a few pages of "Show more" is a long list
+const DEFERRED_RENDER_FROM_INDEX = 10
+// Placeholder rows while the first page loads: enough to fill a tall screen
+const SKELETON_ROWS = 10
 
 const numberFormatter = new Intl.NumberFormat('en-US')
 const compactFormatter = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
@@ -229,7 +232,9 @@ export default function SeasonBoard({ networks = [] }) {
           <p className={styles.season__empty}>No ranked wallets here yet. Post, like or comment to be the first.</p>
         ) : (
           <ol className={styles.board}>
-            {standings.map((row) => <StandingRow key={row.wallet_address} row={row} order={order} period={period} />)}
+            {standings.map((row, index) => (
+              <StandingRow key={row.wallet_address} row={row} order={order} period={period} deferred={index >= DEFERRED_RENDER_FROM_INDEX} />
+            ))}
           </ol>
         )}
         {hasMore && (
@@ -248,7 +253,7 @@ export default function SeasonBoard({ networks = [] }) {
  * One wallet on the standings, from either period. The number is its place in the order being
  * read; crowns belong to each period's main order (total score, season points), so only show there.
  */
-function StandingRow({ row, order, period, pinned = false }) {
+function StandingRow({ row, order, period, pinned = false, deferred = false }) {
   const season = period === 'season'
   const byPoints = order.value === SORTS_BY_PERIOD[period][0].value
   const place = row.position ?? row.rank
@@ -259,7 +264,7 @@ function StandingRow({ row, order, period, pinned = false }) {
   return (
     <Rise
       as="li"
-      className={clsx(styles.board__row, byPoints && place <= 3 && styles['board__row--crowned'], pinned && styles['board__row--mine'])}
+      className={clsx(styles.board__row, byPoints && place <= 3 && styles['board__row--crowned'], pinned && styles['board__row--mine'], deferred && styles['board__row--deferred'])}
       data-rank={byPoints ? place : undefined}
     >
       <span className={styles.board__rank} data-rank={byPoints ? place : undefined} title={season && !byPoints ? `Season rank #${row.rank}` : undefined}>
@@ -300,6 +305,9 @@ function Activity({ icon: Icon, label, value = 0, group }) {
   return (
     <li data-group={group} title={`${label}: ${numberFormatter.format(value)}`}>
       <Icon size={14} aria-hidden="true" />
+      {/* The icon names the figure for the eye; a tooltip never reaches a screen reader, so the
+          row read as a run of bare numbers */}
+      <span className={styles.board__hidden}>{label}: </span>
       {compactFormatter.format(value)}
     </li>
   )
@@ -417,11 +425,30 @@ function HowToEarn({ season, rules }) {
   )
 }
 
-function BoardSkeleton() {
+// Name widths cycled through the placeholder rows, so they don't read as one shape stamped down
+const SKELETON_NAME_WIDTHS = ['42%', '30%', '52%', '36%', '46%']
+
+/**
+ * Placeholder standings, drawn on the real row grid (rank, avatar and name, activity, total) so
+ * nothing moves when the first page lands. Six flat bars ended a third of the way down the page.
+ */
+export function BoardSkeleton({ count = SKELETON_ROWS }) {
   return (
-    <div className={styles.board} aria-busy="true" aria-label="Loading standings">
-      {Array.from({ length: 6 }).map((_, index) => (
-        <Shimmer key={index} style={{ height: 64 }} />
+    <div className={clsx(styles.board, styles['board--skeleton'])} aria-hidden="true">
+      {Array.from({ length: count }).map((_, index) => (
+        <div key={index} className={styles.board__row}>
+          <span className={clsx(styles.board__skeleton, styles['board__skeleton--rank'])} />
+          <div className={styles.board__who}>
+            <span className={clsx(styles.board__skeleton, styles['board__skeleton--avatar'])} />
+            <span className={clsx(styles.board__skeleton, styles['board__skeleton--name'])} style={{ width: SKELETON_NAME_WIDTHS[index % SKELETON_NAME_WIDTHS.length] }} />
+          </div>
+          <div className={styles.board__activity}>
+            {Array.from({ length: 8 }).map((_, figure) => (
+              <span key={figure} className={clsx(styles.board__skeleton, styles['board__skeleton--figure'])} />
+            ))}
+          </div>
+          <span className={clsx(styles.board__skeleton, styles['board__skeleton--points'])} />
+        </div>
       ))}
     </div>
   )

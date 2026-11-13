@@ -1,0 +1,44 @@
+// Shapes for the leaderboard's route-level skeleton; the layout itself comes from page.module.scss
+.loading {
+  &__label,
+  &__value,
+  &__delta,
+  &__heading,
+  &__filter {
+    display: block;
+    border-radius: 999px;
+  }
+
+  &__label {
+    width: 3.5rem;
+    height: 0.7rem;
+  }
+
+  &__value {
+    width: 4rem;
+    height: 1.25rem;
+    margin-block: 0.15rem;
+  }
+
+  &__delta {
+    width: 2.75rem;
+    height: 0.7rem;
+  }
+
+  &__toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 1.25rem 0 1rem;
+  }
+
+  &__heading {
+    width: 8rem;
+    height: 1.25rem;
+  }
+
+  &__filter {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+}
