@@ -36,7 +36,15 @@ const HOVER_PREVIEW_GAP = 16
 // Below this much room beside the feed the preview gives up on the side and centers instead
 const HOVER_PREVIEW_MIN_ROOM = 240
 
-export default function MediaGallery({ data = [] }) {
+/**
+ * @param {Object} props
+ * @param {Array} props.data The post's media items.
+ * @param {boolean} [props.priority] Feed hint for how the inline media loads. `true` (a card at
+ *   the top of a feed) fetches the first item eagerly at high priority, as the LCP candidate.
+ *   `false` (any card further down) lazy-loads everything, so offscreen cards stop competing with
+ *   the top of the page. Left unset, the browser's default heuristics decide.
+ */
+export default function MediaGallery({ data = [], priority }) {
   // State for gallery behavior
   const autoplay = useAutoplayPreference()
   /* Keyed by index and fed by the elements' own play/pause events, so the play button reflects
@@ -523,12 +531,17 @@ export default function MediaGallery({ data = [] }) {
     /* The still is an <img> of our own over the inline player, not just the `poster` attribute.
        A <video> paints nothing until its poster has downloaded — a separate request through the
        gateway proxy — so the card was a blank box for that long (white, in light mode), and Safari
-       drops the poster the moment loading starts. Our image is fetched at high priority, sits on
-       the blurred inline preview while it travels, and stays until real frames render. */
+       drops the poster the moment loading starts. Our image sits on the blurred inline preview
+       while it travels, and stays until real frames render. */
     const showStill = isVideo && !isFullscreen && !startedVideos[i]
     const isAwaitingStill = showStill && Boolean(posterUrl) && !preview && !loadedStills[i]
     const blur = isBlurred ? 'blur(40px)' : 'none'
     const markStillLoaded = () => setLoadedStills((previous) => (previous[i] ? previous : { ...previous, [i]: true }))
+    /* Only the first item of a top-of-feed card is an LCP candidate. High priority on every card's
+       media made twenty posters fight the top of the page for bandwidth, so the rest load lazily
+       and at normal priority once the reader nears them. The lightbox keeps browser defaults. */
+    const isPriorityItem = priority === true && i === 0
+    const inlineLoading = isFullscreen || priority === undefined ? {} : isPriorityItem ? { loading: 'eager', fetchPriority: 'high' } : { loading: 'lazy' }
 
     return (
       <div
@@ -584,6 +597,8 @@ export default function MediaGallery({ data = [] }) {
             alt={item.alt || `Gallery item ${i}`}
             className={isFullscreen ? styles.fullscreenImage : styles.displayImage}
             style={{ filter: isBlurred ? 'blur(40px)' : 'none', ...(isZoomTarget ? zoom.style : null) }}
+            {...inlineLoading}
+            decoding="async"
             draggable={false}
           />
         )}
@@ -595,8 +610,7 @@ export default function MediaGallery({ data = [] }) {
                 className={styles.videoStill__poster}
                 src={posterUrl}
                 alt=""
-                loading="eager"
-                fetchPriority="high"
+                {...(priority === undefined ? { loading: 'eager', fetchPriority: 'high' } : inlineLoading)}
                 decoding="async"
                 draggable={false}
                 onLoad={markStillLoaded}

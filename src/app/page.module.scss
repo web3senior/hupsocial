@@ -398,14 +398,17 @@
   align-items: center;
 }
 
-.refreshSpinner {
-  display: block;
-  flex-shrink: 0;
-}
-
 
 .post {
   -webkit-tap-highlight-color: transparent;
+
+  /* Cards past the first screen skip layout and paint until the reader nears them, so a feed
+     several pages deep stops re-rendering cards nobody can see. `auto` remembers each card's
+     real height once drawn; 400px only stands in for cards not yet rendered. */
+  &--deferred {
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto 400px;
+  }
 }
 
 .sparkles {

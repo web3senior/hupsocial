@@ -1234,3 +1234,120 @@ button.btnPostMenu {
     }
   }
 }
+
+// --- Report dialog ---
+/* Chrome for the NativeDialog root; the primitive supplies centering, backdrop and motion.
+   Only `display` sits under [open] — anything else there snaps back mid-exit. */
+.reportDialog {
+  flex-direction: column;
+  width: min(600px, calc(100vw - 2rem));
+  max-height: calc(100svh - 2rem);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--global-border-radius);
+  background-color: var(--background);
+  color: inherit;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+  cursor: default;
+
+  &[open] {
+    display: flex;
+  }
+
+  &__header {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 50px;
+    padding: 0 1rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  &__cancel {
+    all: unset;
+    position: absolute;
+    left: 1rem;
+    padding: 0.5rem 0;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid CanvasText;
+      outline-offset: 3px;
+    }
+  }
+
+  &__title {
+    margin: 0;
+  }
+
+  &__body {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 1.5rem;
+    overflow-y: auto;
+  }
+
+  &__field {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+    width: 100%;
+
+    label {
+      font-size: var(--font-size-14, 0.875rem);
+      color: var(--text-muted);
+    }
+
+    select,
+    textarea {
+      box-sizing: border-box;
+      padding: 0.6rem 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 0.75rem;
+      background-color: var(--surface);
+      color: inherit;
+      font: inherit;
+
+      &:focus-visible {
+        outline: 2px solid CanvasText;
+        outline-offset: 2px;
+      }
+    }
+
+    textarea {
+      resize: vertical;
+    }
+  }
+
+  &__footer {
+    display: flex;
+    justify-content: flex-end;
+    padding: 0 1.5rem 1.5rem;
+
+    button {
+      padding: 0.6rem 1.25rem;
+      border: none;
+      border-radius: 1000px;
+      background-color: var(--text);
+      color: var(--background);
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+
+      &:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+
+      &:focus-visible {
+        outline: 2px solid CanvasText;
+        outline-offset: 3px;
+      }
+    }
+  }
+}

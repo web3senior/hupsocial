@@ -45,6 +45,14 @@ const AUTHORED_MERGE_MAX_SCROLL_PX = 200
 // "Who to follow" sits after this post, once, and only when another post follows it.
 const SUGGESTIONS_AFTER_INDEX = 4
 
+// Cards drawn with their media at high priority — the top of the feed, where the LCP image is.
+// Every card below lazy-loads its media.
+const PRIORITY_MEDIA_CARDS = 2
+
+// Cards from here on skip rendering while offscreen (content-visibility). Those above stay
+// fully rendered: they are on the first screen, and deferring them would delay the first paint.
+const DEFERRED_RENDER_FROM_INDEX = 3
+
 // How far a row's block time may sit before its ghost's own clock and still be that ghost's
 // post — the browser and the chain never quite agree on the time
 const GHOST_MATCH_SKEW_S = 60
@@ -334,15 +342,13 @@ export default function HomeFeedTab({
     }
   }, [mounted, hasInitialized, pollNewPosts])
 
+  // Hover only: a touch-scroll starts on every card it crosses, so prefetching on touch fired a
+  // request per card per swipe. On touch the tap itself opens the post, seeded from this row.
   const handlePostPrefetch = (item) => {
     router.prefetch(`/networks/${item.network_id}/${item.id}`)
   }
 
   const handlePostClick = (item) => {
-    if (typeof navigator !== 'undefined' && navigator.vibrate) {
-      navigator.vibrate(200)
-    }
-
     openPost(item, router)
   }
 
@@ -511,27 +517,10 @@ export default function HomeFeedTab({
             <div className={clsx('__container', styles.page__container)} data-width={containerWidth}>
               {lead}
               {isRefreshing && (
-              <div className={clsx(styles.refreshSpinnerWrap, 'animate fade')}>
-                <svg
-                  className={clsx(styles.refreshSpinner)}
-                  width={24}
-                  height={24}
-                  xmlns="http://www.w3.org/2000/svg"
-                  xmlnsXlink="http://www.w3.org/1999/xlink"
-                  viewBox="0 0 100 100"
-                  preserveAspectRatio="xMidYMid"
-                  style={{ background: 'none' }}
-                >
-                  {[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((deg, i) => (
-                    <g key={deg} transform={`rotate(${deg} 50 50)`}>
-                      <rect x="45" y="0" rx="0" ry="0" width="10" height="30" fill="var(--color-icon-muted)">
-                        <animate attributeName="opacity" values="1;0" dur="1s" begin={`${-(11 - i) / 12}s`} repeatCount="indefinite" />
-                      </rect>
-                    </g>
-                  ))}
-                </svg>
-              </div>
-            )}
+                <div className={clsx(styles.refreshSpinnerWrap, 'animate fade')}>
+                  <Spinner size={24} label="Refreshing feed" />
+                </div>
+              )}
 
             {ghostPosts.map((entry) => (
               <section key={entry.id} className={styles.post}>
@@ -552,7 +541,7 @@ export default function HomeFeedTab({
                   data-post-key={postKey(item)}
                   style={cardStyle(postKey(item))}
                   // Restored feeds must repaint identically in place — no entrance replay.
-                  className={clsx(styles.post, !initialCache && ['animate', 'fade'])}
+                  className={clsx(styles.post, i >= DEFERRED_RENDER_FROM_INDEX && styles['post--deferred'], !initialCache && ['animate', 'fade'])}
                   onPointerDown={rememberCardPointerDown}
                   onClick={(e) => {
                     e.stopPropagation()
@@ -560,9 +549,13 @@ export default function HomeFeedTab({
                     handlePostClick(item)
                   }}
                   onMouseEnter={() => handlePostPrefetch(item)}
-                  onTouchStart={() => handlePostPrefetch(item)}
                 >
-                  <PostCard item={item} networkName={item.network_name} actions={['like', 'comment', 'share', 'repost', 'tip', 'view', 'quote', 'bookmark']} />
+                  <PostCard
+                    item={item}
+                    networkName={item.network_name}
+                    actions={['like', 'comment', 'share', 'repost', 'tip', 'view', 'quote', 'bookmark']}
+                    mediaPriority={i < PRIORITY_MEDIA_CARDS}
+                  />
                   {i < visiblePosts.length - 1 && <hr />}
                 </section>
                 {showSuggestions && i === SUGGESTIONS_AFTER_INDEX && i < visiblePosts.length - 1 && <WhoToFollow />}

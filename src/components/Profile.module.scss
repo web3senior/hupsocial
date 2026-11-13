@@ -265,6 +265,15 @@
   color: var(--post-muted, var(--gray-400));
   flex-shrink: 0; // The timestamp holds while the name truncates
   white-space: nowrap;
+
+  &--link {
+    text-decoration: none;
+
+    &:hover,
+    &:focus-visible {
+      text-decoration: underline;
+    }
+  }
 }
 
 // Same box and colour as the time it follows, so "4h · Author" reads as one quiet run

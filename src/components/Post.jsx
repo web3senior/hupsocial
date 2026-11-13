@@ -50,6 +50,7 @@ import useSWR, { useSWRConfig } from 'swr'
 import { getPostStatsKey, usePostStats } from '@/hooks/usePostStats'
 import NativePopover from './ui/NativePopover'
 import DialogSheet from './ui/DialogSheet'
+import NativeDialog from './ui/NativeDialog'
 import Tooltip from './ui/Tooltip'
 import SellItemPopover from './SellItemPopover'
 import EmbedPostDialog from './EmbedPostDialog'
@@ -134,7 +135,17 @@ function useDecryptedCommunityItem(item) {
 // `authorFallback`: paint the byline from the row's own name and picture before the profile
 // fetch answers. Only the post page's own post opts in — its row is read with the handle, so the
 // name line will not change when the profile lands; feed rows are not, and would flip.
-export default function Post({ item, showContent, actions, chainId, hasCommentBelow = false, authorFallback = false, threadAuthor = null }) {
+// Unmodified primary clicks open the post in place; ctrl/cmd/shift/middle keep the browser's own
+// new-tab handling of the link
+const isPlainClick = (event) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
+
+/**
+ * @param {Object} props
+ * @param {boolean} [props.mediaPriority] Feed hint passed to MediaGallery: true for a card at the
+ *   top of a feed, false further down, unset for surfaces that keep browser defaults.
+ */
+export default function Post({ item, showContent, actions, chainId, hasCommentBelow = false, authorFallback = false, threadAuthor = null, mediaPriority }) {
+  const router = useRouter()
   const [showCommentModal, setShowCommentModal] = useState()
   const [showTipModal, setShowTipModal] = useState()
   const [showQuoteModal, setShowQuoteModal] = useState(null)
@@ -298,6 +309,13 @@ export default function Post({ item, showContent, actions, chainId, hasCommentBe
             creator={displayItem?.wallet_address}
             createdAt={displayItem?.created_at}
             networkId={displayItem?.network_id}
+            timeHref={displayItem?.id ? `/networks/${displayItem.network_id}/${displayItem.id}` : undefined}
+            onTimeClick={(e) => {
+              e.stopPropagation()
+              if (!isPlainClick(e)) return
+              e.preventDefault()
+              openPost(displayItem, router)
+            }}
             fallback={authorFallback ? profileFallbackFromRow(displayItem) : undefined}
             // A reply from whoever started the thread says so, as Threads marks it
             tag={threadAuthor && sameAddress(displayItem?.wallet_address, threadAuthor) ? 'Author' : null}
@@ -367,7 +385,7 @@ export default function Post({ item, showContent, actions, chainId, hasCommentBe
                   />
 
                   <div className={`${styles.post__main__media}`}>
-                    <MediaGallery data={displayItem.content.elements[1].data.items} />
+                    <MediaGallery data={displayItem.content.elements[1].data.items} priority={mediaPriority} />
                   </div>
                 </>
               ) : (
@@ -393,6 +411,8 @@ export default function Post({ item, showContent, actions, chainId, hasCommentBe
                   networkId={displayItem.network_id}
                   quoteId={displayItem.content.quoteOf}
                   quotedBy={displayItem.wallet_address}
+                  // A quote sits under its card's own media, never the LCP candidate itself
+                  mediaPriority={mediaPriority === undefined ? undefined : false}
                 />
               )}
 
@@ -1089,7 +1109,7 @@ function ThreadMarker({ item, showThreadLink }) {
   )
 }
 
-export function PostCard({ item, actions, chainId, networkName, threadAuthor = null }) {
+export function PostCard({ item, actions, chainId, networkName, threadAuthor = null, mediaPriority }) {
   const { isBlocked } = useBlockedUsers()
   const router = useRouter()
   const { address } = useActiveWallet()
@@ -1131,7 +1151,7 @@ export function PostCard({ item, actions, chainId, networkName, threadAuthor = n
 
   return (
     <div className={styles.postCard}>
-      <Post item={item} actions={actions} chainId={chainId} networkName={networkName} hasCommentBelow={hasCommentBelow} threadAuthor={threadAuthor} />
+      <Post item={item} actions={actions} chainId={chainId} networkName={networkName} hasCommentBelow={hasCommentBelow} threadAuthor={threadAuthor} mediaPriority={mediaPriority} />
       {shouldFetch &&
         (isLastCommentLoading ? (
           <LastCommentShimmer />
@@ -1156,11 +1176,18 @@ export function PostCard({ item, actions, chainId, networkName, threadAuthor = n
 
 const ReportModal = ({ item, setShowReportModal }) => {
   const { address } = useActiveWallet()
+  const dialogRef = useRef(null)
+  const fieldId = useId()
   const [categories, setCategories] = useState([])
   const [categoryId, setCategoryId] = useState('')
   const [reason, setReason] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [done, setDone] = useState(false)
+
+  // Mounted on demand by the card, so it opens as it mounts and unmounts after its exit plays
+  useEffect(() => {
+    dialogRef.current?.open()
+  }, [])
 
   useEffect(() => {
     fetch('/api/v1/reports/categories')
@@ -1192,70 +1219,75 @@ const ReportModal = ({ item, setShowReportModal }) => {
     }
   }
 
+  // Every event stops here: the dialog renders inside the feed card, and React would otherwise
+  // carry a click or close up to the card (opening the post) or to an enclosing dialog
+  const stop = (e) => e.stopPropagation()
+
   return (
-    <div
-      className={`${styles.modal} animate fade`}
-      onClick={(e) => {
-        e.stopPropagation()
-        setShowReportModal(null)
-      }}
+    <NativeDialog
+      ref={dialogRef}
+      className={styles.reportDialog}
+      aria-labelledby={`${fieldId}-title`}
+      lightDismiss
+      onClick={stop}
+      onClose={stop}
+      onCancel={stop}
+      onExited={() => setShowReportModal(null)}
     >
-      <div className={`${styles.modal__container}`} onClick={(e) => e.stopPropagation()}>
-        <header>
-          <div className="pointer" onClick={() => setShowReportModal(null)}>
-            Cancel
-          </div>
-          <div className="flex-1">
-            <h3>Report post</h3>
-          </div>
-          <div />
-        </header>
-        <main className="flex flex-column align-items-start justify-content-between gap-050">
-          {done ? (
-            <p>Thank you. Your report has been submitted.</p>
-          ) : (
-            <>
-              <div className="flex flex-column align-items-start w-100 gap-050">
-                <label>Reason</label>
-                <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="w-100">
-                  <option value="">Select a category</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.category_name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="flex flex-column align-items-start w-100 gap-050">
-                <label>Additional details (optional)</label>
-                <textarea
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  rows={3}
-                  maxLength={500}
-                  className="w-100"
-                  placeholder="Describe the issue..."
-                />
-              </div>
-            </>
-          )}
-        </main>
-        {!done && (
-          <footer>
-            <button onClick={handleSubmit} disabled={!categoryId || submitting}>
-              {submitting ? 'Submitting…' : 'Submit report'}
-            </button>
-          </footer>
+      <header className={styles.reportDialog__header}>
+        <button type="button" className={styles.reportDialog__cancel} onClick={() => dialogRef.current?.close()}>
+          {done ? 'Close' : 'Cancel'}
+        </button>
+        <h3 id={`${fieldId}-title`} className={styles.reportDialog__title}>
+          Report post
+        </h3>
+      </header>
+      <main className={styles.reportDialog__body}>
+        {done ? (
+          <p>Thank you. Your report has been submitted.</p>
+        ) : (
+          <>
+            <div className={styles.reportDialog__field}>
+              <label htmlFor={`${fieldId}-category`}>Reason</label>
+              <select id={`${fieldId}-category`} value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="w-100">
+                <option value="">Select a category</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.category_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className={styles.reportDialog__field}>
+              <label htmlFor={`${fieldId}-reason`}>Additional details (optional)</label>
+              <textarea
+                id={`${fieldId}-reason`}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                rows={3}
+                maxLength={500}
+                className="w-100"
+                placeholder="Describe the issue..."
+              />
+            </div>
+          </>
         )}
-      </div>
-    </div>
+      </main>
+      {!done && (
+        <footer className={styles.reportDialog__footer}>
+          <button type="button" onClick={handleSubmit} disabled={!categoryId || submitting}>
+            {submitting ? 'Submitting…' : 'Submit report'}
+          </button>
+        </footer>
+      )}
+    </NativeDialog>
   )
 }
 
 // Compact embedded card for quote posts — `quoteOf` lives inside the post's
 // content JSON (the contract forces parentId = 0 for regular posts), so the
 // quoted post has to be fetched by id from the same network.
-const QuotedPost = ({ networkId, quoteId, quotedBy }) => {
+const QuotedPost = ({ networkId, quoteId, quotedBy, mediaPriority }) => {
   const router = useRouter()
   const { address } = useActiveWallet()
 
@@ -1296,7 +1328,16 @@ const QuotedPost = ({ networkId, quoteId, quotedBy }) => {
   return (
     <div
       className={styles.post__quoteCard}
+      // Holds author links of its own, so it cannot be an <a>; role + Enter make it reachable
+      role="link"
+      tabIndex={0}
+      aria-label="Open quoted post"
       onClick={(e) => {
+        e.stopPropagation()
+        openPost({ ...quotedPost, id: quoteId, network_id: networkId }, router)
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' || e.target !== e.currentTarget) return
         e.stopPropagation()
         openPost({ ...quotedPost, id: quoteId, network_id: networkId }, router)
       }}
@@ -1311,7 +1352,7 @@ const QuotedPost = ({ networkId, quoteId, quotedBy }) => {
       )}
       {quotedMedia.length > 0 && (
         <div className={styles.post__quoteCard__media}>
-          <MediaGallery data={quotedMedia} />
+          <MediaGallery data={quotedMedia} priority={mediaPriority} />
         </div>
       )}
       {quotedPost?.content?.nftListing && (

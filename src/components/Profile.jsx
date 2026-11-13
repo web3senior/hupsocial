@@ -26,7 +26,7 @@ import { CaretRightIcon, UsersThreeIcon } from '@phosphor-icons/react'
 import UPlogo from '@/../public/up.png'
 import styles from './Profile.module.scss'
 
-export default function Profile({ creator, createdAt, networkId, variant = 'full', size = 32, hoverCard = true, imageCard = false, fingerprint = true, linkBox = false, onNavigate, className, fallback, tag = null, community = null, showAddress = true }) {
+export default function Profile({ creator, createdAt, networkId, variant = 'full', size = 32, hoverCard = true, imageCard = false, fingerprint = true, linkBox = false, onNavigate, className, fallback, tag = null, community = null, showAddress = true, timeHref, onTimeClick }) {
   const router = useRouter()
   // `fallback` is the name and picture a post row already carries (profileFallbackFromRow):
   // the byline paints with it at once and the fetched profile replaces it
@@ -244,11 +244,18 @@ export default function Profile({ creator, createdAt, networkId, variant = 'full
             {/* Relative time is read off two clocks when the byline is server-rendered — a post
                 seconds old can say "12s" in the HTML and "14s" at hydration — so React must not
                 treat that text as a mismatch and re-render the whole boundary over it */}
-            {variant === 'full' && createdAt && (
-              <small className={styles.createdAt} suppressHydrationWarning>
-                {toRelativeTime(createdAt)}
-              </small>
-            )}
+            {/* With timeHref the time is the post's permalink, the one keyboard and screen-reader
+                route into a card that otherwise opens on a click anywhere in it */}
+            {variant === 'full' && createdAt &&
+              (timeHref ? (
+                <Link href={timeHref} prefetch={false} className={clsx(styles.createdAt, styles['createdAt--link'])} onClick={onTimeClick} suppressHydrationWarning>
+                  {toRelativeTime(createdAt)}
+                </Link>
+              ) : (
+                <small className={styles.createdAt} suppressHydrationWarning>
+                  {toRelativeTime(createdAt)}
+                </small>
+              ))}
             {/* A role in the thread at hand ("Author" on a reply from whoever started it) */}
             {tag && <small className={styles.tag}>· {tag}</small>}
           </div>
