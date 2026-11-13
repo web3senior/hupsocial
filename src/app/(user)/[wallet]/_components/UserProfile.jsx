@@ -6,7 +6,7 @@ import { isEvmAddress, isSolanaAddress, sameAddress, shortAddress } from '@/lib/
 import { useActiveWallet } from '@/hooks/useActiveWallet'
 import { useSolanaWalletStore } from '@/stores/useSolanaWalletStore'
 import { SOLANA_DEVNET_ID, solanaExplorerUrl } from '@/config/solana'
-import { useEffect, useState, useCallback, lazy, useRef } from 'react'
+import { useEffect, useState, useCallback, useMemo, lazy, useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { updateProfile, subscribeUser, unsubscribeUser, sendNotification, getPosts, recordProfileView, getUserBadges, getCountries } from '@/lib/api'
 import { ORIGIN_OPTIONS } from '@/config/originOptions'
@@ -24,7 +24,8 @@ import { initHupContract } from '@/lib/communication'
 import { toast } from '@/components/NextToast'
 import { useClientMounted } from '@/hooks/useClientMount'
 import { useFeedScrollRestore } from '@/hooks/useFeedScrollRestore'
-import { readFeedCache, saveFeedCache } from '@/db/feedCache'
+import { feedScope, readFeedCache, saveFeedCache, saveFeedState } from '@/db/feedCache'
+import { useListPosts, writeList } from '@/db/lists'
 import { PostCard } from '@/components/Post'
 import { getActiveChain } from '@/lib/communication'
 import { CommunityBadge } from '@/components/Profile'
@@ -92,24 +93,32 @@ const formatBirthday = (birthday) => {
 const POSTS_PAGE_SIZE = 20
 
 /**
- * Posts and Reposts are the same wallet-scoped feed under a different post_type filter,
- * so both tabs ride this hook. Both fetch on mount — their tab badges carry the totals,
+ * Posts, Replies and Reposts are the same wallet-scoped feed under a different post_type filter,
+ * so all three tabs ride this hook. All fetch on mount — their tab badges carry the totals,
  * so deferring one until its tab opens would leave that count blank until first click.
  *
- * Each feed snapshots itself into the session feed cache on unmount and hydrates from it on the
- * next visit, so coming back to a profile repaints the loaded pages instead of refetching page 1.
+ * Like the home feed (tabs/HomeFeedTab), the posts live as a list in the session post store, so
+ * every card renders the newest copy of its post: a save, like or delete made in a post opened
+ * on top of the profile shows here at once. On exit only the pagination state is recorded; the
+ * next visit repaints the loaded pages from the store instead of refetching page 1. (Saving local
+ * copies on exit, as this used to, wrote stale rows back over whatever the reader had just done.)
  */
 const useProfileFeed = ({ wallet, viewer, postType }) => {
   const cacheKey = `profile-${wallet}-${postType}`
+  const listScope = feedScope(cacheKey)
   // In-memory store: always empty during hydration, so cache hits only happen on client remounts.
   const [initialCache] = useState(() => readFeedCache(cacheKey, viewer ?? null))
 
-  const [posts, setPosts] = useState(() => ({ list: initialCache?.list ?? [] }))
+  // The scope whose list has been written for this viewer — by the snapshot above or a fetch.
+  // Until then the stored list may be an expired visit's or another wallet's, so none of it shows.
+  const [readyScope, setReadyScope] = useState(() => (initialCache ? listScope : null))
+  const isLoaded = readyScope === listScope
+  const storedPosts = useListPosts(listScope)
+  const posts = useMemo(() => ({ list: isLoaded ? storedPosts : [] }), [isLoaded, storedPosts])
   const [total, setTotal] = useState(initialCache?.total ?? 0)
   const [page, setPage] = useState(initialCache?.page ?? 1)
   const [hasMore, setHasMore] = useState(initialCache?.hasMore ?? false)
   const [isFetching, setIsFetching] = useState(false)
-  const [isLoaded, setIsLoaded] = useState(Boolean(initialCache))
 
   // Refs mirror the pagination state so the scroll handler never acts on a stale closure.
   const isFetchingRef = useRef(false)
@@ -127,16 +136,16 @@ const useProfileFeed = ({ wallet, viewer, postType }) => {
   }, [isFetching, hasMore, page])
 
   useEffect(() => {
-    cacheSnapshotRef.current = { list: posts.list, total, page, hasMore, loaded: isLoaded, address: viewer ?? null }
+    cacheSnapshotRef.current = { total, page, hasMore, loaded: isLoaded, address: viewer ?? null }
   })
 
   // An empty feed is cached too once its first page has answered: a profile with no reposts would
   // otherwise refetch that empty page on every visit.
   useEffect(() => {
     return () => {
-      const state = cacheSnapshotRef.current
-      if (!state?.loaded) return
-      saveFeedCache(cacheKey, state)
+      const { loaded, ...state } = cacheSnapshotRef.current ?? {}
+      if (!loaded) return
+      saveFeedState(cacheKey, state)
     }
   }, [cacheKey])
 
@@ -150,12 +159,8 @@ const useProfileFeed = ({ wallet, viewer, postType }) => {
       const response = await getPosts(nextPage, POSTS_PAGE_SIZE, null, wallet, viewer, null, null, false, postType)
 
       if (response.success && response.data.length > 0) {
-        setPosts((prev) => {
-          // Posts are keyed per network, so dedupe on the (network_id, id) tuple
-          const existingKeys = new Set(prev.list.map((p) => `${p.network_id}:${p.id}`))
-          const uniqueNewPosts = response.data.filter((p) => !existingKeys.has(`${p.network_id}:${p.id}`))
-          return { list: [...prev.list, ...uniqueNewPosts] }
-        })
+        // The store dedupes on (network_id, id) — posts are keyed per network — first copy wins
+        writeList(listScope, response.data, { mode: 'append' })
         setPage(nextPage)
       }
       setHasMore(response?.meta?.hasMore || false)
@@ -164,7 +169,7 @@ const useProfileFeed = ({ wallet, viewer, postType }) => {
     } finally {
       setIsFetching(false)
     }
-  }, [wallet, viewer, postType])
+  }, [wallet, viewer, postType, listScope])
 
   // Re-runs when the viewer connects so has_liked/has_bookmarked flags reflect their wallet.
   useEffect(() => {
@@ -176,22 +181,25 @@ const useProfileFeed = ({ wallet, viewer, postType }) => {
       .then((res) => {
         if (cancelled) return
         setTotal(res.meta?.total ?? res.meta?.count ?? 0)
-        setPosts({ list: res.data || [] })
+        writeList(listScope, res.data || [], { mode: 'replace' })
         setPage(1)
         setHasMore(res.meta?.hasMore || false)
         appliedParamsRef.current = params
+        setReadyScope(listScope)
       })
       .catch((error) => {
         console.error('Error loading posts:', error)
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoaded(true)
+        // Settle on the empty state rather than shimmer forever; appliedParamsRef stays unset,
+        // so the next visit refetches.
+        if (cancelled) return
+        writeList(listScope, [], { mode: 'replace' })
+        setReadyScope(listScope)
       })
 
     return () => {
       cancelled = true
     }
-  }, [wallet, viewer, postType])
+  }, [wallet, viewer, postType, listScope])
 
   return { posts, total, hasMore, isFetching, isLoaded, loadMore, restored: Boolean(initialCache) }
 }
@@ -227,8 +235,10 @@ export default function UserProfile({ address: routeAddress }) {
 
   const postsFeed = useProfileFeed({ wallet: profileAddress, viewer: address, postType: 'original' })
   const repostsFeed = useProfileFeed({ wallet: profileAddress, viewer: address, postType: 'repost' })
+  const repliesFeed = useProfileFeed({ wallet: profileAddress, viewer: address, postType: 'reply' })
 
-  const activeFeed = activeTab === 'posts' ? postsFeed : activeTab === 'reposts' ? repostsFeed : null
+  const FEEDS_BY_TAB = { posts: postsFeed, replies: repliesFeed, reposts: repostsFeed }
+  const activeFeed = FEEDS_BY_TAB[activeTab] ?? null
   const { snapshot, containerStyle, cardStyle } = useFeedScrollRestore({
     containerRef,
     restore: initialPageCache,
@@ -249,8 +259,9 @@ export default function UserProfile({ address: routeAddress }) {
 
   const TABS_DATA = [
     { id: 'posts', label: 'Posts', count: postsFeed.total },
-    { id: 'assets', label: 'Assets' },
+    { id: 'replies', label: 'Replies', count: repliesFeed.total },
     { id: 'reposts', label: 'Reposts', count: repostsFeed.total },
+    { id: 'assets', label: 'Assets' },
   ]
   const TabContentMap = {
     events: <></>,
@@ -259,8 +270,8 @@ export default function UserProfile({ address: routeAddress }) {
   }
   const ActiveComponent = TabContentMap[activeTab]
 
-  // Only the two post feeds paginate; the other tabs opt out of the scroll listener entirely.
-  const activeFeedLoadMore = activeTab === 'posts' ? postsFeed.loadMore : activeTab === 'reposts' ? repostsFeed.loadMore : null
+  // Only the post feeds paginate; the other tabs opt out of the scroll listener entirely.
+  const activeFeedLoadMore = activeFeed?.loadMore ?? null
 
   // Same infinite-scroll trigger as the home feed: load the next page when the
   // viewport nears the bottom of the document.
@@ -268,6 +279,8 @@ export default function UserProfile({ address: routeAddress }) {
     if (!activeFeedLoadMore) return
 
     const handleScroll = () => {
+      // Hidden under a post opened in place (PostOverlayHost): the window is scrolling the post
+      if (containerRef.current && containerRef.current.getClientRects().length === 0) return
       const { scrollTop, clientHeight, scrollHeight } = document.documentElement
       const SCROLL_THRESHOLD = 300
 
@@ -339,6 +352,12 @@ export default function UserProfile({ address: routeAddress }) {
             </div>
           )}
 
+          {activeTab === 'replies' && (
+            <div className={`${styles.tabContent} ${styles.postTab} relative`}>
+              <PostFeed feed={repliesFeed} emptyLabel={`replies`} cardStyle={cardStyle} onPostClick={handlePostClick} onPostPrefetch={handlePostPrefetch} />
+            </div>
+          )}
+
           {activeTab === 'assets' && (
             <div className={`${styles.tabContent} ${styles.assets} relative`}>
               <AssetsTab />
@@ -394,6 +413,18 @@ const PostFeed = ({ feed, emptyLabel, cardStyle, onPostClick, onPostPrefetch }) 
               onMouseEnter={() => onPostPrefetch(item.id, item.network_id)}
               onTouchStart={() => onPostPrefetch(item.id, item.network_id)}
             >
+              {item.reply_parent && (
+                <p className={styles.replyContext}>
+                  Replying to{' '}
+                  <Link
+                    href={`/${item.reply_parent.wallet_address}`}
+                    className={styles.replyContext__author}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {item.reply_parent.display_name || shortAddress(item.reply_parent.wallet_address)}
+                  </Link>
+                </p>
+              )}
               <PostCard item={item} networkName={item.network_name} actions={['like', 'comment', 'share', 'repost', 'tip', 'view', 'quote', 'bookmark']} />
               {i < feed.posts.list.length - 1 && <hr />}
             </section>

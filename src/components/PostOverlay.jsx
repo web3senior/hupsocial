@@ -3,6 +3,7 @@
 import { useEffect } from 'react'
 import PostDetails from '@/app/networks/[networkId]/[postId]/_components/PostDetails'
 import pageStyles from '@/app/networks/[networkId]/[postId]/page.module.scss'
+import { usePageTitleStore } from '@/stores/usePageTitleStore'
 
 /**
  * The post page's body, rendered client-side for a post opened in place (PostOverlayHost).
@@ -19,6 +20,22 @@ export default function PostOverlay({ entry }) {
     return () => {
       document.title = previous
     }
+  }, [])
+
+  // Same reason for the fixed header: the hidden page's PageTitle stays mounted, so its title
+  // ("Profile"…) sat over the post. A direct visit shows no header title — the post carries its
+  // own title row — so the overlay clears it and hands the page's back on close.
+  useEffect(() => {
+    const { title, subtitle, back, width } = usePageTitleStore.getState()
+    usePageTitleStore.getState().clearTitle()
+    return () => {
+      // Only a return to the page underneath gets its title back; a navigation the overlay made
+      // elsewhere is titled by that route's own PageTitle
+      if (window.location.pathname !== entry.fromPath) return
+      usePageTitleStore.getState().setTitle(title, { subtitle, back, width })
+    }
+    // Once per open: the entry is fixed for the overlay's lifetime
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   return (

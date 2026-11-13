@@ -385,6 +385,28 @@
   padding: 0;
 }
 
+// Sits above a reply's card in the Replies tab; the inline padding matches Post's 24px/16px gutter
+.replyContext {
+  margin: 0;
+  padding: 12px 24px 0;
+  color: var(--gray-500);
+  font-size: 14px;
+
+  @media (max-width: 600px) {
+    padding-inline: 16px;
+  }
+
+  &__author {
+    color: var(--network-color-primary);
+    font-weight: 500;
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
 // The Assets tab previously applied a `.balance` class that was never defined here, which put a
 // literal "undefined" in the class list. Rows carry their own chrome, so this only tightens the
 // gutter where the default 1.5em is too generous.

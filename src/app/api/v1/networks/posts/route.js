@@ -164,7 +164,12 @@ export async function GET(request) {
 
     // WHERE clause and its params are built separately from the SELECT so the same filters can
     // drive both the page query and the profile total-count query below.
-    let whereClause = ` WHERE p.is_comment IS NULL AND p.is_deleted = 0`
+    // `reply` (the profile's Replies tab) inverts the comment exclusion, matching a reply the same
+    // two ways the per-post comments route and total_comments do: is_comment, or a non-zero
+    // parent_id on a comment-typed row.
+    let whereClause = postType === 'reply'
+      ? ` WHERE (p.is_comment IS NOT NULL OR (NULLIF(p.parent_id, 0) IS NOT NULL AND p.content_type = 1)) AND p.is_deleted = 0`
+      : ` WHERE p.is_comment IS NULL AND p.is_deleted = 0`
     const whereParams = []
     const blockedAddresses = await readUserBlocks(pool, viewerAddress)
     const blockFilter = blockedFeedFilter(blockedAddresses)
@@ -381,6 +386,7 @@ export async function GET(request) {
     // newest reply, so the client renders both without per-card round trips.
     await attachRepostOriginals(postsToSend, viewerAddress)
     await attachLastComments(postsToSend, viewerAddress)
+    if (postType === 'reply') await attachReplyParents(postsToSend)
 
     return NextResponse.json({
       success: true,
@@ -421,6 +427,43 @@ function parseIPFSContent(content) {
   } catch (e) {
     return content
   }
+}
+
+/**
+ * Tags reply rows with the post they answer under `reply_parent` ({ id, wallet_address,
+ * display_name }) so the profile's Replies tab can say who each reply was to. One point-lookup
+ * query per page; the parent id resolves the way PostDetails does (parent_id, else is_comment).
+ */
+async function attachReplyParents(rows) {
+  const parentIdOf = (row) => Number(row.parent_id) || Number(row.is_comment) || null
+  const pairs = [
+    ...new Map(
+      rows
+        .filter((row) => parentIdOf(row))
+        .map((row) => [`${row.network_id}:${parentIdOf(row)}`, [parentIdOf(row), row.network_id]]),
+    ).values(),
+  ]
+  if (pairs.length === 0) return
+
+  const [parentRows] = await pool.execute(
+    `SELECT p.id, p.network_id, p.wallet_address, u.name AS display_name
+     FROM posts p
+     LEFT JOIN users u ON p.wallet_address = u.wallet_address
+     WHERE (p.id, p.network_id) IN (${pairs.map(() => '(?, ?)').join(', ')})`,
+    pairs.flat(),
+  )
+  await fulfillUniversalProfiles(parentRows, pool)
+
+  const byKey = new Map(parentRows.map((row) => [`${row.network_id}:${row.id}`, row]))
+  rows.forEach((row) => {
+    const parent = byKey.get(`${row.network_id}:${parentIdOf(row)}`)
+    if (!parent) return
+    row.reply_parent = {
+      id: parent.id,
+      wallet_address: parent.wallet_address,
+      display_name: parent.display_name ?? null,
+    }
+  })
 }
 
 /**
