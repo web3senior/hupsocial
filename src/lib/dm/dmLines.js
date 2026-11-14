@@ -7,16 +7,24 @@
  * What is sealed inside an envelope:
  *   { v, senderKey, body, gif, file: { key, iv, kind, name, mime, size, width, height, durationMs,
  *     waveform }, replyTo: { id, from: 'self'|'peer', body, gif, file: { name, image, voice } } }
+ *
+ * A reaction is a row of its own, sealed the same way, so the server cannot tell it from a message:
+ *   { v: 2, senderKey, react: { id, emoji, quote } }
+ * It is version 2 on purpose: a client from before reactions opens only version 1 and skips these
+ * rows, rather than drawing each one as an empty bubble. Removing a reaction deletes its row.
  */
 
 import { classifyChatFile, cleanFileName, voiceMetaFrom } from '@/lib/chatFiles'
-import { BODY_MAX_CHARS, isGifUrl } from '@/lib/chatRows'
+import { BODY_MAX_CHARS, REACTIONS, isGifUrl } from '@/lib/chatRows'
 import { fetchDmMedia } from '@/lib/dm/dmApi'
 import { DM_MEDIA_KEY_PATTERN } from '@/lib/dm/dmSignature'
 import { isAuthentic, openBytes, openPayload } from '@/lib/dm/dmEnvelope'
 
 export const PAYLOAD_VERSION = 1
+export const REACTION_PAYLOAD_VERSION = 2
 const QUOTE_MAX_CHARS = 160
+// What a reaction carries of the line it answers, so a list preview can say what was reacted to
+const REACTION_QUOTE_MAX_CHARS = 60
 
 // --- Attachments ---
 
@@ -133,6 +141,40 @@ export function toLine(row, payload, { room, me, peer, iv }) {
   }
 }
 
+/** A reaction payload's own fields, or null when it is not one the dock can show. */
+const reactionFrom = (payload) => {
+  const id = Number(payload?.react?.id)
+  const emoji = payload?.react?.emoji
+  if (!Number.isSafeInteger(id) || id <= 0 || !REACTIONS.includes(emoji)) return null
+  const quote = typeof payload.react.quote === 'string' ? payload.react.quote.slice(0, REACTION_QUOTE_MAX_CHARS) : ''
+  return { targetId: id, emoji, quote }
+}
+
+/**
+ * The dock's line for an opened reaction. It is never drawn as a bubble: foldReactions moves it
+ * onto the line it answers. It keeps a line's id and sender so deletes and polling treat it alike.
+ */
+export function toReactionLine(row, payload, { room, me, peer, iv }) {
+  const reaction = reactionFrom(payload)
+  if (!reaction) return null
+  return {
+    id: row.id,
+    topic: row.topic,
+    digest: row.digest,
+    iv,
+    sender: row.senderKey === room.sender.address ? me : peer,
+    kind: 'reaction',
+    reaction,
+    body: '',
+    gif: null,
+    file: null,
+    replyTo: null,
+    createdAt: row.createdAt,
+    editedAt: null,
+    payload,
+  }
+}
+
 /**
  * Opens one stored row. Null when its envelope does not open, or was not written by the key the
  * server says sent it: anyone can write into a topic, and such a row is simply not shown.
@@ -146,12 +188,62 @@ export async function openRow(row, rooms, parties) {
   try {
     const envelope = JSON.parse(row.envelope)
     const payload = await openPayload(room.contentSeed, room.topic, envelope)
-    if (!payload || payload.v !== PAYLOAD_VERSION || !isAuthentic(payload, row.senderKey)) return null
+    if (!payload || !isAuthentic(payload, row.senderKey)) return null
+    if (payload.v === REACTION_PAYLOAD_VERSION) return toReactionLine(row, payload, { room, iv: envelope.iv, ...parties })
+    if (payload.v !== PAYLOAD_VERSION) return null
     return toLine(row, payload, { room, iv: envelope.iv, ...parties })
   } catch {
     return null
   }
 }
+
+// --- Reactions ---
+
+/**
+ * Takes the reaction rows out of a conversation and hangs them on the lines they answer, in the
+ * shape the public room's chips read: [{emoji, count, mine, by}], in REACTIONS order. One person's
+ * repeats of the same emoji count once. A reaction whose line is not loaded (further up, or
+ * deleted) is simply not shown.
+ * @param {object[]} lines Every opened line, reactions included.
+ * @param {string} me The reader's wallet.
+ * @returns {object[]} The message lines, each with `reactions`.
+ */
+export function foldReactions(lines, me) {
+  const byTarget = new Map()
+  for (const line of lines) {
+    if (line.kind !== 'reaction') continue
+    const { targetId, emoji } = line.reaction
+    const emojis = byTarget.get(targetId) ?? new Map()
+    const senders = emojis.get(emoji) ?? new Set()
+    senders.add(String(line.sender).toLowerCase())
+    emojis.set(emoji, senders)
+    byTarget.set(targetId, emojis)
+  }
+  const reader = String(me).toLowerCase()
+  return lines
+    .filter((line) => line.kind !== 'reaction')
+    .map((line) => {
+      const emojis = byTarget.get(line.id)
+      if (!emojis) return line.reactions ? { ...line, reactions: [] } : line
+      const reactions = [...emojis.entries()]
+        .map(([emoji, senders]) => ({ emoji, count: senders.size, mine: senders.has(reader), by: [...senders] }))
+        .sort((a, b) => REACTIONS.indexOf(a.emoji) - REACTIONS.indexOf(b.emoji))
+      return { ...line, reactions }
+    })
+}
+
+/**
+ * The payload for a reaction.
+ * @param {object} parts
+ * @param {string} parts.senderKey The conversation key that will relay it.
+ * @param {object} parts.target The line reacted to, as the dock holds it.
+ * @param {string} parts.emoji One of REACTIONS.
+ */
+export const buildReactionPayload = ({ senderKey, target, emoji }) => ({
+  v: REACTION_PAYLOAD_VERSION,
+  senderKey,
+  react: { id: target.id, emoji, quote: lineSummary(target).slice(0, REACTION_QUOTE_MAX_CHARS) },
+})
 
 /** Opens a page of rows, a few at a time, keeping their order. */
 export async function openRows(rows, rooms, parties) {
@@ -171,6 +263,8 @@ export async function openRows(rows, rooms, parties) {
 
 /** What a line says in a quote or a list preview: its text, or a word for what it carries. */
 export const lineSummary = (line) => {
+  // A reaction is the newest line in a list preview like any other: it says what it answered
+  if (line.kind === 'reaction') return `Reacted ${line.reaction.emoji}${line.reaction.quote ? ` to "${line.reaction.quote}"` : ''}`
   if (line.body) return line.body
   if (line.gif) return 'GIF'
   if (line.file) return line.file.kind === 'voice' ? 'Voice message' : line.file.kind === 'image' ? 'Photo' : line.file.name

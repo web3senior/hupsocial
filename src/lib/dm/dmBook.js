@@ -4,7 +4,10 @@
  * opened with. Sealed in the browser and stored as one blob the server cannot read, filed under
  * an address derived from the messages key.
  *
- *   { contacts: [{ address, keys: [publicKey…], addedAt }], ignored: [address…] }
+ *   { contacts: [{ address, keys: [publicKey…], addedAt }], ignored: [address…], pinned: [address…] }
+ *
+ * `pinned` keeps chosen conversations at the top of the list, newest pin first. It lives in the
+ * sealed list so it follows the wallet to every device and the server never learns who it is.
  *
  * A contact keeps every key it has been seen with, oldest first. A peer who starts over with a
  * new passphrase publishes a new key, which opens a new room; the old room, and its history,
@@ -16,7 +19,10 @@ import { fetchDmVault, isDmConflict, saveDmVault } from '@/lib/dm/dmApi'
 import { openJson, sealJson } from '@/lib/dm/dmEnvelope'
 import { cleanPublicKey, deriveContactsKey, deriveContactsSeed, deriveRoom, deriveSavedRoom, deriveTopicSenderKey } from '@/lib/dm/dmKeys'
 
-export const EMPTY_BOOK = Object.freeze({ contacts: [], ignored: [] })
+export const EMPTY_BOOK = Object.freeze({ contacts: [], ignored: [], pinned: [] })
+
+// Telegram's cap: past a handful, a pinned section stops being the short list it is for
+export const MAX_PINNED = 5
 
 const cleanAddress = (value) => (typeof value === 'string' && /^0x[0-9a-fA-F]{40}$/.test(value) ? value.toLowerCase() : null)
 
@@ -32,7 +38,9 @@ const cleanBook = (raw) => {
     contacts.push({ address, keys, addedAt: Number(entry.addedAt) || 0 })
   }
   const ignored = [...new Set((Array.isArray(raw?.ignored) ? raw.ignored : []).map(cleanAddress).filter(Boolean))]
-  return { contacts, ignored }
+  // Only conversations still on the list can stay pinned, and never more than the cap
+  const pinned = [...new Set((Array.isArray(raw?.pinned) ? raw.pinned : []).map(cleanAddress).filter((address) => address && seen.has(address)))].slice(0, MAX_PINNED)
+  return { contacts, ignored, pinned }
 }
 
 /** @returns {Promise<{book: {contacts: object[], ignored: string[]}, version: number}>} */
@@ -78,16 +86,28 @@ export const withContact = (address, publicKey) => (book) => {
   if (!wallet) return book
   const existing = book.contacts.find((contact) => contact.address === wallet)
   const ignored = book.ignored.filter((entry) => entry !== wallet)
-  if (!existing) return { contacts: [...book.contacts, { address: wallet, keys: key ? [key] : [], addedAt: Date.now() }], ignored }
+  if (!existing) return { ...book, contacts: [...book.contacts, { address: wallet, keys: key ? [key] : [], addedAt: Date.now() }], ignored }
   if (!key || existing.keys.includes(key)) return { ...book, ignored }
-  return { contacts: book.contacts.map((contact) => (contact === existing ? { ...contact, keys: [...contact.keys, key] } : contact)), ignored }
+  return { ...book, contacts: book.contacts.map((contact) => (contact === existing ? { ...contact, keys: [...contact.keys, key] } : contact)), ignored }
 }
 
 /** Takes a conversation off the list and stops its requests from coming back. */
 export const withoutContact = (address) => (book) => {
   const wallet = cleanAddress(address)
   if (!wallet) return book
-  return { contacts: book.contacts.filter((contact) => contact.address !== wallet), ignored: [...new Set([...book.ignored, wallet])] }
+  return {
+    contacts: book.contacts.filter((contact) => contact.address !== wallet),
+    ignored: [...new Set([...book.ignored, wallet])],
+    pinned: (book.pinned ?? []).filter((entry) => entry !== wallet),
+  }
+}
+
+/** Pins a conversation to the top of the list (newest pin first), or unpins it. */
+export const withPinned = (address, on) => (book) => {
+  const wallet = cleanAddress(address)
+  if (!wallet) return book
+  const rest = (book.pinned ?? []).filter((entry) => entry !== wallet)
+  return { ...book, pinned: on ? [wallet, ...rest].slice(0, MAX_PINNED) : rest }
 }
 
 // --- Rooms ---

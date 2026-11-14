@@ -83,6 +83,68 @@
 }
 
 // One conversation in the list: a face, a name over the newest line, and when it arrived
+// One conversation in the list: the row button, with its pin toggle beside it
+.row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+
+  > .item {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__pin {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    color: var(--dock-text-muted);
+    background: none;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+    // Offered, not shouted: hidden at rest where a pointer can hover, shown on hover and focus
+    opacity: 0;
+    transition: opacity 0.15s ease, background-color 0.15s ease;
+
+    &:focus-visible {
+      opacity: 1;
+      outline: 2px solid currentColor;
+      outline-offset: 1px;
+    }
+
+    // A pinned row always shows its pin, in the dock's accent
+    &--on {
+      opacity: 1;
+      color: var(--dock-accent, var(--app-accent));
+    }
+
+    // Nothing hovers on touch, so the toggle stays in reach, quietly
+    @media (hover: none) {
+      opacity: 0.6;
+
+      &.row__pin--on {
+        opacity: 1;
+      }
+    }
+  }
+
+  @media (hover: hover) {
+    &:hover .row__pin,
+    &:focus-within .row__pin {
+      opacity: 1;
+    }
+
+    .row__pin:hover {
+      background-color: var(--dock-raised);
+    }
+  }
+}
+
 .item {
   width: 100%;
   display: flex;

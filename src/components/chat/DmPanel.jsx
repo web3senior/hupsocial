@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import clsx from 'clsx'
 import Link from 'next/link'
 import { useChainId, useConnection, useSignMessage } from 'wagmi'
-import { ArrowDownIcon, ArrowLeftIcon, BookmarkSimpleIcon, ChatCircleIcon, LockKeyIcon } from '@phosphor-icons/react'
+import { ArrowDownIcon, ArrowLeftIcon, BookmarkSimpleIcon, ChatCircleIcon, LockKeyIcon, PushPinIcon } from '@phosphor-icons/react'
 import Avatar from '@/components/ui/Avatar'
 import EmptyState from '@/components/ui/EmptyState'
 import { Spinner } from '@/components/Loading'
@@ -27,10 +27,10 @@ import {
   syncDm,
   uploadDmMedia,
 } from '@/lib/dm/dmApi'
-import { EMPTY_BOOK, loadBook, roomsFor, updateBook, withContact, withoutContact } from '@/lib/dm/dmBook'
+import { EMPTY_BOOK, MAX_PINNED, loadBook, roomsFor, updateBook, withContact, withPinned, withoutContact } from '@/lib/dm/dmBook'
 import { dropReplays, openRequest, sealBytes, sealPayload, sealRequest } from '@/lib/dm/dmEnvelope'
 import { confirmPublished, getOpenDmKey, lookupDmKey, lookupDmKeys, unlockDmKey } from '@/lib/dm/dmIdentity'
-import { buildPayload, lineSummary, openDmMedia, openRow, openRows, rememberDmMedia, saveDmFile, toLine } from '@/lib/dm/dmLines'
+import { buildPayload, buildReactionPayload, foldReactions, lineSummary, openDmMedia, openRow, openRows, rememberDmMedia, saveDmFile, toLine, toReactionLine } from '@/lib/dm/dmLines'
 import { DM_ATTACHMENT_MAX_BYTES } from '@/lib/dm/dmSignature'
 import { useChatDockStore } from '@/stores/useChatDockStore'
 import { useDmStore } from '@/stores/useDmStore'
@@ -241,9 +241,28 @@ export default function DmPanel({ active, me, parts, onConnect }) {
       }
       return { ...entry, last, unread }
     })
+    // Pinned conversations lead, newest pin first; the rest follow their newest line
+    const pinRank = (row) => {
+      const index = row.isRequest ? -1 : book.pinned.indexOf(row.address)
+      return index === -1 ? Infinity : index
+    }
     // A request is only real once its room holds something: the sender is proven by the room, not the claim
-    return rows.filter((row) => !row.isRequest || row.last).sort((a, b) => (b.last?.id ?? 0) - (a.last?.id ?? 0) || (b.addedAt ?? 0) - (a.addedAt ?? 0))
-  }, [conversations, heads, reads])
+    return rows
+      .filter((row) => !row.isRequest || row.last)
+      .map((row) => ({ ...row, pinned: pinRank(row) !== Infinity }))
+      .sort((a, b) => pinRank(a) - pinRank(b) || (b.last?.id ?? 0) - (a.last?.id ?? 0) || (b.addedAt ?? 0) - (a.addedAt ?? 0))
+  }, [conversations, heads, reads, book.pinned])
+
+  const togglePin = useCallback(
+    (address, on) => {
+      if (on && book.pinned.length >= MAX_PINNED) {
+        toast(`You can pin up to ${MAX_PINNED} conversations. Unpin one first.`)
+        return
+      }
+      changeBook(withPinned(address, on)).catch(() => toast(on ? 'Could not pin the conversation' : 'Could not unpin the conversation', 'error'))
+    },
+    [book.pinned.length, changeBook]
+  )
 
   const unreadTotal = listed.reduce((sum, row) => sum + (row.isRequest ? 1 : row.unread), 0)
   useEffect(() => {
@@ -365,14 +384,14 @@ export default function DmPanel({ active, me, parts, onConnect }) {
 
   return (
     <div className={styles.panel}>
-      <DmList me={me} rows={listed} onOpen={setPeer} />
+      <DmList me={me} rows={listed} onOpen={setPeer} onTogglePin={togglePin} />
     </div>
   )
 }
 
 // --- The list ---
 
-function DmList({ me, rows, onOpen }) {
+function DmList({ me, rows, onOpen, onTogglePin }) {
   const [query, setQuery] = useState('')
   const [suggestions, setSuggestions] = useState([])
   const typed = query.trim()
@@ -445,7 +464,7 @@ function DmList({ me, rows, onOpen }) {
           <h3 className={styles.list__heading}>Requests</h3>
           <ul className={styles.list__rows}>
             {requests.map((row) => (
-              <DmListItem key={row.address} row={row} me={me} onOpen={onOpen} />
+              <DmListItem key={row.address} row={row} me={me} onOpen={onOpen} onTogglePin={null} />
             ))}
           </ul>
         </>
@@ -454,7 +473,7 @@ function DmList({ me, rows, onOpen }) {
       {(requests.length > 0 || shown.length > 0) && chats.length > 0 && <h3 className={styles.list__heading}>Conversations</h3>}
       <ul className={styles.list__rows}>
         {chats.map((row) => (
-          <DmListItem key={row.address} row={row} me={me} onOpen={onOpen} />
+          <DmListItem key={row.address} row={row} me={me} onOpen={onOpen} onTogglePin={onTogglePin} />
         ))}
         {!hasSaved && !shown.length && (
           <li>
@@ -502,14 +521,14 @@ function usePreview(row, me) {
   return last ? previews.get(last.digest) ?? opened : null
 }
 
-function DmListItem({ row, me, onOpen }) {
+function DmListItem({ row, me, onOpen, onTogglePin }) {
   const saved = sameAddress(row.address, me)
   const { profile } = useProfile(row.address)
   const preview = usePreview(row, me)
   const name = saved ? 'Saved Messages' : profile?.name || shortAddress(row.address)
 
   return (
-    <li>
+    <li className={clsx(styles.row, row.pinned && styles['row--pinned'])}>
       <button type="button" className={styles.item} onClick={() => onOpen(row.address)}>
         {saved ? (
           <span className={clsx(styles.item__face, styles['item__face--saved'])}>
@@ -529,6 +548,20 @@ function DmListItem({ row, me, onOpen }) {
           {row.unread > 0 && <span className={dock.badge}>{row.unread > 98 ? '99+' : row.unread}</span>}
         </span>
       </button>
+      {/* Beside the row, not inside it: a button cannot hold another. A pinned row always shows its
+          pin; the others offer it on hover and focus, and always on touch, where nothing hovers. */}
+      {onTogglePin && (
+        <button
+          type="button"
+          className={clsx(styles.row__pin, row.pinned && styles['row__pin--on'])}
+          onClick={() => onTogglePin(row.address, !row.pinned)}
+          aria-pressed={row.pinned}
+          aria-label={row.pinned ? `Unpin ${name}` : `Pin ${name} to the top`}
+          title={row.pinned ? 'Unpin' : 'Pin to top'}
+        >
+          <PushPinIcon size={14} weight={row.pinned ? 'fill' : 'regular'} aria-hidden="true" />
+        </button>
+      )}
     </li>
   )
 }
@@ -894,6 +927,52 @@ function DmThread({ active, me, dmKey, peer, isSelf, peerKeys, lookupStatus, isR
     }
   }
 
+  // One emoji on one line, toggled. Adding seals a reaction row into the current room; taking it
+  // back deletes this reader's own row(s) for it. Shown at once, put back if the server refuses.
+  const react = async (id, emoji) => {
+    const target = (lines ?? []).find((entry) => entry.id === id && entry.kind !== 'reaction')
+    if (!target || !current) return
+    const own = (lines ?? []).filter(
+      (entry) => entry.kind === 'reaction' && entry.reaction.targetId === id && entry.reaction.emoji === emoji && sameAddress(entry.sender, me)
+    )
+
+    if (own.length) {
+      const ownIds = new Set(own.map((entry) => entry.id))
+      setLines((existing) => (existing ?? []).filter((entry) => !ownIds.has(entry.id)))
+      try {
+        for (const entry of own) {
+          if (typeof entry.id !== 'number') continue
+          const room = rooms.find((candidate) => candidate.topic === entry.topic)
+          if (room) await deleteDmMessage(room.sender.privKeyHex, { id: entry.id, media: [] })
+        }
+      } catch (error) {
+        setLines((existing) => mergeSorted(existing ?? [], own.filter((entry) => typeof entry.id === 'number')))
+        toast(error?.message || 'Could not remove the reaction', 'error')
+      }
+      return
+    }
+
+    const tempId = `pending-reaction-${Date.now()}-${emoji}`
+    setLines((existing) => [
+      ...(existing ?? []),
+      { id: tempId, sender: me, kind: 'reaction', reaction: { targetId: id, emoji, quote: '' }, createdAt: new Date().toISOString(), pending: true },
+    ])
+    try {
+      const payload = buildReactionPayload({ senderKey: current.sender.address, target, emoji })
+      const envelope = await sealPayload(current.contentSeed, current.topic, payload)
+      const { message: row } = await sendDmMessage(current.sender.privKeyHex, { topic: current.topic, envelope })
+      cursorRef.current = Math.max(cursorRef.current, row.id)
+      const line = toReactionLine(row, payload, { room: current, me, peer, iv: envelope.iv })
+      setLines((existing) => {
+        const rest = (existing ?? []).filter((entry) => entry.id !== tempId)
+        return line && !rest.some((entry) => entry.id === row.id) ? mergeSorted(rest, [line]) : rest
+      })
+    } catch (error) {
+      setLines((existing) => (existing ?? []).filter((entry) => entry.id !== tempId))
+      toast(error?.message || 'Could not react', 'error')
+    }
+  }
+
   const deleteOwn = async (id) => {
     const line = (lines ?? []).find((entry) => entry.id === id)
     const room = line && rooms.find((entry) => entry.topic === line.topic)
@@ -906,7 +985,8 @@ function DmThread({ active, me, dmKey, peer, isSelf, peerKeys, lookupStatus, isR
     }
   }
 
-  const shown = useMemo(() => dropReplays(lines ?? []), [lines])
+  // Reaction rows are folded onto the lines they answer; only messages are drawn
+  const shown = useMemo(() => foldReactions(dropReplays(lines ?? []), me), [lines, me])
   const name = isSelf ? 'Saved Messages' : profile?.name || shortAddress(peer)
   const waitingForKey = !current && (lookupStatus === 'loading' || lookupStatus === 'idle')
   const cannotWrite = !current && !waitingForKey
@@ -983,7 +1063,8 @@ function DmThread({ active, me, dmKey, peer, isSelf, peerKeys, lookupStatus, isR
                   onCancelEdit={() => setEditingId(null)}
                   onDeleteOwn={deleteOwn}
                   onReply={current ? setReplyTarget : null}
-                  onReact={null}
+                  // Not before the conversation can be written to, nor on a request not yet accepted
+                  onReact={current && !isRequest ? react : null}
                   onJump={jumpToLine}
                   onOpenImage={setViewed}
                 />
