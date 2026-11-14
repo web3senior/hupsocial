@@ -44,7 +44,7 @@ export default function VaultUnlockDialog() {
 
   const isV2 = request?.version === 'v2'
   const needsConfirm = isV2 && isFirstOnDevice
-  const noun = isV2 ? 'passphrase' : 'PIN'
+  const noun = 'password'
   const fieldId = useId()
 
   useEffect(
@@ -105,11 +105,11 @@ export default function VaultUnlockDialog() {
   const submit = async (event) => {
     event.preventDefault()
     if (!pin) {
-      setErrorMsg(`Enter your ${noun}.`)
+      setErrorMsg('Enter your password.')
       return
     }
     if (needsConfirm && pin !== confirmPin) {
-      setErrorMsg(`The ${noun}s do not match.`)
+      setErrorMsg('The passwords don’t match.')
       return
     }
     if (!address) {
@@ -131,10 +131,14 @@ export default function VaultUnlockDialog() {
         setConfirmPin('')
         // A session key that disagrees with a brand-new device check means the same typo twice
         setIsFirstOnDevice(isV2 && !hasDeviceCheck(address))
-        setErrorMsg(`That ${noun} does not open your vault.`)
+        setErrorMsg('Wrong password. Try again.')
         return // stay open for another attempt
       }
-      if (err?.code === 'NONDETERMINISTIC_SIGNER' || err?.code === 'PASSPHRASE_TOO_SHORT') {
+      if (err?.code === 'PASSPHRASE_TOO_SHORT') {
+        setErrorMsg('Enter your password.')
+        return
+      }
+      if (err?.code === 'NONDETERMINISTIC_SIGNER') {
         setErrorMsg(err.message)
         return
       }
@@ -156,13 +160,13 @@ export default function VaultUnlockDialog() {
 
   // A first setup also waits for the owner to say the passphrase is saved: nothing can recover it
   const ready = pin.length > 0 && (!needsConfirm || (confirmPin.length > 0 && hasSavedPassphrase))
-  const title = isV2 ? (needsConfirm ? 'Set up your Key Vault' : 'Unlock your Key Vault') : 'Unlock your vault'
+  const title = needsConfirm ? 'Create a password' : 'Enter your password'
 
   return (
     <NativeDialog
       ref={dialogRef}
       className={styles.vaultUnlock}
-      aria-label={isV2 ? 'Unlock Key Vault' : 'Unlock original vault'}
+      aria-label={title}
       onClick={(e) => e.stopPropagation()}
       onCancel={(e) => {
         // Esc is a cancel, not a dismissal — the caller is awaiting an answer either way
@@ -179,7 +183,7 @@ export default function VaultUnlockDialog() {
           <div className={styles.vaultUnlock__heading}>
             <h3 className={styles.vaultUnlock__title}>{title}</h3>
             <p className={styles.vaultUnlock__subtitle}>
-              {request?.reason ? <strong>{request.reason}</strong> : 'This action'} needs your {isV2 ? 'Key Vault' : 'vault'}
+              {request?.reason ? <strong>{request.reason}</strong> : 'This action'} needs your password
             </p>
           </div>
           <button type="button" onClick={cancel} disabled={isBusy} aria-label="Cancel" className={styles.vaultUnlock__close}>
@@ -189,7 +193,7 @@ export default function VaultUnlockDialog() {
 
         <div className={styles.vaultUnlock__field}>
           <label htmlFor={fieldId} className={styles.vaultUnlock__label}>
-            {isV2 ? (needsConfirm ? 'Choose a passphrase' : 'Passphrase') : 'Vault PIN'}
+            {needsConfirm ? 'New password' : 'Password'}
           </label>
           <div className={styles.vaultUnlock__control}>
             <input
@@ -198,7 +202,7 @@ export default function VaultUnlockDialog() {
               type={isRevealed ? 'text' : 'password'}
               autoComplete="off"
               spellCheck={false}
-              placeholder={isV2 ? 'Any PIN or phrase you like' : 'Enter your PIN'}
+              placeholder="Password"
               value={pin}
               onChange={(e) => {
                 setPin(e.target.value)
@@ -224,8 +228,8 @@ export default function VaultUnlockDialog() {
               type={isRevealed ? 'text' : 'password'}
               autoComplete="off"
               spellCheck={false}
-              aria-label="Confirm passphrase"
-              placeholder="Type it again"
+              aria-label="Repeat password"
+              placeholder="Repeat password"
               value={confirmPin}
               onChange={(e) => {
                 setConfirmPin(e.target.value)
@@ -236,8 +240,8 @@ export default function VaultUnlockDialog() {
           )}
           <p className={styles.vaultUnlock__hint}>
             {needsConfirm
-              ? 'First time on this device, so your wallet asks for the same signature twice. It cannot move funds.'
-              : 'You’ll confirm one signature in your wallet. It cannot move funds, and this tab stays unlocked.'}
+              ? 'Your wallet will ask you to sign twice. It’s free and can’t move your money.'
+              : 'Your wallet will ask you to sign once. It’s free and can’t move your money.'}
           </p>
         </div>
 
@@ -245,11 +249,11 @@ export default function VaultUnlockDialog() {
           <div className={styles.vaultUnlock__warning} role="note">
             <WarningIcon size={18} weight="fill" aria-hidden="true" />
             <div>
-              <strong>We can&rsquo;t recover a lost passphrase.</strong> Hup never stores it, so nobody can reset it. Lose it and your
-              agents, their wallets and anything they hold are gone for good.
+              <strong>Save this password.</strong> We don&rsquo;t keep a copy, so we can&rsquo;t reset it. If you lose it, your agents
+              and the money in their wallets are lost.
               <label className={styles.vaultUnlock__ack}>
                 <input type="checkbox" checked={hasSavedPassphrase} onChange={(e) => setHasSavedPassphrase(e.target.checked)} disabled={isBusy} />
-                I&rsquo;ve saved my passphrase somewhere safe
+                I saved my password
               </label>
             </div>
           </div>
@@ -266,7 +270,7 @@ export default function VaultUnlockDialog() {
             Cancel
           </button>
           <button type="submit" disabled={isBusy || !ready} className={styles.vaultUnlock__unlock}>
-            {isBusy ? 'Check your wallet…' : needsConfirm ? 'Set up' : 'Unlock'}
+            {isBusy ? 'Check your wallet…' : needsConfirm ? 'Create' : 'Continue'}
           </button>
         </div>
       </form>
