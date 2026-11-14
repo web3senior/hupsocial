@@ -87,7 +87,7 @@ export const NAV_ITEMS_SCHEMA = [
 ].filter((item) => !HIDDEN_NAV.has(item.id))
 
 export const MORE_NAV_ITEMS_SCHEMA = [
-
+  { id: 'token', name: '$HUP', path: '/token', icon: CoinVerticalIcon },
   { id: 'achievements', name: 'Achievements', path: '/achievements', icon: MedalIcon },
   { id: 'live', name: 'Live', path: '/live', icon: BroadcastIcon },
   { id: 'polls', name: 'Polls', path: '/polls', icon: ListChecksIcon },
