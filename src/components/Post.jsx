@@ -63,7 +63,6 @@ import DropCard from './DropCard'
 import PredictCard from './PredictCard'
 import PollCard from './PollCard'
 import ProposalEmbed from './ProposalEmbed'
-import StockBasketCard from './StockBasketCard'
 import FundCard from './FundCard'
 import TaskCard from './TaskCard'
 import SealedSubmission from './SealedSubmission'
@@ -442,7 +441,6 @@ export default function Post({ item, showContent, actions, chainId, hasCommentBe
 
               {displayItem?.content?.poll && <PollCard pollRef={displayItem.content.poll} />}
               {displayItem?.content?.proposal && <ProposalEmbed proposalRef={displayItem.content.proposal} />}
-              {displayItem?.content?.stockBasket && <StockBasketCard basketRef={displayItem.content.stockBasket} />}
               {displayItem?.content?.hupFund && <FundCard fundRef={displayItem.content.hupFund} />}
               {displayItem?.content?.hupTask && (
                 <TaskCard
@@ -1386,7 +1384,6 @@ const QuotedPost = ({ networkId, quoteId, quotedBy, mediaPriority }) => {
           onchain tally either way, so nothing is gained by making the reader open the post */}
       {quotedPost?.content?.poll && <PollCard pollRef={quotedPost.content.poll} />}
       {quotedPost?.content?.proposal && <ProposalEmbed proposalRef={quotedPost.content.proposal} />}
-      {quotedPost?.content?.stockBasket && <StockBasketCard basketRef={quotedPost.content.stockBasket} />}
       {quotedPost?.content?.hupFund && <FundCard fundRef={quotedPost.content.hupFund} />}
       {quotedPost?.content?.hupTask && (
         <TaskCard taskRef={quotedPost.content.hupTask} networkId={networkId} postId={quotedPost.id} author={quotedPost.wallet_address} />
