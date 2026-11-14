@@ -22,6 +22,20 @@ import styles from './TipModal.module.scss'
 // Dollar presets when the token has a market price, plain token amounts when it doesn't
 const TIP_PRESETS = [1, 2, 5, 10]
 
+// The slider runs on a log scale: a tip between $0.50 and $5 gets as much travel as one between
+// $10 and $100, so small amounts stay pickable instead of all crowding the left edge
+const SLIDER_STEPS = 1000
+const USD_SLIDER_RANGE = [0.5, 100]
+// A token with no market price has no dollar anchor — its slider just spans plain units
+const UNPRICED_SLIDER_RANGE = [1, 1000]
+const toSliderPosition = (value, [min, max]) => {
+  if (!(value > 0)) return 0
+  const position = Math.round((Math.log(value / min) / Math.log(max / min)) * SLIDER_STEPS)
+  return Math.min(SLIDER_STEPS, Math.max(0, position))
+}
+// Two significant digits keep the dragged value readable — "$14", "$0.75", "0.0026 ETH"
+const fromSliderPosition = (position, [min, max]) => Number((min * (max / min) ** (position / SLIDER_STEPS)).toPrecision(2))
+
 const compactNumber = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
 // The amount the way the button and the toast both say it — "5 LYX", "0.25 G$". A dollar tip in
 // a pricey coin lands far below 1, where fixed fraction digits would round it to 0, so small
@@ -300,6 +314,13 @@ const TipModal = ({ item, setShowTipModal }) => {
     if (isWrongChain) await switchChain.mutateAsync({ chainId })
   }
 
+  // Dollars when shown in dollars; in token units the same $0.50–$100 band converted at the
+  // live price, so flipping the unit doesn't move the thumb
+  const sliderRange = isUsd ? USD_SLIDER_RANGE : hasPrice ? USD_SLIDER_RANGE.map((usd) => usd / price) : UNPRICED_SLIDER_RANGE
+  const sliderPosition = toSliderPosition(isValidInput ? inputNumber : 0, sliderRange)
+  const formatSliderBound = (value) => (isUsd ? usdNumber.format(value) : `${formatAmount(value)} ${symbol}`)
+  const handleSlide = (position) => handleChangeAmount(decimalString.format(fromSliderPosition(position, sliderRange)))
+
   const amountLabel = `${formatAmount(parsedAmount)} ${symbol}`
   const sendLabel = isUsd && usdValue !== null ? `${usdNumber.format(usdValue)} (${amountLabel})` : amountLabel
 
@@ -315,7 +336,8 @@ const TipModal = ({ item, setShowTipModal }) => {
     if (!hasPrice) return
     if (isUsd) {
       setUnit('token')
-      setAmountInput(isValidAmount ? decimalString.format(parsedAmount) : '')
+      // Four significant digits — "0.0002673", not the 8-digit conversion artefact
+      setAmountInput(isValidAmount ? decimalString.format(Number(parsedAmount.toPrecision(4))) : '')
     } else {
       setUnit('usd')
       setAmountInput(usdValue !== null ? String(Number(usdValue.toFixed(2))) : '')
@@ -435,7 +457,7 @@ const TipModal = ({ item, setShowTipModal }) => {
         <div className={styles.tipModal__recipient}>
           <Profile variant="fullWithoutTime" creator={creator} networkId={item.network_id} />
           <p className={styles.tipModal__recipientNote}>
-            {isSelf ? `This is your own post` : `Your tip goes directly to the creator's wallet`}
+            {isSelf ? `This is your own post` : `Goes straight to the creator's wallet`}
           </p>
         </div>
 
@@ -506,9 +528,18 @@ const TipModal = ({ item, setShowTipModal }) => {
           </div>
         )}
 
-        <div className={styles.tipModal__field}>
-          <label htmlFor="tipModalAmount">Amount</label>
-          <div className={styles.tipModal__amount}>
+        <div className={styles.tipModal__amountBlock}>
+          <label htmlFor="tipModalAmount" className={styles.tipModal__amountLabel}>
+            Amount
+          </label>
+          <div
+            className={clsx(
+              styles.tipModal__amount,
+              // Step the figure down as it grows so a long token amount still fits the panel
+              shownInput.length > 6 && styles['tipModal__amount--long'],
+              shownInput.length > 9 && styles['tipModal__amount--xlong']
+            )}
+          >
             {isUsd && <span className={styles.tipModal__amountCurrency}>$</span>}
             <input
               type="number"
@@ -520,6 +551,8 @@ const TipModal = ({ item, setShowTipModal }) => {
               onChange={(e) => handleChangeAmount(e.target.value)}
               placeholder="0"
               disabled={isBusy}
+              // Sized to its digits so the figure and its unit stay centred together
+              style={{ width: `${Math.max(shownInput.length, 1) + 0.25}ch` }}
             />
             {!isUsd && <span className={styles.tipModal__amountSymbol}>{symbol}</span>}
           </div>
@@ -540,10 +573,29 @@ const TipModal = ({ item, setShowTipModal }) => {
             {hasPrice && (
               <button type="button" className={styles.tipModal__unitToggle} onClick={handleToggleUnit} disabled={isBusy}>
                 <ArrowsDownUpIcon size={14} />
-                {isUsd ? `Enter in ${symbol}` : 'Enter in USD'}
+                {isUsd ? symbol : 'USD'}
               </button>
             )}
           </div>
+
+          <div className={styles.tipModal__slider}>
+            <input
+              type="range"
+              aria-label="Tip amount"
+              min={0}
+              max={SLIDER_STEPS}
+              step={1}
+              value={sliderPosition}
+              onChange={(e) => handleSlide(Number(e.target.value))}
+              disabled={isBusy}
+              style={{ '--fill': `${(sliderPosition / SLIDER_STEPS) * 100}%` }}
+            />
+            <div className={styles.tipModal__sliderBounds}>
+              <span>{formatSliderBound(sliderRange[0])}</span>
+              <span>{formatSliderBound(sliderRange[1])}</span>
+            </div>
+          </div>
+
           <div className={styles.tipModal__presets}>
             {TIP_PRESETS.map((preset) => (
               <button
