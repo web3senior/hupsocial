@@ -14,14 +14,12 @@ import { unlockMaster, getCachedMasterHex, clearMasterSecret } from '@/lib/secur
 import {
   clearMasterV2,
   forgetDeviceCheck,
-  generatePassphrase,
   getCachedMasterV2,
   hasDeviceCheck,
   hasLegacyWrap,
   unlockMasterV2,
   wrapLegacyMaster,
 } from '@/lib/keyVaultV2'
-import { PASSPHRASE_MIN_LENGTH, passphraseProblem } from '@/lib/keyDerivationV2.mjs'
 import {
   deriveIdentityFromCachedMaster,
   cacheUnlockedIdentity,
@@ -49,13 +47,12 @@ export default function SecurityVault() {
   const [errorMsg, setErrorMsg] = useState('')
 
   // Key Vault v2 — agents and the in-app wallet. Kept apart from the v1 form below it so the two
-  // rules (a 6-character PIN vs a 12-character screened passphrase) never share an input.
+  // secrets never share an input. Either can be any length: a short PIN or a long phrase.
   const { signTypedDataAsync } = useSignTypedData()
   const [isV2Unlocked, setIsV2Unlocked] = useState(false)
   const [isV2FirstOnDevice, setIsV2FirstOnDevice] = useState(false)
   const [v2Pin, setV2Pin] = useState('')
   const [v2ConfirmPin, setV2ConfirmPin] = useState('')
-  const [shownPassphrase, setShownPassphrase] = useState('')
   // A first setup waits for the owner to say the passphrase is saved: nothing can recover it
   const [hasSavedV2, setHasSavedV2] = useState(false)
   const [isV2Working, setIsV2Working] = useState(false)
@@ -87,13 +84,10 @@ export default function SecurityVault() {
     setIsUnlocked(true)
   }
 
-  // Only a new passphrase is screened: one already in use must keep opening its keys
-  const v2Weakness = isV2FirstOnDevice && v2Pin.length > 0 ? passphraseProblem(v2Pin) : null
-
   const handleUnlockV2 = async () => {
     if (!address) return
-    if (v2Pin.length < PASSPHRASE_MIN_LENGTH || v2Weakness) {
-      setV2Message(v2Weakness || `Your passphrase is at least ${PASSPHRASE_MIN_LENGTH} characters.`)
+    if (!v2Pin) {
+      setV2Message('Enter your passphrase.')
       return
     }
     if (isV2FirstOnDevice && v2Pin !== v2ConfirmPin) {
@@ -112,19 +106,11 @@ export default function SecurityVault() {
       setIsV2FirstOnDevice(false)
       setV2Pin('')
       setV2ConfirmPin('')
-      setShownPassphrase('')
     } catch (err) {
       if (err?.code !== 4001 && err?.name !== 'UserRejectedRequestError') setV2Message(err.shortMessage || err.message)
     } finally {
       setIsV2Working(false)
     }
-  }
-
-  const suggestPassphrase = () => {
-    const generated = generatePassphrase()
-    setV2Pin(generated)
-    setV2ConfirmPin('')
-    setShownPassphrase(generated)
   }
 
   // Nothing to reset anywhere: forgetting this device's check is all "start over" can mean
@@ -165,8 +151,8 @@ export default function SecurityVault() {
 
   const handleUnlock = async () => {
     if (!address) return
-    if (pin.length < 6) {
-      setErrorMsg('PIN must be at least 6 characters.')
+    if (!pin) {
+      setErrorMsg('Enter your PIN.')
       return
     }
     if (pin !== confirmPin) {
@@ -264,12 +250,9 @@ export default function SecurityVault() {
               <input
                 type={showPlainPin ? 'text' : 'password'}
                 className={styles.vault__input}
-                placeholder={`Key Vault passphrase (min ${PASSPHRASE_MIN_LENGTH} characters)`}
+                placeholder="Key Vault passphrase (any PIN or phrase)"
                 value={v2Pin}
-                onChange={(e) => {
-                  setV2Pin(e.target.value)
-                  setShownPassphrase('')
-                }}
+                onChange={(e) => setV2Pin(e.target.value)}
               />
               {isV2FirstOnDevice && (
                 <input
@@ -280,12 +263,6 @@ export default function SecurityVault() {
                   onChange={(e) => setV2ConfirmPin(e.target.value)}
                 />
               )}
-              {shownPassphrase && (
-                <p className={styles.vault__hint}>
-                  <code>{shownPassphrase}</code> Write it down somewhere safe, then type it again to confirm.
-                </p>
-              )}
-              {v2Weakness && <p className={styles.vault__hint}>{v2Weakness}</p>}
               {isV2FirstOnDevice && (
                 <label className={styles.vault__ack}>
                   <input type="checkbox" checked={hasSavedV2} onChange={(e) => setHasSavedV2(e.target.checked)} disabled={isV2Working} />
@@ -293,11 +270,7 @@ export default function SecurityVault() {
                 </label>
               )}
               <div className={styles.vault__formActions}>
-                {isV2FirstOnDevice ? (
-                  <button type="button" className={styles.vault__linkBtn} onClick={suggestPassphrase} disabled={isV2Working}>
-                    Generate one
-                  </button>
-                ) : (
+                {!isV2FirstOnDevice && (
                   <button type="button" className={styles.vault__linkBtn} onClick={() => setIsConfirmingReset(true)} disabled={isV2Working}>
                     Forgot passphrase?
                   </button>
@@ -306,7 +279,7 @@ export default function SecurityVault() {
                   type="button"
                   className={styles.vault__primaryBtn}
                   onClick={handleUnlockV2}
-                  disabled={isV2Working || v2Pin.length < PASSPHRASE_MIN_LENGTH || Boolean(v2Weakness) || (isV2FirstOnDevice && !hasSavedV2)}
+                  disabled={isV2Working || !v2Pin || (isV2FirstOnDevice && !hasSavedV2)}
                 >
                   {isV2Working ? 'Check your wallet…' : 'Unlock'}
                 </button>
@@ -350,7 +323,7 @@ export default function SecurityVault() {
           <input
             type={showPlainPin ? 'text' : 'password'}
             className={styles.vault__input}
-            placeholder="Security PIN (min 6 characters)"
+            placeholder="Security PIN (any length)"
             value={pin}
             onChange={(e) => setPin(e.target.value)}
           />
@@ -369,7 +342,7 @@ export default function SecurityVault() {
               type="button"
               className={styles.vault__primaryBtn}
               onClick={handleUnlock}
-              disabled={isWorking || pin.length < 6}
+              disabled={isWorking || !pin}
             >
               {isWorking ? 'Waiting for signature...' : 'Activate / Unlock'}
             </button>

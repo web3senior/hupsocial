@@ -8,7 +8,6 @@ import {
   keyDerivationTypedData,
   masterToHex,
   normalizeSignature,
-  passphraseProblem,
   passphraseVerifierV2,
 } from './keyDerivationV2.mjs'
 
@@ -54,17 +53,10 @@ test('a passphrase composed differently is the same passphrase', async () => {
   assert.equal(composed, decomposed)
 })
 
-test('short passphrases are refused at derivation', async () => {
-  await assert.rejects(deriveMasterV2({ signature: SIGNATURE, passphrase: '12345678901' }), /at least 12/)
-})
-
-test('the strength screen turns away the first guesses an attacker tries', () => {
-  for (const weak of ['short', '123456789012', 'abcdefghijklmnop', 'aaaaaaaaaaaaaa', 'abcabcabcabc', 'password1234', 'sunshinelove']) {
-    assert.ok(passphraseProblem(weak), `${weak} should be refused`)
-  }
-  for (const strong of [PASSPHRASE, 'Tr0ub4dor&3xyz', 'abandon-ability-able-about-above-absent']) {
-    assert.equal(passphraseProblem(strong), null, `${strong} should pass`)
-  }
+test('only an empty passphrase is refused at derivation', async () => {
+  await assert.rejects(deriveMasterV2({ signature: SIGNATURE, passphrase: '' }), /Enter a passphrase/)
+  const pin = masterToHex(await deriveMasterV2({ signature: SIGNATURE, passphrase: '1234' }))
+  assert.match(pin, /^[0-9a-f]{64}$/)
 })
 
 test('each label gets its own key, and the verifier is none of them', async () => {

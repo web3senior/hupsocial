@@ -14,7 +14,6 @@
  */
 
 import { hexToBytes } from '@noble/hashes/utils.js'
-import { wordlists } from 'ethers'
 import { hashTypedData } from 'viem'
 import {
   deriveChildV2,
@@ -164,7 +163,7 @@ export const unlockMasterV2 = async ({ address, passphrase, signTypedDataAsync, 
   if (cached) return { masterHex: cached, firstOnDevice: false }
 
   if (typeof passphrase !== 'string' || passphrase.normalize('NFKC').length < PASSPHRASE_MIN_LENGTH) {
-    throw codedError(`Your passphrase is at least ${PASSPHRASE_MIN_LENGTH} characters`, 'PASSPHRASE_TOO_SHORT')
+    throw codedError('Enter your passphrase', 'PASSPHRASE_TOO_SHORT')
   }
 
   const storedCheck = readLocal(checkStorageKey(address))
@@ -205,21 +204,6 @@ export const ensureMasterV2 = async (context = {}) => {
   const opened = getCachedMasterV2()
   if (!opened) throw codedError('Key Vault is still locked', 'VAULT_LOCKED')
   return opened
-}
-
-// --- Passphrase ---
-
-const GENERATED_WORDS = 6
-
-/**
- * Six random words from the BIP-39 English list: 66 bits, far past what offline guessing reaches,
- * and still something a person can write down or remember.
- */
-export const generatePassphrase = () => {
-  const list = wordlists.en
-  const picks = crypto.getRandomValues(new Uint16Array(GENERATED_WORDS))
-  // 2048 words divide 65536 evenly, so the modulo carries no bias
-  return Array.from(picks, (value) => list.getWord(value % 2048)).join('-')
 }
 
 // --- Derived keys ---

@@ -57,8 +57,8 @@ const MiniAppVaultUnlockDialog = forwardRef(function MiniAppVaultUnlockDialog(pr
 
   const submit = async (event) => {
     event.preventDefault()
-    if (!request || pin.length < 6) {
-      setErrorMsg('PIN is at least 6 characters.')
+    if (!request || !pin) {
+      setErrorMsg('Enter your PIN.')
       return
     }
 
@@ -123,7 +123,7 @@ const MiniAppVaultUnlockDialog = forwardRef(function MiniAppVaultUnlockDialog(pr
           <button type="button" onClick={cancel} disabled={isBusy} className={styles.vaultDialog__cancel}>
             Cancel
           </button>
-          <button type="submit" disabled={isBusy || pin.length < 6} className={styles.vaultDialog__unlock}>
+          <button type="submit" disabled={isBusy || !pin} className={styles.vaultDialog__unlock}>
             {isBusy ? 'Check your wallet…' : 'Unlock'}
           </button>
         </div>

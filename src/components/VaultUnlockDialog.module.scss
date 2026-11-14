@@ -1,42 +1,77 @@
 /* Chrome for the NativeDialog root — the primitive only supplies centering + animation */
 .vaultUnlock {
-  padding: var(--native-popover-padding);
+  padding: 1.25rem;
   border: 1px solid var(--border);
-  border-radius: var(--global-border-radius);
+  border-radius: calc(var(--global-border-radius) * 1.5);
   background: var(--surface);
-  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16);
+  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.18);
 
   &__body {
     display: flex;
     flex-direction: column;
-    gap: 0.85rem;
-    width: min(400px, calc(100vw - 6px - 2em - 2px - 2 * var(--native-popover-padding, 1rem)));
+    gap: 1rem;
+    width: min(380px, calc(100vw - 2rem - 2.5rem - 2px));
     cursor: default;
   }
 
   &__header {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
 
-    h3 {
-      display: flex;
-      align-items: center;
-      gap: 0.4rem;
-      font-size: var(--font-size-16, 1rem);
-      margin: 0;
+  &__badge {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--primary, #0d6efd) 12%, transparent);
+    color: var(--primary, #0d6efd);
+  }
+
+  &__heading {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: var(--font-size-16, 1rem);
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  &__subtitle {
+    margin: 0.15rem 0 0;
+    font-size: var(--font-size-12);
+    line-height: 1.4;
+    color: var(--text-muted, #888);
+
+    strong {
+      font-weight: 600;
+      color: var(--color);
     }
   }
 
   &__close {
     all: unset;
+    flex: none;
     cursor: pointer;
     display: flex;
-    padding: 0.25rem;
+    padding: 0.35rem;
+    margin: -0.25rem -0.25rem 0 0;
     border-radius: 50%;
+    color: var(--text-muted, #888);
 
-    &:hover {
+    &:hover:not(:disabled) {
       background-color: var(--surface-muted);
+      color: var(--color);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--primary, #0d6efd);
     }
 
     &:disabled {
@@ -45,34 +80,96 @@
     }
   }
 
-  &__reason {
-    margin: 0;
-    font-size: var(--font-size-12);
-    color: var(--text-muted, #888);
-
-    strong {
-      color: var(--color);
-    }
+  &__field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
   }
 
-  &__pin {
-    padding: 0.6rem 0.75rem;
+  &__label {
+    font-size: var(--font-size-12);
+    font-weight: 600;
+  }
+
+  &__control {
+    position: relative;
+    display: flex;
+  }
+
+  &__input {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0 0.85rem;
     border: 1px solid var(--border);
     border-radius: var(--global-border-radius);
     background: var(--surface-muted);
     color: inherit;
     font-family: inherit;
-    font-size: var(--font-size-14, 0.875rem);
-    letter-spacing: 0.2em;
+    font-size: var(--font-size-16, 1rem); // 16px keeps iOS from zooming in on focus
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+
+    &::placeholder {
+      color: var(--text-muted, #888);
+      opacity: 0.8;
+    }
 
     &:focus {
-      outline: 2px solid var(--primary, #0d6efd);
-      outline-offset: -1px;
+      outline: none;
+      border-color: var(--primary, #0d6efd);
+      background: var(--surface);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary, #0d6efd) 20%, transparent);
+    }
+
+    &:disabled {
+      opacity: 0.6;
+    }
+
+    &--invalid,
+    &--invalid:focus {
+      border-color: var(--danger-600, #dc2626);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger-600, #dc2626) 15%, transparent);
     }
   }
 
-  &__error {
+  &__control &__input {
+    padding-right: 2.75rem;
+  }
+
+  &__reveal {
+    all: unset;
+    position: absolute;
+    top: 50%;
+    right: 0.4rem;
+    translate: 0 -50%;
+    display: flex;
+    padding: 0.4rem;
+    border-radius: 50%;
+    color: var(--text-muted, #888);
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      color: var(--color);
+      background-color: var(--surface-muted);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--primary, #0d6efd);
+    }
+
+    &:disabled {
+      cursor: not-allowed;
+    }
+  }
+
+  &__hint {
     margin: 0;
+    font-size: var(--font-size-12);
+    line-height: 1.45;
+    color: var(--text-muted, #888);
+  }
+
+  &__error {
+    margin: -0.25rem 0 0;
     font-size: var(--font-size-12);
     color: var(--danger-600, #dc2626);
   }
@@ -112,64 +209,31 @@
     }
   }
 
-  &__hint {
-    margin: 0;
-    font-size: var(--font-size-12);
-    color: var(--text-muted, #888);
-  }
-
-  &__generate {
-    all: unset;
-    align-self: flex-start;
-    cursor: pointer;
-    font-size: var(--font-size-12);
-    color: var(--primary, #0d6efd);
-
-    &:hover:not(:disabled) {
-      text-decoration: underline;
-    }
-
-    &:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-  }
-
-  &__generated {
-    margin: 0;
-    font-size: var(--font-size-12);
-    color: var(--text-muted, #888);
-
-    code {
-      display: block;
-      margin-bottom: 0.3rem;
-      padding: 0.5rem 0.6rem;
-      border-radius: var(--global-border-radius);
-      background: var(--surface-muted);
-      color: var(--color);
-      font-size: var(--font-size-14, 0.875rem);
-      word-break: break-word;
-      user-select: all;
-    }
-  }
-
   &__actions {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
     gap: 0.6rem;
+    margin-top: 0.25rem;
   }
 
   &__cancel,
   &__unlock {
+    min-height: 2.75rem;
     border-radius: var(--global-border-radius);
-    padding: 0.6rem 1rem;
+    padding: 0 1rem;
     font-size: var(--font-size-14, 0.875rem);
-    font-weight: 500;
+    font-weight: 600;
     font-family: inherit;
     cursor: pointer;
+    transition: background-color 0.15s ease, opacity 0.15s ease;
+
+    &:focus-visible {
+      outline: 2px solid var(--primary, #0d6efd);
+      outline-offset: 2px;
+    }
 
     &:disabled {
-      opacity: 0.6;
+      opacity: 0.5;
       cursor: not-allowed;
     }
   }

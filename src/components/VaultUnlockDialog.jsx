@@ -1,18 +1,16 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useConnection, useSignMessage, useSignTypedData } from 'wagmi'
-import { KeyIcon, WarningIcon, XIcon } from '@phosphor-icons/react'
+import clsx from 'clsx'
+import { EyeIcon, EyeSlashIcon, LockKeyIcon, WarningIcon, XIcon } from '@phosphor-icons/react'
 import NativeDialog from '@/components/ui/NativeDialog'
 import { getBurnerVersion, unlockBurnerFromCachedMasters } from '@/lib/burnerSession'
 import { clearMasterSecret, unlockMaster } from '@/lib/securityVault'
-import { generatePassphrase, hasDeviceCheck, rejectMasterV2, unlockMasterV2 } from '@/lib/keyVaultV2'
+import { hasDeviceCheck, rejectMasterV2, unlockMasterV2 } from '@/lib/keyVaultV2'
 import { describeWalletError, isUnauthorizedAccount } from '@/lib/walletErrors'
-import { PASSPHRASE_MIN_LENGTH, passphraseProblem } from '@/lib/keyDerivationV2.mjs'
 import { setVaultUnlockHandler } from '@/lib/vaultUnlockBus'
 import styles from './VaultUnlockDialog.module.scss'
-
-const PIN_MIN_LENGTH_V1 = 6
 
 /**
  * The app-wide vault unlock, mounted once in the shell and reached through the same
@@ -23,7 +21,7 @@ const PIN_MIN_LENGTH_V1 = 6
  * Two modes, picked per request:
  *   v2  Key Vault v2: a passphrase plus the fixed key signature, nothing stored by Hup. Asked for
  *       when the caller says so, or when the session key is v2. A device that has not seen this
- *       wallet's passphrase asks for it twice, and screens a new one for strength.
+ *       wallet's passphrase asks for it twice. Any length goes: a short PIN or a long sentence.
  *   v1  the original vault: the PIN plus one signature, for session keys not yet upgraded.
  * A wrong PIN or passphrase keeps the dialog open for another try; the bad master is dropped
  * first, or every later vault feature in this tab would quietly use it.
@@ -41,13 +39,13 @@ export default function VaultUnlockDialog() {
   const [isFirstOnDevice, setIsFirstOnDevice] = useState(false)
   const [isBusy, setIsBusy] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
-  const [shownPassphrase, setShownPassphrase] = useState('')
+  const [isRevealed, setIsRevealed] = useState(false)
   const [hasSavedPassphrase, setHasSavedPassphrase] = useState(false)
 
   const isV2 = request?.version === 'v2'
-  const minLength = isV2 ? PASSPHRASE_MIN_LENGTH : PIN_MIN_LENGTH_V1
   const needsConfirm = isV2 && isFirstOnDevice
   const noun = isV2 ? 'passphrase' : 'PIN'
+  const fieldId = useId()
 
   useEffect(
     () =>
@@ -63,7 +61,7 @@ export default function VaultUnlockDialog() {
             // First use on this device asks twice: a typo would silently open different keys
             setIsFirstOnDevice(version === 'v2' && !hasDeviceCheck(address))
             setErrorMsg('')
-            setShownPassphrase('')
+            setIsRevealed(false)
             setHasSavedPassphrase(false)
             setIsBusy(false)
             dialogRef.current?.open()
@@ -106,8 +104,8 @@ export default function VaultUnlockDialog() {
 
   const submit = async (event) => {
     event.preventDefault()
-    if (pin.length < minLength) {
-      setErrorMsg(`Your ${noun} is at least ${minLength} characters.`)
+    if (!pin) {
+      setErrorMsg(`Enter your ${noun}.`)
       return
     }
     if (needsConfirm && pin !== confirmPin) {
@@ -156,17 +154,9 @@ export default function VaultUnlockDialog() {
     }
   }
 
-  // Only a new passphrase is screened: one already in use must keep opening its keys
-  const weakness = needsConfirm && pin.length > 0 ? passphraseProblem(pin) : null
   // A first setup also waits for the owner to say the passphrase is saved: nothing can recover it
-  const ready = pin.length >= minLength && !weakness && (!needsConfirm || (confirmPin.length >= minLength && hasSavedPassphrase))
-
-  const suggest = () => {
-    const generated = generatePassphrase()
-    setPin(generated)
-    setConfirmPin('')
-    setShownPassphrase(generated)
-  }
+  const ready = pin.length > 0 && (!needsConfirm || (confirmPin.length > 0 && hasSavedPassphrase))
+  const title = isV2 ? (needsConfirm ? 'Set up your Key Vault' : 'Unlock your Key Vault') : 'Unlock your vault'
 
   return (
     <NativeDialog
@@ -183,66 +173,73 @@ export default function VaultUnlockDialog() {
     >
       <form className={styles.vaultUnlock__body} onSubmit={submit}>
         <header className={styles.vaultUnlock__header}>
-          <h3>
-            <KeyIcon size={18} /> {isV2 ? (needsConfirm ? 'Set up your Key Vault' : 'Unlock your Key Vault') : 'Unlock your original vault'}
-          </h3>
+          <span className={styles.vaultUnlock__badge} aria-hidden="true">
+            <LockKeyIcon size={20} weight="duotone" />
+          </span>
+          <div className={styles.vaultUnlock__heading}>
+            <h3 className={styles.vaultUnlock__title}>{title}</h3>
+            <p className={styles.vaultUnlock__subtitle}>
+              {request?.reason ? <strong>{request.reason}</strong> : 'This action'} needs your {isV2 ? 'Key Vault' : 'vault'}
+            </p>
+          </div>
           <button type="button" onClick={cancel} disabled={isBusy} aria-label="Cancel" className={styles.vaultUnlock__close}>
             <XIcon size={18} />
           </button>
         </header>
 
-        {isV2 ? (
-          <p className={styles.vaultUnlock__reason}>
-            {request?.reason ? <strong>{request.reason}</strong> : <strong>This action</strong>} needs your Key Vault.{' '}
+        <div className={styles.vaultUnlock__field}>
+          <label htmlFor={fieldId} className={styles.vaultUnlock__label}>
+            {isV2 ? (needsConfirm ? 'Choose a passphrase' : 'Passphrase') : 'Vault PIN'}
+          </label>
+          <div className={styles.vaultUnlock__control}>
+            <input
+              id={fieldId}
+              className={clsx(styles.vaultUnlock__input, errorMsg && styles['vaultUnlock__input--invalid'])}
+              type={isRevealed ? 'text' : 'password'}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={isV2 ? 'Any PIN or phrase you like' : 'Enter your PIN'}
+              value={pin}
+              onChange={(e) => {
+                setPin(e.target.value)
+                setErrorMsg('')
+              }}
+              disabled={isBusy}
+              autoFocus
+            />
+            <button
+              type="button"
+              className={styles.vaultUnlock__reveal}
+              onClick={() => setIsRevealed((shown) => !shown)}
+              aria-label={isRevealed ? `Hide ${noun}` : `Show ${noun}`}
+              aria-pressed={isRevealed}
+              disabled={isBusy}
+            >
+              {isRevealed ? <EyeSlashIcon size={18} /> : <EyeIcon size={18} />}
+            </button>
+          </div>
+          {needsConfirm && (
+            <input
+              className={styles.vaultUnlock__input}
+              type={isRevealed ? 'text' : 'password'}
+              autoComplete="off"
+              spellCheck={false}
+              aria-label="Confirm passphrase"
+              placeholder="Type it again"
+              value={confirmPin}
+              onChange={(e) => {
+                setConfirmPin(e.target.value)
+                setErrorMsg('')
+              }}
+              disabled={isBusy}
+            />
+          )}
+          <p className={styles.vaultUnlock__hint}>
             {needsConfirm
-              ? 'First time on this device: enter your passphrase twice, or generate one. Your wallet asks for the same signature twice.'
-              : 'Enter your passphrase, then confirm one signature in your wallet.'}{' '}
-            Your wallet and passphrase are the whole key. Hup stores neither, so nobody can reset a lost passphrase.
+              ? 'First time on this device, so your wallet asks for the same signature twice. It cannot move funds.'
+              : 'You’ll confirm one signature in your wallet. It cannot move funds, and this tab stays unlocked.'}
           </p>
-        ) : (
-          <p className={styles.vaultUnlock__reason}>
-            {request?.reason ? <strong>{request.reason}</strong> : <strong>This action</strong>} runs on your in-app session key, which
-            your original vault protects. Enter your vault PIN — you&rsquo;ll also confirm one signature in your wallet. This tab then
-            stays unlocked.
-          </p>
-        )}
-
-        <input
-          className={styles.vaultUnlock__pin}
-          type="password"
-          autoComplete="off"
-          placeholder={isV2 ? 'Key Vault passphrase' : 'Original vault PIN'}
-          value={pin}
-          onChange={(e) => {
-            setPin(e.target.value)
-            setShownPassphrase('')
-          }}
-          disabled={isBusy}
-          autoFocus
-        />
-        {needsConfirm && (
-          <input
-            className={styles.vaultUnlock__pin}
-            type="password"
-            autoComplete="off"
-            placeholder={isV2 ? 'Confirm passphrase' : 'Confirm PIN'}
-            value={confirmPin}
-            onChange={(e) => setConfirmPin(e.target.value)}
-            disabled={isBusy}
-          />
-        )}
-
-        {needsConfirm && (
-          <button type="button" onClick={suggest} disabled={isBusy} className={styles.vaultUnlock__generate}>
-            Generate a passphrase
-          </button>
-        )}
-        {shownPassphrase && (
-          <p className={styles.vaultUnlock__generated}>
-            <code>{shownPassphrase}</code> Write it down somewhere safe, then type it again to confirm.
-          </p>
-        )}
-        {weakness && <p className={styles.vaultUnlock__hint}>{weakness}</p>}
+        </div>
 
         {needsConfirm && (
           <div className={styles.vaultUnlock__warning} role="note">
@@ -252,13 +249,17 @@ export default function VaultUnlockDialog() {
               agents, their wallets and anything they hold are gone for good.
               <label className={styles.vaultUnlock__ack}>
                 <input type="checkbox" checked={hasSavedPassphrase} onChange={(e) => setHasSavedPassphrase(e.target.checked)} disabled={isBusy} />
-                I&rsquo;ve written my passphrase down somewhere safe
+                I&rsquo;ve saved my passphrase somewhere safe
               </label>
             </div>
           </div>
         )}
 
-        {errorMsg && <p className={styles.vaultUnlock__error}>{errorMsg}</p>}
+        {errorMsg && (
+          <p className={styles.vaultUnlock__error} role="alert">
+            {errorMsg}
+          </p>
+        )}
 
         <div className={styles.vaultUnlock__actions}>
           <button type="button" onClick={cancel} disabled={isBusy} className={styles.vaultUnlock__cancel}>

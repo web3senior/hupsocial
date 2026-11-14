@@ -12,7 +12,8 @@
  * Nothing is stored anywhere: the wallet and the passphrase are the whole key, so Hup can neither
  * lose it nor be made to hand it over. The cost is that nothing rate-limits guesses — whoever
  * phishes the fixed signature can try passphrases offline, checking each against a public agent
- * address. The passphrase rules and the Argon2id cost below are what stand against that.
+ * address. The Argon2id cost below stands against that; how long a passphrase to choose is the
+ * owner's call, from a short PIN to a long sentence.
  */
 
 import { argon2idAsync } from '@noble/hashes/argon2.js'
@@ -24,8 +25,8 @@ import { bytesToHex, concatBytes, hexToBytes, utf8ToBytes } from '@noble/hashes/
 
 export const KEY_VAULT_VERSION = 2
 
-/** With no server to count wrong guesses, the passphrase alone has to outlast an offline attack. */
-export const PASSPHRASE_MIN_LENGTH = 12
+/** Any non-empty passphrase: a short PIN or a long sentence, the owner chooses. */
+export const PASSPHRASE_MIN_LENGTH = 1
 
 /* 64 MiB and 3 passes: under a second on a laptop, a few on a phone, and about three times the
    cost per guess of OWASP's floor. Changing any of these moves every v2 key, which is why the
@@ -82,63 +83,6 @@ export const keyDerivationTypedData = (address) => ({
   },
 })
 
-// --- Passphrase ---
-
-const COMMON_PASSPHRASES = new Set([
-  'password1234',
-  'passwordpassword',
-  'qwertyuiopasdf',
-  'iloveyouiloveyou',
-  'correcthorsebatterystaple',
-  'letmeinletmein',
-  'welcome123456',
-])
-
-/** Whether every step between neighbours is the same small one: "abcdef", "987654", "aaaa". */
-const isRun = (text) => {
-  if (text.length < 4) return false
-  const step = text.charCodeAt(1) - text.charCodeAt(0)
-  if (Math.abs(step) > 1) return false
-  for (let i = 2; i < text.length; i += 1) if (text.charCodeAt(i) - text.charCodeAt(i - 1) !== step) return false
-  return true
-}
-
-/** Whether the text is one shorter piece repeated: "abcabcabcabc". */
-const isRepeat = (text) => {
-  for (let size = 1; size <= text.length / 2; size += 1) {
-    if (text.length % size === 0 && text.slice(0, size).repeat(text.length / size) === text) return true
-  }
-  return false
-}
-
-/** A rough upper bound on guessing work, in bits: length × log2 of the character pool used. */
-const estimateBits = (text) => {
-  let pool = 0
-  if (/[a-z]/.test(text)) pool += 26
-  if (/[A-Z]/.test(text)) pool += 26
-  if (/[0-9]/.test(text)) pool += 10
-  if (/[^a-zA-Z0-9]/.test(text)) pool += 33
-  return text.length * Math.log2(Math.max(pool, 1))
-}
-
-/**
- * Why a passphrase is too weak to stand alone, or null when it will do. A screen, not a proof:
- * it turns away the guesses an attacker tries first (short, repeated, sequential, famous) and
- * anything whose character pool cannot reach ~60 bits at that length.
- * @param {string} passphrase
- * @returns {string|null}
- */
-export const passphraseProblem = (passphrase) => {
-  const text = typeof passphrase === 'string' ? passphrase.normalize('NFKC') : ''
-  const folded = text.toLowerCase().replace(/[\s\-_.]/g, '')
-
-  if (text.length < PASSPHRASE_MIN_LENGTH) return `Use at least ${PASSPHRASE_MIN_LENGTH} characters.`
-  if (new Set(folded).size < 6 || isRepeat(folded) || isRun(folded)) return 'Too predictable. Avoid repeats and sequences.'
-  if (COMMON_PASSPHRASES.has(folded)) return 'That one is well known. Choose another.'
-  if (estimateBits(text) < 60) return 'Too easy to guess. Make it longer, or mix in capitals, digits or symbols.'
-  return null
-}
-
 // --- Derivation ---
 
 const toBytes = (value) => (typeof value === 'string' ? hexToBytes(value.replace(/^0x/, '')) : value)
@@ -160,14 +104,14 @@ export const normalizeSignature = (signature) => {
 }
 
 /**
- * The v2 master secret. Length is enforced here; strength is the caller's screen
- * (passphraseProblem), so a rule tightened later never locks anyone out of existing keys.
+ * The v2 master secret. Only an empty passphrase is refused; the derivation does not depend on
+ * the minimum, so changing it never moves anyone's existing keys.
  * @param {{signature: string|Uint8Array, passphrase: string}} inputs
  * @returns {Promise<Uint8Array>} 32 bytes.
  */
 export const deriveMasterV2 = async ({ signature, passphrase }) => {
   if (typeof passphrase !== 'string' || passphrase.normalize('NFKC').length < PASSPHRASE_MIN_LENGTH) {
-    throw new Error(`Passphrase must be at least ${PASSPHRASE_MIN_LENGTH} characters`)
+    throw new Error('Enter a passphrase')
   }
 
   const seed = hkdf(sha256, normalizeSignature(signature), undefined, utf8ToBytes('hup:seed:v2'), 32)
