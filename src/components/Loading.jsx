@@ -1,6 +1,6 @@
 import React from 'react'
 import clsx from 'clsx'
-import { Clock, Ring } from 'loading-dev'
+import { Classic, Clock, Ring } from 'loading-dev'
 import styles from './Loading.module.scss'
 
 // Swap this for any other loading-dev export to restyle every spinner in the app.
@@ -19,6 +19,13 @@ const toPixels = (size, fallback) => {
 export const Spinner = ({ size = 32, className, label = 'Loading', ...rest }) => (
   <span className={clsx(styles.spinner, className)} role="status" aria-label={label}>
     <Indicator {...rest} color={DEFAULT_COLOR} size={toPixels(size, 32)} />
+  </span>
+)
+
+// The home feed's refresh and load-more states use the classic tick spinner.
+export const FeedSpinner = ({ size = 24, className, label = 'Loading' }) => (
+  <span className={clsx(styles.spinner, className)} role="status" aria-label={label}>
+    <Classic color={DEFAULT_COLOR} size={toPixels(size, 24)} />
   </span>
 )
 

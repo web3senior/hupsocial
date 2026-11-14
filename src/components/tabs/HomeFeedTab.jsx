@@ -1,6 +1,6 @@
 'use client'
 
-import { Spinner } from '@/components/Loading'
+import { FeedSpinner } from '@/components/Loading'
 import { useRouter } from 'next/navigation'
 import { Fragment, useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useConnection } from 'wagmi'
@@ -518,7 +518,7 @@ export default function HomeFeedTab({
               {lead}
               {isRefreshing && (
                 <div className={clsx(styles.refreshSpinnerWrap, 'animate fade')}>
-                  <Spinner size={24} label="Refreshing feed" />
+                  <FeedSpinner size={24} label="Refreshing feed" />
                 </div>
               )}
 
@@ -573,7 +573,7 @@ export default function HomeFeedTab({
                 }}
                 disabled={isFetching}
               >
-                {isFetching ? <><Spinner size={16} color="currentColor" /> Loading...</> : 'Load More'}
+                {isFetching ? <><FeedSpinner size={16} /> Loading...</> : 'Load More'}
               </button>
             </div>
           )}
