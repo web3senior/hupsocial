@@ -952,7 +952,6 @@ const Profile = ({ addr }) => {
                     onClick={() => openDm(messageTarget)}
                     title="Send a private message"
                   >
-                    <img alt="" src="/tunnel.svg" width={20} height={20} />
                     Message
                   </button>
                 )}
