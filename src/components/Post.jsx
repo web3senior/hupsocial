@@ -63,6 +63,7 @@ import DropCard from './DropCard'
 import PredictCard from './PredictCard'
 import PollCard from './PollCard'
 import ProposalEmbed from './ProposalEmbed'
+import StockBasketCard from './StockBasketCard'
 import FundCard from './FundCard'
 import TaskCard from './TaskCard'
 import SealedSubmission from './SealedSubmission'
@@ -441,6 +442,7 @@ export default function Post({ item, showContent, actions, chainId, hasCommentBe
 
               {displayItem?.content?.poll && <PollCard pollRef={displayItem.content.poll} />}
               {displayItem?.content?.proposal && <ProposalEmbed proposalRef={displayItem.content.proposal} />}
+              {displayItem?.content?.stockBasket && <StockBasketCard basketRef={displayItem.content.stockBasket} />}
               {displayItem?.content?.hupFund && <FundCard fundRef={displayItem.content.hupFund} />}
               {displayItem?.content?.hupTask && (
                 <TaskCard
@@ -926,6 +928,49 @@ const Nav = ({ item, setShowEditModal, setShowReportModal, tipPost, onTip, onRem
       >
         <DialogSheet.Header title="Post options" onClose={closeMenu} />
         <DialogSheet.Body>
+          {/* Your own post's actions lead — on a phone the sheet is taller than the screen, and
+              Edit sat below the fold under eight rows of reading tools */}
+          {isOwner && (
+            <DialogSheet.Group>
+              <div className={clsx(styles.post__menu, styles['post__menu--sheet'], 'flex flex-column align-items-center justify-content-start')}>
+                <ul>
+                  {item.is_repost < 1 && (
+                    <MenuItem
+                      icon={<NotePencilIcon size={20} />}
+                      label="Edit"
+                      description={postIsArticle ? 'Open this article in the editor' : 'Change what this post says'}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        /* An article's body lives at its own CID and its fields have their own editor.
+                           Sending it to the post composer would drop the reference and turn it back
+                           into a plain post. */
+                        if (postIsArticle) {
+                          router.push(`/compose/article?network=${item.network_id}&post=${item.id}`)
+                        } else {
+                          setShowEditModal(true)
+                        }
+                        closeMenu()
+                      }}
+                    />
+                  )}
+                  <MenuItem
+                    icon={<TagIcon size={20} />}
+                    label={pendingGrants > 0 ? `Sell · ${pendingGrants} waiting` : 'Sell'}
+                    description={
+                      pendingGrants > 0
+                        ? `${pendingGrants} buyer${pendingGrants === 1 ? '' : 's'} paid and ${pendingGrants === 1 ? 'is' : 'are'} waiting for a key`
+                        : 'List this post for sale'
+                    }
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      sellPopoverRef.current?.open()
+                      closeMenu()
+                    }}
+                  />
+                </ul>
+              </div>
+            </DialogSheet.Group>
+          )}
           {canBookmark && (
             <DialogSheet.Group>
               <Bookmark post={tipPost || item} variant="menu" onAction={closeMenu} />
@@ -959,7 +1004,7 @@ const Nav = ({ item, setShowEditModal, setShowReportModal, tipPost, onTip, onRem
                     }}
                   />
                 )}
-                {onTip && (
+                {onTip && !isOwner && (
                   <MenuItem
                     icon={<CoinsIcon size={20} />}
                     label="Tip creator"
@@ -985,55 +1030,6 @@ const Nav = ({ item, setShowEditModal, setShowReportModal, tipPost, onTip, onRem
                     onClick={(e) => {
                       e.stopPropagation()
                       setShowEmbedModal(true)
-                      closeMenu()
-                    }}
-                  />
-                )}
-                {isOwner && (
-                  <MenuItem
-                    icon={<TagIcon size={20} />}
-                    label={pendingGrants > 0 ? `Sell · ${pendingGrants} waiting` : 'Sell'}
-                    description={
-                      pendingGrants > 0
-                        ? `${pendingGrants} buyer${pendingGrants === 1 ? '' : 's'} paid and ${pendingGrants === 1 ? 'is' : 'are'} waiting for a key`
-                        : 'List this post for sale'
-                    }
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      sellPopoverRef.current?.open()
-                      closeMenu()
-                    }}
-                  />
-                )}
-                {isOwner && item.is_repost < 1 && (
-                  <MenuItem
-                    icon={<NotePencilIcon size={20} />}
-                    label="Edit"
-                    description={postIsArticle ? 'Open this article in the editor' : 'Change what this post says'}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      /* An article's body lives at its own CID and its fields have their own editor.
-                         Sending it to the post composer would drop the reference and turn it back
-                         into a plain post. */
-                      if (postIsArticle) {
-                        router.push(`/compose/article?network=${item.network_id}&post=${item.id}`)
-                      } else {
-                        setShowEditModal(true)
-                      }
-                      closeMenu()
-                    }}
-                  />
-                )}
-                {isOwner && (
-                  <MenuItem
-                    className={styles['post__menuItem--danger']}
-                    icon={<TrashSimpleIcon size={20} />}
-                    label={isDeleting || isPending || isConfirming ? 'Deleting…' : 'Delete'}
-                    description="Remove this post onchain"
-                    disabled={isDeleting || isPending || isConfirming}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      deleteDialogRef.current?.open()
                       closeMenu()
                     }}
                   />
@@ -1066,6 +1062,26 @@ const Nav = ({ item, setShowEditModal, setShowReportModal, tipPost, onTip, onRem
               </ul>
             </div>
           </DialogSheet.Group>
+          {isOwner && (
+            <DialogSheet.Group>
+              <div className={clsx(styles.post__menu, styles['post__menu--sheet'], 'flex flex-column align-items-center justify-content-start')}>
+                <ul>
+                  <MenuItem
+                    className={styles['post__menuItem--danger']}
+                    icon={<TrashSimpleIcon size={20} />}
+                    label={isDeleting || isPending || isConfirming ? 'Deleting…' : 'Delete'}
+                    description="Remove this post onchain"
+                    disabled={isDeleting || isPending || isConfirming}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      deleteDialogRef.current?.open()
+                      closeMenu()
+                    }}
+                  />
+                </ul>
+              </div>
+            </DialogSheet.Group>
+          )}
         </DialogSheet.Body>
       </DialogSheet>
       <SellItemPopover ref={sellPopoverRef} item={item} onPendingCount={setPendingGrants} />
@@ -1370,6 +1386,7 @@ const QuotedPost = ({ networkId, quoteId, quotedBy, mediaPriority }) => {
           onchain tally either way, so nothing is gained by making the reader open the post */}
       {quotedPost?.content?.poll && <PollCard pollRef={quotedPost.content.poll} />}
       {quotedPost?.content?.proposal && <ProposalEmbed proposalRef={quotedPost.content.proposal} />}
+      {quotedPost?.content?.stockBasket && <StockBasketCard basketRef={quotedPost.content.stockBasket} />}
       {quotedPost?.content?.hupFund && <FundCard fundRef={quotedPost.content.hupFund} />}
       {quotedPost?.content?.hupTask && (
         <TaskCard taskRef={quotedPost.content.hupTask} networkId={networkId} postId={quotedPost.id} author={quotedPost.wallet_address} />

@@ -161,6 +161,9 @@
 .group {
   display: flex;
   flex-direction: column;
+  // Inside the scrolling Body column, overflow: hidden lets a group shrink below its rows, so
+  // a short phone screen clipped the last rows away instead of letting the Body scroll
+  flex-shrink: 0;
   border-radius: var(--radius-16);
   background: var(--surface-muted);
   overflow: hidden;
