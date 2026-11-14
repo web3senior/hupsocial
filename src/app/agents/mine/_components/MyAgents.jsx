@@ -22,6 +22,7 @@ import AgentTasks from '@/components/agents/AgentTasks'
 import AgentWorkspace from '@/components/agents/AgentWorkspace'
 import AssetsTab from '@/components/tabs/AssetsTab'
 import useSWR from 'swr'
+import useVisualViewport from '@/hooks/useVisualViewport'
 import { AGENT_MODELS, creditsToUsd, MIN_RUN_CREDITS } from '@/config/agentModels'
 import { useChatToken } from '@/hooks/useChatToken'
 import { ensureChatSession } from '@/lib/chatApi'
@@ -430,10 +431,21 @@ function AgentCard({ agent, owner, token, isOpen, onChange, onRemoved }) {
   // The look dialog mounts fresh for each opening, so its editor starts from the current look
   const [isCustomizing, setIsCustomizing] = useState(false)
   const lookRef = useRef(null)
+  const bodyRef = useRef(null)
 
   useEffect(() => {
     if (isCustomizing) lookRef.current?.open()
   }, [isCustomizing])
+
+  // On a phone the chat is sized to the visible screen, keyboard included (MyAgents.module.scss)
+  useVisualViewport(panel === 'chat')
+
+  // Opening the chat on a phone brings its tabs to the top, so the conversation and its box fill
+  // the screen above the bottom nav instead of starting below the fold
+  useEffect(() => {
+    if (panel !== 'chat' || !window.matchMedia('(max-width: 767px)').matches) return
+    bodyRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }, [panel])
 
   // Pressing the open section again folds the card back up
   const openPanel = (id) => setPanel((current) => (current === id ? null : id))
@@ -577,8 +589,15 @@ function AgentCard({ agent, owner, token, isOpen, onChange, onRemoved }) {
                   ))}
                 </select>
               </label>
-              <button type="button" className={styles.card__customize} onClick={() => setIsCustomizing(true)} disabled={isUpdatingProfile}>
-                <PaintBrushIcon size={14} /> Customize
+              <button
+                type="button"
+                className={styles.card__customize}
+                onClick={() => setIsCustomizing(true)}
+                disabled={isUpdatingProfile}
+                aria-label="Customize"
+                title="Customize"
+              >
+                <PaintBrushIcon size={14} /> <span className={styles.card__customizeLabel}>Customize</span>
               </button>
             </div>
             <label className={styles.card__toggle}>
@@ -587,29 +606,31 @@ function AgentCard({ agent, owner, token, isOpen, onChange, onRemoved }) {
             </label>
           </div>
 
-          <SegmentedControl
-            options={PANELS}
-            value={panel}
-            onChange={setPanel}
-            label={`${agent.name} sections`}
-            as="tabs"
-            className={styles.card__tabs}
-          />
+          <div ref={bodyRef} className={styles.card__body}>
+            <SegmentedControl
+              options={PANELS}
+              value={panel}
+              onChange={setPanel}
+              label={`${agent.name} sections`}
+              as="tabs"
+              className={styles.card__tabs}
+            />
 
-          <div className={clsx(styles.card__panel, panel === 'chat' && styles['card__panel--chat'])}>
-            {panel === 'chat' && <AgentChat key={chatVersion} token={token} agent={agent} initialSession={chatSession} />}
-            {panel === 'tasks' && <AgentTasks
-                token={token}
-                agent={agent}
-                onRan={(sessionId) => {
-                  setChatSession(sessionId ?? null)
-                  setChatVersion((version) => version + 1)
-                }}
-              />}
-            {panel === 'files' && <AgentWorkspace token={token} agent={agent} />}
-            {panel === 'assets' && <AssetsTab walletAddress={walletAddress} />}
-            {panel === 'credits' && <AgentCredits token={token} agent={agent} onBalance={(credits) => onChange({ ...agent, credits })} />}
-            {panel === 'settings' && <AgentSettings token={token} agent={agent} onRemoved={onRemoved} />}
+            <div className={clsx(styles.card__panel, panel === 'chat' && styles['card__panel--chat'])}>
+              {panel === 'chat' && <AgentChat key={chatVersion} token={token} agent={agent} initialSession={chatSession} />}
+              {panel === 'tasks' && <AgentTasks
+                  token={token}
+                  agent={agent}
+                  onRan={(sessionId) => {
+                    setChatSession(sessionId ?? null)
+                    setChatVersion((version) => version + 1)
+                  }}
+                />}
+              {panel === 'files' && <AgentWorkspace token={token} agent={agent} />}
+              {panel === 'assets' && <AssetsTab walletAddress={walletAddress} />}
+              {panel === 'credits' && <AgentCredits token={token} agent={agent} onBalance={(credits) => onChange({ ...agent, credits })} />}
+              {panel === 'settings' && <AgentSettings token={token} agent={agent} onRemoved={onRemoved} />}
+            </div>
           </div>
         </>
       )}

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { useConnection } from 'wagmi'
-import { ArrowRightIcon, ArrowUpIcon, CheckIcon, PaperclipIcon, PencilSimpleIcon, PlusIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
+import { ArrowRightIcon, ArrowUpIcon, ChatCircleDotsIcon, CheckIcon, GifIcon, PaperclipIcon, PencilSimpleIcon, PlusIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
 import { ContentSpinner, ThinkingOrb } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
 import NativeDialog from '@/components/ui/NativeDialog'
@@ -22,6 +22,7 @@ import { chainsOf, CREATOR_SHARE_LABEL, deserializeParams, launchWindowOf, poolK
 import { uploadFileToIPFS } from '@/lib/ipfs'
 import { resolveIPFSUrl } from '@/lib/storageHelper'
 import MediaGallery from '@/components/Gallery'
+import GifPicker from '@/components/GifPicker'
 import styles from './AgentChat.module.scss'
 
 const isCancel = (error) => error?.code === 4001 || error?.name === 'UserRejectedRequestError'
@@ -29,6 +30,18 @@ const isCancel = (error) => error?.code === 4001 || error?.name === 'UserRejecte
 const now = () => new Date().toISOString()
 
 const sessionDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+
+// Starters for an empty chat. A tap puts the words in the box rather than sending them, so the
+// owner can change them first and nothing spends credits by accident
+const STARTERS = ['Draft a short post introducing yourself', 'What can you do for me?', 'What is in your wallet right now?', 'Suggest a daily task for yourself']
+
+// How close to the end of the log still counts as reading the latest message
+const STICK_DISTANCE = 96
+
+// The chat route's own limit on one message (api/v1/agents/hosted/[address]/chat)
+const MESSAGE_MAX = 2000
+
+const uploadPercent = new Intl.NumberFormat(undefined, { style: 'percent' })
 
 /**
  * A conversation with one hosted agent. The agent answers from the server; when it wants to post,
@@ -81,8 +94,10 @@ export default function AgentChat({ token, agent, initialSession = null }) {
   const [draft, setDraft] = useState('')
   const [status, setStatus] = useState('')
   const [isBusy, setIsBusy] = useState(false)
-  const endRef = useRef(null)
+  const logRef = useRef(null)
   const inputRef = useRef(null)
+  // Whether the log follows new messages: true until the owner scrolls up to read back
+  const stickRef = useRef(true)
 
   useEffect(() => {
     const input = inputRef.current
@@ -104,6 +119,7 @@ export default function AgentChat({ token, agent, initialSession = null }) {
     fetchAgent(token, agent.address, requested)
       .then((data) => {
         if (!live) return
+        stickRef.current = true
         setMessages(data.messages)
         setProposals(data.proposals ?? [])
         setSession(data.session)
@@ -154,18 +170,85 @@ export default function AgentChat({ token, agent, initialSession = null }) {
     }
   }
 
+  // Scrolls the log alone. scrollIntoView would also scroll the page around it, pulling the
+  // phone's screen along with every streamed word
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: 'nearest' })
-  }, [messages, proposals])
+    const log = logRef.current
+    if (log && stickRef.current) log.scrollTop = log.scrollHeight
+  }, [messages, proposals, isBusy, status])
+
+  const onLogScroll = () => {
+    const log = logRef.current
+    if (log) stickRef.current = log.scrollHeight - log.scrollTop - log.clientHeight < STICK_DISTANCE
+  }
+
+  // As in the chat room: Enter sends and Shift+Enter breaks the line. A touch keyboard's Enter
+  // stays a new line, since the send button is right there and there is no Shift to reach for
+  const onInputKeyDown = (event) => {
+    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
+    if (window.matchMedia('(pointer: coarse)').matches) return
+    event.preventDefault()
+    event.currentTarget.form?.requestSubmit()
+  }
+
+  const pickStarter = (text) => {
+    setDraft(text)
+    inputRef.current?.focus()
+  }
+
+  // The agent reads words only, so every tool adds words: a file or a GIF becomes its link. Each piece starts on its own word and the draft keeps the route's limit
+  const appendToDraft = (piece, separator = ' ') => {
+    setDraft((current) => (current && !/\s$/.test(current) ? `${current}${separator}${piece}` : `${current}${piece}`).slice(0, MESSAGE_MAX))
+    requestAnimationFrame(() => inputRef.current?.focus())
+  }
+
+  const gifPickerRef = useRef(null)
+  const fileInputRef = useRef(null)
+  const uploadRef = useRef(null)
+  // null while idle; the upload's progress, 0 to 1, while a file goes to IPFS
+  const [uploadProgress, setUploadProgress] = useState(null)
+  const isUploading = uploadProgress !== null
+  useEffect(() => () => uploadRef.current?.abort(), [])
+
+  const attachFiles = async (event) => {
+    const files = Array.from(event.target.files ?? [])
+    // The same file picked twice in a row still has to fire a change
+    event.target.value = ''
+    if (!files.length || isUploading) return
+    if (files.some((file) => !file.size || file.size > PROPOSAL_FILE_MAX_BYTES)) {
+      toast('Choose non-empty files up to 10 MB', 'error')
+      return
+    }
+    const controller = new AbortController()
+    uploadRef.current = controller
+    try {
+      for (const [index, file] of files.entries()) {
+        setUploadProgress(index / files.length)
+        const cid = await uploadFileToIPFS(file, {
+          address: owner,
+          signal: controller.signal,
+          onProgress: (fraction) => setUploadProgress((index + fraction) / files.length),
+        })
+        if (controller.signal.aborted) return
+        appendToDraft(`${file.name}: ${resolveIPFSUrl(cid) ?? cid}`, '\n')
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) toast(error.message || 'The file could not be uploaded', 'error')
+    } finally {
+      if (!controller.signal.aborted) setUploadProgress(null)
+      uploadRef.current = null
+    }
+  }
 
   const send = async (event) => {
     event.preventDefault()
     const text = draft.trim()
-    if (!text || isBusy) return
+    if (!text || isBusy || isUploading) return
 
     setDraft('')
     setIsBusy(true)
     setStatus('')
+    stickRef.current = true
     const sentAt = now()
     setMessages((current) => [...(current ?? []), { role: 'user', content: text, createdAt: sentAt }, { role: 'assistant', content: '', createdAt: sentAt }])
 
@@ -282,7 +365,7 @@ export default function AgentChat({ token, agent, initialSession = null }) {
           disabled={isBusy}
           aria-label="Conversation"
         >
-          {!session && <option value="new">New chat</option>}
+          {!session && <option value="new">New conversation</option>}
           {sessions.map((item) => (
             <option key={item.id} value={item.id}>
               {item.kind === 'task' ? '▶ ' : ''}
@@ -290,18 +373,19 @@ export default function AgentChat({ token, agent, initialSession = null }) {
             </option>
           ))}
         </select>
-        <button type="button" className={styles.chat__newChat} onClick={newChat} disabled={isBusy || !session}>
-          <PlusIcon size={14} /> New chat
+        <button type="button" className={styles.chat__tool} onClick={newChat} disabled={isBusy || !session} aria-label="New chat" title="New chat">
+          <PlusIcon size={16} />
+          <span className={styles.chat__toolLabel}>New chat</span>
         </button>
         <button
           type="button"
-          className={clsx(styles.chat__newChat, styles['chat__newChat--danger'])}
+          className={clsx(styles.chat__tool, styles['chat__tool--danger'])}
           onClick={() => deleteRef.current?.open()}
           disabled={isBusy || !session}
           aria-label="Delete this chat"
           title="Delete this chat"
         >
-          <TrashIcon size={14} />
+          <TrashIcon size={16} />
         </button>
       </div>
 
@@ -321,9 +405,24 @@ export default function AgentChat({ token, agent, initialSession = null }) {
         </div>
       </NativeDialog>
 
-      <div className={styles.chat__log}>
+      <div ref={logRef} className={styles.chat__log} onScroll={onLogScroll} aria-busy={isBusy}>
         {messages === null && <ContentSpinner />}
-        {messages?.length === 0 && <p className={styles.chat__empty}>Say hello to {agent.name}, or ask it to draft a post.</p>}
+        {messages?.length === 0 && (
+          <div className={styles.chat__empty}>
+            <span className={styles.chat__emptyIcon}>
+              <ChatCircleDotsIcon size={22} weight="duotone" aria-hidden="true" />
+            </span>
+            <strong className={styles.chat__emptyTitle}>Say hello to {agent.name}</strong>
+            <p className={styles.chat__emptyText}>Ask it to draft a post, check its wallet or plan a task. Nothing goes live until you approve it.</p>
+            <div className={styles.chat__starters}>
+              {STARTERS.map((text) => (
+                <button key={text} type="button" className={styles.chat__starter} onClick={() => pickStarter(text)}>
+                  {text}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {messages !== null &&
           timeline.map((item) =>
             item.kind === 'proposal' ? (
@@ -340,32 +439,62 @@ export default function AgentChat({ token, agent, initialSession = null }) {
           )}
 
         {isBusy && (
-          <div className={styles.chat__status}>
+          <div className={styles.chat__status} role="status">
             <ThinkingOrb size={18} /> {status || `${agent.name} is thinking…`}
           </div>
         )}
-        <div ref={endRef} />
       </div>
 
-      <form className={styles.chat__composer} onSubmit={send}>
-        <textarea
-          ref={inputRef}
-          className={styles.chat__input}
-          rows={1}
-          aria-label={`Message ${agent.name}`}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder={session?.kind === 'task' ? `Reply to ${agent.name} about this task run` : `Message ${agent.name}`}
-          maxLength={2000}
-          disabled={isBusy}
-        />
-        <div className={styles.chat__composerFooter}>
-          <span className={styles.chat__hint}>Enter for a new line</span>
-          <button type="submit" className={styles.chat__send} disabled={isBusy || !draft.trim()} aria-label="Send message">
-            <ArrowUpIcon size={18} />
-          </button>
+      {/* Laid out as the chat room's composer: the words on top, the tools and Send under them.
+          The bottom nav steps aside while the box has focus (Footer.module.scss), so nothing
+          covers the tools row with the keyboard up */}
+      <form className={styles.chat__composer} onSubmit={send} data-hide-bottom-nav="">
+        <div className={styles.chat__field}>
+          <textarea
+            ref={inputRef}
+            className={styles.chat__input}
+            rows={1}
+            aria-label={`Message ${agent.name}`}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={onInputKeyDown}
+            placeholder={session?.kind === 'task' ? `Reply to ${agent.name} about this task run` : `Message ${agent.name}…`}
+            maxLength={MESSAGE_MAX}
+          />
+          <div className={styles.chat__tools}>
+            <button
+              type="button"
+              className={styles.chat__tool}
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isUploading}
+              title="Attach"
+              aria-label="Attach a file as a link"
+            >
+              <PaperclipIcon size={20} />
+            </button>
+            <input ref={fileInputRef} type="file" multiple hidden onChange={attachFiles} />
+            <button type="button" className={styles.chat__tool} onClick={() => gifPickerRef.current?.open()} title="GIF" aria-label="Add a GIF">
+              <GifIcon size={20} />
+            </button>
+            {isUploading && (
+              <span className={styles.chat__upload} role="status">
+                <ContentSpinner size={14} /> Uploading {uploadPercent.format(uploadProgress)}
+              </span>
+            )}
+            <button
+              type="submit"
+              className={clsx(styles.chat__send, draft.trim() && !isBusy && styles['chat__send--ready'])}
+              disabled={isBusy || isUploading || !draft.trim()}
+              aria-label="Send message"
+              title="Send"
+            >
+              <ArrowUpIcon size={18} weight="bold" />
+            </button>
+          </div>
         </div>
       </form>
+
+      <GifPicker ref={gifPickerRef} onSelect={(gif) => gif?.full?.url && appendToDraft(gif.full.url)} />
     </div>
   )
 }

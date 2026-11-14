@@ -15,6 +15,15 @@
     visibility: hidden;
   }
 
+  // A composer that opts in owns the space above the keyboard while typing. Browsers that resize
+  // the layout viewport for the keyboard (Samsung Internet, Firefox) would otherwise seat this bar
+  // on top of the keys, right over the field's send button.
+  @media (pointer: coarse) {
+    :global(html:has([data-hide-bottom-nav]:focus-within)) & {
+      visibility: hidden;
+    }
+  }
+
   @include md-up() {
     display: none;
   }

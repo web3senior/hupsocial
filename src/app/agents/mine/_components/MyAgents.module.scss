@@ -379,6 +379,13 @@
     padding: 0.6rem 1rem;
     border-block: 1px solid var(--border);
     background: var(--surface-muted);
+
+    // One row on a phone: the model picker gives up width before anything wraps
+    @media (max-width: 560px) {
+      flex-wrap: nowrap;
+      gap: 0.5rem;
+      padding: 0.5rem 0.75rem;
+    }
   }
 
   &__settingsGroup {
@@ -387,6 +394,17 @@
     gap: 0.5rem;
     flex-wrap: wrap;
     min-width: 0;
+
+    @media (max-width: 560px) {
+      flex: 1;
+      flex-wrap: nowrap;
+    }
+  }
+
+  &__customizeLabel {
+    @media (max-width: 560px) {
+      display: none;
+    }
   }
 
   &__customize {
@@ -420,7 +438,16 @@
     font-size: var(--font-size-12);
     color: var(--text-muted, #888);
 
+    @media (max-width: 560px) {
+      flex: 1;
+
+      > span {
+        display: none;
+      }
+    }
+
     select {
+      flex: 1;
       min-width: 0;
       max-width: 15rem;
       padding: 0.35rem 0.5rem;
@@ -446,6 +473,18 @@
   // Placement only; the control draws itself (components/ui/SegmentedControl)
   &__tabs {
     margin: 0.75rem 1rem;
+
+    @media (max-width: 767px) {
+      margin: 0.6rem 0.75rem;
+    }
+  }
+
+  // The tabs and the open panel. Scrolled to the top of a phone's screen when the chat opens,
+  // clearing the fixed header (PageTitle's 4rem spacer)
+  &__body {
+    --card-tabs-block: calc(var(--segmented-height, 34px) + 2px + 1.2rem);
+
+    scroll-margin-top: 4rem;
   }
 
   // The open panel, under the tabs: one fixed height whatever the tab, scrolling inside
@@ -463,6 +502,21 @@
       overflow: hidden;
       padding-bottom: 0.75rem;
       scrollbar-gutter: auto;
+
+      // A phone gives the chat the whole visible screen under the header and tabs and above the
+      // bottom nav, shrinking with the keyboard (--visual-viewport-height, useVisualViewport)
+      @media (max-width: 767px) {
+        height: max(18rem, calc(var(--visual-viewport-height, 100dvh) - 4rem - var(--card-tabs-block) - var(--bottom-nav-space, 0px)));
+        max-height: none;
+        padding: 0 0.75rem 0.5rem;
+      }
+
+      // While typing the bottom nav steps aside (Footer.module.scss), so the chat takes its room
+      @media (max-width: 767px) and (pointer: coarse) {
+        &:has([data-hide-bottom-nav]:focus-within) {
+          height: max(14rem, calc(var(--visual-viewport-height, 100dvh) - 4rem - var(--card-tabs-block)));
+        }
+      }
     }
   }
 }
