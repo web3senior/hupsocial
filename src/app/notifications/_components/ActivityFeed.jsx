@@ -66,9 +66,10 @@ export default function ActivityFeed() {
   // target the key that was applied, not the freshly selected one.
   const appliedKeyRef = useRef(initialEntry ? `${address}|${FILTERS[0].id}` : null)
 
-  // Every notification is either something you did or something somebody else did, so those two
-  // tabs already cover the table — Mentions and Money overlap them and must not be added in.
-  const totalUnread = unreadByFilter.inbox + unreadByFilter.you
+  // Only what others did. Rows for your own actions ("You liked a post") have no tab here, so they
+  // never scroll into view to be marked read — counting them promised unread rows nobody could
+  // find. Inbox is exactly what the Priority tab lists, and what the sidebar badge counts.
+  const totalUnread = unreadByFilter.inbox
 
   const loadNotifications = useCallback(
     async ({ page = 1, append = false, silent = false, signal } = {}) => {
