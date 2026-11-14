@@ -96,18 +96,26 @@
 
 .block__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   padding: 0.4375rem 0 0.375rem;
-  font-family: var(--font-mono, ui-monospace, 'SFMono-Regular', Menlo, monospace);
   font-size: 0.75rem;
   color: var(--text-muted);
 }
 
-.block__height {
-  color: var(--chain-color);
+.block__time {
+  color: var(--foreground);
   font-weight: 600;
+}
+
+// Secondary on purpose: the height is for the chain-literate, so it trails at the far end in the
+// chain's colour, muted, rather than leading the header as the first thing anyone reads.
+.block__height {
+  margin-left: auto;
+  color: color-mix(in srgb, var(--chain-color) 60%, var(--text-muted));
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .block__chain {
@@ -129,7 +137,6 @@
 }
 
 .block__count {
-  margin-left: auto;
   font-variant-numeric: tabular-nums;
 }
 
@@ -185,7 +192,6 @@
 .gap__label {
   margin: 0;
   padding: 0.3125rem 0 0.4375rem;
-  font-family: var(--font-mono, ui-monospace, 'SFMono-Regular', Menlo, monospace);
   font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
 }

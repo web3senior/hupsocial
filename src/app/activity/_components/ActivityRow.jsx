@@ -6,11 +6,13 @@ import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import useSWR from 'swr'
 import clsx from 'clsx'
-import { ArrowSquareOutIcon, CopySimpleIcon, EyeIcon, EyeSlashIcon } from '@phosphor-icons/react'
+import { ArrowSquareOutIcon, CaretDownIcon, CopySimpleIcon } from '@phosphor-icons/react'
 import useNftMetadata from '@/hooks/useNftMetadata'
 import { useProfile } from '@/hooks/useProfile'
 import { profilePath } from '@/lib/username'
 import { categoryLabel } from '@/lib/task'
+import { getChainIconUrl } from '@/lib/chains'
+import { toRelativeTimestamp } from '@/lib/dateHelper'
 import { getPostById } from '@/lib/api'
 import { amountOf, assetOf, explorerTxUrl, getKindMeta, hrefOf, shortAddress } from './activityModel'
 import styles from './ActivityRow.module.scss'
@@ -22,7 +24,16 @@ const PREVIEW_DEDUPE_MS = 5 * 60_000
 const postFetcher = ([, networkId, postId]) =>
   getPostById(networkId, postId).then((response) => (Array.isArray(response?.data) ? response.data[0] : response?.data) || null)
 
-export default function ActivityRow({ row }) {
+const receiptTimeFormat = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' })
+const blockNumberFormat = new Intl.NumberFormat('en')
+
+/**
+ * @param {object} props
+ * @param {object} props.row One activity row from /api/v1/activity.
+ * @param {boolean} [props.showTime] Print when and where under the sentence — the Feed view has no
+ *   block header to carry them.
+ */
+export default function ActivityRow({ row, showTime = false }) {
   const router = useRouter()
   const [showReceipt, setShowReceipt] = useState(false)
 
@@ -89,6 +100,8 @@ export default function ActivityRow({ row }) {
           </p>
 
           {previewText && <p className={styles.row__preview}>{previewText}</p>}
+
+          {showTime && <When row={row} />}
         </div>
 
         {nft.image && (
@@ -97,24 +110,22 @@ export default function ActivityRow({ row }) {
           </span>
         )}
 
-        {/* The row itself navigates, so the receipt gets its own control — the hash it will show.
-            A hash on its own reads as a link to the explorer, which is not what this does: the
-            border and the eye say "opens the receipt here", and the eye closes when it is open. */}
+        {/* The row itself navigates, so the receipt gets its own control. It used to print the
+            transaction hash, which read as noise (or worse, as something alarming) to anyone new
+            to wallets; the hash now waits inside, behind a word everyone understands. */}
         {row.tx_hash && (
           <button
             type="button"
-            className={styles.row__hash}
+            className={styles.row__details}
             aria-expanded={showReceipt}
-            // The visible hash alone named the button "0x1a2b3c4d"; a tooltip is never read
-            aria-label={`Transaction details, ${row.tx_hash.slice(0, 8)}`}
-            title={showReceipt ? 'Hide transaction details' : 'View transaction details'}
+            aria-label={showReceipt ? 'Hide details' : `Details for this ${meta.label.toLowerCase()}`}
             onClick={(event) => {
               event.stopPropagation()
               setShowReceipt((current) => !current)
             }}
           >
-            {showReceipt ? <EyeSlashIcon size={13} aria-hidden="true" /> : <EyeIcon size={13} aria-hidden="true" />}
-            {row.tx_hash.slice(0, 8)}
+            Details
+            <CaretDownIcon size={11} weight="bold" aria-hidden="true" />
           </button>
         )}
       </article>
@@ -124,61 +135,105 @@ export default function ActivityRow({ row }) {
   )
 }
 
-/** What the chain recorded: the trio every indexed row carries, plus a way out to the explorer. */
+/** "5m ago · LUKSO" — the time and the network, for views with no block header to hold them. */
+function When({ row }) {
+  const chainIcon = getChainIconUrl(row.network_id)
+  const relative = toRelativeTimestamp(row.ts)
+
+  return (
+    <p className={styles.row__when}>
+      {relative && <time dateTime={new Date(row.ts * 1000).toISOString()}>{relative} ago</time>}
+      {relative && row.network_name && <span aria-hidden="true">·</span>}
+      {row.network_name && (
+        <span className={styles.row__network}>
+          {chainIcon && <img src={chainIcon} alt="" width={12} height={12} loading="lazy" />}
+          {row.network_name}
+        </span>
+      )}
+    </p>
+  )
+}
+
+/**
+ * The onchain receipt, worded for someone who has never opened a block explorer: what it is in
+ * one line, then who, when and where in plain labels. The transaction ID stays copyable and the
+ * explorer one click away for anyone who wants the raw record.
+ */
 function Receipt({ row }) {
   const explorer = explorerTxUrl(row)
   const [copied, setCopied] = useState(false)
+  const { profile } = useProfile(row.actor)
+  const actorName = profile?.fullName || (profile?.name === 'new-user' ? null : profile?.name)
 
-  const copy = async () => {
+  const copy = async (event) => {
+    event.stopPropagation()
     try {
       await navigator.clipboard.writeText(row.tx_hash)
       setCopied(true)
       setTimeout(() => setCopied(false), 1200)
     } catch {
-      // Clipboard blocked (insecure context, denied permission) — the hash is on screen to select.
+      // Clipboard blocked (insecure context, denied permission) — the ID is on screen to select.
     }
   }
 
   return (
-    <dl className={styles.receipt}>
-      <dt>tx</dt>
-      <dd>
-        <span className={styles.receipt__hash}>{row.tx_hash}</span>
-        <button type="button" className={styles.receipt__copy} onClick={copy}>
-          <CopySimpleIcon size={12} />
-          {copied ? 'copied' : 'copy'}
-        </button>
-      </dd>
+    <div className={styles.receipt}>
+      <p className={styles.receipt__intro}>
+        Every action on Hup is saved publicly onchain, like a receipt nobody can edit or delete. These are the
+        details of this one.
+      </p>
 
-      <dt>block</dt>
-      <dd>{row.block_number === null ? 'not indexed — reported by the swap page at confirmation' : row.block_number.toLocaleString('en')}</dd>
+      <dl className={styles.receipt__list}>
+        <dt>Done by</dt>
+        <dd>
+          {actorName ? (
+            <>
+              {actorName} <span className={styles.receipt__muted}>{shortAddress(row.actor)}</span>
+            </>
+          ) : (
+            <span title={row.actor}>{shortAddress(row.actor)}</span>
+          )}
+        </dd>
 
-      {row.log_index !== null && (
-        <>
-          <dt>log</dt>
-          <dd>#{row.log_index}</dd>
-        </>
-      )}
+        {Number.isFinite(row.ts) && (
+          <>
+            <dt>When</dt>
+            <dd>{receiptTimeFormat.format(new Date(row.ts * 1000))}</dd>
+          </>
+        )}
 
-      <dt>chain</dt>
-      <dd>
-        {row.network_name} · {row.network_id}
-      </dd>
+        {row.network_name && (
+          <>
+            <dt>Network</dt>
+            <dd>{row.network_name}</dd>
+          </>
+        )}
 
-      <dt>actor</dt>
-      <dd className={styles.receipt__hash}>{row.actor}</dd>
+        <dt>Recorded in</dt>
+        <dd>
+          {row.block_number === null || row.block_number === undefined
+            ? 'Confirmed by the app'
+            : `Block ${blockNumberFormat.format(row.block_number)}`}
+        </dd>
+
+        <dt>Transaction ID</dt>
+        <dd>
+          <span className={styles.receipt__hash} title={row.tx_hash}>
+            {shortAddress(row.tx_hash)}
+          </span>
+          <button type="button" className={styles.receipt__copy} onClick={copy}>
+            <CopySimpleIcon size={12} aria-hidden="true" />
+            {copied ? 'Copied' : 'Copy'}
+          </button>
+        </dd>
+      </dl>
 
       {explorer && (
-        <>
-          <dt>explorer</dt>
-          <dd>
-            <a href={explorer} target="_blank" rel="noopener noreferrer" onClick={(event) => event.stopPropagation()}>
-              open receipt <ArrowSquareOutIcon size={12} />
-            </a>
-          </dd>
-        </>
+        <a className={styles.receipt__explorer} href={explorer} target="_blank" rel="noopener noreferrer" onClick={(event) => event.stopPropagation()}>
+          View on the block explorer <ArrowSquareOutIcon size={12} aria-hidden="true" />
+        </a>
       )}
-    </dl>
+    </div>
   )
 }
 
@@ -287,7 +342,7 @@ function Sentence({ row, amount, asset, nftName }) {
     // quantity field left in the copy, where "minted Name" reads as the act it was.
     case 'mint': {
       const quantity = Number(row.meta?.quantity ?? 1)
-      const name = row.meta?.name || `drop #${row.entity_id}`
+      const name = row.meta?.name || 'a drop'
       return (
         <>
           {actor} <span className={styles.row__verb}>minted</span>{' '}
@@ -304,8 +359,8 @@ function Sentence({ row, amount, asset, nftName }) {
     case 'drop_created':
       return (
         <>
-          {actor} <span className={styles.row__verb}>opened the drop</span>{' '}
-          <span className={styles.row__asset}>{row.meta?.name || `#${row.entity_id}`}</span>
+          {actor} <span className={styles.row__verb}>{row.meta?.name ? 'opened the drop' : 'opened a drop'}</span>
+          {row.meta?.name ? <> <span className={styles.row__asset}>{row.meta.name}</span></> : null}
         </>
       )
     // A task states the reward per reply and how many replies it pays for, because both decide
@@ -363,8 +418,8 @@ function Sentence({ row, amount, asset, nftName }) {
     case 'poll_created':
       return (
         <>
-          {actor} <span className={styles.row__verb}>opened the poll</span>{' '}
-          <span className={styles.row__asset}>{row.meta?.question || `#${row.entity_id}`}</span>
+          {actor} <span className={styles.row__verb}>{row.meta?.question ? 'opened the poll' : 'opened a poll'}</span>
+          {row.meta?.question ? <> <span className={styles.row__asset}>{row.meta.question}</span></> : null}
         </>
       )
     // Never the option picked — a running poll withholds standings, and choices are the tally.
@@ -372,7 +427,7 @@ function Sentence({ row, amount, asset, nftName }) {
       return (
         <>
           {actor} <span className={styles.row__verb}>voted on</span>{' '}
-          <span className={styles.row__asset}>{row.meta?.question || `poll #${row.entity_id}`}</span>
+          <span className={styles.row__asset}>{row.meta?.question || 'a poll'}</span>
         </>
       )
     case 'swap':
@@ -387,8 +442,8 @@ function Sentence({ row, amount, asset, nftName }) {
     case 'community_created':
       return (
         <>
-          {actor} <span className={styles.row__verb}>created the community</span>{' '}
-          <span className={styles.row__asset}>{row.meta?.community_name || `#${row.entity_id}`}</span>
+          {actor} <span className={styles.row__verb}>{row.meta?.community_name ? 'created the community' : 'created a community'}</span>
+          {row.meta?.community_name ? <> <span className={styles.row__asset}>{row.meta.community_name}</span></> : null}
         </>
       )
     // The row's subject is the community's creator; naming them reads as ownership without
@@ -400,14 +455,19 @@ function Sentence({ row, amount, asset, nftName }) {
           {subject ? (
             <>
               {subject}
-              <span className={styles.row__verb}>&apos;s community</span>{' '}
+              <span className={styles.row__verb}>&apos;s community</span>
+              {row.meta?.community_name ? ' ' : null}
             </>
           ) : null}
-          <span className={styles.row__asset}>{row.meta?.community_name || `#${row.entity_id}`}</span>
+          {row.meta?.community_name ? (
+            <span className={styles.row__asset}>{row.meta.community_name}</span>
+          ) : subject ? null : (
+            <span className={styles.row__verb}>a community</span>
+          )}
         </>
       )
     default:
-      return withActor(actor, row.kind)
+      return withActor(actor, 'did something onchain')
   }
 }
 

@@ -11,7 +11,8 @@ import styles from './ActivityTape.module.scss'
 
 /**
  * The same feed at one line per action — a trading tape. No previews, no thumbnails, no receipts:
- * time, height, verb, actor, value, chain, in fixed columns so the eye can run down any of them.
+ * time, verb, actor, value, chain, in fixed columns so the eye can run down any of them. The block
+ * height only gets a column on wide screens, where it costs nobody the line.
  */
 export default function ActivityTape({ rows, newUids }) {
   return (
@@ -71,8 +72,8 @@ function TapeRow({ row, isNew }) {
 function subjectOf(row) {
   if (row.kind === 'swap') return `${row.meta?.token_in_symbol || '?'} → ${row.meta?.token_out_symbol || '?'}`
   if (row.kind === 'follow' && row.subject) return shortAddress(row.subject)
-  if (row.entity_type === 'drop') return row.meta?.name || `drop #${row.entity_id}`
-  if (row.entity_type === 'poll') return row.meta?.question || `poll #${row.entity_id}`
-  if (row.entity_type === 'post' && row.entity_id) return `post #${row.entity_id}`
+  if (row.entity_type === 'drop') return row.meta?.name || 'a drop'
+  if (row.entity_type === 'poll') return row.meta?.question || 'a poll'
+  if (row.entity_type === 'post' && row.entity_id) return 'a post'
   return ''
 }

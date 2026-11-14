@@ -3,13 +3,14 @@
 import { Spinner } from '@/components/Loading'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { ArrowClockwiseIcon, ArrowUpIcon, CubeIcon, ListDashesIcon, PulseIcon } from '@phosphor-icons/react'
+import { ArrowClockwiseIcon, ArrowUpIcon, CubeIcon, ListDashesIcon, PulseIcon, UsersIcon } from '@phosphor-icons/react'
 import useStoredChoice from '@/hooks/useStoredChoice'
 import SegmentedControl from '@/components/ui/SegmentedControl'
 import ActivityBlock, { BlockGap } from './ActivityBlock'
+import ActivityFeed from './ActivityFeed'
 import ActivityTape from './ActivityTape'
 import ActivitySkeleton from './ActivitySkeleton'
-import { TABS, groupIntoBlocks, skippedBlocksBetween } from './activityModel'
+import { TABS, groupIntoBlocks, groupIntoDays, skippedBlocksBetween } from './activityModel'
 import styles from './ActivityStream.module.scss'
 
 const PAGE_SIZE = 50
@@ -22,7 +23,10 @@ const PILL_SCROLL_THRESHOLD = 220
 // Blocks from here on skip rendering while offscreen; a long session merges in hundreds
 const DEFERRED_RENDER_FROM_INDEX = 6
 
+// Feed leads because it is what a newcomer can read without knowing what a block is; Blocks and
+// Tape are the chain-literate readings of the same rows, one click away.
 const VIEWS = [
+  { value: 'feed', label: 'Feed', icon: UsersIcon },
   { value: 'blocks', label: 'Blocks', icon: CubeIcon },
   { value: 'tape', label: 'Tape', icon: ListDashesIcon },
 ]
@@ -45,7 +49,7 @@ const mergeRows = (kept, added) => {
 
 export default function ActivityStream() {
   // Which slice you watch and how you read it are both habits, so a reload lands back where you
-  // left off rather than on 'All' in Blocks every time
+  // left off rather than on 'All' in Feed every time
   const [tab, setTab] = useStoredChoice('activity-filter', TAB_IDS, TABS[0].id)
   const [view, setView] = useStoredChoice('activity-view', VIEW_IDS, VIEWS[0].value)
   const [rows, setRows] = useState([])
@@ -188,6 +192,7 @@ export default function ActivityStream() {
   }, [newUids])
 
   const blocks = useMemo(() => (view === 'blocks' ? groupIntoBlocks(rows) : []), [rows, view])
+  const days = useMemo(() => (view === 'feed' ? groupIntoDays(rows) : []), [rows, view])
   const active = tabById(tab)
 
   const jumpToNewest = () => {
@@ -240,7 +245,9 @@ export default function ActivityStream() {
       ) : (
         <>
           <div className={styles.stream__body}>
-            {view === 'blocks' ? (
+            {view === 'feed' ? (
+              <ActivityFeed days={days} />
+            ) : view === 'blocks' ? (
               <div className={styles.stream__chain}>
                 {blocks.map((block, index) => {
                   const skipped = skippedBlocksBetween(blocks[index - 1], block)

@@ -182,6 +182,18 @@
   }
 }
 
+// The height is a power-reader detail: below desktop width its column goes, and the verb, actor
+// and value share the room.
+@media (max-width: 64rem) {
+  .tape__row {
+    grid-template-columns: 2.5rem 1rem 5.75rem minmax(5rem, 1fr) minmax(0, 1.2fr) auto;
+  }
+
+  .tape__block {
+    display: none;
+  }
+}
+
 @media (max-width: 40rem) {
   .tape__row {
     grid-template-columns: 2.25rem 1rem minmax(4rem, 1fr) minmax(0, 1fr);

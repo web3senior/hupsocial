@@ -28,10 +28,10 @@ export default function ActivityBlock({ block, isNew, deferred = false }) {
       </div>
 
       <div className={styles.block__body}>
+        {/* When and where lead; the height trails, quieter, for readers who want it. "Off-block"
+            meant nothing to anyone new, so a row the app reported itself says that instead. */}
         <div className={styles.block__head}>
-          <span className={styles.block__height}>
-            {block.blockNumber === null ? 'off-block' : `#${blockNumberFormat.format(block.blockNumber)}`}
-          </span>
+          <span className={styles.block__time}>{toRelativeTimestamp(block.ts)} ago</span>
           {/* The mark carries the chain at a glance, the name settles it — chains with no logo
               configured show the name alone rather than an empty slot. */}
           {block.networkName && (
@@ -40,9 +40,9 @@ export default function ActivityBlock({ block, isNew, deferred = false }) {
               {block.networkName}
             </span>
           )}
-          <span className={styles.block__count}>
-            {block.rows.length > 1 && `${block.rows.length} actions · `}
-            {toRelativeTimestamp(block.ts)}
+          {block.rows.length > 1 && <span className={styles.block__count}>{block.rows.length} actions</span>}
+          <span className={styles.block__height}>
+            {block.blockNumber === null ? 'confirmed by the app' : `block ${blockNumberFormat.format(block.blockNumber)}`}
           </span>
         </div>
 
@@ -61,7 +61,7 @@ export function BlockGap({ skipped, networkId }) {
   return (
     <div className={styles.gap} data-network={networkId ?? undefined}>
       <div className={styles.gap__rail} aria-hidden="true" />
-      <p className={styles.gap__label}>⋯ {blockNumberFormat.format(skipped)} blocks</p>
+      <p className={styles.gap__label}>⋯ {blockNumberFormat.format(skipped)} blocks with no Hup activity</p>
     </div>
   )
 }

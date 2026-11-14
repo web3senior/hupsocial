@@ -227,6 +227,49 @@ export function groupIntoBlocks(rows) {
   return blocks
 }
 
+const relativeDayFormat = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
+const weekdayFormat = new Intl.DateTimeFormat('en', { weekday: 'long', month: 'short', day: 'numeric' })
+const fullDayFormat = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric' })
+const DAY_MS = 24 * 60 * 60 * 1000
+
+const startOfDay = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
+
+/** "Today", "Yesterday", "Monday, Nov 10" within the week, "Oct 2, 2026" past it. */
+export function dayLabel(ts, now = new Date()) {
+  const date = new Date(ts * 1000)
+  const daysAgo = Math.round((startOfDay(now) - startOfDay(date)) / DAY_MS)
+
+  if (daysAgo === 0 || daysAgo === 1) {
+    const label = relativeDayFormat.format(-daysAgo, 'day')
+    return label.charAt(0).toUpperCase() + label.slice(1)
+  }
+  if (daysAgo > 1 && daysAgo < 7) return weekdayFormat.format(date)
+  return fullDayFormat.format(date)
+}
+
+/**
+ * The Feed view's grouping: the people-first reading of the stream, cut by the reader's own
+ * calendar days instead of chain heights, so a newcomer never meets a block number unasked.
+ */
+export function groupIntoDays(rows) {
+  const days = []
+  const now = new Date()
+
+  rows.forEach((row) => {
+    const key = Number.isFinite(row.ts) ? startOfDay(new Date(row.ts * 1000)) : 'unknown'
+    const previous = days[days.length - 1]
+
+    if (previous && previous.key === key) {
+      previous.rows.push(row)
+      return
+    }
+
+    days.push({ key, label: Number.isFinite(row.ts) ? dayLabel(row.ts, now) : 'Earlier', rows: [row] })
+  })
+
+  return days
+}
+
 /** Heights skipped between two cards of the same chain, or 0 when the marker does not apply. */
 export function skippedBlocksBetween(previous, block) {
   if (!previous || !block) return 0
