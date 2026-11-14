@@ -1,36 +1,18 @@
-@use '@/styles/components/responsive' as *;
 @use '../chat/theme' as chat;
 
-// Hupi's panel: a chat card hung to the left of the floating action column. Colours come from
-// the chat theme so the assistant and the dock read as one family.
 .hupi {
   --hupi-accent: #{chat.$chat-accent};
   --hupi-accent-text: #{chat.$chat-accent-text};
-  // The popover base pads through this; the frame owns its own spacing
-  --native-popover-padding: 0;
 
-  // The floating column turns pointer events off for its box, and this panel is its DOM child
-  pointer-events: auto;
-  width: min(380px, calc(100vw - 2rem));
-  height: min(560px, calc(100dvh - var(--header-height, 64px) - 2rem));
+  display: flex;
+  flex-direction: column;
+  width: min(100% - 2rem, 48rem);
+  height: max(24rem, calc(100dvh - var(--header-height, 64px) - var(--bottom-nav-space, 0px) - 2rem));
+  margin: 1rem auto;
   overflow: hidden;
+  border: 1px solid var(--border);
   border-radius: 1.25rem;
-  box-shadow: var(--shadow-md);
-
-  // A sheet above the bottom bar on small screens; JS anchoring is overridden here
-  @include md-down() {
-    position: fixed !important;
-    inset: auto 0.5rem calc(var(--bottom-nav-space, 0px) + 0.5rem) 0.5rem !important;
-    width: auto;
-    height: min(70dvh, 560px);
-  }
-
-  &__frame {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    color: var(--text);
-  }
+  color: var(--text);
 
   &__header {
     display: flex;
@@ -273,12 +255,4 @@
       height: 1.125rem;
     }
   }
-}
-
-// The live face on the launcher, sized off the floating column's own icon token and a touch
-// larger: the crown needs the room. Tag-qualified (0,1,2) to outrank the column's `button svg`
-// sizing (0,1,1, Aside.module.scss) without !important; the launcher sits outside the panel.
-button > svg.hupi__launcherFace {
-  width: calc(var(--icon-size) * 1.5);
-  height: auto;
 }

@@ -24,6 +24,7 @@ import {
   PlayCircleIcon,
   PulseIcon,
   RobotIcon,
+  SparkleIcon,
   RocketLaunchIcon,
   SquaresFourIcon,
   ToolboxIcon,
@@ -72,6 +73,7 @@ export const NAV_ITEMS_SCHEMA = [
   { id: 'predict', name: 'Predict', path: '/predict', icon: ChartLineUpIcon },
   { id: 'tasks', name: 'Tasks', path: '/tasks', icon: ToolboxIcon },
   { id: 'apps', name: 'Apps', path: '/apps', icon: SquaresFourIcon },
+  { id: 'hupi', name: 'Hupi', path: '/hupi', icon: SparkleIcon },
   // The directory; it lights up on /agents/mine too, where owners run their own
   { id: 'agents', name: 'Agents', path: '/agents', icon: RobotIcon },
   { id: 'divider-secondary', type: 'divider' },
@@ -85,6 +87,7 @@ export const NAV_ITEMS_SCHEMA = [
 ].filter((item) => !HIDDEN_NAV.has(item.id))
 
 export const MORE_NAV_ITEMS_SCHEMA = [
+
   { id: 'achievements', name: 'Achievements', path: '/achievements', icon: MedalIcon },
   { id: 'live', name: 'Live', path: '/live', icon: BroadcastIcon },
   { id: 'polls', name: 'Polls', path: '/polls', icon: ListChecksIcon },

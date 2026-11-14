@@ -20,7 +20,6 @@ import { MORE_NAV_ITEMS_SCHEMA, useSidebarStore } from '@/stores/useSidebarStore
 import { usePostStore } from '@/stores/usePostStore'
 import { openConnect } from '@/lib/connectDialog'
 import BatchLikeTrigger from './BatchLikeTrigger'
-import Hupi from './hupi/Hupi'
 import MoreMenu from './MoreMenu'
 import NativeDialog from './ui/NativeDialog'
 import Tooltip from './ui/Tooltip'
@@ -470,10 +469,7 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
 
       {!hideFloatingActions && <div className={styles.floatingActions}>
         {!isAgentsPage && (
-          <>
-            <Hupi className={styles.floatingActions__button} />
-            <BatchLikeTrigger className={styles.floatingActions__button} badgeClassName={styles.floatingActions__badge} />
-          </>
+          <BatchLikeTrigger className={styles.floatingActions__button} badgeClassName={styles.floatingActions__badge} />
         )}
 
         <button

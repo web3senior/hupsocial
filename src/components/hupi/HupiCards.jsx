@@ -77,16 +77,15 @@ function ItemCard({ card }) {
 /**
  * @param {Object} props
  * @param {Array<{kind: string, link: string}>} props.cards
- * @param {() => void} props.onNavigate Closes the panel once a card is followed.
  */
-export default function HupiCards({ cards, onNavigate }) {
+export default function HupiCards({ cards }) {
   const known = cards.filter((card) => card.kind === 'post' || card.kind === 'profile' || ITEM_KINDS[card.kind])
   if (known.length === 0) return null
 
   return (
     <Rise targets="children" className={styles.cards}>
       {known.map((card) => (
-        <Link key={card.link} href={card.link} onClick={onNavigate} className={styles.cards__card}>
+        <Link key={card.link} href={card.link} className={styles.cards__card}>
           {card.kind === 'post' ? <PostCard card={card} /> : card.kind === 'profile' ? <ProfileCard card={card} /> : <ItemCard card={card} />}
         </Link>
       ))}

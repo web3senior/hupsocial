@@ -5,8 +5,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import clsx from 'clsx'
 import { Rise } from 'cube-motion/react'
 import { useChainId, useConnection, useSignMessage } from 'wagmi'
-import { ArrowClockwiseIcon, ArrowUpIcon, WalletIcon, XIcon } from '@phosphor-icons/react'
-import NativePopover from '@/components/ui/NativePopover'
+import { ArrowClockwiseIcon, ArrowUpIcon, WalletIcon } from '@phosphor-icons/react'
 import EmptyState from '@/components/ui/EmptyState'
 import { ContentSpinner, ThinkingOrb } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
@@ -19,13 +18,6 @@ import { HUPI_PAGE_SUGGESTIONS, HUPI_SUGGESTIONS } from '@/config/hupi'
 import HupiFace from './HupiFace'
 import HupiCards from './HupiCards'
 import styles from './Hupi.module.scss'
-
-/**
- * @file components/hupi/Hupi.jsx
- * @description Hupi, the assistant: a launcher for the floating action column and the
- * panel it opens. The panel is a manual popover rather than a dialog — it is a chat, so the
- * page behind it stays usable and only the close button or Esc puts it away.
- */
 
 // The sign-in step greets with the face itself, larger than EmptyState's glyph size
 const GateLogo = () => <HupiFace size={56} />
@@ -102,64 +94,44 @@ const streamHupi = async (token, messages, page, { onStatus, onDelta, onCards, o
   if (!finished) throw new Error('Hupi was cut off, try asking again')
 }
 
-/**
- * @param {Object} props
- * @param {string} [props.className] The floating column's button chrome, from Aside.
- */
-export default function Hupi({ className }) {
+export default function Hupi() {
   const { address, isConnected } = useConnection()
   const { signMessageAsync } = useSignMessage()
   const chainId = useChainId()
   const me = isConnected && address ? address.toLowerCase() : null
 
   const token = useChatToken(me)
-  // Lifted from the conversation so the faces on the launcher and header work while it answers
+  // Lifted from the conversation so the header face animates while it answers
   const [isBusy, setIsBusy] = useState(false)
   const mood = isBusy ? 'thinking' : 'idle'
 
   return (
-    <NativePopover
-      type="manual"
-      placement="left-end"
-      className={styles.hupi}
-      trigger={
-        <button className={className} aria-label="Ask Hupi" title="Ask Hupi">
-          <HupiFace mood={mood} interactive className={styles.hupi__launcherFace} />
-        </button>
-      }
-    >
-      {({ close }) => (
-        <div className={styles.hupi__frame}>
-          <header className={styles.hupi__header}>
-            <HupiFace mood={mood} size={36} />
-            <div className={styles.hupi__titles}>
-              <strong className={styles.hupi__title}>Hupi</strong>
-              <span className={styles.hupi__subtitle}>Ask me anything about Hup</span>
-            </div>
-            {me && token &&<ResetButton wallet={me} />}
-            <button type="button" className={styles.hupi__iconButton} onClick={close} aria-label="Close Hupi">
-              <XIcon />
-            </button>
-          </header>
-
-          {!me ? (
-            <Gate
-              icon={WalletIcon}
-              text="Connect a wallet to meet Hupi."
-              action={
-                <button type="button" className={styles.hupi__cta} onClick={() => openConnect()}>
-                  Connect wallet
-                </button>
-              }
-            />
-          ) : !token ? (
-            <SignIn wallet={me} chainId={chainId} signMessageAsync={signMessageAsync} />
-          ) : (
-            <Conversation key={me} wallet={me} token={token} onNavigate={close} onBusyChange={setIsBusy} />
-          )}
+    <section className={styles.hupi} aria-labelledby="hupi-title">
+      <header className={styles.hupi__header}>
+        <HupiFace mood={mood} size={36} />
+        <div className={styles.hupi__titles}>
+          <h1 id="hupi-title" className={styles.hupi__title}>Hupi</h1>
+          <span className={styles.hupi__subtitle}>Ask me anything about Hup</span>
         </div>
+        {me && token && <ResetButton wallet={me} />}
+      </header>
+
+      {!me ? (
+        <Gate
+          icon={WalletIcon}
+          text="Connect a wallet to meet Hupi."
+          action={
+            <button type="button" className={styles.hupi__cta} onClick={() => openConnect()}>
+              Connect wallet
+            </button>
+          }
+        />
+      ) : !token ? (
+        <SignIn wallet={me} chainId={chainId} signMessageAsync={signMessageAsync} />
+      ) : (
+        <Conversation key={me} wallet={me} token={token} onBusyChange={setIsBusy} />
       )}
-    </NativePopover>
+    </section>
   )
 }
 
@@ -223,7 +195,7 @@ function ResetButton({ wallet }) {
   )
 }
 
-function Conversation({ wallet, token, onNavigate, onBusyChange }) {
+function Conversation({ wallet, token, onBusyChange }) {
   const router = useRouter()
   const pathname = usePathname()
   const page = parseHupiPage(pathname)
@@ -304,7 +276,6 @@ function Conversation({ wallet, token, onNavigate, onBusyChange }) {
     if (!href?.startsWith('/') || href.startsWith('//')) return
     event.preventDefault()
     router.push(href)
-    onNavigate()
   }
 
   return (
@@ -332,7 +303,7 @@ function Conversation({ wallet, token, onNavigate, onBusyChange }) {
                 <Rise className={clsx(styles.hupi__bubble, styles['hupi__bubble--hupi'])} onClick={handleReplyClick}>
                   <div className={styles.hupi__markdown} dangerouslySetInnerHTML={{ __html: renderMarkdown(message.content, { linkPostPaths: true }) }} />
                 </Rise>
-                {message.cards?.length > 0 && <HupiCards cards={message.cards} onNavigate={onNavigate} />}
+                {message.cards?.length > 0 && <HupiCards cards={message.cards} />}
               </Fragment>
             ),
           )
