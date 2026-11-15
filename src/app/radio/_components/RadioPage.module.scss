@@ -14,6 +14,25 @@
   }
 }
 
+.payment {
+  &__field {
+    display: grid;
+    gap: 0.25rem;
+  }
+
+  &__input {
+    width: 100%;
+    min-height: 3rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    background: var(--background);
+    color: inherit;
+    font: inherit;
+    font-size: max(1rem, 1em);
+  }
+}
+
 // The tuned frequency: a station to listen to, or one that is free to own
 .card {
   display: flex;

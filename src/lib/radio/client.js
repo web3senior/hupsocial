@@ -120,8 +120,7 @@ export const recordRadioTip = async (freq, body) => {
 
 // --- Paid orders ---
 
-/* Orders whose transfer went out but whose confirm has not landed yet. The money has already moved
-   by the time one is written, so the next visit to /radio finishes it. */
+// An order can be saved before the wallet returns its transaction hash.
 export const readPendingOrders = () => {
   try {
     const list = JSON.parse(localStorage.getItem(PENDING_KEY) || '[]')
@@ -135,8 +134,9 @@ const writePendingOrders = (list) => {
   try {
     if (list.length) localStorage.setItem(PENDING_KEY, JSON.stringify(list))
     else localStorage.removeItem(PENDING_KEY)
+    return true
   } catch {
-    /* private mode: the purchase still confirms now, it just cannot be resumed later */
+    return false
   }
 }
 
@@ -148,7 +148,7 @@ export const forgetPendingOrder = (orderId) => writePendingOrders(readPendingOrd
  * @returns {Promise<{ok: boolean, retry: boolean, data?: object, error?: string}>} `retry` when the
  *   transfer is simply not visible to the server yet, so the order should be kept for later.
  */
-export const confirmRadioOrder = async ({ orderId, txHash }) => {
+export const confirmRadioOrder = async ({ orderId, txHash }, { keepOnError = false } = {}) => {
   let lastError = null
   for (let attempt = 0; attempt < CONFIRM_ATTEMPTS; attempt += 1) {
     try {
@@ -158,7 +158,7 @@ export const confirmRadioOrder = async ({ orderId, txHash }) => {
     } catch (error) {
       lastError = error
       if (error.status !== 404 && error.status < 500) {
-        forgetPendingOrder(orderId)
+        if (!keepOnError) forgetPendingOrder(orderId)
         return { ok: false, retry: false, error: error.message }
       }
       await new Promise((resolve) => setTimeout(resolve, CONFIRM_RETRY_MS))

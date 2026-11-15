@@ -9,7 +9,7 @@ import { RADIO_GRACE_SECONDS } from '@/config/radio'
 import { sameAddress } from '@/lib/address'
 import { toRelativeTimestamp } from '@/lib/dateHelper'
 import { formatTrackDuration, freqLabel, parseFreq } from '@/lib/radio/shared'
-import { confirmRadioOrder, readPendingOrders } from '@/lib/radio/client'
+import { confirmRadioOrder, forgetPendingOrder, readPendingOrders } from '@/lib/radio/client'
 import { useRadioDial, useRadioStation } from '@/hooks/useRadio'
 import { useRadioStore } from '@/stores/useRadioStore'
 import { toast } from '@/components/NextToast'
@@ -72,6 +72,9 @@ export default function RadioPage() {
   const { dial } = useRadioDial(address)
   const { data, isLoading } = useRadioStation(freq)
   const [dialog, setDialog] = useState(null)
+  const [pendingOrders, setPendingOrders] = useState([])
+  const [confirmingOrder, setConfirmingOrder] = useState(null)
+  const [paymentError, setPaymentError] = useState(null)
 
   const stations = dial?.stations ?? []
   const station = data?.freq === freq ? data.station : null
@@ -86,25 +89,58 @@ export default function RadioPage() {
     if (linked !== null) setFreq(linked)
   }, [searchParams, setFreq])
 
-  // Purchases paid on an earlier visit whose confirm never landed
+  // Retry transfers with a known hash. Orders interrupted in the wallet need a hash first.
   useEffect(() => {
-    const pending = readPendingOrders()
-    if (!pending.length) return
     let cancelled = false
-    ;(async () => {
-      for (const order of pending) {
+    const timer = setTimeout(async () => {
+      const pending = readPendingOrders()
+      setPendingOrders(pending)
+      for (const order of pending.filter((item) => item.txHash)) {
+        if (cancelled) return
+        setConfirmingOrder(order.orderId)
         const result = await confirmRadioOrder(order)
         if (cancelled) return
-        if (result.ok) toast(`${freqLabel(order.freq)} FM is yours`, 'success')
-        else if (!result.retry) toast(result.error || 'A frequency purchase could not be confirmed', 'error')
+        if (result.ok) {
+          toast(`${freqLabel(order.freq)} FM payment confirmed`, 'success')
+          bumpRevision()
+        } else if (!result.retry) {
+          toast(result.error || 'A frequency purchase could not be confirmed', 'error')
+        }
+        setPendingOrders(readPendingOrders())
+        setConfirmingOrder(null)
       }
-      if (!cancelled) bumpRevision()
-    })()
+    }, 0)
     return () => {
       cancelled = true
+      clearTimeout(timer)
     }
   }, [bumpRevision])
 
+  const closePurchase = () => {
+    setDialog(null)
+    setPendingOrders(readPendingOrders())
+  }
+
+  const finishPayment = async (event, order) => {
+    event.preventDefault()
+    if (confirmingOrder) return
+    const txHash = order.txHash || new FormData(event.currentTarget).get('txHash')
+    setPaymentError(null)
+    setConfirmingOrder(order.orderId)
+    const result = await confirmRadioOrder({ ...order, txHash }, { keepOnError: !order.txHash })
+    if (result.ok) {
+      toast(`${freqLabel(order.freq)} FM payment confirmed`, 'success')
+      bumpRevision()
+    } else {
+      const message = result.error || 'Could not confirm the payment. Try again.'
+      setPaymentError({ orderId: order.orderId, message })
+      if (order.txHash && !result.retry) toast(message, 'error')
+    }
+    setPendingOrders(readPendingOrders())
+    setConfirmingOrder(null)
+  }
+
+  const hasPendingPayment = pendingOrders.some((order) => order.freq === freq)
   const tuneTo = (value) => {
     setFreq(value)
     setPowered(true)
@@ -116,6 +152,58 @@ export default function RadioPage() {
   return (
     <div className={styles.page__layout}>
       <RadioSet stations={stations} onTip={canTip ? () => setDialog('tip') : null} />
+
+      {pendingOrders.map((order) => (
+        <form
+          key={order.orderId}
+          className={clsx(styles.card, styles.payment)}
+          method="post"
+          action="/api/v1/radio/orders/confirm"
+          aria-labelledby={`payment-${order.orderId}`}
+          onSubmit={(event) => finishPayment(event, order)}
+        >
+          <h2 id={`payment-${order.orderId}`}>Finish your payment</h2>
+          <p className={styles.page__muted}>
+            {freqLabel(order.freq)} FM{order.chainName && ` · ${order.chainName}`}
+            {order.txHash ? ' · Transfer submitted' : ' · Copy the transaction hash from your wallet activity.'}
+          </p>
+          {!order.txHash && (
+            <div className={styles.payment__field}>
+              <label htmlFor={`transaction-${order.orderId}`}>Transaction hash (required)</label>
+              <input
+                id={`transaction-${order.orderId}`}
+                name="txHash"
+                className={styles.payment__input}
+                pattern="0x[0-9a-fA-F]{64}"
+                title="Enter a 66-character transaction hash starting with 0x"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                required
+              />
+            </div>
+          )}
+          <div className={styles.card__actions}>
+            <button type="submit" className={styles.button} disabled={Boolean(confirmingOrder)}>
+              {confirmingOrder === order.orderId ? 'Confirming…' : 'Confirm payment'}
+            </button>
+            {!order.txHash && (
+              <button
+                type="button"
+                className={clsx(styles.button, styles['button--ghost'])}
+                disabled={Boolean(confirmingOrder)}
+                onClick={() => {
+                  forgetPendingOrder(order.orderId)
+                  setPendingOrders(readPendingOrders())
+                }}
+              >
+                I canceled in my wallet
+              </button>
+            )}
+          </div>
+          <div role="status">{paymentError?.orderId === order.orderId && paymentError.message}</div>
+        </form>
+      ))}
 
       <section className={styles.card} aria-label={`${freqLabel(freq)} FM`}>
         {isLoading && !data ? (
@@ -159,7 +247,7 @@ export default function RadioPage() {
                   <button type="button" className={styles.button} onClick={() => setDialog('manage')}>
                     Manage station
                   </button>
-                  <button type="button" className={clsx(styles.button, styles['button--ghost'])} onClick={() => setDialog('renew')} disabled={!priceUsd}>
+                  <button type="button" className={clsx(styles.button, styles['button--ghost'])} onClick={() => setDialog('renew')} disabled={!priceUsd || hasPendingPayment}>
                     Renew a year{priceUsd ? ` · ${usd.format(priceUsd)}` : ''}
                   </button>
                 </>
@@ -186,7 +274,7 @@ export default function RadioPage() {
               Own it for {priceUsd ? usd.format(priceUsd) : '…'} a year, paid in the native coin of any supported network. Upload your audio and everyone who tunes in hears
               it live.
             </p>
-            <button type="button" className={styles.button} onClick={() => setDialog('buy')} disabled={!priceUsd}>
+            <button type="button" className={styles.button} onClick={() => setDialog('buy')} disabled={!priceUsd || hasPendingPayment}>
               Own {freqLabel(freq)} FM
             </button>
           </div>
@@ -228,8 +316,8 @@ export default function RadioPage() {
         )}
       </section>
 
-      {dialog === 'buy' && <BuyFrequencyDialog freq={freq} priceUsd={priceUsd} onClose={() => setDialog(null)} />}
-      {dialog === 'renew' && <BuyFrequencyDialog freq={freq} priceUsd={priceUsd} renewal onClose={() => setDialog(null)} />}
+      {dialog === 'buy' && <BuyFrequencyDialog freq={freq} priceUsd={priceUsd} onClose={closePurchase} />}
+      {dialog === 'renew' && <BuyFrequencyDialog freq={freq} priceUsd={priceUsd} renewal onClose={closePurchase} />}
       {dialog === 'tip' && station && <RadioTipDialog freq={freq} station={station} onClose={() => setDialog(null)} />}
       {dialog === 'manage' && station && <StationPanel freq={freq} station={station} tracks={tracks} onClose={() => setDialog(null)} />}
     </div>

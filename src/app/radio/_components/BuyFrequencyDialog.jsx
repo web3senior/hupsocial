@@ -8,7 +8,7 @@ import { RADIO_TERM_SECONDS } from '@/config/radio'
 import { normalizeAddress } from '@/lib/address'
 import { networkColorStyle } from '@/lib/networkColors'
 import { freqLabel } from '@/lib/radio/shared'
-import { confirmRadioOrder, quoteRadioFrequency, rememberPendingOrder } from '@/lib/radio/client'
+import { confirmRadioOrder, forgetPendingOrder, quoteRadioFrequency, readPendingOrders, rememberPendingOrder } from '@/lib/radio/client'
 import { shortTxError } from '@/lib/utils'
 import { useNativePrice } from '@/hooks/useNativePrice'
 import { useRadioStore } from '@/stores/useRadioStore'
@@ -53,15 +53,23 @@ export default function BuyFrequencyDialog({ freq, priceUsd, renewal = false, on
     if (busy || !address || !chain) return
     let order = null
     try {
+      if (readPendingOrders().some((item) => item.freq === freq)) {
+        toast('Finish your saved payment on the radio page first.', 'info')
+        close()
+        return
+      }
       setBusy('Pricing…')
       const quote = await quoteRadioFrequency({ buyer: normalizeAddress(address), freq, chainId: chain.id })
 
-      setBusy('Confirm in wallet…')
       if (walletChain?.id !== quote.chainId) await switchChain(config, { chainId: quote.chainId })
+      const pending = { orderId: quote.orderId, freq, chainName: chain.name }
+      if (!rememberPendingOrder(pending)) throw new Error('Enable browser storage to save your payment before continuing.')
+      order = pending
+      setBusy('Confirm in wallet…')
       const txHash = await sendTransaction(config, { account: address, to: quote.to, value: BigInt(quote.amountWei), chainId: quote.chainId })
 
       // Paid from here on: remember the order before anything else can fail
-      order = { orderId: quote.orderId, txHash, freq }
+      order = { ...pending, txHash }
       rememberPendingOrder(order)
 
       setBusy('Waiting for the network…')
@@ -79,7 +87,10 @@ export default function BuyFrequencyDialog({ freq, priceUsd, renewal = false, on
       bumpRevision()
       close()
     } catch (error) {
-      toast(order ? error.message : shortTxError(error, 'The payment was not sent'), 'error')
+      const rejected = error?.code === 4001 || error?.name === 'UserRejectedRequestError' || error?.walk?.((cause) => cause?.code === 4001)
+      if (order && !order.txHash && rejected) forgetPendingOrder(order.orderId)
+      toast(shortTxError(error, 'Could not complete the payment'), 'error')
+      if (order) close()
       setBusy(null)
     }
   }
@@ -91,12 +102,16 @@ export default function BuyFrequencyDialog({ freq, priceUsd, renewal = false, on
       style={networkColorStyle(chain)}
       aria-label={renewal ? `Renew ${freqLabel(freq)} FM` : `Buy ${freqLabel(freq)} FM`}
       lightDismiss={!busy}
+      onCancel={(event) => {
+        event.stopPropagation()
+        if (busy) event.preventDefault()
+      }}
       onClose={(event) => {
         event.stopPropagation()
         onClose?.()
       }}
     >
-      <DialogHeader title={renewal ? 'Renew frequency' : 'Own a frequency'} onCancel={close} compact />
+      <DialogHeader title={renewal ? 'Renew frequency' : 'Own a frequency'} onCancel={busy ? undefined : close} compact />
 
       <div className={styles.dialog__body}>
         <div className={styles.dialog__hero}>
