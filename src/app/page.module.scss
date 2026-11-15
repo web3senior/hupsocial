@@ -450,33 +450,46 @@
   }
 }
 
+// Zero-height sticky rail: the pill floats over the feed without reserving a row or
+// spanning its width, so the cards beside it stay readable and tappable while scrolling.
 .new-posts {
   position: sticky;
   // Below the sticky tab bar (header clearance + ~bar height); z-index sits
   // under the bar's 2 so any overlap tucks beneath the tabs, not over them.
   top: var(--sticky-bar-clearance, calc(var(--app-header-clearance, calc(1.4rem + 38px)) + 3.4rem));
-  left: 0;
-  right: 0;
   z-index: 1;
+  display: flex;
+  justify-content: center;
+  // The default stretch would squash the pill to this rail's zero height.
+  align-items: flex-start;
+  height: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.new-posts__pill {
+  margin-top: 0.6rem;
+  padding: 0.45rem 1rem;
   border: none;
-  border-inline: 1px solid var(--border);
-  border-radius: 0;
-  width: 100%;
-  flex: 1;
-  pointer-events: auto;
-  color: var(--blue-500);
-  text-align: center;
-  padding: 0.5rem 0;
+  border-radius: 999px;
+  background-color: var(--blue-500);
+  color: #fff;
+  font-weight: 600;
+  font-size: 0.9rem;
+  white-space: nowrap;
   cursor: pointer;
-  background-color: var(--surface);
+  pointer-events: auto;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
+  transition: opacity 0.2s ease, translate 0.2s ease;
 
   &:hover {
-    background-color: var(--surface);
+    filter: brightness(1.08);
   }
 }
 
-[data-theme='light'] {
-  .new-posts {
-    background-color: var(--gray-100);
-  }
+// Out of the way mid-swipe; it settles back once the scroll stops.
+.new-posts--scrolling .new-posts__pill {
+  opacity: 0;
+  translate: 0 -0.5rem;
+  pointer-events: none;
 }

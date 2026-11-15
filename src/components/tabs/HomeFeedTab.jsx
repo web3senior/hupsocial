@@ -42,6 +42,9 @@ const CATCH_UP_MIN_GAP_MS = 30_000
 // being queued — roughly "hasn't really left the top of the feed yet".
 const AUTHORED_MERGE_MAX_SCROLL_PX = 200
 
+// How long the page must sit still before the "Show N posts" pill fades back in after a swipe.
+const PILL_SCROLL_IDLE_MS = 600
+
 // "Who to follow" sits after this post, once, and only when another post follows it.
 const SUGGESTIONS_AFTER_INDEX = 4
 
@@ -494,6 +497,28 @@ export default function HomeFeedTab({
     [newPostsQueue, heldKeys, isBlocked]
   )
 
+  // The pill floats over the cards, so it steps aside while the reader is swiping and comes
+  // back once the page settles. Only listens while there is a pill to hide.
+  const [isPillScrolling, setIsPillScrolling] = useState(false)
+  const hasPill = pillCount > 0
+  useEffect(() => {
+    if (!hasPill) return
+
+    let idleTimer = 0
+    const handleScroll = () => {
+      setIsPillScrolling(true)
+      clearTimeout(idleTimer)
+      idleTimer = setTimeout(() => setIsPillScrolling(false), PILL_SCROLL_IDLE_MS)
+    }
+
+    window.addEventListener('scroll', handleScroll, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', handleScroll)
+      clearTimeout(idleTimer)
+      setIsPillScrolling(false)
+    }
+  }, [hasPill])
+
   const lastAuthoredNonceRef = useRef(authoredPostNonce)
   useEffect(() => {
     if (authoredPostNonce === lastAuthoredNonceRef.current) return
@@ -506,10 +531,12 @@ export default function HomeFeedTab({
       <PageTitle name={title} changeDocumentTitle={changeDocumentTitle} spacer={false} showInHeader={false} />
 
       <div className={clsx('__container')} data-width={containerWidth}>
-        {pillCount > 0 && (
-          <button className={clsx(styles['new-posts'])} onClick={handleMergeNewPosts}>
-            Show {pillCount} post{pillCount > 1 ? 's' : ''}
-          </button>
+        {hasPill && (
+          <div className={clsx(styles['new-posts'], isPillScrolling && styles['new-posts--scrolling'])}>
+            <button type="button" className={styles['new-posts__pill']} onClick={handleMergeNewPosts}>
+              Show {pillCount} post{pillCount > 1 ? 's' : ''}
+            </button>
+          </div>
         )}
 
         <div className={clsx(styles.tabContent, styles.feedTab, 'relative')}>
