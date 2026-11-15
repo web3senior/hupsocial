@@ -20,6 +20,7 @@ import TaskFundingHost from './TaskFundingHost'
 import ScheduledPostsRunner from './ScheduledPostsRunner'
 import LiveNotifications from './LiveNotifications'
 import ChatDock from './chat/ChatDock'
+import RadioHost from './radio/RadioHost'
 import PostOverlayHost from './PostOverlayHost'
 import { WalletConnectDialog } from './ConnectWallet'
 import OfflineBanner from './ui/OfflineBanner'
@@ -90,6 +91,8 @@ export default function ClientLayout({ children }) {
         <LiveNotifications />
         {/* Offchain messenger docked on the right edge; the onchain /chat page hides it */}
         {!isTokenTradePage && <ChatDock />}
+        {/* Hup Radio's one audio output; the player you see is RadioDock, on top of the floating "+" */}
+        <RadioHost />
       </WagmiContext>
 
       {isBooting && <SplashScreen />}

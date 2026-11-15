@@ -23,6 +23,7 @@ import {
   PlusIcon,
   PlayCircleIcon,
   PulseIcon,
+  RadioIcon,
   RobotIcon,
   SparkleIcon,
   RocketLaunchIcon,
@@ -60,6 +61,8 @@ const HIDDEN_NAV = new Set(['token'])
 export const NAV_ITEMS_SCHEMA = [
   { id: 'foryou', name: 'Home', path: '/', icon: HouseIcon },
   { id: 'shorts', name: 'Shorts', path: '/shorts', icon: PlayCircleIcon },
+  // Live stations on a 88.0–108.0 dial; owners buy a frequency by the year (config/radio.js)
+  { id: 'radio', name: 'Radio', path: '/radio', icon: RadioIcon },
   { id: 'new-post', name: 'New Post', component: 'new-post', icon: PlusIcon },
   { id: 'search', name: 'Search', path: '/search', icon: MagnifyingGlassIcon },
   { id: 'notifications', name: 'Notifications', path: '/notifications', icon: BellIcon, hasBadge: true },

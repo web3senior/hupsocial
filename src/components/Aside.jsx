@@ -26,6 +26,7 @@ import Tooltip from './ui/Tooltip'
 import NavBadge from './ui/NavBadge'
 import Avatar from './ui/Avatar'
 import styles from './Aside.module.scss'
+import RadioDock from '@/components/radio/RadioDock'
 
 // A visible tab revalidates on focus and on every client-side navigation, so its tick only has to
 // cover a reader sitting still on one page. A hidden tab polls for one reason — raising the
@@ -468,6 +469,9 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
       {isComponentOpen && <NewPost onClose={() => setIsComponentOpen(false)} />}
 
       {!hideFloatingActions && <div className={styles.floatingActions}>
+        {/* Hup Radio's player, a little tabletop set sitting on top of "+" (components/radio/RadioDock) */}
+        <RadioDock />
+
         {!isAgentsPage && (
           <BatchLikeTrigger className={styles.floatingActions__button} badgeClassName={styles.floatingActions__badge} />
         )}
