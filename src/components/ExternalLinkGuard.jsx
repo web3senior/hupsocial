@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { ArrowUpRightIcon, GlobeHemisphereWestIcon, XIcon } from '@phosphor-icons/react'
+import { ArrowUpRightIcon, GlobeHemisphereWestIcon } from '@phosphor-icons/react'
 import NativeDialog from '@/components/ui/NativeDialog'
 import styles from './ExternalLinkGuard.module.scss'
 
@@ -61,33 +61,24 @@ export default function ExternalLinkGuard() {
       onClose={(event) => event.stopPropagation()}
       onCancel={(event) => event.stopPropagation()}
     >
-      <div className={styles.externalLink__header}>
-        <span className={styles.externalLink__eyebrow}>EXTERNAL LINK</span>
-        <button type="button" className={styles.externalLink__close} aria-label="Close" onClick={() => dialogRef.current?.close()}>
-          <XIcon size={18} />
-        </button>
-      </div>
-      <h2 id={titleId} className={styles.externalLink__title}>Heading somewhere new?</h2>
-      <p id={descriptionId} className={styles.externalLink__message}>
-        This link takes you outside Hup. Check the address before you go.
-      </p>
-      <div className={styles.externalLink__destination}>
-        <span className={styles.externalLink__siteIcon}><GlobeHemisphereWestIcon size={24} aria-hidden="true" /></span>
-        <div className={styles.externalLink__address}>
-          <strong className={styles.externalLink__hostname}>{destination?.hostname}</strong>
-          <span className={styles.externalLink__url}>{destination?.href}</span>
-        </div>
+      <span className={styles.externalLink__icon}>
+        <GlobeHemisphereWestIcon size={22} aria-hidden="true" />
+      </span>
+      <h2 id={titleId} className={styles.externalLink__title}>Leaving Hup</h2>
+      <div id={descriptionId} className={styles.externalLink__address}>
+        <strong className={styles.externalLink__hostname}>{destination?.hostname}</strong>
+        <span className={styles.externalLink__url} title={destination?.href}>{destination?.href}</span>
       </div>
       <div className={styles.externalLink__actions}>
         <button type="button" className={styles.externalLink__button} onClick={() => dialogRef.current?.close()} autoFocus>
-          Stay here
+          Cancel
         </button>
         <button
           type="button"
           className={clsx(styles.externalLink__button, styles['externalLink__button--primary'])}
           onClick={proceed}
         >
-          Open website <ArrowUpRightIcon size={18} aria-hidden="true" />
+          Continue <ArrowUpRightIcon size={16} aria-hidden="true" />
         </button>
       </div>
     </NativeDialog>
