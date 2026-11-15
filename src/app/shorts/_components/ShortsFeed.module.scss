@@ -11,11 +11,9 @@ $footer-clearance: 4.5rem;
 $nav-gutter: 4rem;
 
 .shortsFeed {
-  /* svh rather than vh: on mobile, vh includes the browser chrome that slides away, so a
-     100vh slide sits partly under the address bar and snapping lands off-centre. */
-  height: calc(100svh - #{$header-clearance});
-  /* The rail fills the container and the frame centres inside each slide. Sizing the rail to
-     the frame instead would re-introduce the offset this layout exists to remove. */
+  --shorts-rail-height: 100dvh;
+
+  height: var(--shorts-rail-height);
   overflow-y: scroll;
   scroll-snap-type: y mandatory;
 
@@ -31,12 +29,11 @@ $nav-gutter: 4rem;
   /* Anchors the arrows, which are taken out of flow so they cost the video no width */
   &__stage {
     position: relative;
-    height: calc(100svh - #{$header-clearance});
+    height: var(--shorts-rail-height);
 
-    /* Published as custom properties because the slide's own styles live in ShortsPlayer's
+    /* Published as a custom property because the slide's own styles live in ShortsPlayer's
        module, and a SCSS variable can't cross that boundary. The player sizes its frame
-       against both of these, so they have to be the same numbers the rail was built from. */
-    --shorts-rail-height: calc(100svh - #{$header-clearance});
+       against the rail height and the reserved navigation gutter. */
     --shorts-nav-gutter: #{$nav-gutter};
   }
 
@@ -115,14 +112,9 @@ $nav-gutter: 4rem;
   /* On a phone the viewport is already the portrait frame, the actions move back over the
      video, and a touch flick replaces the arrows entirely. */
   @media (max-width: 600px) {
-    height: calc(100svh - #{$header-clearance} - #{$footer-clearance});
+    --shorts-rail-height: calc(100dvh - #{$header-clearance} - #{$footer-clearance});
 
     &__stage {
-      height: calc(100svh - #{$header-clearance} - #{$footer-clearance});
-
-      /* The tab bar only exists at this breakpoint, and a flick replaces the arrows — so the
-         rail is shorter and the gutter they were reserving is given back to the video. */
-      --shorts-rail-height: calc(100svh - #{$header-clearance} - #{$footer-clearance});
       --shorts-nav-gutter: 0px;
     }
 

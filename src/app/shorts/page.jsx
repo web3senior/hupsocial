@@ -1,16 +1,9 @@
-import PageTitle from '@/components/PageTitle'
 import ShortsFeed from './_components/ShortsFeed'
-import styles from './page.module.scss'
+
+export const metadata = {
+  title: 'Shorts',
+}
 
 export default function Page() {
-  return (
-    <>
-      <PageTitle name={`Shorts`} />
-      <div className={`${styles.page} ms-motion-slideDownIn`}>
-        <div className={`__container ${styles.page__container}`} data-width="small">
-          <ShortsFeed />
-        </div>
-      </div>
-    </>
-  )
+  return <ShortsFeed />
 }
