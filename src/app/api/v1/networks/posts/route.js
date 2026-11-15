@@ -319,6 +319,32 @@ export async function GET(request) {
       whereClause += ` AND p.community_id IS NULL`
     }
 
+    // Profile feeds show a total post count next to each tab, so a wallet-scoped request also gets
+    // the full filtered count (page-independent) in meta.total.
+    const isProfileScope = Boolean(walletAddress && !followingAddresses)
+    const countTotal = async () => {
+      const [countRows] = await pool.execute(
+        `SELECT COUNT(*) AS total
+         FROM posts p
+         JOIN networks n ON p.network_id = n.id
+         ${COMMUNITY_JOIN}
+         ${whereClause}`,
+        whereParams,
+      )
+      return Number(countRows[0]?.total ?? 0)
+    }
+
+    // The profile's closed tabs only need their badge number, not a hydrated page: the count is
+    // one indexed COUNT(*), the page is a dozen correlated subqueries per post.
+    if (searchParams.get('count_only') === '1' && isProfileScope) {
+      return NextResponse.json({
+        success: true,
+        data: [],
+        nextPage: null,
+        meta: { page, count: 0, total: await countTotal(), hasMore: false },
+      }, { headers: feedCacheHeaders(viewerAddress) })
+    }
+
     // Push the viewer address parameter first (twice) if it exists to match the conditional subquery placements
     const queryParams = []
     if (viewerAddress) {
@@ -361,20 +387,7 @@ export async function GET(request) {
     /* Execute using standardized pool */
     const [rows] = await pool.execute(query, queryParams)
 
-    // Profile feeds show a total post count next to the Posts tab, so a wallet-scoped request
-    // also gets the full filtered count (page-independent) in meta.total.
-    let total = null
-    if (walletAddress && !followingAddresses) {
-      const [countRows] = await pool.execute(
-        `SELECT COUNT(*) AS total
-         FROM posts p
-         JOIN networks n ON p.network_id = n.id
-         ${COMMUNITY_JOIN}
-         ${whereClause}`,
-        whereParams,
-      )
-      total = Number(countRows[0]?.total ?? 0)
-    }
+    const total = isProfileScope ? await countTotal() : null
 
     // Handle "Has More" for infinite scroll
     const hasMore = rows.length > limit

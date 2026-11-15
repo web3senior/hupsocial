@@ -166,6 +166,26 @@ export const getPosts = async (page = 1, limit = 20, networkId = null, walletAdd
 }
 
 /**
+ * A profile tab's post total without fetching its posts — the badge on a tab nobody has opened.
+ * Takes the same filters as getPosts so the number matches the list the tab will show.
+ * @param {string} walletAddress The profile's wallet.
+ * @param {string|null} viewerAddress Blocks and community membership change what is counted.
+ * @param {string} postType original | reply | media | repost.
+ * @returns {Promise<number>}
+ */
+export const getPostCount = async (walletAddress, viewerAddress = null, postType = null) => {
+  const params = new URLSearchParams({ count_only: '1', wallet_address: walletAddress })
+  if (viewerAddress) params.set('viewer_address', viewerAddress)
+  if (postType) params.set('post_type', postType)
+
+  const response = await fetch(`/api/v1/networks/posts?${params}`)
+  if (!response.ok) throw new Error('Failed to fetch post count')
+
+  const json = await response.json()
+  return Number(json?.meta?.total ?? 0)
+}
+
+/**
  * Get NFT Listings
  * Lists HupTrade NFT listings straight from the indexed nft_listings table (not
  * posts) for the NFT Market grid. `filters` mirrors the API's own query params —
