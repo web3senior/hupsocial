@@ -74,7 +74,25 @@ export const radioSessionMessage = ({ address, nonce, issuedAt }) =>
     `Timestamp: ${issuedAt}`,
   ].join('\n')
 
-const durationFormat =(seconds) => {
+/**
+ * The exact string the admin wallet signs for one action on /admin/radio. Every field the server
+ * acts on is in it, so a signature can't be replayed for a different frequency, wallet or order.
+ */
+export const radioAdminMessage = ({ action, freq, owner, years, days, takenDown, orderId, txHash, nonce }) =>
+  [
+    'Manage Hup Radio',
+    '',
+    `Action: ${action}`,
+    ...(action === 'confirm'
+      ? [`Order: ${orderId}`, `Transaction: ${String(txHash ?? '').toLowerCase()}`]
+      : [`Frequency: ${freqLabel(parseFreq(freq) ?? 0)} FM`]),
+    ...(action === 'grant' ? [`Owner: ${String(owner ?? '').toLowerCase()}`, `Years: ${years}`] : []),
+    ...(action === 'extend' ? [`Days: ${days}`] : []),
+    ...(action === 'takedown' ? [`Taken down: ${takenDown ? 'yes' : 'no'}`] : []),
+    `Nonce: ${nonce}`,
+  ].join('\n')
+
+const durationFormat = (seconds) => {
   const minutes = Math.floor(seconds / 60)
   const rest = String(Math.floor(seconds % 60)).padStart(2, '0')
   return `${minutes}:${rest}`

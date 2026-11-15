@@ -2717,6 +2717,11 @@ export default function Page() {
                 <span className={styles['admin-contracts__tool-hint']}>Prices, profile-only and shop listing for every decoration, plus sales</span>
               </Link>
 
+              <Link href="/admin/radio" className={styles['admin-contracts__tool-link']}>
+                <span className={styles['admin-contracts__tool-name']}>📻 Hup Radio</span>
+                <span className={styles['admin-contracts__tool-hint']}>Give frequencies to wallets, extend, take down or revoke stations, and settle payments</span>
+              </Link>
+
               <Link href="/admin/deploy-lsp7" className={styles['admin-contracts__tool-link']}>
                 <span className={styles['admin-contracts__tool-name']}>🧪 Deploy HupTestLSP7</span>
                 <span className={styles['admin-contracts__tool-hint']}>

@@ -252,6 +252,34 @@ export async function quoteFrequency(body) {
   }
 }
 
+/**
+ * Gives a frequency to `owner` until `expiresAt`, inside the caller's transaction. A new owner
+ * starts with a clean station: the previous owner's tracks are deleted and their files are
+ * returned for the caller to release once the transaction commits. The same owner getting it back
+ * keeps their station as it was.
+ * @param {object|null} row The station row, read FOR UPDATE, or null when never held.
+ * @returns {Promise<string[]>} Storage URIs to release after commit.
+ */
+const assignStation = async (connection, row, freq, owner, expiresAt, at) => {
+  const keepSettings = row && sameAddress(row.owner, owner)
+  let released = []
+  if (row && !keepSettings) {
+    const [old] = await connection.query('SELECT uri, cover_uri FROM radio_tracks WHERE freq = ?', [freq])
+    released = old.flatMap((track) => [track.uri, track.cover_uri]).filter(Boolean)
+    if (row.logo_uri) released.push(row.logo_uri)
+    await connection.query('DELETE FROM radio_tracks WHERE freq = ?', [freq])
+  }
+  await connection.query(
+    `INSERT INTO radio_stations (freq, owner, name, description, expires_at, on_air, taken_down, epoch_ms, acquired_at)
+      VALUES (?, ?, '', '', ?, 1, 0, ?, ?)
+      ON DUPLICATE KEY UPDATE owner = VALUES(owner), expires_at = VALUES(expires_at), on_air = 1, taken_down = 0,
+        epoch_ms = VALUES(epoch_ms), acquired_at = VALUES(acquired_at)
+        ${keepSettings ? '' : ", name = '', description = '', logo_uri = NULL"}`,
+    [freq, owner, expiresAt, Date.now(), at],
+  )
+  return released
+}
+
 const refundError = (freq) =>
   new RadioError(`${freqLabel(freq)} FM was taken before your payment arrived. Hup will refund it — contact support with this transaction.`, 409)
 
@@ -310,21 +338,7 @@ export async function confirmFrequencyOrder(body) {
       const from = Math.max(station.expiresAt, paidAt)
       await connection.query('UPDATE radio_stations SET expires_at = ? WHERE freq = ?', [from + RADIO_TERM_SECONDS, freq])
     } else if (status === 'free') {
-      if (row && !sameAddress(row.owner, order.buyer)) {
-        const [old] = await connection.query('SELECT uri, cover_uri FROM radio_tracks WHERE freq = ?', [freq])
-        replacedTracks = old.flatMap((track) => [track.uri, track.cover_uri]).filter(Boolean)
-        if (row.logo_uri) replacedTracks.push(row.logo_uri)
-        await connection.query('DELETE FROM radio_tracks WHERE freq = ?', [freq])
-      }
-      const keepSettings = row && sameAddress(row.owner, order.buyer)
-      await connection.query(
-        `INSERT INTO radio_stations (freq, owner, name, description, expires_at, on_air, taken_down, epoch_ms, acquired_at)
-          VALUES (?, ?, '', '', ?, 1, 0, ?, ?)
-          ON DUPLICATE KEY UPDATE owner = VALUES(owner), expires_at = VALUES(expires_at), on_air = 1, taken_down = 0,
-            epoch_ms = VALUES(epoch_ms), acquired_at = VALUES(acquired_at)
-            ${keepSettings ? '' : ", name = '', description = '', logo_uri = NULL"}`,
-        [freq, order.buyer, paidAt + RADIO_TERM_SECONDS, Date.now(), paidAt],
-      )
+      replacedTracks = await assignStation(connection, row, freq, order.buyer, paidAt + RADIO_TERM_SECONDS, paidAt)
     } else {
       // Someone else's payment landed first; the money is real, so the order is kept for a refund
       await connection.query("UPDATE radio_orders SET status = 'refund' WHERE id = ?", [order.id])
@@ -538,4 +552,115 @@ export async function recordTip(body) {
     if (error?.code !== 'ER_DUP_ENTRY') throw error
   }
   return readTips(freq)
+}
+
+// --- Admin ---
+
+const ADMIN_MAX_YEARS = 10
+const ADMIN_ORDERS_LIMIT = 100
+
+const toOrder = (row) => {
+  const chain = appChains.find((item) => item.id === Number(row.network_id))
+  return {
+    id: row.id,
+    buyer: row.buyer,
+    freq: Number(row.freq),
+    label: freqLabel(row.freq),
+    networkId: Number(row.network_id),
+    network: chain?.name ?? String(row.network_id),
+    symbol: chain?.nativeCurrency?.symbol ?? '',
+    amount: ethers.formatUnits(row.amount_wei, chain?.nativeCurrency?.decimals ?? 18),
+    priceUsd: Number(row.price_usd),
+    status: row.status,
+    txHash: row.tx_hash,
+    createdAt: Number(row.created_at),
+    paidAt: row.paid_at === null ? null : Number(row.paid_at),
+  }
+}
+
+/** Everything the admin page shows: every station row (lapsed ones too), the latest orders, totals. */
+export async function readRadioAdmin() {
+  const conn = await db()
+  const at = now()
+  const [stations] = await conn.query(`${STATION_SELECT} ORDER BY s.freq`)
+  const [orders] = await conn.query('SELECT * FROM radio_orders ORDER BY created_at DESC LIMIT ?', [ADMIN_ORDERS_LIMIT])
+  const [[totals]] = await conn.query(
+    "SELECT COUNT(*) AS paid, COALESCE(SUM(price_usd), 0) AS revenue, SUM(status = 'refund') AS refunds FROM radio_orders WHERE status IN ('paid', 'refund')",
+  )
+  return {
+    stations: stations.map((row) => toStation(row, at)),
+    orders: orders.map(toOrder),
+    totals: { paidOrders: Number(totals.paid), revenueUsd: Number(totals.revenue), refundsDue: Number(totals.refunds ?? 0) },
+    priceUsd: RADIO_PRICE_USD,
+  }
+}
+
+/**
+ * Applies one signed admin action. The caller has already checked the admin wallet's signature.
+ * - `grant`: gives `freq` to `owner` for `years`; the same owner's time is extended instead.
+ * - `extend`: adds `days` to a held frequency.
+ * - `takedown`: silences (true) or restores (false) a station without touching ownership.
+ * - `revoke`: frees the frequency and deletes its station and files.
+ * - `confirm`: settles an order from its transaction, through the same onchain check as checkout.
+ */
+export async function applyRadioAdminAction(body) {
+  const action = String(body?.action || '')
+
+  if (action === 'confirm') return confirmFrequencyOrder({ orderId: body?.orderId, txHash: body?.txHash })
+
+  const freq = requireFreq(body?.freq)
+  const conn = await db()
+  const at = now()
+
+  if (action === 'grant') {
+    const owner = normalizeAddress(body?.owner)
+    if (!isEvmAddress(owner)) throw new RadioError('A valid wallet address is required')
+    const years = Number(body?.years)
+    if (!Number.isInteger(years) || years < 1 || years > ADMIN_MAX_YEARS) throw new RadioError(`Years must be 1 to ${ADMIN_MAX_YEARS}`)
+
+    let released = []
+    const connection = await pool.getConnection()
+    try {
+      await connection.beginTransaction()
+      const [[row]] = await connection.query('SELECT * FROM radio_stations WHERE freq = ? FOR UPDATE', [freq])
+      const station = row ? { owner: row.owner, expiresAt: Number(row.expires_at) } : null
+      const sameHolder = stationStatus(station, at) !== 'free' && sameAddress(station.owner, owner)
+      const from = sameHolder ? Math.max(station.expiresAt, at) : at
+      released = await assignStation(connection, row, freq, owner, from + years * RADIO_TERM_SECONDS, at)
+      await connection.commit()
+    } catch (error) {
+      await connection.rollback().catch(() => {})
+      throw error
+    } finally {
+      connection.release()
+    }
+    for (const uri of released) await releaseUpload(uri)
+    return readStation(freq)
+  }
+
+  const [[row]] = await conn.query('SELECT * FROM radio_stations WHERE freq = ?', [freq])
+  if (!row) throw new RadioError(`${freqLabel(freq)} FM has no station`, 404)
+
+  if (action === 'extend') {
+    const days = Number(body?.days)
+    if (!Number.isInteger(days) || days < 1 || days > ADMIN_MAX_YEARS * 366) throw new RadioError('Days must be a whole number of days')
+    const from = Math.max(Number(row.expires_at), at)
+    await conn.query('UPDATE radio_stations SET expires_at = ? WHERE freq = ?', [from + days * 86_400, freq])
+    return readStation(freq)
+  }
+
+  if (action === 'takedown') {
+    await conn.query('UPDATE radio_stations SET taken_down = ? WHERE freq = ?', [body?.takenDown ? 1 : 0, freq])
+    return readStation(freq)
+  }
+
+  if (action === 'revoke') {
+    const [tracks] = await conn.query('SELECT uri, cover_uri FROM radio_tracks WHERE freq = ?', [freq])
+    await conn.query('DELETE FROM radio_tracks WHERE freq = ?', [freq])
+    await conn.query('DELETE FROM radio_stations WHERE freq = ?', [freq])
+    for (const uri of [...tracks.flatMap((track) => [track.uri, track.cover_uri]), row.logo_uri]) await releaseUpload(uri)
+    return readStation(freq)
+  }
+
+  throw new RadioError('Unknown action')
 }

@@ -1,0 +1,295 @@
+// The Hup Radio admin desk, in the same frame as /admin/decorations
+.radioAdmin {
+  display: grid;
+  gap: 1.25rem;
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 1.5rem 16px 3rem;
+
+  &__gate {
+    display: grid;
+    justify-items: start;
+    gap: 0.75rem;
+    padding: 1.5rem;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
+  }
+
+  &__lead {
+    margin: 0;
+    max-width: 720px;
+    color: var(--text-muted);
+    font-size: 0.88rem;
+    line-height: 1.55;
+
+    a {
+      color: var(--text);
+      font-weight: 600;
+    }
+  }
+
+  &__error {
+    margin: 0;
+    color: var(--status-error);
+    font-size: 0.85rem;
+  }
+
+  &__muted {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    font-weight: 400;
+
+    a {
+      color: inherit;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+  }
+
+  &__stats {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.75rem;
+
+    @media (max-width: 767px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  &__stat {
+    display: grid;
+    gap: 0.25rem;
+    padding: 0.9rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface);
+
+    strong {
+      font-size: 1.2rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    &--warn {
+      border-color: var(--status-warning);
+    }
+  }
+
+  &__section {
+    display: grid;
+    gap: 0.75rem;
+    padding: 1.1rem;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
+  }
+
+  &__subtitle {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin: 0;
+    font-size: 1rem;
+  }
+
+  // --- Give a frequency ---
+
+  &__grant {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.75rem;
+  }
+
+  &__field {
+    display: grid;
+    gap: 0.3rem;
+    width: 7rem;
+
+    span {
+      color: var(--text-muted);
+      font-size: 0.8rem;
+    }
+
+    &--wide {
+      flex: 1 1 18rem;
+      width: auto;
+    }
+
+    input {
+      width: 100%;
+      padding: 0.6rem 0.7rem;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--background);
+      color: var(--text);
+      font: inherit;
+      font-size: 0.9rem;
+
+      &:focus-visible {
+        outline: 2px solid var(--app-accent);
+        outline-offset: 1px;
+      }
+    }
+  }
+
+  &__primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 5.5rem;
+    min-height: 2.5rem;
+    padding: 0.55rem 1.2rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--foreground);
+    color: var(--background);
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
+
+  // --- Rows ---
+
+  &__list {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__row {
+    display: grid;
+    gap: 0.6rem;
+    padding: 0.75rem 0.85rem;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--background);
+
+    &--warn {
+      border-color: var(--status-warning);
+    }
+  }
+
+  &__main {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    min-width: 0;
+  }
+
+  &__freq {
+    flex: none;
+    min-width: 3.4rem;
+    font-family: var(--font-geist-mono), 'Cascadia Mono', Consolas, monospace;
+    font-size: 1.05rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__info {
+    display: grid;
+    flex: 1;
+    gap: 0.15rem;
+    min-width: 0;
+
+    strong {
+      overflow: hidden;
+      font-size: 0.9rem;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  &__badge {
+    flex: none;
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+    background: var(--hover);
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+
+    &--live,
+    &--paid {
+      background: color-mix(in srgb, var(--status-success) 18%, transparent);
+      color: var(--status-success);
+    }
+
+    &--grace,
+    &--open,
+    &--refund {
+      background: color-mix(in srgb, var(--status-warning) 18%, transparent);
+      color: var(--status-warning);
+    }
+
+    &--down,
+    &--free {
+      background: color-mix(in srgb, var(--status-error) 16%, transparent);
+      color: var(--status-error);
+    }
+  }
+
+  &__actions,
+  &__confirm {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+
+    button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 4.5rem;
+      padding: 0.4rem 0.85rem;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+
+      &:hover:not(:disabled) {
+        background: var(--hover);
+      }
+
+      &:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+    }
+  }
+
+  &__danger {
+    border-color: var(--status-error) !important;
+    color: var(--status-error) !important;
+  }
+
+  &__confirm input {
+    flex: 1 1 18rem;
+    min-width: 0;
+    padding: 0.45rem 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--text);
+    font-family: var(--font-geist-mono), 'Cascadia Mono', Consolas, monospace;
+    font-size: 0.78rem;
+
+    &:focus-visible {
+      outline: 2px solid var(--app-accent);
+      outline-offset: 1px;
+    }
+  }
+}
