@@ -32,7 +32,6 @@ import {
 } from '@/config/radio'
 import { freqLabel, parseFreq, stationStatus } from '@/lib/radio/shared'
 import { ensureRadioTables } from '@/lib/radio/schema'
-import { radioAudioCid, radioAudioPath, warmRadioAudio } from '@/lib/radio/audioCache'
 
 // --- Storage ---
 
@@ -109,8 +108,7 @@ const toTrack = (row) => ({
   title: row.title,
   durationMs: Number(row.duration_ms),
   sizeBytes: Number(row.size_bytes),
-  // IPFS audio plays from Hup's disk copy, which answers any range at once (lib/radio/audioCache.js)
-  url: radioAudioCid(row.uri) ? radioAudioPath(radioAudioCid(row.uri)) : resolveStorageUrl(row.uri),
+  url: resolveStorageUrl(row.uri),
   coverUrl: row.cover_uri ? resolveStorageImageUrl(row.cover_uri, { width: ARTWORK_WIDTH }) : null,
 })
 
@@ -163,8 +161,6 @@ export async function readStation(value) {
     ? await conn.query('SELECT * FROM radio_tracks WHERE freq = ? AND owner = ? ORDER BY position, id', [freq, station.owner])
     : [[]]
   const tips = held ? await readTips(freq) : []
-  // Someone is tuning in: have every track on disk before the broadcast reaches it
-  if (held && !station.takenDown) warmRadioAudio(tracks.map((track) => track.uri))
 
   return {
     freq,
@@ -466,7 +462,6 @@ export async function addTrack(address, value, body) {
     'INSERT INTO radio_tracks (freq, owner, uri, title, duration_ms, size_bytes, position) VALUES (?, ?, ?, ?, ?, ?, ?)',
     [freq, station.owner, uri, title, durationMs, size, Number(last.position) + 1],
   )
-  warmRadioAudio([uri])
   return readStation(freq)
 }
 
