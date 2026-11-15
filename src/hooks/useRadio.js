@@ -20,6 +20,9 @@ export function useRadioDial(owner) {
 /**
  * One frequency: station, playlist, tips, and the client's clock offset from the server at the
  * moment it answered, so a broadcast position computed from it matches every other listener.
+ * The last answer stays while a refetch runs (a revision bump after a save or a tip), so the page
+ * and its open dialogs never blank out; it may be another frequency's, so callers compare
+ * `data.freq` with the one they asked for.
  * @param {number|null} freq Null to fetch nothing.
  */
 export function useRadioStation(freq) {
@@ -30,7 +33,7 @@ export function useRadioStation(freq) {
       const result = await fetchRadioStation(freq)
       return { ...result, clockOffsetMs: result.serverNowMs - Date.now() }
     },
-    { revalidateOnFocus: false, refreshInterval: 60_000, keepPreviousData: false },
+    { revalidateOnFocus: false, refreshInterval: 60_000, keepPreviousData: true },
   )
   return { data: data ?? null, error, isLoading, refresh: mutate }
 }

@@ -206,7 +206,7 @@ export default function RadioPage() {
       ))}
 
       <section className={styles.card} aria-label={`${freqLabel(freq)} FM`}>
-        {isLoading && !data ? (
+        {isLoading && data?.freq !== freq ? (
           <ContentSpinner />
         ) : station ? (
           <>

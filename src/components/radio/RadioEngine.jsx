@@ -43,8 +43,9 @@ export default function RadioEngine() {
     return () => clearTimeout(timer)
   }, [freq])
 
-  const { data, isLoading } = useRadioStation(powered ? settledFreq : null)
-  const tuning = powered && (freq !== settledFreq || isLoading || data?.freq !== settledFreq)
+  const { data } = useRadioStation(powered ? settledFreq : null)
+  // A refetch of the same frequency keeps playing; only another frequency's answer means tuning
+  const tuning = powered && (freq !== settledFreq || data?.freq !== settledFreq)
 
   // --- Static ---
 
