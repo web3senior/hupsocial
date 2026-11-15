@@ -34,7 +34,6 @@ import { lukso } from 'wagmi/chains'
 import moment from 'moment'
 import { ThreeDotIcon } from '@/components/Icons'
 import { SealCheckIcon } from '@phosphor-icons/react'
-import ReadableNumber from '@/components/ReadableNumber'
 import UPlogo from '@/../public/up.png'
 import { uploadFileToIPFS } from '@/lib/ipfs'
 import { isUniversalProfile, linksToRows, normalizeIpfsUri, readImageSize, readLsp3Profile } from '@/lib/lsp3'
@@ -808,9 +807,6 @@ const Profile = ({ addr }) => {
             )}
           </div>
         )}
-
-        {/* The Readable number set in Edit profile, else the one the wallet chose. */}
-        <ReadableNumber address={targetWallet} name={profile.readableNumber} />
 
         <div className={styles.profile__extras}>
           <ProfileInterests interests={profile.interests} />
