@@ -1,29 +1,5 @@
 @use '@/styles/components/shimmer' as *;
 
-// ■■■ Popover Navigation Elements ■■■
-
-.link {
-  width: 18px;
-  height: 18px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  border-radius: 1000px;
-}
-
-.qrButton {
-}
-
-.iconWrapper {
-  color: var(--text-muted, #888888);
-}
-
-.linkText {
-  font-size: 0.95rem;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
 // ■■■ Popover Container Layout Modules ■■■
 
 /* Chrome for the NativeDialog root — the primitive only supplies centering + animation */

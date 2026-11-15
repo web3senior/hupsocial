@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { getProfile } from '@/lib/api'
-import { isWalletAddress } from '@/lib/address'
+import { isWalletAddress, shortAddress } from '@/lib/address'
 import { readHandleSegment } from '@/lib/username'
 import UserProfile from './_components/UserProfile'
 import PageTitle from '@/components/PageTitle'
@@ -128,7 +128,13 @@ export default async function Page({ params }) {
 
   return (
     <>
-      <PageTitle name="Profile" changeDocumentTitle={false} />
+      {/* The top bar names whose page this is, the way the card below does, with a way back */}
+      <PageTitle
+        name={identity.username || shortAddress(identity.address)}
+        changeDocumentTitle={false}
+        backHref="/"
+        backLabel="Home"
+      />
       <UserProfile address={identity.address} />
     </>
   )

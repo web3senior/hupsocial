@@ -1,8 +1,6 @@
-import React, { useRef } from 'react'
+import React, { forwardRef, useImperativeHandle, useRef, useState } from 'react'
 import useSWR from 'swr'
 import QRCode from 'qrcode'
-import clsx from 'clsx'
-import { QrCodeIcon } from '@phosphor-icons/react'
 import NativeDialog from '@/components/ui/NativeDialog'
 import styles from './ProfileQRCode.module.scss'
 
@@ -19,42 +17,40 @@ const qrCodeFetcher = async ([_, profileUrl]) => {
   })
 }
 
-export function ProfileQRCode({ profileUrl }) {
+/**
+ * The profile's QR code in a dialog. It has no trigger of its own: the profile's ⋯ menu opens it
+ * through the ref (`open()`), and the code is only drawn once it has been asked for.
+ */
+export const ProfileQRCode = forwardRef(function ProfileQRCode({ profileUrl }, ref) {
   const dialogRef = useRef(null)
+  const [requested, setRequested] = useState(false)
 
-  // Execute async QR canvas calculation inside cached hook pipeline
-  const { data: qrCodeDataUri, isValidating } = useSWR(profileUrl ? ['profile-qrcode', profileUrl] : null, qrCodeFetcher, {
+  useImperativeHandle(ref, () => ({
+    open: () => {
+      setRequested(true)
+      dialogRef.current?.open()
+    },
+  }), [])
+
+  const { data: qrCodeDataUri, isValidating } = useSWR(requested && profileUrl ? ['profile-qrcode', profileUrl] : null, qrCodeFetcher, {
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
     dedupingInterval: 3600000,
   })
 
   return (
-    <>
-      <button
-        type="button"
-        className={clsx(styles.link, styles.qrButton)}
-        aria-label="QR Code"
-        onClick={() => dialogRef.current?.open()}
-      >
-        <div className={styles.iconWrapper}>
-          <QrCodeIcon size={14} />
-        </div>
-      </button>
+    <NativeDialog ref={dialogRef} lightDismiss className={styles.qrDialog} aria-label="Profile QR code">
+      <div className={styles.popoverContent}>
+        <div className={styles.qrContainer}>
+          {isValidating && !qrCodeDataUri && <div className={styles.qrContainer__skeleton} aria-hidden="true" />}
 
-      <NativeDialog ref={dialogRef} lightDismiss className={styles.qrDialog} aria-label="Profile QR code">
-        <div className={styles.popoverContent}>
-          <div className={styles.qrContainer}>
-            {isValidating && !qrCodeDataUri && <div className={styles.qrContainer__skeleton} aria-hidden="true" />}
-
-            {qrCodeDataUri && (
-              <div className={styles.qrContainer__wrapper}>
-                <img src={qrCodeDataUri} alt="Profile QR Code" className={styles.qrContainer__image} loading="lazy" />
-              </div>
-            )}
-          </div>
+          {qrCodeDataUri && (
+            <div className={styles.qrContainer__wrapper}>
+              <img src={qrCodeDataUri} alt="Profile QR Code" className={styles.qrContainer__image} loading="lazy" />
+            </div>
+          )}
         </div>
-      </NativeDialog>
-    </>
+      </div>
+    </NativeDialog>
   )
-}
+})

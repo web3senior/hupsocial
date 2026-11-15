@@ -248,6 +248,12 @@ export async function GET(request) {
       whereClause += ` AND COALESCE(p.is_repost, 0) <> 0`
     } else if (postType === 'original') {
       whereClause += ` AND COALESCE(p.is_repost, 0) = 0`
+    } else if (postType === 'media') {
+      // The profile's Media tab: the author's own posts carrying at least one attachment. Media
+      // lives at elements[1].data.items (the same slot has_video walks), and the wallet filter
+      // below narrows the scan to one author before this JSON check runs per row.
+      whereClause += ` AND COALESCE(p.is_repost, 0) = 0
+        AND JSON_VALID(p.content) AND JSON_LENGTH(p.content, '$.elements[1].data.items') > 0`
     }
 
     // Apply dynamic filters using the direct performance indexes set on the posts table
