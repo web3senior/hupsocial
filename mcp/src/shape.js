@@ -61,6 +61,39 @@ const idOrNull = (value) => {
 }
 
 /**
+ * The HupTrade listing a post sells, if any. Price is in the payment token's base units;
+ * a zero `token` means the chain's native coin.
+ */
+const nftListingOf = (doc) => {
+  const listing = doc && typeof doc === 'object' ? doc.nftListing : null
+  if (!listing || typeof listing !== 'object') return null
+  return {
+    listing_id: String(listing.listingId ?? ''),
+    chain_id: listing.chainId == null ? undefined : Number(listing.chainId),
+    collection: listing.collection ?? undefined,
+    token_id: listing.tokenId == null ? undefined : String(listing.tokenId),
+    standard: listing.isLsp8 ? 'LSP8' : 'ERC721',
+    price: listing.price == null ? undefined : String(listing.price),
+    payment_token: listing.token ?? undefined,
+  }
+}
+
+const COMMENT_PREVIEW_CHARS = 280
+
+/** A feed row's latest comment, kept to who said what: `hup_comments` has the full rows. */
+const commentPreview = (row) => {
+  if (!row || typeof row !== 'object') return null
+  const text = textOf(row.content)
+  return {
+    id: Number(row.id),
+    author: row.wallet_address,
+    author_name: row.display_name || null,
+    created_at: row.created_at,
+    text: text.length > COMMENT_PREVIEW_CHARS ? `${text.slice(0, COMMENT_PREVIEW_CHARS)}…` : text,
+  }
+}
+
+/**
  * @param {object} row a post row from the feed, single-post, comments or search routes
  * @param {string} baseUrl
  */
@@ -93,6 +126,8 @@ export function compactPost(row, baseUrl) {
   if (repostOf) out.repost_of = repostOf
   if (doc && typeof doc === 'object' && doc.quoteOf) out.quote_of = Number(doc.quoteOf)
   if (doc && typeof doc === 'object' && doc.encrypted) out.encrypted = true
+  const listing = nftListingOf(doc)
+  if (listing) out.nft_listing = listing
   if (row.community_id) out.community_id = Number(row.community_id)
   if (Number(row.is_deleted)) out.deleted = true
   if (row.metadata) out.metadata = row.metadata
@@ -100,7 +135,7 @@ export function compactPost(row, baseUrl) {
   if (row.trending_score != null) out.trending_score = Number(row.trending_score)
   if (row.has_liked != null || row.is_liked != null) out.viewer_liked = Boolean(Number(row.is_liked ?? row.has_liked))
   if (row.repost_original) out.repost_original = compactPost(row.repost_original, baseUrl)
-  if (row.last_comment) out.last_comment = compactPost(row.last_comment, baseUrl)
+  if (row.last_comment) out.last_comment = commentPreview(row.last_comment)
   return out
 }
 

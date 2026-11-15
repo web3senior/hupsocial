@@ -29,8 +29,49 @@ const AGENT_MCP_TOOLS = new Set([
   'hup_feed',
 ])
 
-// A tool result is resent with every later round of the turn, so it is cut to about 3,000 tokens
+// A tool result is resent with every later round of the turn, so it is kept to about 3,000 tokens
 const RESULT_MAX_CHARS = 12_000
+
+/**
+ * Brings a tool's text under RESULT_MAX_CHARS without breaking it. JSON is re-serialized without
+ * indentation; if that is still too long, items are dropped from the end of its largest array and
+ * the result says how many came back, so the model knows to page instead of reading a cut-off
+ * fragment. Text that is not JSON is cut with a marker.
+ */
+const fitResult = (text) => {
+  if (text.length <= RESULT_MAX_CHARS) return text
+  let data
+  try {
+    data = JSON.parse(text)
+  } catch {
+    return `${text.slice(0, RESULT_MAX_CHARS - 40)}\n[cut: result over ${RESULT_MAX_CHARS} chars]`
+  }
+  const compact = JSON.stringify(data)
+  if (compact.length <= RESULT_MAX_CHARS) return compact
+  const key =
+    data && typeof data === 'object' && !Array.isArray(data)
+      ? Object.keys(data)
+        .filter((k) => Array.isArray(data[k]))
+        .sort((a, b) => JSON.stringify(data[b]).length - JSON.stringify(data[a]).length)[0]
+      : null
+  const items = Array.isArray(data) ? data : key ? data[key] : null
+  if (!items) return JSON.stringify({ error: `Result over ${RESULT_MAX_CHARS} chars; ask for less` })
+  const total = items.length
+  const wrap = (kept) => {
+    const note = {
+      truncated: true,
+      returned: kept.length,
+      of: total,
+      note: `Too long for one read, so the last ${total - kept.length} were dropped and any next_page skips them. To read them all, ask again with limit ${Math.max(1, kept.length)} and page through.`,
+    }
+    return JSON.stringify(Array.isArray(data) ? { items: kept, ...note } : { ...data, [key]: kept, ...note })
+  }
+  for (let n = total - 1; n >= 0; n--) {
+    const out = wrap(items.slice(0, n))
+    if (out.length <= RESULT_MAX_CHARS) return out
+  }
+  return JSON.stringify({ error: `Result over ${RESULT_MAX_CHARS} chars; ask for less` })
+}
 
 // The app reading its own public routes: loopback by default, where `next start` listens
 const baseUrl = () => (process.env.AGENT_MCP_BASE_URL || `http://127.0.0.1:${process.env.PORT || 3000}`).replace(/\/+$/, '')
@@ -82,11 +123,12 @@ export const runAgentMcpTool = async (name, rawArgs) => {
   try {
     const { client } = await connect()
     const result = await client.callTool({ name, arguments: args })
-    const text = (result.content ?? [])
-      .filter((part) => part.type === 'text')
-      .map((part) => part.text)
-      .join('\n')
-      .slice(0, RESULT_MAX_CHARS)
+    const text = fitResult(
+      (result.content ?? [])
+        .filter((part) => part.type === 'text')
+        .map((part) => part.text)
+        .join('\n'),
+    )
     return result.isError ? { error: text || 'The tool failed' } : { result: text }
   } catch (error) {
     return { error: error?.message || 'The tool failed' }
