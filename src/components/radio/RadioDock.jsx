@@ -81,23 +81,52 @@ function DockedRadio() {
     dock.style.top = `${next.y}px`
   }, [])
 
-  // A saved spot is re-clamped against this viewport before paint, so it never opens off screen
-  useLayoutEffect(() => {
-    if (!position) return
-    const fitted = clamp(position.x, position.y)
-    place(fitted)
-    if (fitted.x !== position.x || fitted.y !== position.y) setPosition({ ...position, ...fitted })
-  }, [position, clamp, place, setPosition])
+  /**
+   * A spot on screen as it is saved: its distance from the nearest side horizontally and
+   * vertically, like the chat box pinned to the bottom-right. A radio left near the bottom-right
+   * keeps its gap to those edges when the window changes size instead of drifting with the
+   * top-left, which is where a plain x/y would keep it.
+   */
+  const anchor = useCallback((spot) => {
+    const dock = dockRef.current
+    if (!dock) return null
+    const right = window.innerWidth - spot.x - dock.offsetWidth
+    const bottom = window.innerHeight - spot.y - dock.offsetHeight
+    return {
+      h: spot.x <= right ? 'left' : 'right',
+      dx: Math.round(Math.max(0, Math.min(spot.x, right))),
+      v: spot.y <= bottom ? 'top' : 'bottom',
+      dy: Math.round(Math.max(0, Math.min(spot.y, bottom))),
+    }
+  }, [])
 
-  // …and again whenever the window or the radio changes size
+  /** Where a saved spot lands in this window, kept on screen. Older x/y saves still read. */
+  const resolve = useCallback(
+    (saved) => {
+      const dock = dockRef.current
+      if (!dock || !saved) return null
+      if (!saved.h) return clamp(saved.x, saved.y)
+      const x = saved.h === 'left' ? saved.dx : window.innerWidth - dock.offsetWidth - saved.dx
+      const y = saved.v === 'top' ? saved.dy : window.innerHeight - dock.offsetHeight - saved.dy
+      return clamp(x, y)
+    },
+    [clamp],
+  )
+
+  // A saved spot is laid out against this window before paint, so it never opens off screen
+  useLayoutEffect(() => {
+    const spot = resolve(position)
+    if (spot) place(spot)
+  }, [position, resolve, place])
+
+  // …and again whenever the window or the radio changes size. Only laid out, never re-saved: the
+  // anchor is the listener's intent, so shrinking the window and growing it back returns the radio
+  // to exactly where it was.
   useEffect(() => {
     if (!position) return
     const refit = () => {
-      const current = useRadioStore.getState().dockPosition
-      if (!current) return
-      const fitted = clamp(current.x, current.y)
-      place(fitted)
-      if (fitted.x !== current.x || fitted.y !== current.y) setPosition({ ...current, ...fitted })
+      const spot = resolve(useRadioStore.getState().dockPosition)
+      if (spot) place(spot)
     }
     const observer = new ResizeObserver(refit)
     if (dockRef.current) observer.observe(dockRef.current)
@@ -106,7 +135,7 @@ function DockedRadio() {
       observer.disconnect()
       window.removeEventListener('resize', refit)
     }
-  }, [position, clamp, place, setPosition])
+  }, [position, resolve, place])
 
   const cornerPosition = (corner) => {
     const far = clamp(Infinity, Infinity)
@@ -125,7 +154,7 @@ function DockedRadio() {
       announce('Radio back on top of the create button')
       return
     }
-    setPosition({ ...cornerPosition(next), corner: next })
+    setPosition({ ...anchor(cornerPosition(next)), corner: next })
     announce(`Radio moved to the ${CORNER_NAMES[next]}`)
   }
 
@@ -158,7 +187,7 @@ function DockedRadio() {
     setDragging(false)
     if (drag?.moved && drag.last) {
       if (dockRef.current) dockRef.current.dataset.justDragged = 'true'
-      setPosition(drag.last)
+      setPosition(anchor(drag.last))
       announce('Radio moved')
     }
   }
@@ -179,7 +208,7 @@ function DockedRadio() {
     const rect = dockRef.current.getBoundingClientRect()
     const next = clamp(rect.left + step[0], rect.top + step[1])
     place(next)
-    setPosition(next)
+    setPosition(anchor(next))
   }
 
   // --- Tuning ---
