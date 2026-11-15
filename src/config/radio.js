@@ -9,9 +9,9 @@
 
 // --- Dial ---
 
-export const RADIO_FREQ_MIN = 880
+export const RADIO_FREQ_MIN = 10
 export const RADIO_FREQ_MAX = 1080
-// 0.1 MHz, the same spacing as an FM receiver's fine tuning, which gives 201 frequencies
+// 0.1 MHz, the same spacing as an FM receiver's fine tuning, which gives 1,071 frequencies (1.0–108.0)
 export const RADIO_FREQ_STEP = 1
 export const RADIO_FREQ_COUNT = (RADIO_FREQ_MAX - RADIO_FREQ_MIN) / RADIO_FREQ_STEP + 1
 

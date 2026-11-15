@@ -108,10 +108,8 @@
   &__scale {
     position: absolute;
     inset: 0 calc(var(--radio-thumb) / 2);
-    // A long tick every 1 MHz and a short one every 0.2 MHz, both from the bottom edge
-    background:
-      linear-gradient(90deg, var(--radio-amber-dim) 1px, transparent 1px) 0 100% / calc(100% / 20) 40% repeat-x,
-      linear-gradient(90deg, rgba(255, 181, 71, 0.14) 1px, transparent 1px) 0 100% / calc(100% / 100) 20% repeat-x;
+    // One tick every 1 MHz from the bottom edge; the labels mark every 10
+    background: linear-gradient(90deg, var(--radio-amber-dim) 1px, transparent 1px) 0 100% / calc(100% / var(--scale-mhz, 20)) 30% repeat-x;
     pointer-events: none;
   }
 

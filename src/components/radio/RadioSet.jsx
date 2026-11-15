@@ -15,7 +15,14 @@ import { freqLabel } from '@/lib/radio/shared'
 import { useRadioStore } from '@/stores/useRadioStore'
 import styles from './RadioSet.module.scss'
 
-const SCALE_LABELS = Array.from({ length: (RADIO_FREQ_MAX - RADIO_FREQ_MIN) / 20 + 1 }, (_, index) => RADIO_FREQ_MIN + index * 20)
+// The two ends, and every 10 MHz between them
+const SCALE_LABELS = [
+  RADIO_FREQ_MIN,
+  ...Array.from({ length: Math.floor(RADIO_FREQ_MAX / 100) }, (_, index) => (index + 1) * 100).filter((value) => value > RADIO_FREQ_MIN && value < RADIO_FREQ_MAX),
+  RADIO_FREQ_MAX,
+]
+// Megahertz across the band, for one scale tick each
+const SCALE_MHZ = (RADIO_FREQ_MAX - RADIO_FREQ_MIN) / 10
 const SIGNAL_BARS = [1, 2, 3, 4]
 
 const position = (freq) => ((freq - RADIO_FREQ_MIN) / (RADIO_FREQ_MAX - RADIO_FREQ_MIN)) * 100
@@ -124,7 +131,7 @@ export default function RadioSet({ stations = [], onTip = null, className }) {
       </header>
 
       <div className={styles.radio__window}>
-        <div className={styles.radio__scale} aria-hidden="true">
+        <div className={styles.radio__scale} style={{ '--scale-mhz': SCALE_MHZ }} aria-hidden="true">
           {SCALE_LABELS.map((value) => (
             <span
               key={value}
