@@ -4,8 +4,10 @@ import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import { RADIO_FREQ_MAX, RADIO_FREQ_MIN } from '@/config/radio'
 
-// The docked radio's default spot: the top-right corner, 12px in from both edges (RadioDock's EDGE)
-export const DOCK_TOP_RIGHT = { h: 'right', dx: 12, v: 'top', dy: 12, corner: 'top-right' }
+// Top gap for the radio's top-right spot: clears the 70px header (--header-height) and the antenna
+export const DOCK_TOP_CLEARANCE = 96
+// The docked radio's default spot: top-right, 12px in from the side (RadioDock's EDGE), below the header
+export const DOCK_TOP_RIGHT = { h: 'right', dx: 12, v: 'top', dy: DOCK_TOP_CLEARANCE, corner: 'top-right' }
 
 /**
  * Hup Radio's player state, shared by the /radio page, the docked radio (RadioDock) and the engine in
@@ -44,8 +46,14 @@ export const useRadioStore = create(
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({ freq: state.freq, volume: state.volume, dockPosition: state.dockPosition }),
       // v1: the default moved from on top of "+" to the top-right, so a save still on the old default follows it
-      version: 1,
-      migrate: (saved, version) => (version < 1 && saved && !saved.dockPosition ? { ...saved, dockPosition: DOCK_TOP_RIGHT } : saved),
+      // v2: the top-right spot moved below the header, so a save still on the old top-right corner follows it
+      version: 2,
+      migrate: (saved, version) => {
+        if (!saved) return saved
+        if (version < 1 && !saved.dockPosition) return { ...saved, dockPosition: DOCK_TOP_RIGHT }
+        if (version < 2 && saved.dockPosition?.corner === 'top-right') return { ...saved, dockPosition: DOCK_TOP_RIGHT }
+        return saved
+      },
     },
   ),
 )

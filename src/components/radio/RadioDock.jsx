@@ -8,7 +8,7 @@ import { ArrowsOutSimpleIcon, PowerIcon, SkipBackIcon, SkipForwardIcon } from '@
 import { RADIO_FREQ_MAX, RADIO_FREQ_MIN, RADIO_FREQ_STEP } from '@/config/radio'
 import { freqLabel } from '@/lib/radio/shared'
 import { useRadioDial } from '@/hooks/useRadio'
-import { useRadioStore } from '@/stores/useRadioStore'
+import { DOCK_TOP_CLEARANCE, useRadioStore } from '@/stores/useRadioStore'
 import { Spinner } from '@/components/Loading'
 import { seekStation, statusLine } from './RadioSet'
 import styles from './RadioDock.module.scss'
@@ -25,7 +25,7 @@ const SIGNAL_BARS = [1, 2, 3, 4]
 const SIGNAL_STRENGTH = { off: 0, tuning: 1, static: 0, offair: 2, locked: 4 }
 
 /**
- * Hup Radio's player away from /radio: a small tabletop radio that starts in the top-right corner
+ * Hup Radio's player away from /radio: a small tabletop radio that starts in the top-right, below the header
  * (its corner cycle can also park it on top of the floating column's "+" button), in the
  * receiver's dark-and-amber finish. Its screen shows the frequency,
  * signal and what is playing; its keys seek, switch power and open /radio. The speaker grille is
@@ -144,7 +144,8 @@ function DockedRadio() {
     const far = clamp(Infinity, Infinity)
     if (corner === 'bottom-left') return { x: EDGE, y: far.y }
     if (corner === 'top-left') return { x: EDGE, y: EDGE }
-    return { x: far.x, y: EDGE }
+    // Top-right sits below the header so it never covers Deposit, "+" or the account button
+    return { x: far.x, y: Math.min(DOCK_TOP_CLEARANCE, far.y) }
   }
 
   /** A tap: the next corner, wrapping back to its place on top of "+". */
