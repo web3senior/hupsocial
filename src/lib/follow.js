@@ -42,6 +42,38 @@ const putFollows = (token, targets, following) =>
     body: JSON.stringify({ targets, following }),
   }).then(json)
 
+// A wallet answers eth_chainId at once; a switch can wait on the user, but not forever
+const CHAIN_READ_TIMEOUT_MS = 3000
+const SWITCH_TIMEOUT_MS = 30000
+
+const withTimeout = (promise, ms, onTimeout) => {
+  let timer
+  const timeout = new Promise((resolve, reject) => {
+    timer = setTimeout(() => (onTimeout ? reject(onTimeout()) : resolve(undefined)), ms)
+  })
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
+}
+
+/**
+ * Puts the wallet on LUKSO. The store's chain can lag behind the wallet (a session restored in
+ * an in-app browser such as the Universal Profile app), and a wallet asked to switch to the chain
+ * it is already on may never answer, which left the follow button on "Saving..." with nothing
+ * to sign. Ask the wallet itself first, and give up on a switch nobody answers.
+ */
+const ensureSocialGraphChain = async () => {
+  const { connector, chainId: storedChainId } = getConnection(config)
+  const liveChainId = typeof connector?.getChainId === 'function'
+    ? await withTimeout(connector.getChainId().catch(() => undefined), CHAIN_READ_TIMEOUT_MS)
+    : undefined
+  if ((liveChainId ?? storedChainId) === SOCIAL_GRAPH_CHAIN_ID) return
+
+  await withTimeout(
+    switchChain(config, { chainId: SOCIAL_GRAPH_CHAIN_ID }),
+    SWITCH_TIMEOUT_MS,
+    () => new Error('Your wallet did not switch to LUKSO. Switch to LUKSO in your wallet and try again'),
+  )
+}
+
 const setOnchainFollowing = async (client, address, targets, following) => {
   if (targets.length === 0) return
   const registry = socialGraphAddress()
@@ -58,7 +90,7 @@ const setOnchainFollowing = async (client, address, targets, following) => {
   const changes = targets.filter((_, index) => states[index] !== following)
   if (changes.length === 0) return
 
-  if (getConnection(config).chainId !== SOCIAL_GRAPH_CHAIN_ID) await switchChain(config, { chainId: SOCIAL_GRAPH_CHAIN_ID })
+  await ensureSocialGraphChain()
   if (getConnection(config).address?.toLowerCase() !== address.toLowerCase()) throw new Error('Your wallet changed. Please try again')
   const action = following ? 'follow' : 'unfollow'
   const hash = await writeContract(config, {
