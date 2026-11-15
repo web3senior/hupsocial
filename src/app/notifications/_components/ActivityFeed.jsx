@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { mutate as mutateGlobal } from 'swr'
 import clsx from 'clsx'
+import { Rise } from 'cube-motion/react'
 import { BellIcon, ChecksIcon, UserIcon, WarningCircleIcon } from '@phosphor-icons/react'
 import { useConnection, useSignMessage } from 'wagmi'
 import { Spinner } from '@/components/Loading'
@@ -299,6 +300,10 @@ export default function ActivityFeed() {
 
   const activeFilter = FILTERS.find((entry) => entry.id === filter) || FILTERS[0]
   const hasGroups = groups.length > 0
+  const showBulk = isConnected && totalUnread > 0
+  // The pill keeps its last count while it drops away, instead of flashing "0 unread" on exit
+  const [bulkCount, setBulkCount] = useState(totalUnread)
+  if (totalUnread > 0 && totalUnread !== bulkCount) setBulkCount(totalUnread)
   const retry = () => (nextPage && hasGroups ? loadNotifications({ page: nextPage, append: true }) : loadNotifications())
 
   return (
@@ -328,18 +333,17 @@ export default function ActivityFeed() {
           ))}
         </div>
 
-        {/* Lives with the list it acts on, labelled, and only while there is something to clear.
-            As a bare icon in the page header it was hard to find and harder to read. */}
-        {isConnected && totalUnread > 0 && (
-          <div className={styles.feed__bulk}>
-            <span className={styles.feed__bulkCount}>{compactNumber.format(totalUnread)} unread</span>
-            <button type="button" className={styles.feed__bulkAction} onClick={markAllAsRead} disabled={isMarkingAll}>
-              {isMarkingAll ? <Spinner size={16} color="currentColor" /> : <ChecksIcon size={16} weight="bold" aria-hidden="true" />}
-              Mark all as read
-            </button>
-          </div>
-        )}
       </header>
+
+      {/* Floats over the page, out of flow: when it comes or goes nothing in the feed moves. It
+          rises from the bottom while there is something to clear and drops away once cleared. */}
+      <Rise show={showBulk} className={styles.feed__bulk}>
+        <span className={styles.feed__bulkCount}>{compactNumber.format(bulkCount)} unread</span>
+        <button type="button" className={styles.feed__bulkAction} onClick={markAllAsRead} disabled={isMarkingAll || !showBulk}>
+          {isMarkingAll ? <Spinner size={16} color="currentColor" /> : <ChecksIcon size={16} weight="bold" aria-hidden="true" />}
+          Mark all as read
+        </button>
+      </Rise>
 
       <div
         className={clsx(styles.feed__list, isLoading && hasGroups && styles['feed__list--busy'])}

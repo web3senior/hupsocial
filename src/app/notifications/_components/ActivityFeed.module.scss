@@ -4,6 +4,9 @@
   display: flex;
   flex-direction: column;
   width: 100%;
+  // Room for the floating "Mark all as read" pill over the last row. Always reserved — toggling it
+  // with the pill would bring back the very shift the pill exists to avoid.
+  padding-bottom: 4.5rem;
 
   &__header {
     display: flex;
@@ -98,14 +101,26 @@
     white-space: nowrap !important;
   }
 
-  // "12 unread · Mark all as read", under the filters
+  // "12 unread · Mark all as read" — a pill fixed to the bottom of the viewport. Out of flow, so
+  // its arrival and exit never shift the feed. cube-motion animates `translate`, which composes
+  // with the centring `transform` below instead of overwriting it.
   &__bulk {
+    position: fixed;
+    bottom: 1.5rem;
+    left: 50%;
+    transform: translateX(-50%);
+    // Under the chat dock (90) and toasts; over the feed
+    z-index: 80;
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 0.75rem;
-    padding: 0.5rem 1.25rem;
-    border-top: 1px solid var(--border);
+    max-width: calc(100vw - 2rem);
+    padding: 0.375rem 0.375rem 0.375rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    box-shadow: var(--shadow-md);
+    white-space: nowrap;
   }
 
   &__bulkCount {
@@ -384,8 +399,9 @@
       height: 3.5rem;
     }
 
+    // Clears the floating mobile bottom nav
     &__bulk {
-      padding-inline: 1rem;
+      bottom: calc(var(--bottom-nav-space) + 0.5rem);
     }
 
     &__sectionTitle {
