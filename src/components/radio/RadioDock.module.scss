@@ -450,6 +450,10 @@
       font-size: 10px;
     }
 
+    &__station--empty {
+      display: none;
+    }
+
     &__keys {
       flex: none;
       gap: 2px;

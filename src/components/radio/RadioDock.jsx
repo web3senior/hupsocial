@@ -24,8 +24,9 @@ const SIGNAL_BARS = [1, 2, 3, 4]
 const SIGNAL_STRENGTH = { off: 0, tuning: 1, static: 0, offair: 2, locked: 4 }
 
 /**
- * Hup Radio's player away from /radio: a small tabletop radio sitting on top of the floating
- * column's "+" button, in the receiver's dark-and-amber finish. Its screen shows the frequency,
+ * Hup Radio's player away from /radio: a small tabletop radio that starts in the top-right corner
+ * (its corner cycle can also park it on top of the floating column's "+" button), in the
+ * receiver's dark-and-amber finish. Its screen shows the frequency,
  * signal and what is playing; its keys seek, switch power and open /radio. The speaker grille is
  * the handle: drag it anywhere, nudge it with the arrow keys, or tap it to send the radio to the
  * next corner. Wherever it is left it stays inside the viewport, and comes back there next visit.
@@ -254,7 +255,10 @@ function DockedRadio() {
                 </span>
               </div>
               <span className={styles.dock__title}>{statusLine(shownSignal, nowPlaying, freq)}</span>
-              {stationName && <span className={styles.dock__station}>{stationName}</span>}
+              {/* Always rendered so the glass keeps one height with or without a station name */}
+              <span className={clsx(styles.dock__station, !stationName && styles['dock__station--empty'])} aria-hidden={!stationName || undefined}>
+                {stationName || ' '}
+              </span>
             </div>
 
             <div className={styles.dock__keys}>

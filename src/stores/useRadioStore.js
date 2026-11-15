@@ -4,6 +4,9 @@ import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import { RADIO_FREQ_MAX, RADIO_FREQ_MIN } from '@/config/radio'
 
+// The docked radio's default spot: the top-right corner, 12px in from both edges (RadioDock's EDGE)
+export const DOCK_TOP_RIGHT = { h: 'right', dx: 12, v: 'top', dy: 12, corner: 'top-right' }
+
 /**
  * Hup Radio's player state, shared by the /radio page, the docked radio (RadioDock) and the engine in
  * ClientLayout that owns the one <audio> element. Only the dial position, volume and where the
@@ -21,8 +24,8 @@ export const useRadioStore = create(
       nowPlaying: null,
       // Bumped after a purchase, upload or tip so every view refetches the dial and station
       revision: 0,
-      // Where the listener dragged the docked radio, in viewport px; null is its place on top of "+"
-      dockPosition: null,
+      // Where the docked radio sits, anchored to its nearest edges; null is its place on top of "+"
+      dockPosition: DOCK_TOP_RIGHT,
 
       setFreq: (freq) => set({ freq: Math.min(RADIO_FREQ_MAX, Math.max(RADIO_FREQ_MIN, Math.round(freq))) }),
       setVolume: (volume) => set({ volume: Math.min(1, Math.max(0, volume)) }),
@@ -36,6 +39,9 @@ export const useRadioStore = create(
       name: `${process.env.NEXT_PUBLIC_LOCALSTORAGE_PREFIX || ''}radio`,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({ freq: state.freq, volume: state.volume, dockPosition: state.dockPosition }),
+      // v1: the default moved from on top of "+" to the top-right, so a save still on the old default follows it
+      version: 1,
+      migrate: (saved, version) => (version < 1 && saved && !saved.dockPosition ? { ...saved, dockPosition: DOCK_TOP_RIGHT } : saved),
     },
   ),
 )
