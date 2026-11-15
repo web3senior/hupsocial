@@ -31,6 +31,7 @@ export default function RadioEngine() {
   const volume = useRadioStore((state) => state.volume)
   const setSignal = useRadioStore((state) => state.setSignal)
   const setPowered = useRadioStore((state) => state.setPowered)
+  const setBuffering = useRadioStore((state) => state.setBuffering)
 
   const audioRef = useRef(null)
   const noiseRef = useRef(null)
@@ -90,10 +91,12 @@ export default function RadioEngine() {
     if (!powered) {
       audio.pause()
       setStatic(0)
+      setBuffering(false)
       return
     }
     if (tuning) {
       audio.pause()
+      setBuffering(false)
       setStatic(STATIC_LEVEL * volume)
       setSignal('tuning', null)
       return
@@ -103,6 +106,7 @@ export default function RadioEngine() {
     const tracks = data?.tracks ?? []
     if (!station?.onAir || !tracks.length) {
       audio.pause()
+      setBuffering(false)
       setStatic((station ? OFF_AIR_LEVEL : STATIC_LEVEL) * volume)
       setSignal(
         station ? 'offair' : 'static',
@@ -118,6 +122,8 @@ export default function RadioEngine() {
     if (audio.dataset.trackId !== String(track.id)) {
       audio.src = track.url
       audio.dataset.trackId = String(track.id)
+      // Shown as a small spinner on both radios until the first sound plays
+      setBuffering(true)
       // preload="none" keeps an idle radio off the network, so a new source has to be asked for
       // explicitly or loadedmetadata never fires
       audio.load()
@@ -145,7 +151,7 @@ export default function RadioEngine() {
     return () => audio.removeEventListener('loadedmetadata', join)
     // `volume` is deliberately absent: changing it must not rejoin the broadcast
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [powered, tuning, data, settledFreq, cue, setSignal, setStatic, setPowered])
+  }, [powered, tuning, data, settledFreq, cue, setSignal, setStatic, setPowered, setBuffering])
 
   // Volume moves both outputs without touching the broadcast
   useEffect(() => {
@@ -184,6 +190,9 @@ export default function RadioEngine() {
       preload="none"
       hidden
       onEnded={() => setCue((value) => value + 1)}
+      // Playback stopped to wait for more of the file, or sound is coming out again
+      onWaiting={() => powered && setBuffering(true)}
+      onPlaying={() => setBuffering(false)}
       // A broken file is skipped like a dead track: rejoin, and the broadcast has moved on by then
       onError={() => {
         if (powered) setTimeout(() => setCue((value) => value + 1), 2000)

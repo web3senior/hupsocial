@@ -13,6 +13,7 @@ import {
 import { RADIO_FREQ_MAX, RADIO_FREQ_MIN, RADIO_FREQ_STEP } from '@/config/radio'
 import { freqLabel } from '@/lib/radio/shared'
 import { useRadioStore } from '@/stores/useRadioStore'
+import { Spinner } from '@/components/Loading'
 import styles from './RadioSet.module.scss'
 
 // The two ends, and every 10 MHz between them
@@ -62,6 +63,7 @@ export default function RadioSet({ stations = [], onTip = null, className }) {
   const volume = useRadioStore((state) => state.volume)
   const signal = useRadioStore((state) => state.signal)
   const nowPlaying = useRadioStore((state) => state.nowPlaying)
+  const buffering = useRadioStore((state) => state.buffering)
   const setFreq = useRadioStore((state) => state.setFreq)
   const setVolume = useRadioStore((state) => state.setVolume)
   const togglePower = useRadioStore((state) => state.togglePower)
@@ -170,7 +172,10 @@ export default function RadioSet({ stations = [], onTip = null, className }) {
         {artwork && <img className={styles.radio__art} src={artwork} alt="" />}
         {readout}
         <div className={styles.radio__now}>
-          <span className={styles.radio__title}>{statusLine(shownSignal, nowPlaying, freq)}</span>
+          <span className={styles.radio__title}>
+            {powered && buffering && <Spinner size={11} className={styles.radio__loading} label="Loading the track" />}
+            {statusLine(shownSignal, nowPlaying, freq)}
+          </span>
           {stationName && <span className={styles.radio__station}>{stationName}</span>}
         </div>
       </div>

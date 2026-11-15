@@ -273,6 +273,11 @@
     }
   }
 
+  &__loading {
+    margin-right: 4px;
+    vertical-align: -1px;
+  }
+
   &__title,
   &__station {
     overflow: hidden;

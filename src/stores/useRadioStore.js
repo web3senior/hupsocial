@@ -22,6 +22,8 @@ export const useRadioStore = create(
       // What the engine is doing right now: 'off' | 'tuning' | 'locked' | 'static' | 'offair'
       signal: 'off',
       nowPlaying: null,
+      // True while the tuned track's file is starting or the stream waits for more of it
+      buffering: false,
       // Bumped after a purchase, upload or tip so every view refetches the dial and station
       revision: 0,
       // Where the docked radio sits, anchored to its nearest edges; null is its place on top of "+"
@@ -29,9 +31,11 @@ export const useRadioStore = create(
 
       setFreq: (freq) => set({ freq: Math.min(RADIO_FREQ_MAX, Math.max(RADIO_FREQ_MIN, Math.round(freq))) }),
       setVolume: (volume) => set({ volume: Math.min(1, Math.max(0, volume)) }),
-      setPowered: (powered) => set({ powered, ...(powered ? {} : { signal: 'off', nowPlaying: null }) }),
-      togglePower: () => set((state) => ({ powered: !state.powered, ...(state.powered ? { signal: 'off', nowPlaying: null } : {}) })),
+      setPowered: (powered) => set({ powered, ...(powered ? {} : { signal: 'off', nowPlaying: null, buffering: false }) }),
+      togglePower: () =>
+        set((state) => ({ powered: !state.powered, ...(state.powered ? { signal: 'off', nowPlaying: null, buffering: false } : {}) })),
       setSignal: (signal, nowPlaying = null) => set({ signal, nowPlaying }),
+      setBuffering: (buffering) => set({ buffering }),
       bumpRevision: () => set((state) => ({ revision: state.revision + 1 })),
       setDockPosition: (dockPosition) => set({ dockPosition }),
     }),

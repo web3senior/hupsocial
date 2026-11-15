@@ -9,6 +9,7 @@ import { RADIO_FREQ_MAX, RADIO_FREQ_MIN, RADIO_FREQ_STEP } from '@/config/radio'
 import { freqLabel } from '@/lib/radio/shared'
 import { useRadioDial } from '@/hooks/useRadio'
 import { useRadioStore } from '@/stores/useRadioStore'
+import { Spinner } from '@/components/Loading'
 import { seekStation, statusLine } from './RadioSet'
 import styles from './RadioDock.module.scss'
 
@@ -39,6 +40,7 @@ function DockedRadio() {
   const powered = useRadioStore((state) => state.powered)
   const signal = useRadioStore((state) => state.signal)
   const nowPlaying = useRadioStore((state) => state.nowPlaying)
+  const buffering = useRadioStore((state) => state.buffering)
   const setFreq = useRadioStore((state) => state.setFreq)
   const togglePower = useRadioStore((state) => state.togglePower)
   const position = useRadioStore((state) => state.dockPosition)
@@ -254,7 +256,10 @@ function DockedRadio() {
                   ))}
                 </span>
               </div>
-              <span className={styles.dock__title}>{statusLine(shownSignal, nowPlaying, freq)}</span>
+              <span className={styles.dock__title}>
+                {powered && buffering && <Spinner size={9} className={styles.dock__loading} label="Loading the track" />}
+                {statusLine(shownSignal, nowPlaying, freq)}
+              </span>
               {/* Always rendered so the glass keeps one height with or without a station name */}
               <span className={clsx(styles.dock__station, !stationName && styles['dock__station--empty'])} aria-hidden={!stationName || undefined}>
                 {stationName || ' '}
