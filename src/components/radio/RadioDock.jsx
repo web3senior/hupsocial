@@ -18,6 +18,8 @@ const EDGE = 12
 // Movement before a press on the grille counts as a drag rather than a tap
 const DRAG_THRESHOLD = 4
 const KEY_STEP = 15
+// Gap between the header's buttons and the radio's cabinet in its top-right spot, roomy enough for the antenna
+const HEADER_GAP = 40
 // A tap on the grille walks the corners in this order; null is its place on top of "+"
 const CORNERS = [null, 'bottom-left', 'top-left', 'top-right']
 const CORNER_NAMES = { 'bottom-left': 'bottom left', 'top-left': 'top left', 'top-right': 'top right' }
@@ -25,7 +27,7 @@ const SIGNAL_BARS = [1, 2, 3, 4]
 const SIGNAL_STRENGTH = { off: 0, tuning: 1, static: 0, offair: 2, locked: 4 }
 
 /**
- * Hup Radio's player away from /radio: a small tabletop radio that starts in the top-right, below the header
+ * Hup Radio's player away from /radio: a small tabletop radio that starts in the top-right, under the header's buttons
  * (its corner cycle can also park it on top of the floating column's "+" button), in the
  * receiver's dark-and-amber finish. Its screen shows the frequency,
  * signal and what is playing; its keys seek, switch power and open /radio. The speaker grille is
@@ -103,17 +105,33 @@ function DockedRadio() {
     }
   }, [])
 
+  /**
+   * The top-right spot: right edge lined up with the header's buttons (Deposit … account) and just
+   * below them, so it never covers them. Null when the header has no buttons on this page.
+   */
+  const underHeader = useCallback(() => {
+    const dock = dockRef.current
+    const controls = document.querySelector('[data-header-controls]')
+    const rect = controls?.getBoundingClientRect()
+    if (!dock || !rect?.width) return null
+    return clamp(rect.right - dock.offsetWidth, rect.bottom + HEADER_GAP)
+  }, [clamp])
+
   /** Where a saved spot lands in this window, kept on screen. Older x/y saves still read. */
   const resolve = useCallback(
     (saved) => {
       const dock = dockRef.current
       if (!dock || !saved) return null
+      if (saved.corner === 'top-right') {
+        const under = underHeader()
+        if (under) return under
+      }
       if (!saved.h) return clamp(saved.x, saved.y)
       const x = saved.h === 'left' ? saved.dx : window.innerWidth - dock.offsetWidth - saved.dx
       const y = saved.v === 'top' ? saved.dy : window.innerHeight - dock.offsetHeight - saved.dy
       return clamp(x, y)
     },
-    [clamp],
+    [clamp, underHeader],
   )
 
   // A saved spot is laid out against this window before paint, so it never opens off screen
@@ -133,6 +151,9 @@ function DockedRadio() {
     }
     const observer = new ResizeObserver(refit)
     if (dockRef.current) observer.observe(dockRef.current)
+    // The header's buttons change width as the balance and wallet load, which moves the top-right spot
+    const controls = document.querySelector('[data-header-controls]')
+    if (controls) observer.observe(controls)
     window.addEventListener('resize', refit)
     return () => {
       observer.disconnect()
@@ -144,8 +165,8 @@ function DockedRadio() {
     const far = clamp(Infinity, Infinity)
     if (corner === 'bottom-left') return { x: EDGE, y: far.y }
     if (corner === 'top-left') return { x: EDGE, y: EDGE }
-    // Top-right sits below the header so it never covers Deposit, "+" or the account button
-    return { x: far.x, y: Math.min(DOCK_TOP_CLEARANCE, far.y) }
+    // Top-right sits under the header's buttons so it never covers Deposit, "+" or the account button
+    return underHeader() ?? { x: far.x, y: Math.min(DOCK_TOP_CLEARANCE, far.y) }
   }
 
   /** A tap: the next corner, wrapping back to its place on top of "+". */

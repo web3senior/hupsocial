@@ -173,7 +173,7 @@ export default function Header() {
           pinned. Phones keep it in the fixed header, where it is the only title there is. */}
       {cell ? createPortal(titleBar, document.body) : titleBar}
 
-      <div ref={controlsRef} className={clsx(styles.connectWallet, 'flex justify-content-end align-items-center gap-050')}>
+      <div ref={controlsRef} data-header-controls className={clsx(styles.connectWallet, 'flex justify-content-end align-items-center gap-050')}>
         <HeaderActions />
         <ConnectWallet />
       </div>
