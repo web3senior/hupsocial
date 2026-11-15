@@ -2,6 +2,9 @@
 // so the two read as one header block above the posts.
 .strip {
   position: relative;
+  // Keeps the bubbles' and arrows' z-indexes local, so they never paint over the
+  // feed's floating "Show N posts" pill, which shares the page's z-index scale.
+  isolation: isolate;
   border-bottom: 1px solid var(--border);
 
   // Pointer screens get a gutter at each end for the arrows, with the row scrolling inside it,
