@@ -17,6 +17,13 @@ const PROBE_RETRY_MS = 5 * 60_000
 
 const probes = new Map()
 
+/* A connection failure often arrives with an empty message (a refused or reset socket), so the
+   code goes in the log as well: "probe failed: ECONNREFUSED" says what "probe failed: " can't. */
+const logProbeFailure = (key, error) => {
+  const reason = [error?.code, error?.message].filter(Boolean).join(' ') || String(error)
+  console.error(`[schema] probe for ${key} failed:`, reason)
+}
+
 /**
  * Whether a column exists on a table in the current database.
  * @param {string} table Table name.
@@ -39,9 +46,9 @@ export async function hasColumn(table, column) {
     return rows.length > 0
   } catch (error) {
     /* A failed probe says nothing about the column — a real connection problem surfaces on the
-       caller's own query a moment later, where it belongs. */
-    console.error(`[schema] probe for ${key} failed:`, error.message)
-    probes.set(key, { present: false, probedAt: Date.now() })
+       caller's own query a moment later, where it belongs. Nothing is cached: remembering a dropped
+       connection as "absent" made a migrated feature report itself unmigrated for five minutes. */
+    logProbeFailure(key, error)
     return false
   }
 }
@@ -67,8 +74,8 @@ export async function hasTable(table) {
     probes.set(key, { present: rows.length > 0, probedAt: Date.now() })
     return rows.length > 0
   } catch (error) {
-    console.error(`[schema] probe for ${key} failed:`, error.message)
-    probes.set(key, { present: false, probedAt: Date.now() })
+    // Not cached, for the same reason as hasColumn: the next call asks again
+    logProbeFailure(key, error)
     return false
   }
 }
