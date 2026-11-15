@@ -101,6 +101,7 @@ export const saveRadioStation = (token, freq, body) => call(`/api/v1/radio/${fre
 export const addRadioTrack = (token, freq, body) => call(`/api/v1/radio/${freq}/tracks`, { method: 'POST', body, token })
 export const reorderRadioTracks = (token, freq, order) => call(`/api/v1/radio/${freq}/tracks`, { method: 'PUT', body: { order }, token })
 export const updateRadioTrack = (token, freq, trackId, body) => call(`/api/v1/radio/${freq}/tracks/${trackId}`, { method: 'PATCH', body, token })
+export const fetchRadioVoices = () => call('/api/v1/radio/voices')
 export const deleteRadioTrack = (token, freq, trackId) => call(`/api/v1/radio/${freq}/tracks/${trackId}`, { method: 'DELETE', token })
 
 /** Records a tip already sent, waiting out the server's RPC catching up to the transfer. */
@@ -165,6 +166,27 @@ export const confirmRadioOrder = async ({ orderId, txHash }, { keepOnError = fal
     }
   }
   return { ok: false, retry: true, error: lastError?.message }
+}
+
+/**
+ * The owner's text read aloud, as an MP3 file ready to preview and upload like any other track.
+ * @returns {Promise<File>}
+ */
+export const speakRadioText = async (token, freq, { text, voice, title }) => {
+  const response = await fetch(`/api/v1/radio/${freq}/speech`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ text, voice }),
+    cache: 'no-store',
+  })
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}))
+    const error = new Error(result?.error || 'Could not read that text aloud')
+    error.status = response.status
+    throw error
+  }
+  const blob = await response.blob()
+  return new File([blob], `${title || 'Voice'}.mp3`, { type: 'audio/mpeg' })
 }
 
 /** How long an audio file plays, read by the browser from the file itself. */

@@ -41,6 +41,13 @@ export const RADIO_IMAGE_MAX_BYTES = 2 * 1024 * 1024
 export const RADIO_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
 export const RADIO_IMAGE_ACCEPT = RADIO_IMAGE_TYPES.join(',')
 
+// --- Speech ---
+
+// An owner's typed script read aloud by the server's voice engine (lib/radio/speech.js), added as a track
+export const RADIO_SPEECH_MAX_CHARS = 3000
+// Clips per owner per hour; each one is seconds of server CPU
+export const RADIO_SPEECH_PER_HOUR = 30
+
 // --- Tips ---
 
 export const RADIO_TIP_PRESETS_USD = [1, 2, 5, 10]

@@ -67,7 +67,7 @@ const treasury = () => {
   return address
 }
 
-const requireFreq = (value) => {
+export const requireFreq = (value) => {
   const freq = parseFreq(value)
   if (freq === null) throw new RadioError('That frequency is not on the dial')
   return freq
@@ -365,7 +365,7 @@ export async function confirmFrequencyOrder(body) {
 // --- Managing ---
 
 /** The station row, when `address` holds the frequency (paid up or renewing in grace). */
-const ownedStation = async (address, freq) => {
+export const ownedStation = async (address, freq) => {
   const owner = normalizeAddress(address)
   if (!isEvmAddress(owner)) throw new RadioError('Sign in to manage your station', 401)
   const conn = await db()

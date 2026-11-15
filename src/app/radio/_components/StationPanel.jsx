@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useConnection, useSignMessage } from 'wagmi'
 import clsx from 'clsx'
-import { ArrowDownIcon, ArrowUpIcon, ImageSquareIcon, MusicNotesPlusIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
+import { ArrowDownIcon, ArrowUpIcon, ImageSquareIcon, MicrophoneIcon, MusicNotesPlusIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
 import {
   RADIO_AUDIO_ACCEPT,
   RADIO_AUDIO_TYPES,
@@ -12,9 +12,11 @@ import {
   RADIO_IMAGE_MAX_BYTES,
   RADIO_IMAGE_TYPES,
   RADIO_NAME_MAX,
+  RADIO_SPEECH_MAX_CHARS,
   RADIO_STATION_MAX_BYTES,
   RADIO_STATION_MAX_TRACKS,
   RADIO_TRACK_MAX_BYTES,
+  RADIO_TRACK_TITLE_MAX,
 } from '@/config/radio'
 import { uploadFileToIPFS } from '@/lib/ipfs'
 import { formatTrackDuration, freqLabel } from '@/lib/radio/shared'
@@ -24,10 +26,12 @@ import {
   clearRadioToken,
   deleteRadioTrack,
   ensureRadioSession,
+  fetchRadioVoices,
   readAudioDuration,
   readRadioToken,
   reorderRadioTracks,
   saveRadioStation,
+  speakRadioText,
   updateRadioTrack,
 } from '@/lib/radio/client'
 import { useRadioStore } from '@/stores/useRadioStore'
@@ -40,6 +44,26 @@ import styles from './RadioDialog.module.scss'
 
 const megabytes = new Intl.NumberFormat('en', { maximumFractionDigits: 1 })
 const toMb = (bytes) => megabytes.format(bytes / (1024 * 1024))
+const characters = new Intl.NumberFormat('en')
+const languageNames = new Intl.DisplayNames(['en'], { type: 'language' })
+const languageName = (code) => {
+  try {
+    return languageNames.of(code) || code
+  } catch {
+    return code
+  }
+}
+// A voice clip is named after its opening words, cut at a word boundary
+const clipTitle = (text) => {
+  const words = text.replace(/\s+/g, ' ').trim().split(' ')
+  let title = ''
+  for (const word of words.slice(0, 8)) {
+    const next = title ? `${title} ${word}` : word
+    if (next.length > RADIO_TRACK_TITLE_MAX) break
+    title = next
+  }
+  return title.replace(/[\\/:*?"<>|]+/g, '').trim() || 'Voice clip'
+}
 const isDeclined = (error) => /rejected|denied|cancel/i.test(error?.shortMessage || error?.message || '') || error?.code === 4001
 
 /**
@@ -72,6 +96,12 @@ export default function StationPanel({ freq, station: initialStation, tracks: in
   const [rights, setRights] = useState(false)
   const [busy, setBusy] = useState(null)
   const [dropping, setDropping] = useState(false)
+  const [script, setScript] = useState('')
+  // The server's installed voices; null while loading, empty when text to speech is not set up
+  const [voices, setVoices] = useState(null)
+  const [voice, setVoice] = useState('')
+  // The last preview: its MP3, a playable URL for it, and the words and voice it was made from
+  const [clip, setClip] = useState(null)
 
   const usedBytes = tracks.reduce((sum, track) => sum + track.sizeBytes, 0)
   const totalMs = tracks.reduce((sum, track) => sum + track.durationMs, 0)
@@ -79,6 +109,24 @@ export default function StationPanel({ freq, station: initialStation, tracks: in
   useEffect(() => {
     dialogRef.current?.open()
   }, [])
+
+  useEffect(() => {
+    let alive = true
+    fetchRadioVoices()
+      .then((data) => {
+        if (!alive) return
+        const list = data?.voices ?? []
+        setVoices(list)
+        setVoice((current) => current || list.find((entry) => entry.language.startsWith('en'))?.id || list[0]?.id || '')
+      })
+      .catch(() => alive && setVoices([]))
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  // Each preview's object URL is freed when it is replaced or the panel closes
+  useEffect(() => () => clip && URL.revokeObjectURL(clip.url), [clip])
 
   const apply = (data) => {
     if (data?.station) setStation(data.station)
@@ -137,6 +185,16 @@ export default function StationPanel({ freq, station: initialStation, tracks: in
     if (data) apply(data)
   }
 
+  /** Uploads one audio file and adds it to the end of the playlist; null when it failed. */
+  const addAudio = (file, label, title = file.name.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').trim()) =>
+    run(`${label}…`, async (session) => {
+      if (!RADIO_AUDIO_TYPES.includes(audioMimeType(file))) throw new Error(`${file.name} is not a supported audio file`)
+      if (file.size > RADIO_TRACK_MAX_BYTES) throw new Error(`${file.name} is over ${toMb(RADIO_TRACK_MAX_BYTES)} MB`)
+      const durationMs = await readAudioDuration(file)
+      const uri = await uploadFileToIPFS(file, { address, onProgress: (share) => setBusy(`${label}… ${Math.round(share * 100)}%`) })
+      return addRadioTrack(session, freq, { uri, title, durationMs, sizeBytes: file.size, rightsConfirmed: true })
+    })
+
   const upload = async (files) => {
     if (!rights) {
       toast('Confirm you have the rights to broadcast this audio first', 'error')
@@ -145,15 +203,7 @@ export default function StationPanel({ freq, station: initialStation, tracks: in
     const list = [...files]
     let added = 0
     for (const [index, file] of list.entries()) {
-      const label = list.length > 1 ? `Uploading ${index + 1} of ${list.length}` : 'Uploading'
-      const data = await run(`${label}…`, async (session) => {
-        if (!RADIO_AUDIO_TYPES.includes(audioMimeType(file))) throw new Error(`${file.name} is not a supported audio file`)
-        if (file.size > RADIO_TRACK_MAX_BYTES) throw new Error(`${file.name} is over ${toMb(RADIO_TRACK_MAX_BYTES)} MB`)
-        const durationMs = await readAudioDuration(file)
-        const uri = await uploadFileToIPFS(file, { address, onProgress: (share) => setBusy(`${label}… ${Math.round(share * 100)}%`) })
-        const title = file.name.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').trim()
-        return addRadioTrack(session, freq, { uri, title, durationMs, sizeBytes: file.size, rightsConfirmed: true })
-      })
+      const data = await addAudio(file, list.length > 1 ? `Uploading ${index + 1} of ${list.length}` : 'Uploading')
       if (!data) break
       apply(data)
       added += 1
@@ -161,6 +211,27 @@ export default function StationPanel({ freq, station: initialStation, tracks: in
     if (added) toast(added > 1 ? `${added} tracks added` : 'Track added', 'success')
     if (fileRef.current) fileRef.current.value = ''
   }
+
+  const preview = async () => {
+    const text = script.trim()
+    if (!text) return
+    const title = clipTitle(text)
+    const file = await run('Reading it aloud…', (session) => speakRadioText(session, freq, { text, voice, title }))
+    if (file) setClip({ file, url: URL.createObjectURL(file), text, voice, title })
+  }
+
+  // The owner wrote the words, so the clip needs no rights box of its own
+  const addClip = async () => {
+    if (!clip) return
+    const data = await addAudio(clip.file, 'Adding voice clip', clip.title)
+    if (!data) return
+    apply(data)
+    setClip(null)
+    setScript('')
+    toast('Voice clip added', 'success')
+  }
+
+  const clipIsCurrent = Boolean(clip) && clip.text === script.trim() && clip.voice === voice
 
   /** Uploads one image the drops page's way and returns its URI, for the logo or a track cover. */
   const uploadImage = async (file) => {
@@ -396,6 +467,64 @@ export default function StationPanel({ freq, station: initialStation, tracks: in
                   }}
                 />
               </label>
+            </section>
+
+            <section className={styles.dialog__section} aria-labelledby="radioStationVoice">
+              <h3 id="radioStationVoice" className={styles.dialog__heading}>
+                Voice
+                <span className={styles.dialog__hint}>Type it, a voice reads it on air</span>
+              </h3>
+              {voices === null ? (
+                <Spinner size={18} label="Loading voices…" />
+              ) : !voices.length ? (
+                <p className={styles.dialog__hint}>Text to speech is not set up on this server yet.</p>
+              ) : (
+                <>
+                  <div className={styles.dialog__field}>
+                    <label className={styles.dialog__label} htmlFor="radioStationScript">
+                      What to say
+                    </label>
+                    <textarea
+                      id="radioStationScript"
+                      className={styles.dialog__input}
+                      rows={4}
+                      value={script}
+                      maxLength={RADIO_SPEECH_MAX_CHARS}
+                      onChange={(event) => setScript(event.target.value)}
+                      placeholder="Welcome to Night Drive FM. Here is what is coming up tonight…"
+                      disabled={Boolean(busy)}
+                    />
+                    <span className={clsx(styles.dialog__hint, styles['dialog__hint--end'])}>
+                      {characters.format(script.length)}/{characters.format(RADIO_SPEECH_MAX_CHARS)}
+                    </span>
+                  </div>
+                  <div className={styles.dialog__speech}>
+                    <label className={styles['dialog__speech-voice']}>
+                      <span className={styles.dialog__label}>Voice</span>
+                      <select className={styles.dialog__input} value={voice} onChange={(event) => setVoice(event.target.value)} disabled={Boolean(busy)}>
+                        {voices.map((option) => (
+                          <option key={option.id} value={option.id}>
+                            {languageName(option.language)} · {option.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button type="button" className={styles.dialog__secondary} onClick={preview} disabled={Boolean(busy) || !script.trim() || clipIsCurrent}>
+                      <MicrophoneIcon size={16} weight="fill" />
+                      {clip && !clipIsCurrent ? 'Preview again' : 'Preview'}
+                    </button>
+                  </div>
+                  {clip && (
+                    <div className={styles['dialog__speech-clip']}>
+                      <audio className={styles['dialog__speech-player']} src={clip.url} controls preload="auto" />
+                      <button type="button" className={styles.dialog__submit} onClick={addClip} disabled={Boolean(busy) || !clipIsCurrent}>
+                        Add to playlist
+                      </button>
+                    </div>
+                  )}
+                  {clip && !clipIsCurrent && <p className={styles.dialog__hint}>The text or voice changed since this preview. Preview again to add it.</p>}
+                </>
+              )}
             </section>
           </>
         )}

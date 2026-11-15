@@ -451,4 +451,43 @@
       accent-color: var(--app-accent);
     }
   }
+
+  &__hint--end {
+    align-self: flex-end;
+    font-variant-numeric: tabular-nums;
+  }
+
+  // --- Voice ---
+
+  &__speech {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.75rem;
+  }
+
+  &__speech-voice {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.4rem;
+    min-width: 0;
+
+    select {
+      resize: none;
+      cursor: pointer;
+    }
+  }
+
+  &__speech-clip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  &__speech-player {
+    flex: 1 1 14rem;
+    min-width: 0;
+    height: 2.5rem;
+  }
 }
