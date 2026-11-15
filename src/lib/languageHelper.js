@@ -161,7 +161,22 @@ export const getLanguageLabel = (code) => languagesByCode.get(code) ?? { code, n
  * @param {string} targetLang
  */
 export const shouldOfferTranslation = (text, targetLang) => {
-  if (!text) return false
-  if (targetLang === 'en') return !checkIsEnglish(text)
+  const prose = stripUntranslatable(text)
+  // Nothing left but links, mentions, tags, emoji or numbers: there is nothing to translate
+  if (!/\p{L}{2,}/u.test(prose)) return false
+  if (targetLang === 'en') return !checkIsEnglish(prose)
   return true
 }
+
+/**
+ * Remove the parts of a post a translation never touches — URLs, bare domains,
+ * @mentions and #hashtags — so their fragments (`https`, `com`, `status`…) aren't
+ * mistaken for foreign words.
+ * @param {string} text
+ */
+const stripUntranslatable = (text) =>
+  String(text ?? '')
+    .replace(/\b(?:https?:\/\/|www\.)\S+/gi, ' ')
+    .replace(/\b[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?:\/\S*)?/gi, ' ')
+    .replace(/[@#][\p{L}\p{N}_.-]+/gu, ' ')
+    .trim()
