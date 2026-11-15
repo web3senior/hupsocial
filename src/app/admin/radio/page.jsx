@@ -11,7 +11,7 @@ import { ContentSpinner, Spinner } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
 import { requestAuthNonce } from '@/lib/api'
 import { isEvmAddress, shortAddress } from '@/lib/address'
-import { freqLabel, parseFreq, radioAdminMessage } from '@/lib/radio/shared'
+import { formatTrackDuration, freqLabel, parseFreq, radioAdminMessage } from '@/lib/radio/shared'
 import useAdminPass from '../_components/useAdminPass'
 import styles from './page.module.scss'
 
@@ -23,6 +23,8 @@ const usd = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' })
 const coin = new Intl.NumberFormat('en', { maximumFractionDigits: 6 })
 const day = new Intl.DateTimeFormat('en', { dateStyle: 'medium' })
 const when = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' })
+const megabytes = new Intl.NumberFormat('en', { maximumFractionDigits: 1 })
+const toMb = (bytes) => `${megabytes.format(bytes / (1024 * 1024))} MB`
 
 const STATUS_LABEL = { active: 'Held', grace: 'Grace', free: 'Lapsed' }
 const ORDER_LABEL = { open: 'Unpaid', paid: 'Paid', refund: 'Refund due' }
@@ -263,7 +265,43 @@ function StationRow({ station, busy, act }) {
           </button>
         )}
       </div>
+      <StationTracks tracks={station.tracks ?? []} />
     </li>
+  )
+}
+
+/** A station's playlist, folded away until opened: what each track is and a player to hear it. */
+function StationTracks({ tracks }) {
+  if (!tracks.length) return null
+  const totalMs = tracks.reduce((sum, track) => sum + track.durationMs, 0)
+  const totalBytes = tracks.reduce((sum, track) => sum + track.sizeBytes, 0)
+
+  return (
+    <details className={styles.radioAdmin__tracks}>
+      <summary className={styles['radioAdmin__tracks-summary']}>
+        Tracks{' '}
+        <span className={styles.radioAdmin__muted}>
+          {tracks.length} · {formatTrackDuration(totalMs)} · {toMb(totalBytes)}
+        </span>
+      </summary>
+      <ol className={styles['radioAdmin__tracks-list']}>
+        {tracks.map((track) => (
+          <li key={track.id} className={styles.radioAdmin__track}>
+            <span className={styles['radioAdmin__track-cover']}>{track.coverUrl && <img src={track.coverUrl} alt="" loading="lazy" />}</span>
+            <div className={styles['radioAdmin__track-info']}>
+              <strong>{track.title}</strong>
+              <span className={styles.radioAdmin__muted}>
+                {formatTrackDuration(track.durationMs)} · {toMb(track.sizeBytes)} · added {day.format(new Date(track.addedAt * 1000))} ·{' '}
+                <a href={track.url} target="_blank" rel="noreferrer">
+                  Open file
+                </a>
+              </span>
+            </div>
+            <audio className={styles['radioAdmin__track-player']} src={track.url} controls preload="none" />
+          </li>
+        ))}
+      </ol>
+    </details>
   )
 }
 

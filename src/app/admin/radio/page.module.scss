@@ -292,4 +292,67 @@
       outline-offset: 1px;
     }
   }
+
+  // --- Tracks ---
+
+  &__tracks {
+    border-top: 1px solid var(--border);
+    padding-top: 0.5rem;
+  }
+
+  &__tracks-summary {
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  &__tracks-list {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0.6rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__track {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem 0.75rem;
+  }
+
+  &__track-cover {
+    flex: none;
+    width: 2.25rem;
+    height: 2.25rem;
+    overflow: hidden;
+    border-radius: 6px;
+    background: var(--surface);
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+
+  &__track-info {
+    display: grid;
+    flex: 1 1 12rem;
+    gap: 0.1rem;
+    min-width: 0;
+    font-size: 0.85rem;
+
+    strong {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  &__track-player {
+    flex: 1 1 16rem;
+    min-width: 0;
+    height: 2.25rem;
+  }
 }

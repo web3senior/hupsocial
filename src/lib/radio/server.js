@@ -583,12 +583,22 @@ export async function readRadioAdmin() {
   const conn = await db()
   const at = now()
   const [stations] = await conn.query(`${STATION_SELECT} ORDER BY s.freq`)
+  // Every station's playlist, taken-down ones included, so the admin can hear what is on each
+  const [trackRows] = await conn.query(
+    'SELECT t.* FROM radio_tracks t JOIN radio_stations s ON s.freq = t.freq AND s.owner = t.owner ORDER BY t.freq, t.position, t.id',
+  )
+  const tracksByFreq = new Map()
+  for (const row of trackRows) {
+    const list = tracksByFreq.get(Number(row.freq)) ?? []
+    list.push({ ...toTrack(row), addedAt: Math.floor(new Date(row.created_at).getTime() / 1000) })
+    tracksByFreq.set(Number(row.freq), list)
+  }
   const [orders] = await conn.query('SELECT * FROM radio_orders ORDER BY created_at DESC LIMIT ?', [ADMIN_ORDERS_LIMIT])
   const [[totals]] = await conn.query(
     "SELECT COUNT(*) AS paid, COALESCE(SUM(price_usd), 0) AS revenue, SUM(status = 'refund') AS refunds FROM radio_orders WHERE status IN ('paid', 'refund')",
   )
   return {
-    stations: stations.map((row) => toStation(row, at)),
+    stations: stations.map((row) => ({ ...toStation(row, at), tracks: tracksByFreq.get(Number(row.freq)) ?? [] })),
     orders: orders.map(toOrder),
     totals: { paidOrders: Number(totals.paid), revenueUsd: Number(totals.revenue), refundsDue: Number(totals.refunds ?? 0) },
     priceUsd: RADIO_PRICE_USD,
