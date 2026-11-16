@@ -7,6 +7,7 @@ import { CaretLeftIcon, CaretRightIcon } from '@phosphor-icons/react'
 import ChainTag from '@/components/stocks/ChainTag'
 import StockLogo from '@/components/stocks/StockLogo'
 import { STOCK_ISSUERS } from '@/config/stocks'
+import { getChainIconUrl } from '@/lib/chains'
 import styles from './MarketOverview.module.scss'
 
 const usd = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 2 })
@@ -16,36 +17,89 @@ const MOVERS_SHOWN = 12
 
 const compactUsd = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 })
 
+/** The middle value of a list of numbers, or null for an empty one. */
+const median = (values) => {
+  if (!values.length) return null
+  const sorted = [...values].sort((a, b) => a - b)
+  const middle = Math.floor(sorted.length / 2)
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
+}
+
 /**
- * The market in figures, on a hairline-divided row like the launchpad's: what's listed, how the
- * day is going, and Hup's own trading (`hup`: every verified trade made through Hup).
+ * The market in three groups: what's listed (with each chain's count), how the day is going (the
+ * median move and a breadth bar of up, flat and down), and Hup's own trading (`hup`: every
+ * verified trade made through Hup). A stock on several chains counts once in the total, and once
+ * on each chain it trades on.
  */
 export function MarketStats({ stocks, hup = null }) {
   const onIssuer = (key) => stocks.filter((stock) => stock.listings.some((listing) => listing.issuer === key)).length
-  const up = stocks.filter((stock) => stock.change24h > 0).length
-  const down = stocks.filter((stock) => stock.change24h < 0).length
-  const items = [
-    ['Stocks & ETFs', count.format(stocks.length)],
-    ...Object.values(STOCK_ISSUERS).map((issuer) => [`On ${issuer.chainName}`, count.format(onIssuer(issuer.key))]),
-    ['Up · down today', `${count.format(up)} · ${count.format(down)}`],
-    [
-      `Trades on Hup${hup?.traders ? ` · ${count.format(hup.traders)} trader${hup.traders === 1 ? '' : 's'}` : ''}`,
-      hup ? count.format(hup.trades) : '—',
-    ],
-    ['Traded on Hup', hup ? compactUsd.format(hup.volumeUsd) : '—'],
-  ]
+  const moves = stocks.map((stock) => stock.change24h).filter(Number.isFinite)
+  const up = moves.filter((move) => move > 0).length
+  const down = moves.filter((move) => move < 0).length
+  const flat = moves.length - up - down
+  const typical = median(moves)
+  const share = (value) => (moves.length ? `${(value / moves.length) * 100}%` : '0%')
+
   return (
     <section className={styles.stats} aria-labelledby="market-stats-title">
       <h2 id="market-stats-title" className={styles.title}>
         Market at a glance
       </h2>
-      <dl className={styles.stats__grid} style={{ '--stat-count': items.length }}>
-        {items.map(([label, value]) => (
-          <div key={label} className={styles.stats__item}>
-            <dt>{label}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
+      <dl className={styles.stats__grid}>
+        <div className={styles.stats__group}>
+          <dt className={styles.stats__label}>Stocks &amp; ETFs listed</dt>
+          <dd className={styles.stats__value}>{count.format(stocks.length)}</dd>
+          <dd className={styles.stats__detail}>
+            <ul className={styles.stats__chains}>
+              {Object.values(STOCK_ISSUERS).map((issuer) => {
+                const icon = getChainIconUrl(issuer.chainId)
+                const name = `${issuer.label} on ${issuer.chainName}`
+                return (
+                  <li key={issuer.key} className={styles.stats__chain} title={name}>
+                    {icon && <img src={icon} alt="" />}
+                    <span className={styles.stats__hidden}>{name}: </span>
+                    {count.format(onIssuer(issuer.key))}
+                  </li>
+                )
+              })}
+            </ul>
+          </dd>
+        </div>
+
+        <div className={styles.stats__group}>
+          <dt className={styles.stats__label}>Median move today</dt>
+          <dd
+            className={clsx(
+              styles.stats__value,
+              typical > 0 && styles['stats__value--up'],
+              typical < 0 && styles['stats__value--down']
+            )}
+          >
+            {typical === null ? '—' : `${percent.format(typical)}%`}
+          </dd>
+          <dd className={styles.stats__detail}>
+            <div className={styles.breadth} role="img" aria-label={`${up} up, ${flat} flat, ${down} down today`}>
+              <span className={styles.breadth__up} style={{ width: share(up) }} />
+              <span className={styles.breadth__flat} style={{ width: share(flat) }} />
+              <span className={styles.breadth__down} style={{ width: share(down) }} />
+            </div>
+            <div className={styles.breadth__legend} aria-hidden="true">
+              <span className={styles['breadth__count--up']}>▲ {count.format(up)} up</span>
+              {flat > 0 && <span>{count.format(flat)} flat</span>}
+              <span className={styles['breadth__count--down']}>▼ {count.format(down)} down</span>
+            </div>
+          </dd>
+        </div>
+
+        <div className={styles.stats__group}>
+          <dt className={styles.stats__label}>Traded on Hup</dt>
+          <dd className={styles.stats__value}>{hup ? compactUsd.format(hup.volumeUsd) : '—'}</dd>
+          <dd className={styles.stats__detail}>
+            {hup
+              ? `${count.format(hup.trades)} trade${hup.trades === 1 ? '' : 's'} · ${count.format(hup.traders)} trader${hup.traders === 1 ? '' : 's'}`
+              : 'No trades yet'}
+          </dd>
+        </div>
       </dl>
     </section>
   )

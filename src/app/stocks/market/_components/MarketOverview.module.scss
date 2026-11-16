@@ -7,7 +7,7 @@
   color: var(--foreground);
 }
 
-// Open, not boxed: big numbers on a hairline-divided row, labels under them (as the launchpad's)
+// Three groups on a hairline-divided row: a big figure each, with a detail line under it
 .stats {
   display: flex;
   flex-direction: column;
@@ -15,24 +15,21 @@
 
   &__grid {
     display: grid;
-    container-type: inline-size;
-    // One column per figure; the count rides in from the markup, since issuers set how many there are
-    grid-template-columns: repeat(var(--stat-count, 6), minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     margin: 0;
     border-block: 1px solid var(--border);
 
     @include sm-down {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 
-  // Label first in the markup, as a <dl> requires; the number is shown on top
-  &__item {
+  &__group {
     display: flex;
-    flex-direction: column-reverse;
-    justify-content: flex-end;
-    gap: 0.3rem;
-    padding: 1.1rem 1.25rem;
+    flex-direction: column;
+    gap: 0.35rem;
+    min-width: 0;
+    padding: 1.25rem 1.5rem;
 
     & + & {
       border-left: 1px solid var(--border);
@@ -43,43 +40,124 @@
     }
 
     @include sm-down {
-      padding: 0.9rem 0;
+      padding: 1rem 0;
 
       & + & {
         border-left: none;
-      }
-
-      &:nth-child(even) {
-        padding-left: 1rem;
-        border-left: 1px solid var(--border);
-      }
-
-      &:last-child:nth-child(odd) {
-        grid-column: 1 / -1;
         border-top: 1px solid var(--border);
       }
     }
 
-    dd {
+    // Zero specificity, so a class's own margin (the detail line's) still applies
+    :where(dd) {
       margin: 0;
-      // Shrinks with the row, so a figure like "69 · 139" stays on one line however many columns
-      // the issuers add; a phone's two columns have room for the full size
-      font-size: min(1.75rem, 2.4cqi);
-      white-space: nowrap;
+    }
+  }
 
-      @include sm-down {
-        font-size: 1.75rem;
-      }
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      color: var(--foreground);
-      font-variant-numeric: tabular-nums;
+  &__label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+
+  &__value {
+    font-size: 2rem;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    color: var(--foreground);
+    font-variant-numeric: tabular-nums;
+
+    &--up {
+      color: var(--trend-up);
     }
 
-    dt {
-      font-size: 13px;
-      color: var(--text-muted);
+    &--down {
+      color: var(--trend-down);
     }
+  }
+
+  &__detail {
+    margin-top: 0.35rem;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+
+  &__chains {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__chain {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.25rem 0.6rem 0.25rem 0.3rem;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--foreground);
+    font-variant-numeric: tabular-nums;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+
+    img {
+      width: 18px;
+      height: 18px;
+      border-radius: 5px;
+    }
+  }
+
+  // Read by screen readers only: the chain's name, which the logo carries visually
+  &__hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+// Today's breadth: one bar split into up, flat and down by share of the market
+.breadth {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--border);
+
+  &__up {
+    background: var(--trend-up);
+  }
+
+  &__flat {
+    background: var(--text-muted);
+    opacity: 0.4;
+  }
+
+  &__down {
+    background: var(--trend-down);
+  }
+
+  &__legend {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 0.45rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__count--up {
+    color: var(--trend-up);
+  }
+
+  &__count--down {
+    color: var(--trend-down);
   }
 }
 
