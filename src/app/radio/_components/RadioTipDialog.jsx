@@ -3,11 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { parseUnits } from 'viem'
-import { useConnection } from 'wagmi'
+import { useConnection, usePublicClient } from 'wagmi'
 import { sendTransaction, switchChain, waitForTransactionReceipt } from 'wagmi/actions'
+import { lukso } from 'wagmi/chains'
 import { config } from '@/config/wagmi'
 import { RADIO_TIP_MESSAGE_MAX, RADIO_TIP_PRESETS_USD } from '@/config/radio'
 import { sameAddress } from '@/lib/address'
+import { isUniversalProfile } from '@/lib/lsp3'
 import { networkColorStyle } from '@/lib/networkColors'
 import { freqLabel } from '@/lib/radio/shared'
 import { recordRadioTip } from '@/lib/radio/client'
@@ -19,15 +21,19 @@ import { Spinner } from '@/components/Loading'
 import Profile from '@/components/Profile'
 import DialogHeader from '@/components/ui/DialogHeader'
 import NativeDialog from '@/components/ui/NativeDialog'
-import RadioChainPicker, { defaultRadioChain } from './RadioChainPicker'
+import RadioChainPicker, { defaultRadioChain, radioPaymentChains } from './RadioChainPicker'
 import styles from './RadioDialog.module.scss'
 
 const amountNumber = new Intl.NumberFormat('en', { maximumFractionDigits: 6 })
 const usdNumber = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 })
 
+const LUKSO_CHAIN_ID = lukso.id
+const luksoChains = radioPaymentChains.filter((chain) => chain.id === LUKSO_CHAIN_ID)
+
 /**
  * Tips a station owner in any supported network's native coin, straight from the listener's
- * wallet to theirs. Once the transfer confirms, the server checks it onchain and adds it to the
+ * wallet to theirs. A Universal Profile owner exists only on LUKSO (the same address elsewhere is
+ * nobody's), so their station takes LYX alone. Once the transfer confirms, the server checks it onchain and adds it to the
  * station's tips list with the listener's note. Mount = open / unmount = close.
  *
  * @param {number} props.freq
@@ -42,6 +48,25 @@ export default function RadioTipDialog({ freq, station, onClose }) {
   const [amount, setAmount] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(null)
+  // null while the chain is asked, so nothing can be sent before the network list is settled
+  const [ownerIsUP, setOwnerIsUP] = useState(null)
+  const luksoClient = usePublicClient({ chainId: LUKSO_CHAIN_ID })
+
+  useEffect(() => {
+    let cancelled = false
+    isUniversalProfile(luksoClient, station.owner).then((isUP) => {
+      if (cancelled) return
+      setOwnerIsUP(isUP)
+      if (isUP && luksoChains[0]) {
+        setChain((current) => (current?.id === LUKSO_CHAIN_ID ? current : luksoChains[0]))
+        setAmount((current) => (chain?.id === LUKSO_CHAIN_ID ? current : ''))
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [luksoClient, station.owner])
 
   const symbol = chain?.nativeCurrency?.symbol || ''
   const decimals = chain?.nativeCurrency?.decimals ?? 18
@@ -57,7 +82,8 @@ export default function RadioTipDialog({ freq, station, onClose }) {
   }, [amount, decimals])
 
   const isSelf = sameAddress(address, station.owner)
-  const canSubmit = Boolean(chain && address && !isSelf && amountUnits !== null && amountUnits > 0n && !busy)
+  const chainAllowed = ownerIsUP === false || (ownerIsUP === true && chain?.id === LUKSO_CHAIN_ID)
+  const canSubmit = Boolean(chain && chainAllowed && address && !isSelf && amountUnits !== null && amountUnits > 0n && !busy)
   const usdValue = price && Number(amount) > 0 ? usdNumber.format(Number(amount) * price) : null
 
   useEffect(() => {
@@ -116,7 +142,13 @@ export default function RadioTipDialog({ freq, station, onClose }) {
 
         <div className={styles.dialog__field}>
           <span className={styles.dialog__label}>Network</span>
-          <RadioChainPicker chainId={chain?.id} onChange={pickChain} disabled={Boolean(busy)} />
+          <RadioChainPicker
+            chainId={chain?.id}
+            onChange={pickChain}
+            chains={ownerIsUP ? luksoChains : radioPaymentChains}
+            disabled={Boolean(busy) || ownerIsUP === null}
+          />
+          {ownerIsUP && <span className={styles.dialog__hint}>This station belongs to a Universal Profile, which lives on LUKSO only.</span>}
         </div>
 
         {price && (

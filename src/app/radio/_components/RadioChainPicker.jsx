@@ -20,12 +20,13 @@ export const defaultRadioChain = (walletChainId) =>
  * visible before choosing.
  * @param {number} props.chainId
  * @param {(chain: object) => void} props.onChange
+ * @param {object[]} [props.chains] Narrower set to offer; every payment network by default.
  * @param {boolean} [props.disabled]
  */
-export default function RadioChainPicker({ chainId, onChange, disabled = false }) {
+export default function RadioChainPicker({ chainId, onChange, chains = radioPaymentChains, disabled = false }) {
   return (
     <div className={styles.dialog__chains} role="radiogroup" aria-label="Pay with">
-      {radioPaymentChains.map((chain) => {
+      {chains.map((chain) => {
         const icon = chainIconFor(chain)
         const selected = chain.id === chainId
         return (
