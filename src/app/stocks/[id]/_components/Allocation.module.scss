@@ -1,0 +1,127 @@
+@use '@/styles/abstract/stockPalette' as stock-palette;
+
+// The bar's hues are the shared basket palette; the labelled table beside it is what relieves
+// the light marks under 3:1
+.allocation {
+  @include stock-palette.vars;
+
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+
+  &__bar {
+    display: flex;
+    gap: 2px;
+    height: 14px;
+    overflow: hidden;
+    border-radius: 4px;
+  }
+
+  &__segment {
+    min-width: 3px;
+    background: var(--cash);
+
+    @include stock-palette.slots;
+
+    &--cash {
+      background: var(--cash);
+    }
+  }
+
+  &__table {
+    width: 100%;
+    font-size: 13px;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+
+    th,
+    td {
+      padding: 0.5rem 0.4rem;
+      text-align: end;
+      border-bottom: 1px solid var(--border);
+    }
+
+    thead th {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    th:first-child {
+      text-align: start;
+    }
+
+    // The app's global table styles set th in small caps; a row header here is a name
+    tbody th {
+      font-size: 13px;
+      font-weight: 400;
+      text-transform: none;
+      letter-spacing: normal;
+    }
+
+    td {
+      color: var(--foreground);
+      white-space: nowrap;
+    }
+  }
+
+  &__holding {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  &__swatch {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: var(--cash);
+
+    @include stock-palette.slots;
+  }
+
+  &__logo {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+
+  &__names {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+
+    strong {
+      color: var(--foreground);
+    }
+
+    span {
+      overflow: hidden;
+      font-size: 12px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+  }
+
+  &__cell--alert {
+    color: var(--status-warning);
+    font-weight: 600;
+  }
+
+  &__flag {
+    font-size: 11px;
+  }
+
+  &__capped {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--status-warning);
+  }
+}

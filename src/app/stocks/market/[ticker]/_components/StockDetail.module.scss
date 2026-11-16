@@ -1,0 +1,372 @@
+.stock {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+
+  &__back {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 13px;
+    color: var(--text-muted);
+    text-decoration: none;
+  }
+
+  &__fine {
+    margin: 0;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+
+  &__logo {
+    flex: none;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+
+  &__text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    min-width: 0;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: clamp(1.4rem, 4vw, 1.9rem);
+    color: var(--foreground);
+    overflow-wrap: anywhere;
+
+    span {
+      font-size: 0.6em;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+  }
+
+  &__price {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.6rem;
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+
+    strong {
+      font-size: 22px;
+      color: var(--foreground);
+    }
+  }
+
+  &__change--up {
+    color: var(--trend-up);
+  }
+
+  &__change--down {
+    color: var(--trend-down);
+  }
+
+  &__themes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin: 0;
+
+    span {
+      padding: 2px 9px;
+      font-size: 12px;
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+    }
+  }
+}
+
+.issuers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.6rem;
+
+  // Filled tiles instead of outlined boxes: the chosen one takes an accent ring, the rest stay quiet
+  &__option {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 0.7rem 0.9rem;
+    text-align: start;
+    color: var(--foreground);
+    background: var(--hover);
+    border: 0;
+    border-radius: 12px;
+    cursor: pointer;
+
+    > span:last-child {
+      padding-inline-start: calc(18px + 0.35rem);
+      font-size: 12px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    &--on {
+      box-shadow: inset 0 0 0 2px var(--app-accent);
+    }
+  }
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+
+  @media (max-width: 860px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  &__main {
+    display: flex;
+    flex-direction: column;
+    gap: 1.75rem;
+    min-width: 0;
+
+    // One column on a narrow screen: the column's parts join the grid so the ticket can sit right
+    // under the chart, with the contracts after it
+    @media (max-width: 860px) {
+      display: contents;
+    }
+  }
+
+  &__contracts {
+    min-width: 0;
+
+    @media (max-width: 860px) {
+      order: 1;
+    }
+  }
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-width: 0;
+
+  &__title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.45rem;
+    margin: 0;
+    font-size: 16px;
+    color: var(--foreground);
+  }
+
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+
+  &__link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.45rem 0.85rem;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--foreground);
+    text-decoration: none;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--hover);
+    }
+  }
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  &__sides {
+    display: inline-flex;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+  }
+
+  &__side {
+    padding: 0.3rem 0.85rem;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-muted);
+    background: transparent;
+    border: 0;
+    border-radius: 999px;
+    cursor: pointer;
+
+    &--on {
+      color: var(--app-accent-text);
+      background: var(--app-accent);
+    }
+  }
+
+  &__field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    font-size: 13px;
+    color: var(--foreground);
+
+    small {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+  }
+
+  &__hint--alert {
+    color: var(--status-error) !important;
+  }
+
+  &__input {
+    padding: 0.6rem 0.75rem;
+    font: inherit;
+    font-size: 15px;
+    color: var(--foreground);
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+
+  &__check {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    font-size: 12px;
+    color: var(--text-muted);
+
+    input {
+      margin-top: 2px;
+      accent-color: var(--app-accent);
+    }
+  }
+
+  &__primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.7rem 1.1rem;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--app-accent-text);
+    background: var(--app-accent);
+    border: 0;
+    border-radius: 999px;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+
+  &__error {
+    margin: 0;
+    font-size: 13px;
+    color: var(--status-error);
+  }
+
+  &__fine {
+    margin: 0;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+}
+
+
+// The star beside the stock's name: the same as the market list's, starred stocks list first there
+.head__star {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin-inline-start: 0.35rem;
+  padding: 0;
+  vertical-align: middle;
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--foreground);
+  }
+
+  &--on {
+    color: #f5b301;
+    border-color: color-mix(in srgb, #f5b301 45%, var(--border));
+  }
+}
+
+.trades {
+  &__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  &__switch {
+    display: inline-flex;
+    gap: 0.25rem;
+    padding: 0.2rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+  }
+
+  &__tab {
+    padding: 0.3rem 0.8rem;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-muted);
+    background: transparent;
+    border: 0;
+    border-radius: 999px;
+    cursor: pointer;
+
+    &--on {
+      color: var(--foreground);
+      background: var(--hover);
+    }
+  }
+}

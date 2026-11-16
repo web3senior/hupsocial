@@ -1,0 +1,42 @@
+// Stock Baskets' categorical palette: one hue per holding, assigned by the holding's position in
+// the targets and never cycled (baskets hold at most eight). Validated with the dataviz
+// validate_palette.js against Hup's light surface and, as their own steps, against the dark
+// surface #171717. Light marks under 3:1 are relieved by the labels that always sit beside them.
+// Cash is a neutral grey, never a categorical hue.
+//
+// Include it on the block that owns the swatches: `@include stock-palette.vars;`, then read
+// `var(--s1)` … `var(--s8)` and `var(--cash)`.
+
+@mixin vars {
+  --s1: #2a78d6;
+  --s2: #eb6834;
+  --s3: #1baf7a;
+  --s4: #eda100;
+  --s5: #e87ba4;
+  --s6: #008300;
+  --s7: #6250d6;
+  --s8: #e34948;
+  --cash: #9ca3af;
+
+  :global([data-theme='dark']) &,
+  :global([data-theme='terminal']) & {
+    --s1: #3987e5;
+    --s2: #d95926;
+    --s3: #199e70;
+    --s4: #c98500;
+    --s5: #d55181;
+    --s6: #008300;
+    --s7: #9085e9;
+    --s8: #e66767;
+    --cash: #6b7280;
+  }
+}
+
+// `&--s1` … `&--s8` modifiers that paint the background with their slot's hue
+@mixin slots {
+  @for $slot from 1 through 8 {
+    &--s#{$slot} {
+      background: var(--s#{$slot});
+    }
+  }
+}

@@ -37,6 +37,7 @@ import {
 import { TIP_TOKENS, USDC } from '@/lib/tokens'
 import styles from './page.module.scss'
 import ScheduleForwarderSection from './_components/ScheduleForwarderSection'
+import StockRouterSection from './_components/StockRouterSection'
 import RelayerSweepSection from './_components/RelayerSweepSection'
 import UsernamesSection from './_components/UsernamesSection'
 import RolesSection from './_components/RolesSection'
@@ -144,6 +145,8 @@ const SECTIONS = [
   { id: 'fund', label: 'Fundraise', icon: '🪙', contractKey: 'fund' },
   { id: 'tasks', label: 'Tasks', icon: '🧰', contractKey: 'tasks' },
   { id: 'premium', label: 'Premium', icon: '⭐', contractKey: 'premium' },
+  // Stock trading fee and recipient, per chain, in HupStockRouter (its routers live in config/stocks, not CONTRACTS)
+  { id: 'stocks', label: 'Stocks', icon: '📈', contractKey: null },
 ]
 
 const DEFAULT_SECTION = SECTIONS[0].id
@@ -2882,6 +2885,8 @@ export default function Page() {
           {activeSection === 'reports' && <ReportsSection adminFetch={adminPass.adminFetch} />}
 
           {activeSection === 'scheduling' && <ScheduleForwarderSection chains={visibleChains('scheduleForwarder')} />}
+
+          {activeSection === 'stocks' && <StockRouterSection />}
 
           {activeSection === 'forwarders' && (
             <section className={styles['admin-contracts__section']}>

@@ -1,0 +1,160 @@
+.runner {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 15px;
+    color: var(--foreground);
+  }
+
+  &__link {
+    padding: 0;
+    font-size: 13px;
+    color: var(--text-muted);
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+
+  &__warning,
+  &__error {
+    display: flex;
+    gap: 0.4rem;
+    margin: 0;
+    font-size: 13px;
+    color: var(--foreground);
+
+    svg {
+      flex: none;
+      margin-top: 2px;
+      color: var(--status-warning);
+    }
+  }
+
+  &__error {
+    color: var(--status-error);
+  }
+
+  &__legs {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  &__fine {
+    flex: 1 1 16rem;
+    margin: 0;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  &__primary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.65rem 1.1rem;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--app-accent-text);
+    background: var(--app-accent);
+    border: 0;
+    border-radius: 999px;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: progress;
+    }
+  }
+}
+
+.leg {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.25rem 0.6rem;
+  padding: 0.55rem 0.7rem;
+  font-size: 13px;
+  color: var(--foreground);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+
+  &--done {
+    border-color: var(--status-success);
+  }
+
+  &--failed {
+    border-color: var(--status-error);
+  }
+
+  &__side {
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 700;
+    border-radius: 999px;
+
+    &--buy {
+      color: var(--status-success);
+      border: 1px solid var(--status-success);
+    }
+
+    &--sell {
+      color: var(--status-error);
+      border: 1px solid var(--status-error);
+    }
+  }
+
+  &__what {
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__via {
+    color: var(--text-muted);
+  }
+
+  &__state {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  &--done &__state {
+    color: var(--status-success);
+  }
+
+  &--failed &__state {
+    color: var(--status-error);
+  }
+
+  &__error {
+    grid-column: 1 / -1;
+    font-size: 12px;
+    color: var(--status-error);
+  }
+}

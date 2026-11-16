@@ -1,0 +1,31 @@
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+
+  &--md {
+    font-size: 13px;
+    color: var(--foreground);
+  }
+
+  &__icon {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    object-fit: cover;
+  }
+
+  &--md &__icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  &__chain {
+    color: var(--text-muted);
+  }
+}

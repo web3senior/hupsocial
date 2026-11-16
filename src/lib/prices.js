@@ -23,6 +23,8 @@ const CHAIN_SLUGS = {
   8453: 'base',
   42161: 'arbitrum',
   42220: 'celo',
+  // Robinhood Chain: DefiLlama prices its stock tokens under this slug
+  4663: 'robinhood',
 }
 
 // chainId → coingecko id for the native gas token.

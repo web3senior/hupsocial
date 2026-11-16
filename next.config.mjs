@@ -138,6 +138,13 @@ const nextConfig = {
         destination: '/bazaar',
         permanent: true,
       },
+      // The stock market list now sits beside the baskets on /stocks. Exact path only: each stock's
+      // own page stays at /stocks/market/:ticker
+      {
+        source: '/stocks/market',
+        destination: '/stocks',
+        permanent: false,
+      },
       // The admin console moved up from /admin/contracts; browsers carry a #section across the hop
       {
         source: '/admin/contracts',

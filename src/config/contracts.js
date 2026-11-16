@@ -26,6 +26,11 @@ export const robinhood = defineChain({
       url: `https://robinhoodchain.blockscout.com`,
     },
   },
+  // The canonical Multicall3, deployed here (checked onchain 2026-11-16): lets reads such as every
+  // stock token's balance go out as one call instead of one per token
+  contracts: {
+    multicall3: { address: '0xcA11bde05977b3631167028862bE2a173976CA11' },
+  },
 })
 
 // Circle's L1, USDC as gas (18-decimal native units). Circle's own endpoint leads and arc-scan

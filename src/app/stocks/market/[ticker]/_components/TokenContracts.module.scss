@@ -1,0 +1,109 @@
+// Sized by its own width, not the screen's: it sits in the column under the chart
+.contracts {
+  container: contracts / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+
+  &__title {
+    margin: 0;
+    font-size: 16px;
+    color: var(--foreground);
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.4fr) auto;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    padding: 0.7rem 0;
+    border-bottom: 1px solid var(--border);
+
+    @container contracts (max-width: 560px) {
+      grid-template-columns: minmax(0, 1fr) auto;
+
+      > :nth-child(2) {
+        grid-column: 1 / -1;
+        grid-row: 2;
+      }
+    }
+  }
+
+  &__who {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  &__symbol {
+    padding-inline-start: calc(18px + 0.35rem);
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  &__address {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    min-width: 0;
+
+    code {
+      overflow: hidden;
+      font-family: var(--font-geist-mono, ui-monospace, monospace);
+      font-size: 13px;
+      color: var(--foreground);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  &__explorer {
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    color: var(--text-muted);
+    border-radius: 8px;
+
+    &:hover {
+      color: var(--foreground);
+      background: var(--hover);
+    }
+  }
+
+  &__button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.4rem 0.8rem;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--foreground);
+    white-space: nowrap;
+    background: var(--hover);
+    border: 0;
+    border-radius: 999px;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: progress;
+    }
+  }
+
+  &__fine {
+    margin: 0;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+}

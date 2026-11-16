@@ -1,0 +1,241 @@
+@use '../../../../styles/components/responsive' as *;
+
+.title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--foreground);
+}
+
+// Open, not boxed: big numbers on a hairline-divided row, labels under them (as the launchpad's)
+.stats {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+
+  &__grid {
+    display: grid;
+    container-type: inline-size;
+    // One column per figure; the count rides in from the markup, since issuers set how many there are
+    grid-template-columns: repeat(var(--stat-count, 6), minmax(0, 1fr));
+    margin: 0;
+    border-block: 1px solid var(--border);
+
+    @include sm-down {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  // Label first in the markup, as a <dl> requires; the number is shown on top
+  &__item {
+    display: flex;
+    flex-direction: column-reverse;
+    justify-content: flex-end;
+    gap: 0.3rem;
+    padding: 1.1rem 1.25rem;
+
+    & + & {
+      border-left: 1px solid var(--border);
+    }
+
+    &:first-child {
+      padding-left: 0;
+    }
+
+    @include sm-down {
+      padding: 0.9rem 0;
+
+      & + & {
+        border-left: none;
+      }
+
+      &:nth-child(even) {
+        padding-left: 1rem;
+        border-left: 1px solid var(--border);
+      }
+
+      &:last-child:nth-child(odd) {
+        grid-column: 1 / -1;
+        border-top: 1px solid var(--border);
+      }
+    }
+
+    dd {
+      margin: 0;
+      // Shrinks with the row, so a figure like "69 · 139" stays on one line however many columns
+      // the issuers add; a phone's two columns have room for the full size
+      font-size: min(1.75rem, 2.4cqi);
+      white-space: nowrap;
+
+      @include sm-down {
+        font-size: 1.75rem;
+      }
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--foreground);
+      font-variant-numeric: tabular-nums;
+    }
+
+    dt {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+  }
+}
+
+// One row of compact cards that scrolls sideways
+.movers {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-width: 0;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  &__arrows {
+    display: flex;
+    flex: none;
+    gap: 0.35rem;
+  }
+
+  &__arrow {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    color: var(--foreground);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    cursor: pointer;
+
+    &:hover {
+      border-color: var(--text-muted);
+    }
+  }
+
+  &__rail {
+    display: flex;
+    gap: 0.85rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+}
+
+.card {
+  flex: 0 0 auto;
+  width: 15rem;
+  max-width: 80vw;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  scroll-snap-align: start;
+  transition: border-color 0.15s ease;
+
+  &:hover {
+    border-color: var(--app-accent);
+  }
+
+  &__link {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    padding: 0.85rem;
+    color: var(--foreground);
+    text-decoration: none;
+  }
+
+  &__top {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-width: 0;
+  }
+
+  &__logo {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    object-fit: cover;
+    border-radius: 50%;
+  }
+
+  &__names {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+
+    strong {
+      font-size: 15px;
+    }
+
+    span {
+      overflow: hidden;
+      font-size: 12px;
+      color: var(--text-muted);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  &__figures {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-variant-numeric: tabular-nums;
+
+    strong {
+      font-size: 18px;
+    }
+  }
+
+  &__change {
+    font-size: 14px;
+    font-weight: 700;
+
+    &--up {
+      color: var(--trend-up);
+    }
+
+    &--down {
+      color: var(--trend-down);
+    }
+  }
+
+  &__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-top: 0.55rem;
+    border-top: 1px solid var(--border);
+  }
+
+  &__issuer {
+    overflow: hidden;
+    font-size: 12px;
+    color: var(--text-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__where {
+    display: inline-flex;
+    gap: 0.25rem;
+  }
+}

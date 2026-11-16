@@ -1,0 +1,19 @@
+.monogram {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  color: var(--text-muted);
+  background: var(--hover);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  container-type: size;
+
+  &__letters {
+    font-size: 38cqh;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+}

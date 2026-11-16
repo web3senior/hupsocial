@@ -1,0 +1,393 @@
+.market {
+  container: market / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+
+  &__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  &__intro {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    min-width: 0;
+  }
+
+  &__cta {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.7rem 1.2rem;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--app-accent-text);
+    text-decoration: none;
+    background: var(--app-accent);
+    border-radius: 999px;
+  }
+
+  &__section {
+    margin: 0.5rem 0 0;
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--foreground);
+  }
+
+  &__title {
+    margin: 0;
+    font-size: clamp(1.4rem, 4vw, 1.9rem);
+    color: var(--foreground);
+  }
+
+  &__lead {
+    margin: 0;
+    max-width: 44rem;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--text-muted);
+  }
+
+  &__pages {
+    align-self: center;
+  }
+
+  &__notice {
+    margin: 0;
+    font-size: 13px;
+    color: var(--status-warning);
+  }
+
+  &__fine {
+    margin: 0;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+}
+
+// Search leads at full width on a narrow screen; the three pickers share the row beneath it
+.filters {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+
+  @container market (max-width: 720px) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+
+    > :first-child {
+      grid-column: 1 / -1;
+    }
+  }
+
+  // A phone: two pickers a row, the sort beneath them at full width
+  @container market (max-width: 480px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    > :last-child {
+      grid-column: 1 / -1;
+    }
+  }
+
+  &__search {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0 0.75rem;
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+
+    input {
+      flex: 1;
+      min-width: 0;
+      padding: 0.55rem 0;
+      font: inherit;
+      font-size: 14px;
+      color: var(--foreground);
+      background: transparent;
+      border: 0;
+      outline: none;
+    }
+
+    &:focus-within {
+      border-color: var(--app-accent);
+    }
+  }
+
+  // The pickers' trigger, styled as the search box's pill so the row reads as one control strip
+  &__trigger {
+    min-height: 40px;
+    padding: 0 0.85rem;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--foreground);
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+
+    &:hover {
+      background: var(--hover);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--app-accent);
+      outline-offset: 1px;
+    }
+  }
+
+}
+
+// The menus: at least wide enough for an option and its note on one or two lines (the picker
+// matches its trigger's width, which on a phone is a third of the screen), and the eighteen
+// themes scroll inside the panel. Nested under .filters to outrank the picker's own width.
+.filters .filters__panel {
+  width: max(var(--picker-width, 0px), 16rem);
+  max-height: min(22rem, 60dvh);
+  overflow-y: auto;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  scroll-margin-top: 6rem;
+}
+
+.row {
+  display: grid;
+  // The Trade column has a fixed width: sized to its content it was empty in the heading row, so
+  // the heading's columns grew by that much and every label sat right of the values under it
+  grid-template-columns: minmax(0, 2.4fr) minmax(5rem, 1fr) minmax(4rem, 0.8fr) minmax(0, 1.4fr) 4.5rem;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem 0.5rem;
+  font-size: 14px;
+  color: var(--foreground);
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+
+  &:hover {
+    background: var(--hover);
+  }
+
+  &--head {
+    padding-block: 0.4rem;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+
+    &:hover {
+      background: transparent;
+    }
+  }
+
+  &__stock {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-width: 0;
+  }
+
+  &__logo {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    object-fit: cover;
+    background: var(--hover);
+  }
+
+  &__names {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+
+    span {
+      overflow: hidden;
+      font-size: 12px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+  }
+
+  &__change {
+    color: var(--text-muted);
+
+    &--up {
+      color: var(--trend-up);
+    }
+
+    &--down {
+      color: var(--trend-down);
+    }
+  }
+
+  // Chain logos only; each names its issuer and chain in its tooltip
+  &__where {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  // With a wallet connected, a "You hold" column sits after the day's move
+  .list--held & {
+    grid-template-columns: minmax(0, 2.2fr) minmax(5rem, 1fr) minmax(4rem, 0.8fr) minmax(5.5rem, 1fr) minmax(0, 1.3fr) 4.5rem;
+  }
+
+  // A narrow screen keeps the stock, its price and move; the holding folds in under the name, and
+  // issuers and the Trade pill drop away (the whole row still opens the stock)
+  @container market (max-width: 640px) {
+    &,
+    .list--held & {
+      grid-template-columns: minmax(0, 1fr) auto auto;
+    }
+
+    > :nth-child(n + 4) {
+      display: none;
+    }
+  }
+}
+
+// Inside the row's link, so it is a label, not a second control: the row itself opens the stock
+.row__trade {
+  justify-self: end;
+  padding: 0.3rem 0.75rem;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--app-accent);
+  border: 1px solid color-mix(in srgb, var(--app-accent) 40%, transparent);
+  border-radius: 999px;
+
+  .row:hover & {
+    color: var(--app-accent-text);
+    background: var(--app-accent);
+  }
+}
+
+// One stock: its star, then the row link that opens it. The divider belongs to the whole line.
+.item {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+
+  &--head .row:hover {
+    background: transparent;
+  }
+}
+
+.star {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--foreground);
+    background: var(--hover);
+  }
+
+  &--on {
+    color: #f5b301;
+
+    &:hover {
+      color: #f5b301;
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--app-accent);
+    outline-offset: 1px;
+  }
+}
+
+.row__held {
+  display: flex;
+  flex-direction: column;
+
+  strong {
+    font-weight: 600;
+  }
+
+  span {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+}
+
+// Only shown on a narrow screen, where the column itself is hidden
+.row__heldInline {
+  display: none;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 600;
+  color: var(--app-accent);
+
+  @container market (max-width: 640px) {
+    display: block;
+  }
+}
+
+.views {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.2rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+
+  &__tab {
+    padding: 0.35rem 0.85rem;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-muted);
+    background: transparent;
+    border: 0;
+    border-radius: 999px;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--foreground);
+    }
+
+    &--on {
+      color: var(--foreground);
+      background: var(--hover);
+    }
+  }
+}
+
+.market__listHead {
+  // The hero's "Browse stocks" scrolls here; clear the fixed page header
+  scroll-margin-top: 6rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+
+  .market__section {
+    margin: 0;
+  }
+}

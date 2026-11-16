@@ -13,19 +13,23 @@ import styles from './SectionTabs.module.scss'
  * without repeating the wrapper. Links rather than buttons: every tab is a real
  * page, so middle-click, open-in-new-tab and a plain reload all keep working.
  */
-export default function SectionTabs({ section, className }) {
+export default function SectionTabs({ section, className, width = 'medium' }) {
   const pathname = usePathname() ?? ''
   const config = SECTIONS[section]
 
   if (!config) return null
 
+  // Prefix match so detail routes (/nfts/offers, /drops/[id]) keep their tab lit. When one tab's
+  // path nests inside another's (/stocks and /stocks/market) only the longest match lights up.
+  const matches = config.tabs.filter((tab) => pathname === tab.path || pathname.startsWith(`${tab.path}/`))
+  const activeId = matches.sort((a, b) => b.path.length - a.path.length)[0]?.id
+
   return (
-    <div className={clsx('__container', styles.sectionTabs, className)} data-width="medium">
+    <div className={clsx('__container', styles.sectionTabs, className)} data-width={width}>
       <nav className={styles.sectionTabs__nav} aria-label={`${config.name} sections`}>
         <ul className={styles.sectionTabs__list}>
           {config.tabs.map((tab) => {
-            // Prefix match so detail routes (/nfts/offers, /drops/[id]) keep their tab lit
-            const isActive = pathname === tab.path || pathname.startsWith(`${tab.path}/`)
+            const isActive = tab.id === activeId
 
             return (
               <li key={tab.id} className={styles.sectionTabs__item}>

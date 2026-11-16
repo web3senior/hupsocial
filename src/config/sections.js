@@ -14,6 +14,15 @@ export const SECTIONS = {
       { id: 'drops', label: 'Drops', path: '/drops' },
     ],
   },
+  // Tokenized stocks: themed baskets, and the directory of every stock that can be bought
+  stocks: {
+    id: 'stocks',
+    name: 'Stocks',
+    tabs: [
+      { id: 'baskets', label: 'Baskets', path: '/stocks' },
+      { id: 'market', label: 'Market', path: '/stocks/market' },
+    ],
+  },
 }
 
 // Every route a section owns, for the sidebar row's multi-path active state

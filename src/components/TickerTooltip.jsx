@@ -1,6 +1,8 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { cashtagFor } from '@/config/cashtags'
+import { isTradableStock } from '@/lib/stocks/tickers'
 import { anchorElement } from './ui/NativePopover'
 import Ticker from './Ticker'
 import styles from './TickerTooltip.module.scss'
@@ -15,6 +17,7 @@ import styles from './TickerTooltip.module.scss'
  * the same rules as every other anchored panel in the app.
  */
 export default function TickerTooltip() {
+  const router = useRouter()
   const [active, setActive] = useState(null)
   const panelRef = useRef(null)
   const triggerRef = useRef(null)
@@ -35,6 +38,7 @@ export default function TickerTooltip() {
     // config/cashtags is the only registry — the same one the cards under a post resolve
     // against, so a symbol either has a card everywhere or nowhere. An unknown cashtag shows
     // nothing: the map this replaced defaulted several to addresses that were not the token.
+    // (A click on one that is a tradable stock opens its stock page instead; see handleClick.)
     if (!cashtagFor(symbol)) return
 
     triggerRef.current = target
@@ -63,6 +67,13 @@ export default function TickerTooltip() {
       e.stopPropagation()
 
       const symbol = target.getAttribute('data-symbol')
+      // Not a crypto cashtag, but a tokenized stock ($NVDA, $TSLA): open its stock page
+      if (!cashtagFor(symbol)) {
+        isTradableStock(symbol).then((tradable) => {
+          if (tradable) router.push(`/stocks/market/${encodeURIComponent(symbol)}`)
+        })
+        return
+      }
       const justClosed = lastClosed.current.symbol === symbol && Date.now() - lastClosed.current.at < 400
       if (justClosed) {
         lastClosed.current = { symbol: null, at: 0 }
@@ -87,7 +98,7 @@ export default function TickerTooltip() {
       document.removeEventListener('mouseout', handleMouseOut)
       document.removeEventListener('click', handleClick, true)
     }
-  }, [hide, show])
+  }, [hide, show, router])
 
   // Open and anchor once the card's content is in the DOM. The quote arrives over SWR, so the
   // panel grows from "Loading..." to a full card after it is already placed — a ResizeObserver

@@ -1,0 +1,405 @@
+// A trade ticket in the launchpad's manner: tabs, one amount box with quick picks, the figures,
+// one button. Buy is green and sell red only where it helps: the active tab and the main button.
+.ticket {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  &__sides {
+    display: inline-flex;
+    flex: 1;
+    gap: 0.25rem;
+    padding: 0.2rem;
+    background: var(--hover);
+    border-radius: 999px;
+  }
+
+  &__side {
+    flex: 1;
+    padding: 0.5rem 0.75rem;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-muted);
+    background: transparent;
+    border: 0;
+    border-radius: 999px;
+    cursor: pointer;
+
+    &--buy {
+      color: #fff;
+      background: var(--trend-up);
+    }
+
+    &--sell {
+      color: #fff;
+      background: var(--trend-down);
+    }
+  }
+
+  &__gear {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    color: var(--text-muted);
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--foreground);
+    }
+  }
+
+  &__box {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.85rem;
+    background: var(--hover);
+    border-radius: 14px;
+  }
+
+  &__boxHead {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.25rem 0.75rem;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  &__balance {
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__inputRow {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  &__unit {
+    flex: none;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text-muted);
+  }
+
+  &__input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    font: inherit;
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--foreground);
+    font-variant-numeric: tabular-nums;
+    background: transparent;
+    border: 0;
+    outline: none;
+  }
+
+  &__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  &__chip {
+    padding: 0.3rem 0.7rem;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--foreground);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      border-color: var(--app-accent);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
+
+  &__worth {
+    margin: 0;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  &__figures {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    margin: 0;
+  }
+
+  &__check {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--text-muted);
+
+    input {
+      margin-top: 0.15rem;
+      accent-color: var(--app-accent);
+    }
+  }
+
+  &__primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    width: 100%;
+    min-height: 48px;
+    padding: 0.75rem 1rem;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--app-accent-text);
+    background: var(--app-accent);
+    border: 0;
+    border-radius: 14px;
+    cursor: pointer;
+
+    &--buy {
+      color: #fff;
+      background: var(--trend-up);
+    }
+
+    &--sell {
+      color: #fff;
+      background: var(--trend-down);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+
+  &__error {
+    margin: 0;
+    font-size: 13px;
+    color: var(--status-warning);
+  }
+
+  // The quote's distance from market: amber past the warning line, red where it must be accepted
+  &__impact--warn {
+    font-weight: 700;
+    color: var(--status-warning);
+  }
+
+  &__impact--confirm {
+    font-weight: 700;
+    color: var(--trend-down);
+  }
+
+  &__warning {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    padding: 0.75rem 0.85rem;
+    font-size: 13px;
+    line-height: 1.45;
+    border: 1px solid var(--status-warning);
+    border-radius: 12px;
+
+    p {
+      margin: 0;
+      color: var(--foreground);
+    }
+
+    &--confirm {
+      border-color: var(--trend-down);
+      background: color-mix(in srgb, var(--trend-down) 8%, transparent);
+    }
+  }
+
+  &__fine {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--text-muted);
+  }
+}
+
+.figure {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 13px;
+
+  dt {
+    color: var(--text-muted);
+  }
+
+  dd {
+    margin: 0;
+    color: var(--foreground);
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &--strong dd {
+    font-size: 15px;
+    font-weight: 700;
+  }
+}
+
+.settings {
+  &__panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    width: 15rem;
+    padding: 0.25rem;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--foreground);
+  }
+
+  &__options {
+    display: flex;
+    gap: 0.35rem;
+  }
+
+  &__option {
+    flex: 1;
+    padding: 0.45rem;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--foreground);
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    cursor: pointer;
+
+    &--on {
+      color: var(--app-accent-text);
+      background: var(--app-accent);
+      border-color: var(--app-accent);
+    }
+  }
+
+  &__note {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--text-muted);
+  }
+}
+
+.review {
+  flex-direction: column;
+  gap: 1rem;
+  width: min(440px, calc(100vw - 32px));
+  max-height: min(90dvh, 760px);
+  padding: 1.1rem 1.25rem 1.25rem;
+  overflow-y: auto;
+  color: var(--foreground);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+
+  &[open] {
+    display: flex;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 18px;
+  }
+
+  &__close {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    color: var(--foreground);
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+  }
+
+  &__figures {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    margin: 0;
+    padding: 0.9rem;
+    background: var(--hover);
+    border-radius: 14px;
+  }
+
+  &__done {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+    text-align: center;
+
+    svg {
+      color: var(--trend-up);
+    }
+
+    p {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+    }
+  }
+
+  &__link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--app-accent);
+  }
+}

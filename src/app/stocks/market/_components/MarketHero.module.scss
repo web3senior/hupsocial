@@ -1,0 +1,199 @@
+// The stock market's hero: company coins standing on edge, angled toward the centre, over a soft
+// glow in the app's accent; then the claim, the facts and the two ways in. Theme-aware throughout.
+.hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.25rem;
+  padding: 2.25rem 1rem 2rem;
+  overflow: hidden;
+  text-align: center;
+  isolation: isolate;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background:
+    radial-gradient(60% 70% at 50% 0%, color-mix(in srgb, var(--app-accent) 16%, transparent), transparent 70%),
+    var(--surface);
+
+  &__coins {
+    display: flex;
+    justify-content: center;
+    margin: 0 0 0.25rem;
+    padding: 0;
+    list-style: none;
+    perspective: 900px;
+  }
+
+  &__text {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.6rem;
+    max-width: 40rem;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: clamp(2rem, 6vw, 3.4rem);
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    color: var(--foreground);
+
+    span {
+      color: var(--app-accent);
+    }
+  }
+
+  &__lead {
+    margin: 0;
+    font-size: clamp(14px, 2.2vw, 16px);
+    line-height: 1.5;
+    color: var(--text-muted);
+  }
+
+  &__facts {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.6rem;
+  }
+
+  &__primary,
+  &__secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.75rem 1.3rem;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    text-decoration: none;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  &__primary {
+    color: var(--app-accent-text);
+    background: var(--app-accent);
+    border: 1px solid var(--app-accent);
+  }
+
+  &__secondary {
+    color: var(--foreground);
+    background: var(--surface);
+    border: 1px solid var(--border);
+
+    &:hover {
+      background: var(--hover);
+    }
+  }
+}
+
+// One coin: a disc with a visible rim, turned a little toward the row's centre, so the row reads as
+// coins standing on edge. The turn comes from its place in the row (--coin-index of --coin-count).
+.coin {
+  --coin-size: clamp(52px, 12vw, 108px);
+  --coin-offset: calc(var(--coin-index) - (var(--coin-count) - 1) / 2);
+
+  margin-inline: calc(var(--coin-size) * -0.08);
+  transform: rotateY(calc(var(--coin-offset) * -14deg)) translateZ(calc(var(--coin-offset) * var(--coin-offset) * -6px));
+  transition: transform 0.25s ease;
+
+  &:hover {
+    z-index: 1;
+    transform: rotateY(0deg) translateY(-6px) scale(1.06);
+  }
+
+  // A phone fits five coins edge to edge, not six
+  @media (max-width: 480px) {
+    &:nth-child(n + 6) {
+      display: none;
+    }
+  }
+
+  &__face {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: var(--coin-size);
+    height: var(--coin-size);
+    text-decoration: none;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, color-mix(in srgb, #fff 92%, var(--app-accent)), color-mix(in srgb, #fff 70%, var(--app-accent)) 70%);
+    // The rim: a darker edge offset to one side, then a soft shadow on the ground
+    box-shadow:
+      inset 0 0 0 3px color-mix(in srgb, var(--app-accent) 35%, #fff),
+      6px 0 0 color-mix(in srgb, var(--app-accent) 55%, #000 10%),
+      0 14px 26px rgb(0 0 0 / 22%);
+
+    :global([data-theme='dark']) &,
+    :global([data-theme='terminal']) & {
+      background: radial-gradient(circle at 35% 30%, #2b2f36, #16191e 72%);
+      box-shadow:
+        inset 0 0 0 3px color-mix(in srgb, var(--app-accent) 45%, #000),
+        6px 0 0 color-mix(in srgb, var(--app-accent) 40%, #000),
+        0 14px 26px rgb(0 0 0 / 45%);
+    }
+  }
+
+  &__logo {
+    width: 54%;
+    height: 54%;
+    object-fit: cover;
+    border-radius: 50%;
+  }
+
+  &__ticker {
+    position: absolute;
+    bottom: 12%;
+    font-size: clamp(9px, 1.4vw, 11px);
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+
+    // Too small a coin to carry it legibly: the logo (and the link's title) says which stock
+    @media (max-width: 480px) {
+      display: none;
+    }
+  }
+}
+
+.fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.4rem 0.8rem;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+
+  &__icons {
+    display: inline-flex;
+
+    img {
+      width: 18px;
+      height: 18px;
+      border: 2px solid var(--surface);
+      border-radius: 50%;
+
+      & + img {
+        margin-inline-start: -6px;
+      }
+    }
+  }
+}

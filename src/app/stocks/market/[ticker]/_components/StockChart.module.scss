@@ -1,0 +1,106 @@
+// The chart's colours, read by the canvas through CSS variables (it can't use var() itself)
+.chart {
+  --stock-chart-up: #16a34a;
+  --stock-chart-down: #dc2626;
+  --stock-chart-ink: #6b7280;
+  --stock-chart-grid: #eceef1;
+
+  :global([data-theme='dark']) &,
+  :global([data-theme='terminal']) & {
+    --stock-chart-up: #22c55e;
+    --stock-chart-down: #ef4444;
+    --stock-chart-ink: #9ca3af;
+    --stock-chart-grid: rgb(255 255 255 / 7%);
+  }
+
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin: 0;
+  min-width: 0;
+
+  &__caption {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.9rem;
+    font-size: 13px;
+    color: var(--text-muted);
+
+    > :last-child {
+      margin-inline-start: auto;
+    }
+  }
+
+  &__change {
+    font-weight: 700;
+
+    .chart--up & {
+      color: var(--trend-up);
+    }
+
+    .chart--down & {
+      color: var(--trend-down);
+    }
+  }
+
+  &__frame {
+    position: relative;
+  }
+
+  &__stage {
+    width: 100%;
+    height: 300px;
+
+    @media (max-width: 640px) {
+      height: 240px;
+    }
+
+    // Lightweight Charts lays itself out as a table and sizes its canvases to it: the app's padded,
+    // responsive data-table rules (styles/components/_table.scss) must stay out, or the price axis
+    // spills past the edge. The same reset the launchpad chart carries.
+    table {
+      border: 0;
+      border-collapse: separate;
+      table-layout: auto;
+    }
+
+    tr {
+      display: table-row;
+      margin: 0;
+      padding: 0;
+      border: 0;
+
+      &:hover {
+        background-color: transparent;
+      }
+    }
+
+    td {
+      display: table-cell;
+      padding: 0;
+      border: 0;
+      text-align: left;
+
+      &::before {
+        content: none;
+      }
+    }
+
+    canvas {
+      max-width: none;
+    }
+  }
+
+  &__empty,
+  &__loading {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-muted);
+    pointer-events: none;
+  }
+}

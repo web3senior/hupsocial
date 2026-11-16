@@ -10,6 +10,11 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return
   if (process.env.NEXT_PHASE === 'phase-production-build') return
+  // OUTBOUND_PROXY routes the server's outbound HTTP through a local VPN client (lib/outboundProxy.js)
+  if (process.env.OUTBOUND_PROXY) {
+    const { applyOutboundProxy } = await import('@/lib/outboundProxy')
+    applyOutboundProxy()
+  }
   if (process.env.AGENT_TASKS_SCHEDULER !== 'off') {
     const { startAgentScheduler } = await import('@/lib/agentScheduler')
     startAgentScheduler()
@@ -17,5 +22,10 @@ export async function register() {
   if (process.env.ACHIEVEMENTS_SCHEDULER !== 'off') {
     const { startAchievementScheduler } = await import('@/lib/achievementScheduler')
     startAchievementScheduler()
+  }
+  // Stock Baskets drift checks (lib/stocks/scheduler.js); STOCKS_SCHEDULER=off turns them off
+  if (process.env.STOCKS_SCHEDULER !== 'off') {
+    const { startBasketScheduler } = await import('@/lib/stocks/scheduler')
+    startBasketScheduler()
   }
 }

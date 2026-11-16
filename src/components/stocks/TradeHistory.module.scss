@@ -1,0 +1,103 @@
+.history {
+  container: history / inline-size;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  &__row {
+    display: grid;
+    grid-template-columns: 3.5rem minmax(0, 1fr) auto 9rem;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.7rem 0.25rem;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    border-bottom: 1px solid var(--border);
+
+    // A narrow screen: the date folds under the amount
+    @container history (max-width: 520px) {
+      grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+
+      > :last-child {
+        grid-column: 2 / -1;
+        justify-self: start;
+      }
+    }
+  }
+
+  &__side {
+    justify-self: start;
+    padding: 0.15rem 0.5rem;
+    font-size: 12px;
+    font-weight: 700;
+    border-radius: 999px;
+
+    &--buy {
+      color: var(--trend-up);
+      background: color-mix(in srgb, var(--trend-up) 14%, transparent);
+    }
+
+    &--sell {
+      color: var(--trend-down);
+      background: color-mix(in srgb, var(--trend-down) 14%, transparent);
+    }
+  }
+
+  &__what {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.6rem;
+    min-width: 0;
+    color: var(--text-muted);
+  }
+
+  &__trader {
+    display: inline-flex;
+    min-width: 0;
+    max-width: 12rem;
+    overflow: hidden;
+  }
+
+  &__ticker {
+    font-weight: 700;
+    color: var(--foreground);
+    text-decoration: none;
+  }
+
+  &__tag {
+    padding: 0.05rem 0.45rem;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-decoration: none;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+  }
+
+  &__usd {
+    font-weight: 700;
+    color: var(--foreground);
+  }
+
+  &__when {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.4rem;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  &__link {
+    display: inline-grid;
+    place-items: center;
+    color: var(--text-muted);
+
+    &:hover {
+      color: var(--app-accent);
+    }
+  }
+}
