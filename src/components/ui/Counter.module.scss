@@ -22,9 +22,10 @@
   animation: slideUpFade 0.2s ease-out forwards;
 }
 
+/* 0.57em is 8px at the 14px footer size; in em the slide keeps its feel on bigger numbers too */
 @keyframes slideUpFade {
   from {
-    transform: translateY(8px);
+    transform: translateY(0.57em);
     opacity: 0;
   }
   to {

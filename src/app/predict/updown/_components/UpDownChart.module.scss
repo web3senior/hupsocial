@@ -1,0 +1,105 @@
+// The chart's colours, read by the canvas through CSS variables (it can't use var() itself)
+.chart {
+  // Candle greens and reds are the app-wide chart tokens (Globals.scss), like the launchpad's;
+  // the computed value resolves the var() for the canvas. The line itself is the coin's colour.
+  --updown-chart-up: var(--chart-up);
+  --updown-chart-down: var(--chart-down);
+  --updown-chart-ink: #9ca3af;
+  --updown-chart-grid: #f1f2f4;
+  --updown-chart-cross: #c9cdd3;
+
+  :global([data-theme='dark']) &,
+  :global([data-theme='terminal']) & {
+    --updown-chart-ink: #7b8190;
+    --updown-chart-grid: rgb(255 255 255 / 6%);
+    --updown-chart-cross: rgb(255 255 255 / 22%);
+  }
+
+  position: relative;
+  min-width: 0;
+
+  &__stage {
+    width: 100%;
+    height: 280px;
+
+    @media (max-width: 640px) {
+      height: 220px;
+    }
+
+    // Lightweight Charts lays itself out as a table and sizes its canvases to it: the app's padded,
+    // responsive data-table rules (styles/components/_table.scss) must stay out, or the price axis
+    // spills past the edge. The same reset the stock and launchpad charts carry.
+    table {
+      border: 0;
+      border-collapse: separate;
+      table-layout: auto;
+    }
+
+    tr {
+      display: table-row;
+      margin: 0;
+      padding: 0;
+      border: 0;
+
+      &:hover {
+        background-color: transparent;
+      }
+    }
+
+    td {
+      display: table-cell;
+      padding: 0;
+      border: 0;
+      text-align: left;
+
+      &::before {
+        content: none;
+      }
+    }
+
+    canvas {
+      max-width: none;
+    }
+  }
+
+  // The price at the hovered moment, floating above the guide line: logo and price in the coin's
+  // colour, the date and time under it
+  &__hover {
+    position: absolute;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.1rem;
+    transform: translateX(-50%);
+    pointer-events: none;
+    white-space: nowrap;
+    z-index: 2;
+  }
+
+  &__hoverPrice {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 15px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--coin-color);
+  }
+
+  &__hoverTime {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  &__empty {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-muted);
+    pointer-events: none;
+  }
+}

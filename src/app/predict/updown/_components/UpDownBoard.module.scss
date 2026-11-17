@@ -1,0 +1,1465 @@
+.updown {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  width: 100%;
+
+  &__loading {
+    display: grid;
+    place-items: center;
+    min-height: 320px;
+  }
+
+  // --- Top: coin tabs and rules link ---
+
+  &__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    min-width: 0;
+    padding-block: 0.25rem;
+    background-color: var(--background);
+  }
+
+  // The chart with the live bets floating over its left edge
+  &__chartWrap {
+    position: relative;
+    // Keep the chart's canvases and bubbles in their own stacking context
+    isolation: isolate;
+  }
+
+  // Over the top of a finished round's chart: one tap back to the round that's running now
+  &__goLive {
+    position: absolute;
+    top: 0.5rem;
+    inset-inline-end: 4.5rem;
+    z-index: 3;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: 40px;
+    padding: 0 1rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background-color: var(--surface);
+    box-shadow: 0 2px 10px color-mix(in srgb, var(--text) 8%, transparent);
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &:hover {
+      background-color: color-mix(in srgb, var(--text) 4%, var(--surface));
+    }
+
+    @media (max-width: 640px) {
+      inset-inline-end: 0.5rem;
+      height: 34px;
+      padding: 0 0.8rem;
+      font-size: 13px;
+    }
+  }
+
+  &__goLiveDot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background-color: var(--down);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--down) 25%, transparent);
+  }
+
+  // --- Trade card head: the coin, the market, and the side picked ---
+
+  &__tradeHead {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+
+  &__tradeTitles {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+  }
+
+  &__tradeSide {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--text-muted);
+
+    &--up {
+      color: var(--up);
+    }
+
+    &--down {
+      color: var(--down);
+    }
+  }
+
+  &__modeSwitch {
+    margin-inline-start: auto;
+  }
+
+  // --- One-tap: three stake tiles, each a whole bet ---
+
+  &__oneTap {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+
+    > p {
+      margin: 0;
+      font-size: 13px;
+      text-align: center;
+      text-wrap: balance;
+    }
+  }
+
+  &__tiles {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.5rem;
+  }
+
+  &__tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.2rem;
+    min-width: 0;
+    min-height: 76px;
+    padding: 0.6rem 0.25rem;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background-color: var(--surface);
+    box-shadow: 0 2px 0 var(--border);
+    color: var(--text);
+    cursor: pointer;
+    transition: border-color 0.15s ease, transform 0.1s ease, box-shadow 0.1s ease;
+
+    strong {
+      display: grid;
+      place-items: center;
+      min-height: 1.6rem;
+      font-size: 22px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    small {
+      font-size: 12px;
+      color: var(--text-muted);
+      white-space: nowrap;
+
+      b {
+        font-weight: 700;
+        color: var(--up);
+      }
+    }
+
+    &:hover:not(:disabled) {
+      border-color: var(--accent-primary);
+    }
+
+    &:active:not(:disabled) {
+      transform: translateY(2px);
+      box-shadow: 0 0 0 var(--border);
+    }
+
+    &:disabled {
+      cursor: not-allowed;
+      opacity: 0.55;
+    }
+  }
+
+  &__headLinks {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+  }
+
+  &__rulesLink {
+    border: 0;
+    background: none;
+    padding: 0;
+    font-size: 13px;
+    color: var(--text-muted);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--text);
+    }
+  }
+
+  // --- Market header: big logo, title, round window ---
+
+  &__market {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    min-width: 0;
+  }
+
+  &__titles {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: clamp(1.2rem, 3vw, 1.6rem);
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  &__subtitle {
+    margin: 0;
+    font-size: 14px;
+    color: var(--text-muted);
+  }
+
+  // --- Two columns: the round on the left, the trade on the right ---
+
+  &__layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2rem;
+    align-items: start;
+
+    @media (min-width: 960px) {
+      grid-template-columns: minmax(0, 1fr) 340px;
+    }
+  }
+
+  // Flat sections, spaced by whitespace rather than boxed
+  &__main {
+    display: flex;
+    flex-direction: column;
+    gap: 2.5rem;
+    min-width: 0;
+  }
+
+  // A page section: flat on the page, no box. Only the trade panel below is a card.
+  &__card {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-width: 0;
+
+    // The one card: where you bet (or a past round's outcome), lifted off the flat page
+    &--trade {
+      padding: 1.25rem;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background-color: var(--surface);
+      box-shadow: 0 6px 24px color-mix(in srgb, var(--text) 7%, transparent);
+
+      @media (max-width: 600px) {
+        padding: 1rem;
+      }
+    }
+  }
+
+  &__cardTitle {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  // --- Round prices: price to beat | current price, and the clock ---
+
+  &__head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+
+  &__prices {
+    display: flex;
+    align-items: stretch;
+    gap: 1.25rem;
+    min-width: 0;
+  }
+
+  &__divider {
+    flex-shrink: 0;
+    width: 1px;
+    background-color: var(--border);
+  }
+
+  &__price {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+
+    // The live price speaks in the coin's own colour (orange for Bitcoin, blue for Ethereum)
+    &--current {
+      color: var(--coin-color);
+
+      .updown__label {
+        color: var(--coin-color);
+        font-weight: 600;
+      }
+    }
+  }
+
+  &__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+
+  &__value {
+    font-size: clamp(1.4rem, 4.2vw, 2rem);
+    font-weight: 700;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+
+    &--target {
+      color: var(--text-muted);
+    }
+  }
+
+  &__delta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 13px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+
+    &--up {
+      color: var(--up);
+    }
+
+    &--down {
+      color: var(--down);
+    }
+  }
+
+  // MINS / SECS, big and red like a race clock
+  &__clock {
+    display: flex;
+    gap: 0.9rem;
+    color: var(--down);
+  }
+
+  &__clockPart {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+
+    strong {
+      font-size: clamp(1.6rem, 4.6vw, 2.2rem);
+      font-weight: 700;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+
+      display: flex;
+      min-width: 2ch;
+      height: 1.15em;
+    }
+
+    small {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+  }
+
+  &__clockDigit {
+    display: block;
+    width: 1ch;
+    height: 1.15em;
+    overflow: hidden;
+    flex: none;
+  }
+
+  &__rollingPrice {
+    display: inline-flex;
+    align-items: baseline;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+  }
+
+  &__clockTrack {
+    display: block;
+
+    &--rolling {
+      transform: translateY(-50%);
+
+      @media (prefers-reduced-motion: no-preference) {
+        animation: countdownSlide 400ms cubic-bezier(0.4, 0, 0.2, 1) both;
+      }
+    }
+
+    &--rolling#{&}--down {
+      transform: translateY(0);
+
+      @media (prefers-reduced-motion: no-preference) {
+        animation-name: countdownSlideDown;
+      }
+    }
+  }
+
+  &__clockFace {
+    display: block;
+    height: 1.15em;
+    line-height: 1.15;
+    text-align: center;
+  }
+
+  &__ended {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.3rem;
+  }
+
+  &__badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem 0.75rem;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 700;
+
+    &--up {
+      background-color: color-mix(in srgb, var(--up) 14%, transparent);
+      color: var(--up);
+    }
+
+    &--down {
+      background-color: color-mix(in srgb, var(--down) 14%, transparent);
+      color: var(--down);
+    }
+
+    &--void {
+      background-color: var(--border);
+      color: var(--text-muted);
+    }
+  }
+
+  // Elapsed share of the live round; the width comes from --updown-progress (0 to 1)
+  &__progress {
+    position: relative;
+    height: 3px;
+    margin-top: 4px;
+    border-radius: 3px;
+    background-color: var(--border);
+    background-image: linear-gradient(to right, var(--border), var(--surface-muted));
+    overflow-x: clip;
+
+    @supports (background: linear-gradient(in oklab, white, black)) {
+      background-image: linear-gradient(
+        to right in oklab,
+        color-mix(in oklab, var(--border) 85%, var(--accent-primary)),
+        var(--border) 55%,
+        var(--surface-muted)
+      );
+    }
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background-color: var(--accent-primary);
+      border-radius: inherit;
+      transform: scaleX(var(--updown-progress, 0));
+      transform-origin: left center;
+      transition: transform 1s linear;
+    }
+  }
+
+  // Keep the marker inside the track at both ends of the round.
+  &__progressTraveller {
+    position: absolute;
+    inset: auto 4px -2.5px;
+    height: 8px;
+    transform: translateX(calc(var(--updown-progress, 0) * 100%));
+    pointer-events: none;
+    z-index: 1;
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: transform 1s linear;
+    }
+  }
+
+  &__progressDot {
+    position: absolute;
+    left: -4px;
+    bottom: 0;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: var(--accent-primary);
+
+    background-image: radial-gradient(circle at 30% 25%, #fff 0%, var(--accent-primary) 45%, #075985 100%);
+    box-shadow:
+      inset 0 0.5px 1px rgb(255 255 255 / 65%),
+      inset -1px -1px 2px rgb(0 0 0 / 30%);
+
+    @supports (background: radial-gradient(circle in oklab, white, black)) {
+      background-image: radial-gradient(
+        circle at 30% 25% in oklab,
+        #fff 0%,
+        var(--accent-primary) 45%,
+        color-mix(in oklab, var(--accent-primary) 50%, #000) 100%
+      );
+    }
+  }
+
+  &__note {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+
+  &__muted {
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+
+  // --- Trade card ---
+
+  &__nextHead {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  &__nextTitle {
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  &__pot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  // The pot's figure sits right, dollars over LYX
+  &__potValue {
+    align-items: flex-end;
+    text-align: end;
+  }
+
+  &__usdHint {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  &__pnlNote {
+    display: block;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-muted);
+  }
+
+  &__sides {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6rem;
+  }
+
+  &__side {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+    padding: 0.8rem 0.9rem;
+    border: 1.5px solid var(--border);
+    border-radius: 12px;
+    background-color: transparent;
+    color: var(--text);
+    text-align: start;
+    cursor: pointer;
+    transition:
+      border-color 0.15s ease,
+      background-color 0.15s ease;
+
+    &--up {
+      --side-color: var(--up);
+    }
+
+    &--down {
+      --side-color: var(--down);
+    }
+
+    &:hover {
+      border-color: var(--side-color);
+    }
+
+    &--picked {
+      border-color: var(--side-color);
+      background-color: color-mix(in srgb, var(--side-color) 12%, transparent);
+    }
+  }
+
+  &__sideTop {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    width: 100%;
+  }
+
+  &__share {
+    font-size: 18px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--side-color);
+  }
+
+  &__sideName {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--side-color);
+  }
+
+  &__multiple {
+    font-size: 12px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+  }
+
+  &__amount {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    min-width: 0;
+  }
+
+  // The "$" in front of a dollar amount, set like the number it belongs to
+  &__amountUnit {
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  &__amountField {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0 0.85rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font-size: 14px;
+    color: var(--text-muted);
+
+    input {
+      flex: 1;
+      min-width: 0;
+      height: 44px;
+      border: 0;
+      background: none;
+      color: var(--text);
+      font-size: 17px;
+      font-weight: 600;
+      outline: none;
+    }
+
+    &:focus-within {
+      border-color: var(--accent-primary);
+    }
+  }
+
+  &__presets {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.4rem;
+  }
+
+  &__preset {
+    height: 38px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: none;
+    color: var(--text);
+    font-weight: 600;
+    cursor: pointer;
+
+    &--active,
+    &:hover {
+      border-color: var(--accent-primary);
+      color: var(--accent-primary);
+    }
+  }
+
+  // The trade button: chunky, with a darker lip underneath, lighter on hover, pressed on click,
+  // always in the primary colour whichever side is picked
+  &__submit {
+    --trade-fill: var(--accent-primary);
+    --trade-edge: color-mix(in srgb, var(--accent-primary) 70%, #000);
+    --trade-hover: color-mix(in srgb, var(--accent-primary) 80%, #fff);
+    --trade-ink: #fff;
+
+    display: grid;
+    place-items: center;
+    height: 50px;
+    margin-bottom: 4px;
+    border: 0;
+    border-radius: 12px;
+    background-color: var(--trade-fill);
+    box-shadow: 0 4px 0 var(--trade-edge);
+    color: var(--trade-ink);
+    font-size: 16px;
+    font-weight: 800;
+    cursor: pointer;
+    transition:
+      background-color 0.15s ease,
+      box-shadow 0.1s ease,
+      transform 0.1s ease;
+
+
+    &:hover:not(:disabled) {
+      background-color: var(--trade-hover);
+    }
+
+    &:active:not(:disabled) {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 var(--trade-edge);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--trade-edge);
+      outline-offset: 3px;
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+
+  &__fine {
+    margin: -0.4rem 0 0;
+    text-wrap: balance;
+    font-size: 12px;
+    text-align: center;
+    color: var(--text-muted);
+  }
+
+  &__winnings {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.85rem;
+    border-radius: 12px;
+    background-color: color-mix(in srgb, var(--up) 10%, transparent);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  &__claim {
+    display: grid;
+    place-items: center;
+    height: 40px;
+    padding: 0 1rem;
+    border: 0;
+    border-radius: 10px;
+    background-color: var(--up);
+    color: var(--on-up);
+    font-weight: 700;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+  }
+
+  // --- Outcome panel (a past round) ---
+
+  &__outcome {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.75rem 0;
+    text-align: center;
+  }
+
+  &__outcomeIcon {
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    color: #fff;
+    font-size: 26px;
+    font-weight: 800;
+
+    &--up {
+      background-color: var(--up);
+      color: var(--on-up);
+    }
+
+    &--down {
+      background-color: var(--down);
+      color: var(--on-down);
+    }
+
+    &--void {
+      background-color: var(--border);
+      color: var(--text-muted);
+    }
+  }
+
+  &__outcomeTitle {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+
+    // The waiting line reads as a status, quieter than the result that replaces it
+    &--pending {
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    &--up {
+      color: var(--up);
+    }
+
+    &--down {
+      color: var(--down);
+    }
+  }
+
+  &__result {
+    padding: 0.75rem;
+    border-radius: 12px;
+    background-color: color-mix(in srgb, var(--text) 4%, transparent);
+    border: 1px solid var(--border);
+    font-size: 14px;
+    font-weight: 600;
+    text-align: center;
+  }
+
+  &__back {
+    height: 44px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: none;
+    color: var(--text);
+    font-weight: 700;
+    cursor: pointer;
+
+    &:hover {
+      border-color: var(--accent-primary);
+      color: var(--accent-primary);
+    }
+  }
+
+  // --- Bets list ---
+
+  &__bets {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__bet {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.6rem 0;
+    border-top: 1px solid var(--border);
+    font-size: 14px;
+
+    &:first-child {
+      border-top: 0;
+    }
+
+  }
+
+  &__you {
+    margin-inline-start: 0.4rem;
+    padding: 0.05rem 0.4rem;
+    border-radius: 999px;
+    background-color: var(--border);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  &__betSide {
+    font-weight: 700;
+
+    &--void {
+      color: var(--text-muted);
+    }
+
+    &--up {
+      color: var(--up);
+    }
+
+    &--down {
+      color: var(--down);
+    }
+  }
+
+  &__betAmount {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+
+  // --- Right column: trade or outcome, then the markets list ---
+
+  &__rail {
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
+    min-width: 0;
+
+    @media (min-width: 960px) {
+      position: sticky;
+      // Below the app header
+      top: calc(var(--header-height, 70px) + 1rem);
+    }
+  }
+
+  // The rail is sticky as a whole; the trade card needn't be on its own
+  &__card--trade {
+    position: static;
+  }
+
+  // Phones pick coins here; wide screens use the markets list in the rail
+  &__mobileTabs {
+    min-width: 0;
+    overflow-x: auto;
+
+    @media (min-width: 960px) {
+      display: none;
+    }
+  }
+
+  // --- Chart toolbar: round strip and chart type ---
+
+  &__toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border);
+  }
+
+  &__chartTypes {
+    display: inline-flex;
+    gap: 0.2rem;
+    padding: 0.2rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+
+  &__chartType {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 30px;
+    border: 0;
+    border-radius: 7px;
+    background: none;
+    color: var(--text-muted);
+    cursor: pointer;
+
+    &:hover {
+      color: var(--text);
+    }
+
+    &--active {
+      background-color: color-mix(in srgb, var(--accent-primary) 14%, transparent);
+      color: var(--accent-primary);
+    }
+  }
+
+  &__strip {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  // Every pill in the strip shares one box: same height, padding, border and type
+  &__pastTrigger,
+  &__roundChip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    box-sizing: border-box;
+    height: 36px;
+    padding: 0 14px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: none;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  &__pastTrigger {
+    // The last results ride inside the pill, sized to its height rather than stretching it
+    .updown__dot {
+      width: 18px;
+      height: 18px;
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+
+    &--active {
+      border-color: var(--text);
+    }
+  }
+
+  &__pastPanel {
+    min-width: 220px;
+    padding: 0.35rem;
+  }
+
+  &__pastList {
+    display: flex;
+    flex-direction: column;
+    max-height: min(360px, 60vh);
+    overflow-y: auto;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__pastItem {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    width: 100%;
+    padding: 0.5rem 0.6rem;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 600;
+    text-align: start;
+    cursor: pointer;
+
+    &:hover,
+    &--active {
+      background-color: color-mix(in srgb, var(--text) 6%, transparent);
+    }
+  }
+
+  &__dot {
+    display: inline-grid;
+    place-items: center;
+    line-height: 0;
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    font-size: 9px;
+    color: #fff;
+
+    &--up {
+      background-color: var(--up);
+      color: var(--on-up);
+    }
+
+    &--down {
+      background-color: var(--down);
+      color: var(--on-down);
+    }
+
+    &--void {
+      background-color: var(--border);
+      color: var(--text-muted);
+    }
+  }
+
+  // A down result points its triangle down
+  &__mark--down {
+    transform: rotate(180deg);
+  }
+
+  &__roundChip {
+    &--live::before {
+      content: '';
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background-color: var(--down);
+    }
+
+    // Selected: a quiet fill and a firmer border, the same box as the others
+    &--active {
+      border-color: color-mix(in srgb, var(--text) 45%, transparent);
+      background-color: color-mix(in srgb, var(--text) 8%, transparent);
+    }
+  }
+
+  &__liveTag {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--down);
+  }
+
+  // --- Markets list ---
+
+  &__markets {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__marketRow {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    padding: 0.6rem 0.5rem;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: var(--text);
+    text-align: start;
+    cursor: pointer;
+
+    &:hover,
+    &--active {
+      background-color: color-mix(in srgb, var(--text) 6%, transparent);
+    }
+  }
+
+  &__marketName {
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  &__marketOdds {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    font-variant-numeric: tabular-nums;
+
+    strong {
+      font-size: 17px;
+    }
+
+    span {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+  }
+
+  // --- Market tabs ---
+
+  &__comments {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+
+  &__bettor {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    color: var(--text);
+    text-decoration: none;
+
+    &:hover .updown__bettorName {
+      text-decoration: underline;
+    }
+  }
+
+  &__bettorName {
+    overflow: hidden;
+    font-size: 14px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__rankRow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-width: 0;
+  }
+
+  &__rank {
+    width: 1.4rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-align: center;
+  }
+
+  // --- Positions: Up beside Down ---
+
+  &__positions {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-width: 0;
+  }
+
+  &__posGrid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+
+    @media (min-width: 720px) {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+  }
+
+  &__posColumn {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  &__posHead {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--border);
+    font-size: 16px;
+  }
+
+  &__bet--position {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  &__posWho {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  &__pnl {
+    &--up {
+      color: var(--up);
+    }
+
+    &--down {
+      color: var(--down);
+    }
+
+    &--void {
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+  }
+
+  // --- Activity ---
+
+  &__activity {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  &__activityHead {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  &__livePill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--down);
+
+    &::before {
+      content: '';
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background-color: currentColor;
+    }
+  }
+
+  &__bet--activity {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  &__activityLine {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  &__txLink {
+    display: grid;
+    place-items: center;
+    color: var(--text-muted);
+
+    &:hover {
+      color: var(--text);
+    }
+  }
+
+  // --- Rules card ---
+
+  &__rulesText {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    font-size: 14px;
+    line-height: 1.6;
+
+    p {
+      margin: 0;
+    }
+  }
+
+  &__source {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    padding: 0.9rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+  }
+
+  &__sourceIcon {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background-color: color-mix(in srgb, var(--accent-primary) 14%, transparent);
+    color: var(--accent-primary);
+  }
+
+  &__sourceBody {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+    font-size: 14px;
+
+    a {
+      color: var(--accent-primary);
+      overflow-wrap: anywhere;
+    }
+  }
+
+  &__alert {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    margin: 0;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text-muted);
+
+    svg {
+      flex-shrink: 0;
+      margin-top: 0.1rem;
+    }
+
+    &--warning {
+      border-color: color-mix(in srgb, var(--down) 40%, transparent);
+      background-color: color-mix(in srgb, var(--down) 8%, transparent);
+      color: var(--text);
+
+      svg {
+        color: var(--down);
+      }
+    }
+  }
+
+  &__finalOutcome {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .updown__progress::after {
+    transition: none;
+  }
+}
+
+@keyframes countdownSlide {
+  from {
+    transform: translateY(0);
+  }
+
+  to {
+    transform: translateY(-50%);
+  }
+}
+
+@keyframes countdownSlideDown {
+  from {
+    transform: translateY(-50%);
+  }
+
+  to {
+    transform: translateY(0);
+  }
+}
+

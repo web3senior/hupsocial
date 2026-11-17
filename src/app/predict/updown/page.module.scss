@@ -1,0 +1,29 @@
+// The board is already made of cards, so its page container adds no padding, border or surface of
+// its own: the cards sit straight on the page at the app's xlarge width
+.page {
+  min-height: 85svh;
+
+  &__container {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 100svh;
+    // Space under the page title, as other pages get from their container padding; no sides
+    padding: 1.25rem 0 0;
+    border: none;
+    background: none;
+    // The app shell (ClientLayout) outlines whichever container Header marks data-page-shell; this
+    // is its own switch for the side lines
+    --page-shell-side-border: none;
+
+    // Phones keep a side gutter so the cards don't touch the screen edges
+    @media (max-width: 600px) {
+      padding: 1rem 1rem 0;
+    }
+  }
+
+  // ...and the shell's bottom line, which its rule (two classes deep) would otherwise keep
+  > .page__container[data-page-shell] {
+    border-bottom: none;
+  }
+}

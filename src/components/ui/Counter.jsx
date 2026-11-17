@@ -14,13 +14,16 @@ import styles from './Counter.module.scss'
  * @param {React.ReactNode} [props.children] Formatted display; defaults to the raw value.
  */
 export const Counter = ({ value, children }) => {
-  // Never updated — pins the value this instance mounted with
-  const [initialValue] = useState(value)
+  // Flips once the value first moves off the one this instance mounted with, and stays set: a
+  // countdown that comes back round to its mount value still slides in
+  const [mountValue] = useState(value)
+  const [changed, setChanged] = useState(false)
+  if (!changed && value !== mountValue) setChanged(true)
 
   return (
     // data-counter: the hook "Show metrics" hides in a copied picture of a post
     <div className={styles.counterWrapper} data-counter>
-      <span key={value} className={clsx(styles.counterNumber, value !== initialValue && styles.counterNumberEnter)}>
+      <span key={value} className={clsx(styles.counterNumber, changed && styles.counterNumberEnter)} data-enter={changed || undefined}>
         {children ?? value}
       </span>
     </div>

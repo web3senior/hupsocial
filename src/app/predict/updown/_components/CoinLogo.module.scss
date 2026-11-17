@@ -1,0 +1,32 @@
+.logo {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: var(--coin-size);
+  height: var(--coin-size);
+  // A soft square: rounded corners scaled to the logo, not a full circle
+  border-radius: calc(var(--coin-size) * 0.22);
+  background-color: var(--coin-color);
+  color: #fff;
+  font-size: calc(var(--coin-size) * 0.46);
+  font-weight: 800;
+  line-height: 1;
+  overflow: hidden;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  // A real logo brings its own colours; sit it on a quiet tile rather than the brand fill
+  &--image {
+    padding: calc(var(--coin-size) * 0.16);
+    background-color: color-mix(in srgb, var(--text) 6%, transparent);
+  }
+
+  // An SVG with its own full background (square or circle) fills the frame edge to edge
+  &--tile {
+    background: none;
+  }
+}

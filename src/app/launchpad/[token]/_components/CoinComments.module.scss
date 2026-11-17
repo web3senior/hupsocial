@@ -7,6 +7,63 @@
   min-width: 0;
   padding: 0;
 
+  &--market {
+    --card-well: var(--surface-muted);
+    --brand: var(--accent-primary);
+    --on-brand: var(--app-accent-text);
+    --brand-soft: var(--hover);
+    --brand-ink: var(--foreground);
+
+    .composer__box {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
+    .composer__bar {
+      border-top: 1px solid var(--border);
+      padding: 0.5rem 0.65rem;
+    }
+
+    .composer__send:disabled {
+      background-color: var(--border);
+      color: var(--text-muted);
+      opacity: 1;
+    }
+
+    .comment {
+      padding-block: 1rem;
+      border-color: var(--border);
+    }
+
+    .replies {
+      border-color: var(--border);
+    }
+
+    .action {
+      min-height: 32px;
+      padding-inline: 0.3rem;
+      border-radius: 6px;
+
+      &:hover {
+        background-color: var(--hover);
+      }
+    }
+
+    button:focus-visible {
+      outline: 2px solid var(--accent-primary);
+      outline-offset: 3px;
+    }
+
+    @media (pointer: coarse) {
+      .action,
+      .composer__send,
+      .gate__button,
+      .more {
+        min-height: 48px;
+      }
+    }
+  }
+
   &__title {
     display: inline-flex;
     align-items: center;
@@ -69,6 +126,13 @@
   display: flex;
   gap: 0.65rem;
 
+  &__label {
+    padding: 0.65rem 0.85rem 0;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
   &--compact {
     margin-top: 0.5rem;
   }
@@ -94,7 +158,7 @@
       background: transparent;
       color: var(--foreground);
       font: inherit;
-      font-size: 0.9rem;
+      font-size: 1rem;
       line-height: 1.5;
       resize: vertical;
 

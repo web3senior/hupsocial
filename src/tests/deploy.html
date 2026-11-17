@@ -356,6 +356,11 @@
       { id: "HupDropsDeployerLSP8", group: "HupDrops suite", label: "HupDrops deployer · LSP8 (numbered, LUKSO)", file: "HupDropsDeployerLSP8.json" },
       { id: "HupDropsDeployer721", group: "HupDrops suite", label: "HupDrops deployer · ERC721 (numbered, EVM)", file: "HupDropsDeployer721.json" },
       { id: "HupDropsDeployer1155", group: "HupDrops suite", label: "HupDrops deployer · ERC1155 (editions, EVM)", file: "HupDropsDeployer1155.json" },
+      // Up or Down: 5 minute rounds on top coins, staked in LYX, priced by the cidex updown-keeper.
+      // Built by deploy-artifacts/build-updown.cjs (also writes its verification inputs and src/abis).
+      // _admin takes ADMIN_ROLE; after deploying, grant KEEPER_ROLE to the keeper wallet and add the
+      // markets (addMarket), then set CONTRACTS.chain42.updown. LUKSO only.
+      { id: "HupUpDown", group: "Predict", label: "HupUpDown · Up or Down rounds in LYX (LUKSO; forwarder may be 0x0)", file: "HupUpDown.json", signerArgs: ["_admin"] },
       { id: "HupOffers", group: "Extensions", label: "HupOffers (escrowed offers / OTC)", file: "HupOffers.json" },
       { id: "HupSell", group: "Extensions", label: "HupSell (gated content sales, escrowed until the key is granted)", file: "HupSell.json" },
       { id: "HupFund", group: "Extensions", label: "HupFund (fundraising campaigns, escrowed — admin only)", file: "HupFund.json" },
@@ -390,6 +395,12 @@
     // Known constructor values per chain, so the common deploy is a click rather than a
     // hunt through config/contracts.js. Anything missing stays blank.
     const CTOR_DEFAULTS = {
+      // _hupAddress (LUKSO Hup core, for burner sessions), _trustedForwarder (none; addable later
+      // with setTrustedForwarder), _admin (wallet)
+      HupUpDown: {
+        // Deployed 2026-11-17 at 0xAc6Ce76546799Ef5FC9e381C74472B92A4a6240D (CONTRACTS.chain42.updown)
+        42: ["0xf6eeC4e32a532b23ACC56b72865e79c79877CEc8", "0x0000000000000000000000000000000000000000", ""],
+      },
       // Hup core on a new chain. Each address is the PREDICTED CREATE2 address of the contract
       // above it under the DEFAULT salt, from the checked-in artifacts — deploy in the numbered
       // order and confirm each lands where predicted, or everything after it points nowhere.

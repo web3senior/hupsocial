@@ -11,6 +11,7 @@ import { CONTRACTS, appChains } from '@/config/contracts'
 import CreateMarketDialog from '@/components/CreateMarketDialog'
 import DropsHero from '@/components/DropsHero'
 import Profile from '@/components/Profile'
+import AnimatedSticker from '@/components/chat/AnimatedSticker'
 import HowPredictWorks from './HowPredictWorks'
 import useStakeToken, { formatStake } from '@/hooks/useStakeToken'
 import { marketStatus, parseJsonArray, toRelative } from '@/lib/predict'
@@ -19,6 +20,7 @@ import { ChartLineUpIcon, MagnifyingGlassIcon, PlusIcon, ScalesIcon, StarIcon, U
 import styles from './PredictDirectory.module.scss'
 
 const PAGE_SIZE = 25
+const CANDLE_ANIMATION = { label: 'Candlestick chart', preview: false }
 
 const fetcher = async (url) => {
   const response = await fetch(url)
@@ -217,6 +219,16 @@ export default function PredictDirectory() {
       >
         Explore outcome pools across networks. Judges resolve the result.
       </DropsHero>
+      {CONTRACTS.chain42?.updown && (
+        <Link href="/predict/updown" className={styles.directory__updown}>
+          <span aria-hidden="true">
+            <AnimatedSticker sticker={CANDLE_ANIMATION} src="/candle-6d44e66e.json" loop={false} className={styles.directory__updownAnimation} />
+          </span>
+          <span>
+            <strong>Up or Down</strong> · call BTC, ETH and more every 5 minutes, in LYX
+          </span>
+        </Link>
+      )}
       <div className={styles.directory__toolbar}>
         <div className={styles.directory__toggle} role="group" aria-label="Market scope">
           {scopes.map((option) => (

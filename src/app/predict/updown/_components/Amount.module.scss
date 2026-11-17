@@ -1,0 +1,25 @@
+// Dollars lead in the surrounding colour and weight; the LYX figure follows, smaller and quieter
+.amount {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  font-variant-numeric: tabular-nums;
+
+  &--stack {
+    flex-direction: column;
+    align-items: inherit;
+    gap: 0.05rem;
+    line-height: 1.2;
+  }
+
+  &__usd {
+    white-space: nowrap;
+  }
+
+  &__lyx {
+    font-size: 0.78em;
+    font-weight: 500;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+}

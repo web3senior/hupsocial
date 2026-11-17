@@ -1,0 +1,195 @@
+// The green side of the page: wins only, in the theme's --up colour (Globals.scss)
+
+.ticker {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.5rem 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--up) 35%, transparent);
+  border-radius: 12px;
+  background-color: color-mix(in oklab, var(--up) 5%, transparent);
+  overflow: hidden;
+
+  &__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-shrink: 0;
+    padding-inline-end: 0.75rem;
+    border-inline-end: 1px solid color-mix(in oklab, var(--up) 25%, transparent);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--up);
+  }
+
+  &__viewport {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+
+    // While scrolling, fade the ends so items slide in and out rather than being cut
+    &--moving {
+      mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+    }
+  }
+
+  &__track {
+    display: flex;
+    width: max-content;
+    animation: winners-scroll 40s linear infinite;
+
+    &:hover {
+      animation-play-state: paused;
+    }
+
+    &--still {
+      animation: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      flex-wrap: wrap;
+      width: auto;
+      animation: none;
+    }
+  }
+
+  &__run {
+    display: flex;
+    gap: 2rem;
+    padding-inline-end: 2rem;
+  }
+
+  &__item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 13px;
+    color: var(--text);
+    white-space: nowrap;
+    text-decoration: none;
+
+    strong {
+      font-weight: 700;
+    }
+
+    &:hover strong {
+      text-decoration: underline;
+    }
+  }
+
+  &__amount {
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: var(--up);
+  }
+}
+
+@keyframes winners-scroll {
+  from {
+    transform: translateX(0);
+  }
+
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.top {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  // A flat section like the rest of the page; the green lives in its title, ranks and amounts
+
+  &__title {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+
+    svg {
+      color: var(--up);
+    }
+  }
+
+  &__window {
+    margin-inline-start: auto;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-muted);
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__row {
+    display: grid;
+    grid-template-columns: 1.2rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.55rem 0;
+    border-top: 1px solid var(--border);
+
+    &:first-child {
+      border-top: 0;
+    }
+  }
+
+  &__rank {
+    font-weight: 800;
+    text-align: center;
+    color: var(--up);
+  }
+
+  &__who {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    color: var(--text);
+    text-decoration: none;
+
+    &:hover .top__name {
+      text-decoration: underline;
+    }
+  }
+
+  &__name {
+    overflow: hidden;
+    font-size: 14px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__amount {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: var(--up);
+
+    small {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+  }
+
+  &__empty {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+}

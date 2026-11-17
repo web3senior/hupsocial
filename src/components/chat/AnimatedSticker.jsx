@@ -6,7 +6,7 @@ import Shimmer from '@/components/ui/Shimmer'
 import { stickerAsset } from '@/lib/chatStickers'
 import styles from './Stickers.module.scss'
 
-export default function AnimatedSticker({ sticker, inline = false }) {
+export default function AnimatedSticker({ sticker, inline = false, src, loop = true, className }) {
   const root = useRef(null)
   const canvas = useRef(null)
 
@@ -45,9 +45,9 @@ export default function AnimatedSticker({ sticker, inline = false }) {
           rendererSettings: sticker.renderer === 'canvas'
             ? { dpr: Math.min(window.devicePixelRatio || 1, 2), clearCanvas: true }
             : undefined,
-          loop: true,
+          loop,
           autoplay: false,
-          path: stickerAsset(sticker, 'json'),
+          path: src || stickerAsset(sticker, 'json'),
         })
         // Render authored frames once, rather than interpolating extra geometry on high-refresh displays.
         if (sticker.renderer === 'canvas') animation.setSubframe(false)
@@ -76,10 +76,10 @@ export default function AnimatedSticker({ sticker, inline = false }) {
       document.removeEventListener('visibilitychange', sync)
       animation?.destroy()
     }
-  }, [sticker])
+  }, [sticker, src, loop])
 
   return (
-    <span ref={root} className={clsx(styles.sticker, inline && styles['sticker--inline'])} role="img" aria-label={`${sticker.label} animated sticker`}>
+    <span ref={root} className={clsx(styles.sticker, inline && styles['sticker--inline'], className)} role="img" aria-label={`${sticker.label} animated sticker`}>
       <Shimmer as="span" className={styles.sticker__shimmer} />
       {sticker.preview !== false && (
         // eslint-disable-next-line @next/next/no-img-element

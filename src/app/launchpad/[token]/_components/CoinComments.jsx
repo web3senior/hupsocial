@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useSyncExternalStore } from 'react'
+import { useId, useState, useSyncExternalStore } from 'react'
 import clsx from 'clsx'
 import useSWR from 'swr'
 import { useChainId, useSignMessage } from 'wagmi'
@@ -58,8 +58,12 @@ function Body({ text }) {
  * Coin Comments
  * The talk under a coin's page, kept in Hup's coin tables. Reading is open; writing takes the
  * same one-time wallet sign-in as the chat, so a reader signed in there can comment at once.
+ * @param {Object} props
+ * @param {string} [props.token] The coin, for its launchpad thread.
+ * @param {string} [props.url] Any other thread with the same API shape (Up or Down markets use
+ *   /api/v1/updown/<marketId>/comments); wins over `token`.
  */
-export default function CoinComments({ token }) {
+export default function CoinComments({ token, url: threadUrl, variant }) {
   const { address, isConnected } = useEvmWallet()
   const { signMessageAsync } = useSignMessage()
   const chainId = useChainId()
@@ -69,7 +73,7 @@ export default function CoinComments({ token }) {
     () => readChatToken(me),
     () => null,
   )
-  const url = `/api/v1/launchpad/${token}/comments`
+  const url = threadUrl || `/api/v1/launchpad/${token}/comments`
   const { data, mutate, isLoading, error } = useSWR(url, read, { refreshInterval: 30_000 })
   // Older pages, appended under the first as the reader asks for them
   const [older, setOlder] = useState({ comments: [], hasMore: null })
@@ -133,7 +137,7 @@ export default function CoinComments({ token }) {
   }
 
   return (
-    <section className={styles.comments} aria-labelledby="comments-title">
+    <section className={clsx(styles.comments, variant === 'market' && styles['comments--market'])} aria-labelledby="comments-title">
       <h2 id="comments-title" className={styles.comments__title}>
         Comments
         {data?.total > 0 && <span className={styles.comments__count}>{formatCount(data.total)}</span>}
@@ -154,7 +158,7 @@ export default function CoinComments({ token }) {
           </button>
         </div>
       ) : (
-        <Composer me={me} onPost={(body) => post(body)} placeholder="Say something about this coin…" />
+        <Composer me={me} onPost={(body) => post(body)} placeholder={variant === 'market' ? 'Share your take on this market…' : 'Say something about this coin…'} />
       )}
 
       {isLoading ? (
@@ -258,6 +262,7 @@ function Line({ comment, me, onDelete, children }) {
 }
 
 function Composer({ me, onPost, onCancel, placeholder, compact = false, autoFocus = false }) {
+  const inputId = useId()
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const submit = async (event) => {
@@ -270,23 +275,27 @@ function Composer({ me, onPost, onCancel, placeholder, compact = false, autoFocu
     setSending(false)
   }
   return (
-    <form className={clsx(styles.composer, compact && styles['composer--compact'])} onSubmit={submit}>
+    <form className={clsx(styles.composer, compact && styles['composer--compact'])} onSubmit={submit} aria-label={compact ? 'Write a reply' : 'Add a comment'}>
       {!compact && <Face wallet={me} size={32} />}
       <div className={styles.composer__box}>
+        <label className={styles.composer__label} htmlFor={inputId}>{compact ? 'Your reply' : 'Your comment'}</label>
         <textarea
+          id={inputId}
+          name="comment"
           value={text}
-          rows={compact ? 2 : 3}
+          rows={2}
           maxLength={MAX_CHARS}
           placeholder={placeholder}
           autoFocus={autoFocus}
-          aria-label={placeholder}
+          aria-describedby={`${inputId}-count`}
+          readOnly={sending}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) submit(event)
+            if (!event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && event.key === 'Enter' && (event.metaKey || event.ctrlKey)) submit(event)
           }}
         />
         <div className={styles.composer__bar}>
-          <span className={styles.composer__count}>
+          <span id={`${inputId}-count`} className={styles.composer__count}>
             {text.length}/{MAX_CHARS}
           </span>
           {onCancel && (

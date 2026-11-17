@@ -1,0 +1,30 @@
+// A column along the chart's left edge, newest at the bottom, sitting above the time axis
+.bubbles {
+  position: absolute;
+  inset-inline-start: 0.5rem;
+  bottom: 2.25rem;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  pointer-events: none;
+}
+
+.bubble {
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  white-space: nowrap;
+  // Keeps the tag readable over the line and its fill
+  text-shadow: 0 0 6px var(--surface), 0 0 2px var(--surface);
+
+  &--up {
+    color: var(--up);
+  }
+
+  &--down {
+    color: var(--down);
+  }
+}
