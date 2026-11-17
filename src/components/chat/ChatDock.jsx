@@ -16,6 +16,7 @@ import {
   DownloadSimpleIcon,
   FileIcon,
   GifIcon,
+  LockKeyIcon,
   MagnifyingGlassIcon,
   MicrophoneIcon,
   PaperclipIcon,
@@ -36,6 +37,7 @@ import GifPicker from '@/components/GifPicker'
 import EmptyState from '@/components/ui/EmptyState'
 import { Spinner, ContentSpinner, MessageLoader } from '@/components/Loading'
 import NativePopover from '@/components/ui/NativePopover'
+import NativeDialog from '@/components/ui/NativeDialog'
 import { toast } from '@/components/NextToast'
 import { openConnect } from '@/lib/connectDialog'
 import { toRelativeTime } from '@/lib/dateHelper'
@@ -79,6 +81,7 @@ import VoiceRecorder from '@/components/voice/VoiceRecorder'
 import ImageViewer from './ImageViewer'
 import { useChatAttachments } from './useChatAttachments'
 import DmPanel from './DmPanel'
+import { getOpenDmKey } from '@/lib/dm/dmIdentity'
 import { useEmbedBridge } from './useEmbedBridge'
 import styles from './ChatDock.module.scss'
 
@@ -325,8 +328,15 @@ export default function ChatDock({ embedded = false }) {
   // minimized pill; once opened it stays loaded so reopening lands where they left
   const [hasOpened, setHasOpened] = useState(false)
   if (roomActive && !hidden && !hasOpened) setHasOpened(true)
+  // Whether this tab already holds the wallet's messages key: the Messages tab reports it once
+  // mounted, sessionStorage answers before that. Locked, no private message can be counted
+  const dmKeyState = useChatDockStore((state) => state.dmKeyState)
+  const isDmOpen = Boolean(me) && !hidden && (dmKeyState?.wallet === me ? dmKeyState.open : Boolean(getOpenDmKey(me)))
+  const isDmLocked = Boolean(me) && !hidden && !isDmOpen
+  // Private messages mount on first visit, or at once when their key is already open, so new ones
+  // reach the badges without the reader having to look at the Messages tab first
   const [hasOpenedDm, setHasOpenedDm] = useState(false)
-  if (dmActive && !hidden && !hasOpenedDm) setHasOpenedDm(true)
+  if ((dmActive || isDmOpen) && !hidden && !hasOpenedDm) setHasOpenedDm(true)
 
   const { data: chatMe, mutate: mutateChatMe } = useSWR(token && hasOpened ? ['chat-me', token] : null, () => fetchChatMe(token), {
     revalidateOnFocus: false,
@@ -340,6 +350,8 @@ export default function ChatDock({ embedded = false }) {
     setIsSigningIn(true)
     try {
       await ensureChatSession(me, signMessageAsync, chainId)
+      // Readers took one sign-in to cover both sides; private messages hold their own key
+      if (!getOpenDmKey(me)) toast('Signed in to Chat. Private messages unlock separately in the Messages tab.')
     } catch (error) {
       if (error?.name !== 'UserRejectedRequestError') toast(error?.message || 'Could not sign in to chat', 'error')
     } finally {
@@ -511,6 +523,8 @@ export default function ChatDock({ embedded = false }) {
                     Chat
                     {tab !== 'room' && badge}
                   </button>
+                  {/* Beside the tab, not inside it: a button cannot hold another */}
+                  {tab === 'room' && presence.count > 0 && <OnlineChip presence={presence} />}
                   <button
                     type="button"
                     role="tab"
@@ -519,7 +533,15 @@ export default function ChatDock({ embedded = false }) {
                     onClick={() => setTab('dm')}
                   >
                     Messages
-                    {dmUnread > 0 && <span className={styles.badge}>{compactCount.format(dmUnread)}</span>}
+                    {dmUnread > 0 ? (
+                      <span className={styles.badge}>{compactCount.format(dmUnread)}</span>
+                    ) : (
+                      isDmLocked && (
+                        <span className={styles.dock__lock} role="img" aria-label="locked" title="Locked: unlock messages to get notified of new ones">
+                          <LockKeyIcon size={13} weight="bold" aria-hidden="true" />
+                        </span>
+                      )
+                    )}
                   </button>
                 </div>
               )}
@@ -530,8 +552,6 @@ export default function ChatDock({ embedded = false }) {
               )}
             </div>
             <div className={styles.dock__actions}>
-              {/* Beside the room's own tools, so the tabs keep the title to themselves */}
-              {tab === 'room' && presence.count > 0 && <OnlineChip presence={presence} />}
               {!roomPending && tab === 'room' && (
                 <button
                   type="button"
@@ -1948,61 +1968,59 @@ function LineEditor({ body, onSave, onCancel }) {
   )
 }
 
-// How many of the people around show their face in the header chip
-const ONLINE_FACES = 3
-
-// A face inside the chip button: a link would nest an interactive element in another
-function OnlineFace({ wallet }) {
-  const { profile } = useProfile(wallet)
-  return <Avatar src={profile?.profileImage} size={20} alt="" className={styles.online__face} />
-}
-
 /**
- * Who is in the room, in the header: the last few faces, a green dot and the count. It opens the
+ * Who is in the room, as a count beside the Chat tab: "(n)", kept plain so the bar has room for
+ * its tabs. A click opens the list in a modal; the faces are there. It opens the
  * list on hover or on click, so it is reachable by touch too. Only wallets signed in to chat can
  * be counted.
  */
 function OnlineChip({ presence }) {
-  const [opened, setOpened] = useState(false)
+  const dialogRef = useRef(null)
+  const [isOpen, setIsOpen] = useState(false)
   const extra = presence.count - presence.wallets.length
 
   return (
-    <NativePopover
-      openOnHover
-      placement="bottom-end"
-      className={styles.who}
-      onToggle={(event) => {
-        if (event.newState === 'open') setOpened(true)
-      }}
-      trigger={
-        <button type="button" className={styles.online} aria-label={`${presence.count} online, show who`} title="Who is online">
-          <span className={styles.online__faces} aria-hidden="true">
-            {presence.wallets.slice(0, ONLINE_FACES).map((wallet) => (
-              <OnlineFace key={wallet} wallet={wallet} />
-            ))}
-          </span>
+    <>
+      <button
+        type="button"
+        className={styles.online}
+        aria-label={`${presence.count} online, show who`}
+        aria-haspopup="dialog"
+        title="Who is online"
+        onClick={() => {
+          setIsOpen(true)
+          dialogRef.current?.open()
+        }}
+      >
+        ({compactCount.format(presence.count)})
+      </button>
+      {/* Its close and cancel stop here: React carries them up the tree, past the card */}
+      <NativeDialog
+        ref={dialogRef}
+        lightDismiss
+        className={styles.roster}
+        aria-label="Online now"
+        onClose={(event) => event.stopPropagation()}
+        onCancel={(event) => event.stopPropagation()}
+        onExited={() => setIsOpen(false)}
+      >
+        <header className={styles.roster__head}>
           <span className={styles.online__dot} aria-hidden="true" />
-          <span className={styles.online__count}>{compactCount.format(presence.count)}</span>
-        </button>
-      }
-    >
-      {() =>
-        opened ? (
-          <>
-            <div className={styles.who__head}>
-              <span className={styles.online__dot} aria-hidden="true" />
-              <span>{compactCount.format(presence.count)} online now</span>
-            </div>
-            <div className={styles.who__list}>
-              {presence.wallets.map((wallet) => (
-                <Profile key={wallet} creator={wallet} variant="fullWithoutTime" size={24} hoverCard={false} fingerprint={false} />
-              ))}
-              {extra > 0 && <span className={styles.who__more}>and {extra} more</span>}
-            </div>
-          </>
-        ) : null
-      }
-    </NativePopover>
+          <span className={styles.roster__title}>{compactCount.format(presence.count)} online now</span>
+          <button type="button" className={styles.roster__close} onClick={() => dialogRef.current?.close()} aria-label="Close">
+            <XIcon size={16} weight="bold" />
+          </button>
+        </header>
+        {isOpen && (
+          <div className={styles.roster__list}>
+            {presence.wallets.map((wallet) => (
+              <Profile key={wallet} creator={wallet} variant="fullWithoutTime" size={32} hoverCard={false} fingerprint={false} />
+            ))}
+            {extra > 0 && <span className={styles.roster__more}>and {extra} more</span>}
+          </div>
+        )}
+      </NativeDialog>
+    </>
   )
 }
 

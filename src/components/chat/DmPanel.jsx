@@ -97,6 +97,11 @@ export default function DmPanel({ active, me, parts, onConnect }) {
       cancelled = true
     }
   }, [me, dmKey])
+  // The tab bar's lock reads this, so the card says messages are locked from either side
+  const setDmKeyState = useChatDockStore((state) => state.setDmKeyState)
+  useEffect(() => {
+    if (me) setDmKeyState({ wallet: me, open: Boolean(dmKey) })
+  }, [me, dmKey, setDmKeyState])
   const [isUnlocking, setIsUnlocking] = useState(false)
   const unlock = async () => {
     if (!me || isUnlocking) return
@@ -323,9 +328,12 @@ export default function DmPanel({ active, me, parts, onConnect }) {
         <EmptyState icon={LockKeyIcon} align="center" size="sm" className={styles.panel__empty}>
           Messages are sealed on this device with your Key Vault. Only you and the person you write to can read them.
         </EmptyState>
-        <div className={clsx(dock.gate, dock['gate--solo'])}>
+        <div className={dock.gate}>
+          <span className={dock.gate__text}>
+            Locked. Signing in to Chat doesn&apos;t open messages, so you won&apos;t be notified of new ones until you unlock them in this tab.
+          </span>
           <button type="button" className={dock.gate__button} onClick={unlock} disabled={isUnlocking}>
-            {isUnlocking ? 'Waiting for your wallet…' : 'Open messages'}
+            {isUnlocking ? 'Waiting for your wallet…' : 'Unlock'}
           </button>
         </div>
       </div>

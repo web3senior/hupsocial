@@ -42,6 +42,10 @@ export const useChatDockStore = create(
       // Unread private messages, counted by the Messages tab. Not persisted
       dmUnread: 0,
       setDmUnread: (dmUnread) => set({ dmUnread }),
+      // Whether the Messages tab holds an open key, and for which wallet; null until the tab says.
+      // Not persisted: the key itself lives in sessionStorage (lib/dm/dmIdentity.js)
+      dmKeyState: null,
+      setDmKeyState: (dmKeyState) => set({ dmKeyState }),
     }),
     {
       name: `${prefix}chat-dock`,
