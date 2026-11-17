@@ -2,9 +2,12 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { ArrowUpRightIcon, GlobeHemisphereWestIcon } from '@phosphor-icons/react'
+import { ArrowUpRightIcon } from '@phosphor-icons/react'
+import AnimatedSticker from '@/components/chat/AnimatedSticker'
 import NativeDialog from '@/components/ui/NativeDialog'
 import styles from './ExternalLinkGuard.module.scss'
+
+const LINK_ANIMATION = { label: 'External link', preview: false }
 
 /** One confirmation for external anchors, including links inside rendered markdown. */
 export default function ExternalLinkGuard() {
@@ -60,9 +63,10 @@ export default function ExternalLinkGuard() {
       lightDismiss
       onClose={(event) => event.stopPropagation()}
       onCancel={(event) => event.stopPropagation()}
+      onExited={() => setDestination(null)}
     >
-      <span className={styles.externalLink__icon}>
-        <GlobeHemisphereWestIcon size={22} aria-hidden="true" />
+      <span className={styles.externalLink__icon} aria-hidden="true">
+        {destination && <AnimatedSticker sticker={LINK_ANIMATION} src="/link-84fb73a0.json" loop={false} className={styles.externalLink__animation} />}
       </span>
       <h2 id={titleId} className={styles.externalLink__title}>Leaving Hup</h2>
       <div id={descriptionId} className={styles.externalLink__address}>

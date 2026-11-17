@@ -21,11 +21,13 @@
   &__icon {
     display: grid;
     place-items: center;
-    width: 2.75rem;
-    height: 2.75rem;
-    border-radius: 50%;
-    background: color-mix(in srgb, var(--primary, #0d6efd) 12%, transparent);
-    color: var(--primary, #0d6efd);
+    width: 5rem;
+    height: 5rem;
+  }
+
+  &__animation {
+    width: 5rem;
+    height: 5rem;
   }
 
   &__title {
