@@ -1,4 +1,7 @@
 .tape {
+  // Keep network names from changing the user/value column positions per row.
+  --tape-chain-width: 7rem;
+
   border-radius: 0;
   background: var(--surface);
   overflow: hidden;
@@ -7,7 +10,7 @@
     --tone-color: var(--text-muted);
 
     display: grid;
-    grid-template-columns: 2.5rem 5rem 1rem 5.75rem minmax(5rem, 1fr) minmax(0, 1.2fr) auto;
+    grid-template-columns: 2.5rem 5rem 1rem 5.75rem minmax(5rem, 1fr) minmax(0, 1.2fr) var(--tape-chain-width);
     gap: 0.5rem;
     align-items: center;
     padding: 0.3125rem 0.75rem;
@@ -164,6 +167,22 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+
+  &__link {
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    &:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: -2px;
+      border-radius: 2px;
+      text-decoration: underline;
+    }
+  }
 }
 
 @keyframes activity-tape-flash {
@@ -186,7 +205,7 @@
 // and value share the room.
 @media (max-width: 64rem) {
   .tape__row {
-    grid-template-columns: 2.5rem 1rem 5.75rem minmax(5rem, 1fr) minmax(0, 1.2fr) auto;
+    grid-template-columns: 2.5rem 1rem 5.75rem minmax(5rem, 1fr) minmax(0, 1.2fr) var(--tape-chain-width);
   }
 
   .tape__block {

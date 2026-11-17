@@ -6,6 +6,7 @@ import clsx from 'clsx'
 import { getChainIconUrl } from '@/lib/chains'
 import { toRelativeTimestamp } from '@/lib/dateHelper'
 import { useProfile } from '@/hooks/useProfile'
+import { profilePath } from '@/lib/username'
 import { amountOf, getKindMeta, hrefOf, shortAddress } from './activityModel'
 import styles from './ActivityTape.module.scss'
 
@@ -35,6 +36,8 @@ function TapeRow({ row, isNew }) {
   const { profile } = useProfile(row.actor)
   const resolved = profile?.fullName || (profile?.name === 'new-user' ? null : profile?.name)
   const chainIcon = getChainIconUrl(row.network_id)
+  const value = amount || subjectOf(row)
+  const valueHref = value && (row.entity_type === 'post' || row.kind === 'follow') ? href : null
 
   return (
     <div
@@ -58,8 +61,24 @@ function TapeRow({ row, isNew }) {
       ) : (
         <span className={styles.tape__verb}>{meta.label}</span>
       )}
-      <span className={styles.tape__actor}>{resolved || shortAddress(row.actor)}</span>
-      <span className={styles.tape__value}>{amount || subjectOf(row)}</span>
+      {row.actor ? (
+        <Link
+          href={profilePath(row.actor, profile?.username)}
+          className={clsx(styles.tape__actor, styles.tape__link)}
+          onClick={(event) => event.stopPropagation()}
+        >
+          {resolved || shortAddress(row.actor)}
+        </Link>
+      ) : (
+        <span className={styles.tape__actor}>{resolved}</span>
+      )}
+      {valueHref ? (
+        <Link href={valueHref} className={clsx(styles.tape__value, styles.tape__link)} onClick={(event) => event.stopPropagation()}>
+          {value}
+        </Link>
+      ) : (
+        <span className={styles.tape__value}>{value}</span>
+      )}
       <span className={styles.tape__chain} title={row.network_name}>
         {chainIcon && <img src={chainIcon} alt="" width={12} height={12} loading="lazy" />}
         {row.network_name}
