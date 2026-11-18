@@ -534,9 +534,7 @@ export default function TradeTicket({ stock, listing, onTraded }) {
 
       <p className={styles.ticket__fine}>
         Paid in {issuer.cash.symbol} on {issuer.chainName}.{' '}
-        {issuer.router
-          ? 'Hup compares its direct Aerodrome route with KyberSwap and takes the better price.'
-          : `Routed through KyberSwap for the best price across ${issuer.chainName} pools.`}{' '}
+        {`Routed through KyberSwap for the best price across ${issuer.chainName} pools.`}{' '}
         Each trade waits for your signature.
       </p>
     </section>

@@ -11,9 +11,9 @@ import styles from './PlanRunner.module.scss'
 
 const usd = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' })
 
-/** The fee line shown before anything is signed: Hup's cut (the router's own rate), in percent and in dollars for this plan. */
+/** The fee line shown before anything is signed: Hup's cut, in percent and in dollars for this plan. */
 const feeSentence = (legs, bps) => {
-  const routing = 'Each trade takes the better of Hup’s direct Aerodrome route and KyberSwap; the pools’ own small fees are in the price.'
+  const routing = 'Each trade routes through KyberSwap for the best price; the pools’ own small fees are in the price.'
   if (!bps) return `Hup takes no fee on these trades. ${routing}`
   const total = legs.reduce((sum, leg) => sum + leg.usd, 0)
   return `Hup's fee is ${bps / 100}% per trade, about ${usd.format((total * bps) / 10_000)} for this plan. ${routing}`

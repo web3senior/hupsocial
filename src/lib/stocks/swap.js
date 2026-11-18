@@ -1,28 +1,21 @@
 /**
  * @file lib/stocks/swap.js
- * @description Quotes for stock trades, called from the browser: the direct route through Hup's
- * own router into Aerodrome's pools, or KyberSwap, whichever pays the trader more.
+ * @description Quotes for stock trades, called from the browser, all through KyberSwap.
  *
- * Direct: the server lists the Aerodrome paths for the pair (/api/v1/stocks/routes), and each is
- * quoted by HupStockRouter itself with an eth_call, so the price shown comes from the code that
- * will execute the trade. Hup's fee is taken by the router onchain.
+ * KyberSwap is called directly, with no aggregator-of-aggregators in between, so no third party
+ * fee on top. It reaches every pool a stock trades in: Aerodrome CL pools, and the special pools
+ * some stocks trade best in (NVDAc and AAPLc on Base, for instance). The trader signs Kyber's own
+ * well-known router, never a Hup contract.
  *
- * KyberSwap: called directly, with no aggregator-of-aggregators in between, so no third party
- * fee on top. It reaches the special pools some stocks trade best in (NVDAc and AAPLc on Base,
- * for instance). Hup's fee is the router's own, read onchain by the server (lib/stocks/fees.js):
- * taken inside the swap and paid to the router's fee recipient, always in the stablecoin, from the
- * input on a buy and from the output on a sell.
+ * Hup's fee (config/stocks.js STOCK_TRADE_FEE) rides on Kyber's integrator fee: taken inside the
+ * swap and paid to Hup's fee wallet, always in the stablecoin, from the input on a buy and from
+ * the output on a sell.
  *
- * Browser-side like the old LI.FI quotes it replaces: quoting from where the trader is, with no
- * server keys or funds involved. The legs it quotes always pair an issuer's stablecoin with one of
- * its listed stocks (the routes endpoint refuses anything else).
+ * Browser-side, quoting from where the trader is, with no server keys or funds involved.
  */
 
-import { encodeFunctionData, getAddress, isAddress, isAddressEqual } from 'viem'
-import { readContract } from 'wagmi/actions'
-import { config } from '@/config/wagmi'
+import { getAddress, isAddress, isAddressEqual } from 'viem'
 import { STOCK_TRADE_FEE, issuerByChain } from '@/config/stocks'
-import routerAbi from '@/abis/HupStockRouter.json'
 
 export const DEFAULT_SLIPPAGE = 0.01
 export const MAX_SLIPPAGE = 0.05
@@ -40,70 +33,7 @@ const getJson = async (url, init) => {
   return { response, data }
 }
 
-/**
- * The server's view of the trade: the direct paths to quote, the router, and the fee as the router
- * has it set onchain (/admin changes it). Falls back to config's defaults if the server is down.
- */
-const loadRoutes = async ({ chainId, fromToken, toToken }) => {
-  try {
-    const { data } = await getJson(`/api/v1/stocks/routes?chainId=${chainId}&tokenIn=${fromToken}&tokenOut=${toToken}`)
-    return { router: data?.data?.router ?? null, paths: data?.data?.paths ?? [], fee: data?.data?.fee ?? null }
-  } catch {
-    return { router: null, paths: [], fee: null }
-  }
-}
-
-/** The direct route: every server-listed path quoted through the router, best first. */
-const quoteDirect = async ({ chainId, fromAmount, fromAddress, slippage }, { router, paths }) => {
-  if (!router || !isAddress(router) || !paths.length) return null
-
-  const quotes = await Promise.all(
-    paths.map(async (path) => {
-      try {
-        const [amountOut, fee] = await readContract(config, {
-          chainId,
-          address: router,
-          abi: routerAbi,
-          functionName: 'quoteExactIn',
-          args: [path.tokens, path.tickSpacings, BigInt(fromAmount)],
-        })
-        return { path, amountOut, fee }
-      } catch {
-        // A path whose pool can't fill this amount just drops out; KyberSwap still quotes
-        return null
-      }
-    })
-  )
-  const best = quotes.filter(Boolean).sort((a, b) => (b.amountOut > a.amountOut ? 1 : b.amountOut < a.amountOut ? -1 : 0))[0]
-  if (!best || best.amountOut <= 0n) return null
-
-  const minimum = minimumOf(best.amountOut, slippage)
-  const deadline = BigInt(Math.floor(Date.now() / 1000) + DEADLINE_SECONDS)
-  return {
-    route: 'direct',
-    tool: best.path.tokens.length > 2 ? 'Aerodrome (2 pools)' : 'Aerodrome pool',
-    toAmount: best.amountOut.toString(),
-    toAmountMin: minimum.toString(),
-    hupFee: best.fee.toString(),
-    approvalAddress: getAddress(router),
-    transaction: {
-      to: getAddress(router),
-      data: encodeFunctionData({
-        abi: routerAbi,
-        functionName: 'swapExactIn',
-        args: [best.path.tokens, best.path.tickSpacings, BigInt(fromAmount), minimum, getAddress(fromAddress), deadline],
-      }),
-      value: '0',
-      chainId,
-      gasLimit: null,
-    },
-  }
-}
-
-/**
- * KyberSwap: a route, then a built transaction for this trader with the slippage applied. Charged
- * the router's own fee, paid to the router's own recipient, so both routes cost the trader alike.
- */
+/** KyberSwap: a route, then a built transaction for this trader with the slippage applied and Hup's fee on it. */
 const quoteKyber = async ({ chainId, fromToken, toToken, fromAmount, fromAddress, slippage, buying }, fee) => {
   const issuer = issuerByChain(chainId)
   if (!issuer?.kyberChain) return null
@@ -169,9 +99,9 @@ const quoteKyber = async ({ chainId, fromToken, toToken, fromAmount, fromAddress
 }
 
 /**
- * The better of the direct route and KyberSwap for one trade, as a transaction to send.
+ * KyberSwap's route for one trade, as a transaction to send.
  * @param {{chainId: number, fromToken: string, toToken: string, fromAmount: string, fromAddress: string, slippage?: number}} input
- * @returns {Promise<{route: 'direct'|'kyber', tool: string, toAmount: string, toAmountMin: string, hupFee: string|null, fees: {name: string, usd: number}[], feesUsd: number, approvalAddress: string, transaction: {to: string, data: string, value: string, chainId: number, gasLimit: string|null}}>}
+ * @returns {Promise<{route: 'kyber', tool: string, toAmount: string, toAmountMin: string, hupFee: string|null, fees: {name: string, usd: number}[], feesUsd: number, approvalAddress: string, transaction: {to: string, data: string, value: string, chainId: number, gasLimit: string|null}}>}
  */
 export const quoteSwap = async ({ chainId, fromToken, toToken, fromAmount, fromAddress, slippage = DEFAULT_SLIPPAGE }) => {
   if (![fromToken, toToken, fromAddress].every((value) => isAddress(value ?? ''))) throw new Error('Bad address')
@@ -188,10 +118,8 @@ export const quoteSwap = async ({ chainId, fromToken, toToken, fromAmount, fromA
     slippage: clampSlippage(slippage),
     buying: isAddressEqual(fromToken, issuer.cash.address),
   }
-  const routes = await loadRoutes(input)
-  const fee = routes.fee ?? { bps: STOCK_TRADE_FEE.bps, recipient: STOCK_TRADE_FEE.recipient }
-  const [direct, kyber] = await Promise.all([quoteDirect(input, routes).catch(() => null), quoteKyber(input, fee).catch(() => null)])
-  const best = [direct, kyber].filter(Boolean).sort((a, b) => (BigInt(b.toAmount) > BigInt(a.toAmount) ? 1 : -1))[0]
+  const fee = { bps: STOCK_TRADE_FEE.active ? STOCK_TRADE_FEE.bps : 0, recipient: STOCK_TRADE_FEE.recipient }
+  const best = await quoteKyber(input, fee).catch(() => null)
   if (!best) throw new Error('No route for this trade right now. Try a smaller amount, or again in a minute.')
 
   // Hup's fee is always in the stablecoin (USDT on BNB Chain has 18 decimals, the rest 6), so it reads as dollars

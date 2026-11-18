@@ -37,7 +37,6 @@ import {
 import { TIP_TOKENS, USDC } from '@/lib/tokens'
 import styles from './page.module.scss'
 import ScheduleForwarderSection from './_components/ScheduleForwarderSection'
-import StockRouterSection from './_components/StockRouterSection'
 import UpDownSection from './_components/UpDownSection'
 import RelayerSweepSection from './_components/RelayerSweepSection'
 import UsernamesSection from './_components/UsernamesSection'
@@ -146,8 +145,6 @@ const SECTIONS = [
   { id: 'fund', label: 'Fundraise', icon: '🪙', contractKey: 'fund' },
   { id: 'tasks', label: 'Tasks', icon: '🧰', contractKey: 'tasks' },
   { id: 'premium', label: 'Premium (legacy)', icon: '⭐', contractKey: 'premium' },
-  // Stock trading fee and recipient, per chain, in HupStockRouter (its routers live in config/stocks, not CONTRACTS)
-  { id: 'stocks', label: 'Stocks', icon: '📈', contractKey: null },
   // HupUpDown on LUKSO. Not keyed to CONTRACTS so it shows right after a deploy, before the
   // address is in config: the section takes a pasted address until then.
   { id: 'updown', label: 'Up or Down', icon: '🔺', contractKey: null },
@@ -2895,7 +2892,6 @@ export default function Page() {
 
           {activeSection === 'scheduling' && <ScheduleForwarderSection chains={visibleChains('scheduleForwarder')} />}
 
-          {activeSection === 'stocks' && <StockRouterSection />}
 
           {activeSection === 'updown' && <UpDownSection />}
 

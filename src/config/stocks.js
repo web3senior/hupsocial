@@ -22,14 +22,6 @@ export const STOCK_ISSUERS = {
     chainName: 'Base',
     apiBase: 'https://api.coinbase.com/v1/tokenized-stocks',
     cash: { address: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', symbol: 'USDC', decimals: 6 },
-    // Direct trading (contracts HupStockRouter): Aerodrome's CL factory here, WETH for two-hop
-    // paths, and the router once deployed. Checked onchain 2026-11-16: USDC/stock pools exist.
-    router: {
-      factory: '0x9cb220581b91b0c83223012fe69688b92ad07a76',
-      weth: '0x4200000000000000000000000000000000000006',
-      // Deployed 2026-11-16 (checked onchain: factory, 25 bps, USDC as fee token); env overrides
-      address: process.env.NEXT_PUBLIC_STOCK_ROUTER_8453 || '0xD30Ca19c025459E5163eE6F196AF301FF0F9f995',
-    },
     kyberChain: 'base',
     // Coinbase tickers carry a trailing "c" (NVDAc): the underlying is the rest
     tickerOf: (symbol) => String(symbol || '').replace(/c$/, ''),
@@ -42,13 +34,6 @@ export const STOCK_ISSUERS = {
     chainName: 'Robinhood Chain',
     apiBase: 'https://api.robinhood.com/rhj',
     cash: { address: '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168', symbol: 'USDG', decimals: 6 },
-    // Stock pools here mostly pair with WETH, so a path is often USDG -> WETH -> stock
-    router: {
-      factory: '0xc63d7338c178e805c544b8f897066bd3bbcbe136',
-      weth: '0x0bd7d308f8e1639fab988df18a8011f41eacad73',
-      // Deployed 2026-11-16 (checked onchain: factory, 25 bps, USDG as fee token); env overrides
-      address: process.env.NEXT_PUBLIC_STOCK_ROUTER_4663 || '0x199cEC7B018b1e649fd4650E6B81Ae7cc2Ac62F2',
-    },
     kyberChain: 'robinhood',
     tickerOf: (symbol) => String(symbol || ''),
     restricted:
@@ -63,8 +48,6 @@ export const STOCK_ISSUERS = {
     apiBase: null,
     // BSC's USDT has 18 decimals, unlike USDC and USDG
     cash: { address: '0x55d398326f99059fF775485246999027B3197955', symbol: 'USDT', decimals: 18 },
-    // No HupStockRouter on BNB Chain: every trade routes through KyberSwap, charged the fallback fee
-    router: null,
     kyberChain: 'bsc',
     // bStocks tickers carry a trailing "B" (NVDAB): the underlying is the rest
     tickerOf: (symbol) => String(symbol || '').replace(/B$/, ''),
@@ -78,9 +61,6 @@ export const STOCK_ISSUERS = {
     // Ondo has no keyless list API: the ONDO_STOCKS file below, each checked onchain on load
     apiBase: null,
     cash: { address: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', symbol: 'USDC', decimals: 6 },
-    // No HupStockRouter on Ethereum: liquidity is Uniswap v4 plus market makers that mint and redeem
-    // with Ondo, which only aggregators reach, so every trade routes through KyberSwap
-    router: null,
     kyberChain: 'ethereum',
     // Mainnet gas runs about a dollar or two a swap: a smaller leg would mostly pay for gas
     minLegUsd: 25,
@@ -157,10 +137,9 @@ export const BASKET_LIMITS = {
 export const REBALANCE_CADENCES = ['daily', 'weekly', 'monthly']
 
 /**
- * Hup's fee on stock trades lives onchain, in each chain's HupStockRouter: its owner sets the rate
- * and the recipient from /admin (Stocks), and the app reads them from there (lib/stocks/fees.js) —
- * the direct route pays it onchain, the KyberSwap route is charged the same rate to the same wallet.
- * These are only the fallback for when a router can't be read: what both were deployed with.
+ * Hup's fee on stock trades, the same on every chain: KyberSwap charges it inside each swap
+ * (lib/stocks/swap.js) and pays it to `recipient`, always in the issuer's stablecoin. Change the
+ * rate here; `active: false` turns it off.
  */
 export const STOCK_TRADE_FEE = {
   bps: 25,

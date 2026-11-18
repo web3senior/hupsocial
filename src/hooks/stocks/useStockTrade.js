@@ -4,7 +4,7 @@
  * @file hooks/stocks/useStockTrade.js
  * @description One buy or sell of a tokenized stock from a stock page, outside any basket.
  *
- * Steps: a quote (lib/stocks/swap.js: the direct pool or KyberSwap), an exact-amount approval when
+ * Steps: a quote (lib/stocks/swap.js: KyberSwap), an exact-amount approval when
  * the spender's allowance is short, a dry run of the swap, the swap, and its receipt. Nothing is
  * booked on Hup's side, because there is no basket to book it against: the wallet is the record.
  *
@@ -29,9 +29,8 @@ import {
   waitForTransactionReceipt,
   writeContract,
 } from 'wagmi/actions'
-import { decodeErrorResult, erc20Abi } from 'viem'
+import { erc20Abi } from 'viem'
 import { quoteSwap } from '@/lib/stocks/swap'
-import routerAbi from '@/abis/HupStockRouter.json'
 import { describeWalletError, isUserRejection } from '@/lib/walletErrors'
 
 export const TRADE_STEPS = {
@@ -49,25 +48,9 @@ const SWAP_TIMEOUT_MS = 180_000
 
 class TradeError extends Error {}
 
-/** A simulated revert in words: the router's own errors by name, anything else generically. */
-const revertReason = (error) => {
-  const data = error?.data ?? error?.cause?.data ?? error?.walk?.((cause) => cause?.data)?.data
-  if (typeof data === 'string' && data.startsWith('0x') && data.length >= 10) {
-    try {
-      const { errorName } = decodeErrorResult({ abi: routerAbi, data })
-      const reasons = {
-        InsufficientOutput: 'The price moved past your slippage limit since the quote.',
-        Expired: 'The quote expired before it was sent.',
-        PartialFill: 'The pool can’t fill a trade this size. Try a smaller amount.',
-        PoolNotFound: 'That pool is no longer available.',
-      }
-      if (reasons[errorName]) return reasons[errorName]
-    } catch {
-      // Not one of the router's errors: a KyberSwap route or a token's own check
-    }
-  }
-  return 'The trade would fail onchain right now, most often because the price moved. Try again, or try a smaller amount.'
-}
+/** A simulated revert in words: KyberSwap's errors carry no stable names, so one plain message. */
+const revertReason = () =>
+  'The trade would fail onchain right now, most often because the price moved. Try again, or try a smaller amount.'
 
 const waitFor = async (config, { hash, chainId, timeout, what }) => {
   try {
