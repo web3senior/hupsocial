@@ -3,9 +3,9 @@
  * @description Shared helpers for Hup Premium — the plan table, what a subscription unlocks,
  * and the formatting the pricing page and the badge both need.
  *
- * Prices are native wei set per chain to hit one dollar target, so nothing here hardcodes an
- * amount: the figures come from the indexed `premium_plans` rows, which cidex writes from the
- * contract's own PlanUpdated logs. A client that assumed a price would be wrong the first time
+ * Premium is sold offchain: prices are US dollars in `premium_offchain_plans`, set from
+ * /admin/premium, and a quote converts one into the chosen chain's coin when it is asked for.
+ * Nothing here hardcodes an amount — a client that assumed a price would be wrong the first time
  * an admin moved one.
  *
  * Imported by server routes as well as components, so it stays free of React and of anything
@@ -14,8 +14,8 @@
 
 import { formatUnits } from 'viem'
 
-// The plan ids HupPremium seeds at construction. Admins may define others; these two are what
-// the app sells, and the page looks them up by name rather than by position.
+// The two plans the app sells, looked up by name rather than by position. The ids are the ones
+// HupPremium used, so purchase history from the contracts and from the offchain sale reads alike.
 export const PLAN_MONTHLY = 1
 export const PLAN_YEARLY = 2
 export const PLAN_IDS = [PLAN_MONTHLY, PLAN_YEARLY]
@@ -75,6 +75,36 @@ export const PREMIUM_INSIGHTS_DAYS = 365
 // without a JSON round trip turning it into null anyway.
 export const FREE_TRANSLATIONS_PER_DAY = 20
 export const PREMIUM_TRANSLATIONS_PER_DAY = null
+
+/* Where the offchain sale's rows live in the premium tables cidex also writes. network_id 0 is no
+   chain, and 'offchain' can never collide with a contract address. A ledger row keeps the chain
+   it was paid on instead; only an admin grant carries network_id 0 there too. */
+export const OFFCHAIN_DEPLOYMENT = { networkId: 0, address: 'offchain' }
+
+// How long a quote's coin amount holds, in seconds. The checkout re-quotes after this.
+export const PREMIUM_QUOTE_TTL_SECONDS = 15 * 60
+
+// Bounds on the price list and on an admin grant, so a typo cannot sell a year for a cent or
+// credit a century.
+export const PREMIUM_MIN_PRICE_USD = 0.5
+export const PREMIUM_MAX_PRICE_USD = 10000
+export const PREMIUM_MAX_GRANT_DAYS = 3650
+
+/**
+ * The exact string the admin wallet signs for one action on /admin/premium. Every field the server
+ * acts on is in it, so a signature cannot be replayed for another wallet, plan, price or order.
+ */
+export const premiumAdminMessage = ({ action, account, days, complimentary, planId, priceUsd, enabled, orderId, txHash, nonce }) =>
+  [
+    'Manage Hup Premium',
+    '',
+    `Action: ${action}`,
+    ...(action === 'grant' ? [`Wallet: ${String(account ?? '').toLowerCase()}`, `Days: ${days}`] : []),
+    ...(action === 'comp' ? [`Wallet: ${String(account ?? '').toLowerCase()}`, `Complimentary: ${complimentary ? 'yes' : 'no'}`] : []),
+    ...(action === 'price' ? [`Plan: ${planId}`, `Price USD: ${Number(priceUsd).toFixed(2)}`, `Enabled: ${enabled ? 'yes' : 'no'}`] : []),
+    ...(action === 'confirm' ? [`Order: ${orderId}`, `Transaction: ${String(txHash ?? '').toLowerCase()}`] : []),
+    `Nonce: ${nonce}`,
+  ].join('\n')
 
 // The zero address is how the contract, the indexer and this app all say "the native coin".
 export const NATIVE_TOKEN = '0x0000000000000000000000000000000000000000'
@@ -168,6 +198,25 @@ export const yearlySavingPercent = (monthlyWei, yearlyWei) => {
 
   const saved = Number(((twelve - yearly) * 10000n) / twelve) / 100
   return saved >= 1 ? percentFormatter.format(saved) : null
+}
+
+/** The same saving for the offchain dollar price list. Null when the year saves nothing. */
+export const yearlySavingPercentUsd = (monthlyUsd, yearlyUsd) => {
+  const monthly = Number(monthlyUsd)
+  const yearly = Number(yearlyUsd)
+  if (!(monthly > 0) || !(yearly > 0) || yearly >= monthly * 12) return null
+
+  const saved = ((monthly * 12 - yearly) / (monthly * 12)) * 100
+  return saved >= 1 ? percentFormatter.format(saved) : null
+}
+
+/**
+ * "≈ 0.0021 ETH" for what a dollar price comes to in a chain's coin, or null with no market
+ * price. Only an estimate: the quote fixes the exact amount when the buyer commits.
+ */
+export const coinEstimate = (priceUsd, usdPerCoin, symbol) => {
+  if (!(Number(priceUsd) > 0) || !(Number(usdPerCoin) > 0)) return null
+  return `≈ ${wholeCoinFormatter.format(Number(priceUsd) / Number(usdPerCoin))} ${symbol ?? ''}`.trim()
 }
 
 /** Whether a unix-second expiry is still in the future. */

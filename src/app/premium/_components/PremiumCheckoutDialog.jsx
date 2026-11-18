@@ -1,164 +1,136 @@
 'use client'
 
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import { erc20Abi } from 'viem'
-import { useConnection, useSwitchChain, useWaitForTransactionReceipt, useWriteContract } from 'wagmi'
-import { getPublicClient } from 'wagmi/actions'
-import { CONTRACTS, config } from '@/config/wagmi'
-import { GiftIcon, WarningIcon, XIcon } from '@phosphor-icons/react'
+import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
+import { useConfig, useConnection } from 'wagmi'
+import { sendTransaction, switchChain, waitForTransactionReceipt } from 'wagmi/actions'
+import { GiftIcon, XIcon } from '@phosphor-icons/react'
 import { resolveChain } from '@/lib/chains'
 import { networkColorStyle } from '@/lib/networkColors'
-import { plansForChain, paymentOptionsFor } from '@/hooks/usePremium'
-import {
-  durationLabel,
-  formatCoin,
-  formatUsd,
-  isNativeToken,
-  planUsd,
-  PLAN_LABELS,
-  PLAN_YEARLY,
-  TOKEN_STANDARD,
-  toWei,
-} from '@/lib/premium'
+import { normalizeAddress } from '@/lib/address'
+import { coinEstimate, durationLabel, formatCoin, formatUsd, PLAN_LABELS } from '@/lib/premium'
 import { toast } from '@/components/NextToast'
 import NativeDialog from '@/components/ui/NativeDialog'
-import premiumAbi from '@/abis/HupPremium.json'
-import lsp7Abi from '@/abi/lsp7.json'
 import styles from './PremiumCheckoutDialog.module.scss'
 
 const ADDRESS_PATTERN = /^0x[0-9a-fA-F]{40}$/
 
-/* An LSP7 grants an operator rather than an allowance, and the two calls take different
-   arguments in a different order. Reading the current grant first is what keeps a second
-   purchase down to one transaction instead of two. */
-const allowanceCall = (option, owner, spender) =>
-  option.standard === TOKEN_STANDARD.LSP7
-    ? { abi: lsp7Abi, functionName: 'authorizedAmountFor', args: [spender, owner] }
-    : { abi: erc20Abi, functionName: 'allowance', args: [owner, spender] }
+/* Paid orders whose confirm has not landed yet, kept so the next visit can finish them. The money
+   has already moved by the time one is written, so losing it would lose a purchase. */
+const PENDING_KEY = 'hup:premium-orders'
+// The server reads the transfer through its own RPC, which can trail the wallet's by a few blocks
+const CONFIRM_ATTEMPTS = 6
+const CONFIRM_RETRY_MS = 2500
 
-const approveCall = (option, spender, amount) =>
-  option.standard === TOKEN_STANDARD.LSP7
-    ? { abi: lsp7Abi, functionName: 'authorizeOperator', args: [spender, amount, '0x'] }
-    : { abi: erc20Abi, functionName: 'approve', args: [spender, amount] }
+const readPending = () => {
+  try {
+    const list = JSON.parse(localStorage.getItem(PENDING_KEY) || '[]')
+    return Array.isArray(list) ? list : []
+  } catch {
+    return []
+  }
+}
+
+const writePending = (list) => {
+  try {
+    if (list.length) localStorage.setItem(PENDING_KEY, JSON.stringify(list))
+    else localStorage.removeItem(PENDING_KEY)
+  } catch {
+    // Private mode: the purchase still confirms now, it just cannot be resumed later
+  }
+}
+
+const postJson = async (url, body) => {
+  const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const result = await response.json().catch(() => ({}))
+  return { status: response.status, ok: response.ok && result.success, data: result.data, error: result.error }
+}
 
 /**
- * Confirms and sends the purchase. Premium moves value, so it is signed by the connected
- * wallet — never a burner session, and never the relayer.
+ * Confirms a paid order, waiting out the server's RPC catching up to the transfer.
+ * @returns {Promise<{ok: boolean, retry: boolean, data?: object, error?: string}>} `retry` when the
+ *   transfer simply is not visible yet, so the order should be kept for later.
+ */
+const confirmOrder = async ({ orderId, txHash }) => {
+  let last = null
+  for (let attempt = 0; attempt < CONFIRM_ATTEMPTS; attempt += 1) {
+    last = await postJson('/api/v1/premium/confirm', { orderId, txHash })
+    if (last.ok) return { ok: true, retry: false, data: last.data }
+    if (last.status !== 404 && last.status < 500) return { ok: false, retry: false, error: last.error }
+    await new Promise((resolve) => setTimeout(resolve, CONFIRM_RETRY_MS))
+  }
+  return { ok: false, retry: true, error: last?.error }
+}
+
+/**
+ * Finishes purchases an earlier visit paid for but never saw confirmed.
+ * @param {(result: object) => void} onConfirmed Called once per order that confirms now.
+ */
+export const resumePremiumOrders = async (onConfirmed) => {
+  const pending = readPending()
+  if (!pending.length) return
+
+  const remaining = []
+  for (const order of pending) {
+    const result = await confirmOrder(order)
+    if (result.ok) onConfirmed?.(result.data)
+    else if (result.retry) remaining.push(order)
+    else toast(result.error || 'An earlier premium payment could not be confirmed', 'error')
+  }
+  // Orders added while this ran are kept too
+  const handled = new Set(pending.map((order) => order.orderId))
+  writePending([...remaining, ...readPending().filter((order) => !handled.has(order.orderId))])
+}
+
+/**
+ * Confirms and sends a premium purchase. Premium is sold offchain: the server quotes the plan in
+ * the chosen network's own coin, the connected wallet sends that amount to the Hup treasury in one
+ * ordinary transfer, and the server checks the transfer onchain before adding the time. It moves
+ * value, so it is signed by the connected wallet, never a burner session or the relayer.
  *
- * Paying in a token is two transactions: the token has to be told this contract may take the
- * money before this contract can take it. That is a property of ERC20 and LSP7, not a choice
- * made here, so the dialog states it rather than hiding it behind one button.
- *
- * @param {number|null} props.chainId Chain the plan was priced on.
- * @param {number} props.planId Monthly or yearly.
- * @param {object[]} props.plans The indexed plan table.
- * @param {object[]} props.tokens The indexed token-price table.
- * @param {Object} props.prices Native coin USD price by network id.
+ * @param {number|null} props.chainId Network the buyer pays on.
+ * @param {object|null} props.plan The selected plan from the price list.
+ * @param {object} props.prices Native coin USD price by network id, for the estimate.
+ * @param {number[]} props.paymentChainIds Every network whose coin pays.
  * @param {string|null} props.giftTo '' opens the dialog in gift mode; null buys for yourself.
- * @param {Function} props.onChainChange Called when the dialog's own chain picker moves.
+ * @param {Function} props.onChainChange Called when the dialog's own network picker moves.
  * @param {Function} props.onSubscribed Called once the purchase confirms, to refresh status.
  */
 const PremiumCheckoutDialog = forwardRef(function PremiumCheckoutDialog(
-  { chainId, planId, plans, tokens, prices, giftTo, onChainChange, onSubscribed },
+  { chainId, plan, prices, paymentChainIds, giftTo, onChainChange, onSubscribed },
   ref,
 ) {
   const dialogRef = useRef(null)
+  const config = useConfig()
   const { address, chain: walletChain } = useConnection()
-  const switchChain = useSwitchChain({ config })
 
   const [recipient, setRecipient] = useState('')
-  const [payWith, setPayWith] = useState(null)
-  const [isApproving, setIsApproving] = useState(false)
+  // null, or the purchase step on screen
+  const [step, setStep] = useState(null)
   const isGift = giftTo !== null && giftTo !== undefined
 
   const chainInfo = resolveChain(chainId)
-  const premiumAddress = CONTRACTS[`chain${chainId}`]?.premium
-  const { monthly, yearly } = plansForChain(plans, chainId)
-  const plan = planId === PLAN_YEARLY ? yearly : monthly
-  const usdPerCoin = prices?.[chainId] ?? null
-  const isWrongChain = Boolean(walletChain && chainId && walletChain.id !== chainId)
-
-  const options = paymentOptionsFor(tokens, chainId, planId, plan, chainInfo)
-  const option = options.find((entry) => entry.token === payWith) ?? options[0] ?? null
-  const paysWithToken = Boolean(option && !option.isNative)
-
-  const sellingChainIds = [...new Set((plans ?? []).filter((entry) => entry.enabled).map((entry) => entry.networkId))]
-
-  const { data: hash, isPending, mutate: writeContract, mutateAsync: writeContractAsync, error: submitError, reset } = useWriteContract()
-  const { isSuccess: isConfirmed, isError: isReverted } = useWaitForTransactionReceipt({ hash })
+  const symbol = chainInfo?.nativeCurrency?.symbol ?? ''
+  const estimate = plan ? coinEstimate(plan.priceUsd, prices?.[chainId], symbol) : null
 
   useImperativeHandle(ref, () => ({
     open: () => {
       setRecipient(isGift ? (giftTo ?? '') : '')
-      setPayWith(null)
-      setIsApproving(false)
-      reset()
+      setStep(null)
       dialogRef.current?.open()
     },
     close: () => dialogRef.current?.close(),
   }))
 
-  useEffect(() => {
-    if (!submitError) return
-    toast(submitError.shortMessage || submitError.message || 'Transaction rejected', 'error')
-  }, [submitError])
-
-  // Closed on the hash, not on the receipt: the wallet has accepted it and there is nothing
-  // left to decide here. The verdict arrives as a toast, which outlives this dialog.
-  useEffect(() => {
-    if (!hash) return
-    dialogRef.current?.close()
-    toast('Payment sent — your premium starts as soon as it confirms', 'info')
-  }, [hash])
-
-  useEffect(() => {
-    if (!isConfirmed) return
-    toast(isGift ? 'Gifted — their premium is live' : 'Premium is live', 'success')
-    onSubscribed?.()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isConfirmed])
-
-  useEffect(() => {
-    if (!isReverted) return
-    toast('The payment failed onchain — nothing was charged', 'error')
-  }, [isReverted])
-
-  /** Grants this contract the right to take the price, unless it already has it. */
-  const ensureApproval = async () => {
-    const amount = toWei(option.price)
-    const publicClient = getPublicClient(config, { chainId })
-
-    const existing = await publicClient
-      .readContract({ address: option.token, ...allowanceCall(option, address, premiumAddress) })
-      .catch(() => 0n)
-
-    if (toWei(existing) >= amount) return
-
-    setIsApproving(true)
-    try {
-      const approvalHash = await writeContractAsync({
-        address: option.token,
-        chainId,
-        ...approveCall(option, premiumAddress, amount),
-      })
-
-      /* Waited for, unlike the purchase itself: the next transaction reverts unless this one
-         has landed, so there is nothing optimistic to be had here. */
-      await publicClient.waitForTransactionReceipt({ hash: approvalHash })
-    } finally {
-      setIsApproving(false)
-    }
-  }
-
   const handleSubmit = async (event) => {
     event.preventDefault()
+    if (step) return
 
     if (!address) {
       toast('Connect your wallet first', 'error')
       return
     }
-    if (!premiumAddress || !plan || !option) {
-      toast('Premium isn’t available on this network yet', 'error')
+    if (!plan || !chainId) {
+      toast('Premium isn’t on sale right now', 'error')
       return
     }
 
@@ -168,39 +140,48 @@ const PremiumCheckoutDialog = forwardRef(function PremiumCheckoutDialog(
       return
     }
 
-    if (!paysWithToken) {
-      writeContract({
-        abi: premiumAbi,
-        address: premiumAddress,
-        functionName: isGift ? 'subscribeFor' : 'subscribe',
-        args: isGift ? [trimmed, planId] : [planId],
-        value: toWei(option.price),
+    try {
+      setStep('Pricing…')
+      const quote = await postJson('/api/v1/premium/quote', {
+        buyer: normalizeAddress(address),
+        recipient: isGift ? normalizeAddress(trimmed) : undefined,
+        planId: plan.planId,
         chainId,
       })
-      return
-    }
+      if (!quote.ok) throw new Error(quote.error || 'Could not price premium')
+      const { orderId, to, amountWei, chainId: payChainId } = quote.data
 
-    try {
-      await ensureApproval()
-    } catch (approvalError) {
-      toast(approvalError.shortMessage || approvalError.message || 'Approval rejected', 'error')
-      return
-    }
+      setStep(`Send ${formatCoin(amountWei, quote.data.symbol, quote.data.decimals)} in your wallet…`)
+      if (walletChain?.id !== payChainId) await switchChain(config, { chainId: payChainId })
+      const txHash = await sendTransaction(config, { account: address, to, value: BigInt(amountWei), chainId: payChainId })
 
-    writeContract({
-      abi: premiumAbi,
-      address: premiumAddress,
-      functionName: isGift ? 'subscribeForWithToken' : 'subscribeWithToken',
-      args: isGift ? [trimmed, planId, option.token] : [planId, option.token],
-      chainId,
-    })
+      // Paid from here on: remember the order before anything else can fail
+      const order = { orderId, txHash }
+      writePending([...readPending(), order])
+
+      setStep('Confirming the payment…')
+      await waitForTransactionReceipt(config, { chainId: payChainId, hash: txHash })
+      const result = await confirmOrder(order)
+      if (result.retry) {
+        dialogRef.current?.close()
+        toast('Payment sent. Premium starts as soon as Hup sees it, at the latest on your next visit here.', 'info')
+        return
+      }
+      writePending(readPending().filter((entry) => entry.orderId !== orderId))
+      if (!result.ok) throw new Error(result.error || 'Could not confirm that payment')
+
+      dialogRef.current?.close()
+      toast(result.data.gifted ? 'Gifted. Their premium is live' : 'Premium is live', 'success')
+      onSubscribed?.()
+    } catch (error) {
+      const declined = /reject|denied|cancel/i.test(`${error?.shortMessage || ''} ${error?.message || ''}`)
+      toast(declined ? 'You declined in the wallet' : error.shortMessage || error.message || 'Payment failed', 'error')
+    } finally {
+      setStep(null)
+    }
   }
 
-  const priceLabel = option ? formatCoin(option.price, option.symbol, option.decimals) : null
-  /* Only the native coin has a market rate to convert. A stablecoin's price is already the
-     dollar figure, so printing "≈ $6.00" beside "6 USDC" would be noise. */
-  const priceUsd = option?.isNative ? formatUsd(planUsd(option.price, usdPerCoin, option.decimals)) : null
-  const isBusy = isPending || isApproving
+  const isBusy = Boolean(step)
 
   return (
     <NativeDialog
@@ -209,14 +190,14 @@ const PremiumCheckoutDialog = forwardRef(function PremiumCheckoutDialog(
       aria-label={isGift ? 'Gift premium' : 'Get premium'}
       style={networkColorStyle(chainInfo)}
       onCancel={(event) => {
-        // Esc must not close the dialog out from under a wallet prompt
+        // Esc must not close the dialog out from under a wallet prompt or a payment in flight
         if (isBusy) event.preventDefault()
       }}
     >
       <form className={styles.checkout__body} onSubmit={handleSubmit}>
         <header className={styles.checkout__header}>
           <h3>{isGift ? 'Gift Premium' : 'Get Premium'}</h3>
-          <button type="button" onClick={() => dialogRef.current?.close()} aria-label="Close" className={styles.checkout__close}>
+          <button type="button" onClick={() => dialogRef.current?.close()} aria-label="Close" className={styles.checkout__close} disabled={isBusy}>
             <XIcon size={18} />
           </button>
         </header>
@@ -225,42 +206,31 @@ const PremiumCheckoutDialog = forwardRef(function PremiumCheckoutDialog(
           <div>
             <dt>Plan</dt>
             <dd>
-              {PLAN_LABELS[planId].name}
+              {plan ? PLAN_LABELS[plan.planId]?.name : '—'}
               {plan && <span className={styles.checkout__muted}> · {durationLabel(plan.duration)}</span>}
             </dd>
           </div>
           <div>
             <dt>Price</dt>
             <dd>
-              <strong>{priceLabel ?? '—'}</strong>
-              {priceUsd && <span className={styles.checkout__muted}> · {priceUsd}</span>}
+              <strong>{plan ? formatUsd(plan.priceUsd) : '—'}</strong>
+              {estimate && <span className={styles.checkout__muted}> · {estimate}</span>}
             </dd>
           </div>
         </dl>
 
-        {options.length > 1 && (
-          <label className={styles.checkout__field}>
-            <span>Pay with</span>
-            <select value={option?.token ?? ''} onChange={(event) => setPayWith(event.target.value)} disabled={isBusy}>
-              {options.map((entry) => (
-                <option key={entry.token} value={entry.token}>
-                  {entry.symbol || (isNativeToken(entry.token) ? 'Native coin' : 'Token')} —{' '}
-                  {formatCoin(entry.price, entry.symbol, entry.decimals)}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-
-        {sellingChainIds.length > 1 && (
+        {paymentChainIds.length > 1 && (
           <label className={styles.checkout__field}>
             <span>Pay on</span>
             <select value={chainId ?? ''} onChange={(event) => onChainChange?.(Number(event.target.value))} disabled={isBusy}>
-              {sellingChainIds.map((id) => (
-                <option key={id} value={id}>
-                  {resolveChain(id)?.name ?? id}
-                </option>
-              ))}
+              {paymentChainIds.map((id) => {
+                const chain = resolveChain(id)
+                return (
+                  <option key={id} value={id}>
+                    {chain?.name ?? id} ({chain?.nativeCurrency?.symbol})
+                  </option>
+                )
+              })}
             </select>
           </label>
         )}
@@ -282,36 +252,14 @@ const PremiumCheckoutDialog = forwardRef(function PremiumCheckoutDialog(
           </label>
         )}
 
-        {isWrongChain && (
-          <div className={styles.checkout__chainWarning}>
-            <WarningIcon size={14} />
-            <span>Paying on {chainInfo?.name || 'this network'} needs your wallet on the same network.</span>
-            <button
-              type="button"
-              onClick={() => switchChain.mutate({ chainId })}
-              disabled={switchChain.isPending}
-              className={styles.checkout__switchChain}
-            >
-              Switch
-            </button>
-          </div>
-        )}
-
-        <button type="submit" className={styles.checkout__submit} disabled={isBusy || isWrongChain || !plan || !option}>
-          {isApproving
-            ? `Approving ${option?.symbol || 'the token'}…`
-            : isPending
-              ? 'Confirm in your wallet…'
-              : isGift
-                ? 'Send the gift'
-                : 'Pay and activate'}
+        <button type="submit" className={styles.checkout__submit} disabled={isBusy || !plan || !chainId}>
+          {step ?? (isGift ? `Pay in ${symbol} and gift` : `Pay in ${symbol} and activate`)}
         </button>
 
         <p className={styles.checkout__note}>
-          Paid from your connected wallet, not a session key.{' '}
-          {paysWithToken
-            ? `Paying in ${option.symbol || 'a token'} takes two transactions: one to let the contract take the payment, then the payment itself.`
-            : 'Overpayment is refunded by the contract in the same transaction.'}
+          One transfer of {symbol || 'the network’s coin'} from your connected wallet to Hup, priced in dollars at today’s rate. Hup
+          checks it onchain and adds the time as soon as it confirms.
+          {walletChain && chainId && walletChain.id !== chainId ? ` Your wallet will be asked to switch to ${chainInfo?.name}.` : ''}
         </p>
       </form>
     </NativeDialog>

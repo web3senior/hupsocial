@@ -1,12 +1,12 @@
 'use client'
 
-// The connected wallet's premium standing and the cross-chain price table, from
-// /api/v1/premium. One request serves both because the pricing page needs them together and
-// the perk gates need only the first — SWR dedupes the two callers onto one fetch.
+// The connected wallet's premium standing and the price list, from /api/v1/premium. One request
+// serves both because the pricing page needs them together and the perk gates need only the
+// first. SWR dedupes the two callers onto one fetch.
 
 import useSWR from 'swr'
 import { useActiveWallet } from '@/hooks/useActiveWallet'
-import { NATIVE_TOKEN, PLAN_MONTHLY, PLAN_YEARLY } from '@/lib/premium'
+import { PLAN_MONTHLY, PLAN_YEARLY } from '@/lib/premium'
 
 const ENDPOINT = '/api/v1/premium'
 
@@ -29,8 +29,8 @@ export function usePremium(addressOverride) {
 
   const { data, isLoading, mutate } = useSWR(['premium', address ?? 'anon'], () => fetchPremium(address), {
     revalidateOnFocus: false,
-    // A subscription changes on the minute scale at most, and only by the viewer's own hand —
-    // the checkout refreshes this directly rather than waiting for a poll.
+    // A subscription changes on the minute scale at most, and only by the viewer's own hand.
+    // The checkout refreshes this directly rather than waiting for a poll.
     refreshInterval: 0,
     keepPreviousData: true,
   })
@@ -41,17 +41,19 @@ export function usePremium(addressOverride) {
     /** False while loading, so a gate never flashes a perk the wallet has not paid for. */
     isPremium: Boolean(status?.premium),
     expiresAt: status?.expiresAt ?? null,
-    /** Premium given by a moderator, with no expiry — the panel says so instead of a date. */
+    /** Premium given by the Hup team, with no expiry. The panel says so instead of a date. */
     complimentary: Boolean(status?.complimentary),
     chains: status?.chains ?? [],
+    /** The dollar price list: `{ planId, duration, priceUsd, enabled }`. */
     plans: data?.plans ?? [],
-    /** Every token a plan can be paid in, with the symbol and decimals cidex read off it. */
-    tokens: data?.tokens ?? [],
+    /** Native coin USD price by network id, for every chain whose coin pays. */
     prices: data?.prices ?? {},
+    /** Network ids whose own coin pays for premium. */
+    paymentChainIds: data?.meta?.chains ?? [],
     purchases: data?.purchases ?? [],
     /** A current subscriber with a handle, for "get Premium like @…" copy. Null when none. */
     spotlight: data?.spotlight ?? null,
-    /** False when no chain in this build has a HupPremium deployed yet. */
+    /** False when this deployment has no treasury or nothing on sale. */
     live: Boolean(data?.live),
     isLoading,
     refresh: mutate,
@@ -59,48 +61,11 @@ export function usePremium(addressOverride) {
 }
 
 /**
- * The tokens one plan takes on one chain, native first. The native entry is synthesised rather
- * than stored: the contract keeps the native price on the Plan itself, so there is no token row
- * for it and never should be.
- * @param {object[]} tokens The flat token-price table.
- * @param {number|string} networkId
- * @param {number} planId
- * @param {object|null} plan The chain's plan row, for the native price.
- * @param {object|null} chain The resolved chain, for the native symbol.
- */
-export const paymentOptionsFor = (tokens, networkId, planId, plan, chain) => {
-  // A chain can sell in tokens only; the coin then never reaches the picker.
-  const native =
-    plan && plan.nativeOffered !== false
-      ? [
-        {
-          token: NATIVE_TOKEN,
-          price: plan.priceWei,
-          symbol: chain?.nativeCurrency?.symbol ?? '',
-          decimals: chain?.nativeCurrency?.decimals ?? 18,
-          standard: 0,
-          isNative: true,
-        },
-      ]
-    : []
-
-  const priced = (tokens ?? [])
-    .filter((entry) => String(entry.networkId) === String(networkId) && entry.planId === planId)
-    // A token whose decimals cidex could not read cannot be quoted, and quoting it wrong is
-    // worse than not offering it.
-    .filter((entry) => entry.decimals !== null && entry.decimals !== undefined)
-    .map((entry) => ({ ...entry, isNative: false }))
-
-  return [...native, ...priced]
-}
-
-/**
- * The monthly and yearly rows for one chain, out of the flat plan table.
+ * The monthly and yearly rows out of the price list, each null when it is not on sale.
  * @param {object[]} plans
- * @param {number|string} networkId
  */
-export const plansForChain = (plans, networkId) => {
-  const rows = (plans ?? []).filter((plan) => String(plan.networkId) === String(networkId) && plan.enabled)
+export const sellingPlans = (plans) => {
+  const rows = (plans ?? []).filter((plan) => plan.enabled)
 
   return {
     monthly: rows.find((plan) => plan.planId === PLAN_MONTHLY) ?? null,

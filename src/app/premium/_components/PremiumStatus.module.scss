@@ -43,29 +43,6 @@
     line-height: 1.5;
   }
 
-  &__chains {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-    list-style: none;
-    padding: 0;
-    margin: 0;
-  }
-
-  &__chain {
-    display: flex;
-    align-items: center;
-    gap: 0.3rem;
-    padding: 0.25rem 0.6rem;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    font-size: var(--font-size-12, 0.75rem);
-
-    img {
-      border-radius: 50%;
-    }
-  }
-
   &__history {
     display: flex;
     flex-direction: column;

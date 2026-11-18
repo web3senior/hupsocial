@@ -145,7 +145,7 @@ const SECTIONS = [
   { id: 'polls', label: 'Polls', icon: '📊', contractKey: 'polls' },
   { id: 'fund', label: 'Fundraise', icon: '🪙', contractKey: 'fund' },
   { id: 'tasks', label: 'Tasks', icon: '🧰', contractKey: 'tasks' },
-  { id: 'premium', label: 'Premium', icon: '⭐', contractKey: 'premium' },
+  { id: 'premium', label: 'Premium (legacy)', icon: '⭐', contractKey: 'premium' },
   // Stock trading fee and recipient, per chain, in HupStockRouter (its routers live in config/stocks, not CONTRACTS)
   { id: 'stocks', label: 'Stocks', icon: '📈', contractKey: null },
   // HupUpDown on LUKSO. Not keyed to CONTRACTS so it shows right after a deploy, before the
@@ -2722,6 +2722,11 @@ export default function Page() {
               <Link href="/admin/decorations" className={styles['admin-contracts__tool-link']}>
                 <span className={styles['admin-contracts__tool-name']}>✨ Avatar decorations</span>
                 <span className={styles['admin-contracts__tool-hint']}>Prices, profile-only and shop listing for every decoration, plus sales</span>
+              </Link>
+
+              <Link href="/admin/premium" className={styles['admin-contracts__tool-link']}>
+                <span className={styles['admin-contracts__tool-name']}>⭐ Hup Premium</span>
+                <span className={styles['admin-contracts__tool-hint']}>Dollar prices, credited time, complimentary premium and offchain payments</span>
               </Link>
 
               <Link href="/admin/radio" className={styles['admin-contracts__tool-link']}>

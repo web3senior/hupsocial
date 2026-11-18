@@ -11,24 +11,45 @@
  *
  * Premium is cross-chain on purpose. It is bought on one chain and held everywhere, so the
  * answer is the furthest expiry across every pinned deployment, not a per-chain fact.
+ *
+ * Premium is sold offchain now (lib/premiumShop.js): a coin transfer to the treasury on any Hup
+ * mainnet, written under the OFFCHAIN_DEPLOYMENT sentinel. The HupPremium contracts that sold it
+ * before stay pinned as legacy deployments, read-only, so the terms and comps already held there
+ * keep counting.
  */
 
 import pool from '@/lib/db'
+import { isEvmAddress, normalizeAddress } from '@/lib/address'
 import { CONTRACTS, appChains } from '@/config/contracts'
-import { PLAN_IDS, isNativeClosed } from '@/lib/premium'
+import { OFFCHAIN_DEPLOYMENT, PLAN_IDS } from '@/lib/premium'
 
-/** The (networkId, address) pairs this build sells premium on, lowercased to match the rows. */
-export const premiumDeployments = () =>
+/** The HupPremium contracts this build used to sell on. Nothing is sold there any more. */
+export const legacyPremiumDeployments = () =>
   appChains
     .map((chain) => ({ networkId: chain.id, address: CONTRACTS[`chain${chain.id}`]?.premium ?? '' }))
     .filter((entry) => typeof entry.address === 'string' && entry.address.startsWith('0x'))
     .map((entry) => ({ ...entry, address: entry.address.toLowerCase() }))
 
-/** Whether any chain in this build has a HupPremium to sell. */
-export const premiumIsLive = () => premiumDeployments().length > 0
+/** Every (networkId, address) pair whose rows count toward premium: the offchain sale plus the legacy contracts. */
+export const premiumDeployments = () => [OFFCHAIN_DEPLOYMENT, ...legacyPremiumDeployments()]
+
+/**
+ * The address premium payments go to, or null when the sale is not set up on this deployment.
+ * Falls back to the decoration treasury, the way Hup Radio does, so one wallet can take every sale.
+ */
+export const premiumTreasury = () => {
+  const address = normalizeAddress(process.env.PREMIUM_TREASURY_ADDRESS || process.env.DECORATIONS_TREASURY_ADDRESS || '')
+  return isEvmAddress(address) ? address : null
+}
+
+/** Whether premium can be bought on this deployment. */
+export const premiumIsLive = () => Boolean(premiumTreasury())
+
+/** The chains whose own coin pays for premium: every Hup mainnet, the rule lib/onchainPayment.js enforces. */
+export const premiumPaymentChains = () => appChains.filter((chain) => !chain.testnet)
 
 /** `(network_id = ? AND contract_address = ?) OR (...)` plus its params, or null when none. */
-const deploymentPin = (deployments) => {
+export const deploymentPin = (deployments) => {
   if (deployments.length === 0) return null
 
   return {
@@ -48,6 +69,8 @@ const toStatus = (rows) => {
   const nowSeconds = Math.floor(Date.now() / 1000)
   const chains = rows.map((row) => ({
     networkId: Number(row.network_id),
+    // The offchain sale's row, rather than a term bought from one chain's contract
+    offchain: Number(row.network_id) === OFFCHAIN_DEPLOYMENT.networkId,
     expiresAt: Number(row.expires_at),
     planId: Number(row.last_plan_id),
     complimentary: Boolean(row.complimentary),
@@ -202,74 +225,31 @@ export const readPremiumSpotlight = async (exclude) => {
 }
 
 /**
- * The price table across every chain premium is sold on, as cidex indexed it from the
- * contracts' own PlanUpdated logs. One query rather than one RPC call per chain.
- * @returns {Promise<object[]>}
+ * The offchain price list, in US dollars. A quote converts a price into the chosen chain's coin
+ * at the moment it is asked for, so this is the only price anyone sets.
+ * @param {object} [db] A pool or connection.
+ * @returns {Promise<{planId: number, duration: number, priceUsd: number, enabled: boolean}[]>}
  */
-export const readPlans = async () => {
-  const pin = deploymentPin(premiumDeployments())
-  if (!pin) return []
-
+export const readPlans = async (db = pool) => {
   try {
-    const [rows] = await pool.query(
-      `SELECT network_id, contract_address, plan_id, duration, price_wei, enabled
-         FROM premium_plans
-        WHERE ${pin.sql} AND plan_id IN (?)
-        ORDER BY network_id, plan_id`,
-      [...pin.params, PLAN_IDS],
+    const [rows] = await db.query(
+      `SELECT plan_id, duration, price_usd, enabled
+         FROM premium_offchain_plans
+        WHERE plan_id IN (?)
+        ORDER BY plan_id`,
+      [PLAN_IDS],
     )
 
     return rows.map((row) => ({
-      networkId: Number(row.network_id),
-      contractAddress: row.contract_address,
       planId: Number(row.plan_id),
       duration: Number(row.duration),
-      priceWei: String(row.price_wei),
+      priceUsd: Number(row.price_usd),
       enabled: Boolean(row.enabled),
-      /* Whether the coin is a way to pay on this chain. Off by config
-         (premiumNativeDisabled) or by the onchain sentinel — either alone is enough. */
-      nativeOffered: !CONTRACTS[`chain${row.network_id}`]?.premiumNativeDisabled && !isNativeClosed(row.price_wei),
     }))
   } catch (error) {
+    /* A database that has not run 20261118-premium-offchain.sql has no price list, and an empty
+       one reads as "nothing to buy" rather than a 500 on the pricing page. */
     console.warn('[premium] plan read failed:', error.message)
-    return []
-  }
-}
-
-/**
- * Every token a plan can be paid in, across the chains premium is sold on, as cidex indexed it
- * from the contracts' own TokenPriceUpdated logs. `symbol` and `decimals` ride along because
- * cidex read them off each token once — a client must never guess a token's scale, since being
- * wrong by six decimals is the difference between $6 and $6,000,000.
- * @returns {Promise<object[]>}
- */
-export const readTokenPrices = async () => {
-  const pin = deploymentPin(premiumDeployments())
-  if (!pin) return []
-
-  try {
-    const [rows] = await pool.query(
-      `SELECT network_id, contract_address, plan_id, token, price, enabled, standard, symbol, decimals
-         FROM premium_token_prices
-        WHERE ${pin.sql} AND plan_id IN (?) AND enabled = 1
-        ORDER BY network_id, plan_id, token`,
-      [...pin.params, PLAN_IDS],
-    )
-
-    return rows.map((row) => ({
-      networkId: Number(row.network_id),
-      planId: Number(row.plan_id),
-      token: row.token,
-      price: String(row.price),
-      standard: Number(row.standard),
-      symbol: row.symbol ?? null,
-      /* Null rather than a guessed 18: a caller that cannot scale the amount must say so
-         rather than print a figure that is wrong by orders of magnitude. */
-      decimals: row.decimals === null || row.decimals === undefined ? null : Number(row.decimals),
-    }))
-  } catch (error) {
-    /* A database that has not run add-premium-tokens.sql simply sells no tokens yet. */
-    console.warn('[premium] token price read failed:', error.message)
     return []
   }
 }
