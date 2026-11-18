@@ -8,7 +8,7 @@ import { formatEther, isAddress, parseEther, toHex, zeroAddress, zeroHash } from
 import { useConnection, usePublicClient, useReadContract, useReadContracts, useWaitForTransactionReceipt, useWriteContract } from 'wagmi'
 import { CONTRACTS } from '@/config/wagmi'
 import { appChains } from '@/config/contracts'
-import { isSessionActive, writeWithBurnerSession } from '@/lib/burnerSession'
+import { canSessionPayGas, isSessionActive, isSessionUnusableError, writeWithBurnerSession } from '@/lib/burnerSession'
 import { describeWalletError } from '@/lib/walletErrors'
 import { isUniversalProfile } from '@/lib/lsp3'
 import { ERC725Y_SET_DATA_BATCH_ABI, encodeIssuedAssetAppend, issuedAssetInterfaceId, readIssuedAssetListing } from '@/lib/lsp12'
@@ -318,6 +318,25 @@ export default function DropManagePanel({ chainId, dropId, drop, collection, onC
 
   if (!isCreator) return null
 
+  /**
+   * Sends one drops-engine write through the session key when it can pay gas on this chain.
+   * Resolves false when the connected wallet has to sign instead: no session, an empty burner
+   * balance here, or a key this tab cannot sign with. Reverts still throw — they may be onchain.
+   */
+  const trySessionWrite = async (functionName, args) => {
+    const session = await isSessionActive({ userAddress: address, publicClient }).catch(() => ({ active: false }))
+    if (!session.active || !(await canSessionPayGas(publicClient))) return false
+
+    try {
+      await writeWithBurnerSession({ chain: chainInfo, contractAddress: dropsAddress, abi: dropsAbi, functionName, args })
+      return true
+    } catch (err) {
+      if (!isSessionUnusableError(err)) throw err
+      console.warn(`Session key could not send ${functionName}, using the wallet:`, err.message)
+      return false
+    }
+  }
+
   /** Sets the collection's ERC2981 royalty; 0% clears it. */
   const handleSetRoyalty = () => {
     const percent = Number(royaltyBpsDraft)
@@ -371,32 +390,27 @@ export default function DropManagePanel({ chainId, dropId, drop, collection, onC
     }
 
     const args = [BigInt(dropId), BigInt(phaseIndex), paused]
-    const session = await isSessionActive({ userAddress: address, publicClient }).catch(() => ({ active: false }))
-
     setPhaseBusy(phaseIndex)
 
-    if (session.active) {
-      try {
-        const tx = await writeWithBurnerSession({
-          chain: chainInfo,
-          contractAddress: dropsAddress,
-          abi: dropsAbi,
-          functionName: 'setPhasePaused',
-          args,
-        })
-        await tx.wait().catch(() => null)
+    try {
+      if (await trySessionWrite('setPhasePaused', args)) {
         toast(paused ? 'Phase paused' : 'Phase started', 'success')
         refetchPhases()
-      } catch (err) {
-        toast(err.message || 'Transaction rejected or encountered an error.', 'error')
-      } finally {
         setPhaseBusy(null)
+        return
       }
+    } catch (err) {
+      toast(describeWalletError(err, { fallback: 'Transaction rejected or encountered an error.' }), 'error')
+      setPhaseBusy(null)
       return
     }
 
     pendingActionRef.current = 'phase'
-    writeContract({ abi: dropsAbi, address: dropsAddress, functionName: 'setPhasePaused', args, chainId })
+    writeContract(
+      { abi: dropsAbi, address: dropsAddress, functionName: 'setPhasePaused', args, chainId },
+      // A rejected wallet prompt never confirms, so the row would stay busy without this
+      { onError: () => setPhaseBusy(null) },
+    )
   }
 
   /** Adds or removes allowlist addresses onchain, in ALLOWLIST_BATCH_SIZE chunks. */
@@ -408,7 +422,6 @@ export default function DropManagePanel({ chainId, dropId, drop, collection, onC
     if (addresses.length === 0) return
 
     setIsSavingAllowlist(true)
-    const session = await isSessionActive({ userAddress: address, publicClient }).catch(() => ({ active: false }))
 
     try {
       const chunks = []
@@ -419,16 +432,7 @@ export default function DropManagePanel({ chainId, dropId, drop, collection, onC
         const functionName = single ? 'setAllowlisted' : 'setAllowlistedBatch'
         const args = single ? [BigInt(dropId), chunk[0], allowed] : [BigInt(dropId), chunk, allowed]
 
-        if (session.active) {
-          const tx = await writeWithBurnerSession({
-            chain: chainInfo,
-            contractAddress: dropsAddress,
-            abi: dropsAbi,
-            functionName,
-            args,
-          })
-          await tx.wait().catch(() => null)
-        } else {
+        if (!(await trySessionWrite(functionName, args))) {
           await writeAllowlistAsync({ abi: dropsAbi, address: dropsAddress, functionName, args, chainId })
         }
       }
@@ -527,14 +531,10 @@ export default function DropManagePanel({ chainId, dropId, drop, collection, onC
     }
 
     setIsAddingPhase(true)
-    const session = await isSessionActive({ userAddress: address, publicClient }).catch(() => ({ active: false }))
 
     try {
       const args = [BigInt(dropId), phaseInput]
-      if (session.active) {
-        const tx = await writeWithBurnerSession({ chain: chainInfo, contractAddress: dropsAddress, abi: dropsAbi, functionName: 'addPhase', args })
-        await tx.wait().catch(() => null)
-      } else {
+      if (!(await trySessionWrite('addPhase', args))) {
         await writeAllowlistAsync({ abi: dropsAbi, address: dropsAddress, functionName: 'addPhase', args, chainId })
       }
       toast('Phase added — it joins the schedule at the end', 'success')
@@ -557,30 +557,22 @@ export default function DropManagePanel({ chainId, dropId, drop, collection, onC
       return
     }
 
-    const session = await isSessionActive({ userAddress: address, publicClient }).catch(() => ({ active: false }))
-
-    if (session.active) {
-      setIsClosing(true)
-      try {
-        const tx = await writeWithBurnerSession({
-          chain: chainInfo,
-          contractAddress: dropsAddress,
-          abi: dropsAbi,
-          functionName: 'closeDrop',
-          args: [BigInt(dropId)],
-        })
-        await tx.wait().catch(() => null)
+    setIsClosing(true)
+    try {
+      if (await trySessionWrite('closeDrop', [BigInt(dropId)])) {
         toast('Drop closed — minting has ended for good', 'success')
         setConfirmClose(false)
         onClosed?.()
-      } catch (err) {
-        toast(err.message || 'Transaction rejected or encountered an error.', 'error')
-      } finally {
-        setIsClosing(false)
+        return
       }
+    } catch (err) {
+      toast(describeWalletError(err, { fallback: 'Transaction rejected or encountered an error.' }), 'error')
       return
+    } finally {
+      setIsClosing(false)
     }
 
+    // The session key could not pay here, so the connected wallet signs it
     pendingActionRef.current = 'close'
     writeContract({
       abi: dropsAbi,
