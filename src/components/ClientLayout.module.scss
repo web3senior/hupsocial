@@ -37,6 +37,11 @@
   }
   @media (min-width: 768px) {
     display: grid;
+    // Fallback first: browsers without subgrid (Chrome < 117, Safari < 16) drop the next
+    // line, and an empty template left the xlarge NFT card auto-sizing to its max-content
+    // and shoved off the right edge. main spans the single feed track, so one column is
+    // exactly what the subgrid resolves to.
+    grid-template-columns: minmax(0, 1fr);
     grid-template-columns: subgrid;
     grid-column: feed-start / feed-end;
     grid-row: 1;
