@@ -14,7 +14,8 @@
  */
 
 import { getAddress, isAddress, isAddressEqual } from 'viem'
-import { BSTOCKS, BSTOCKS_BEACON, STOCK_ISSUERS, ETF_TICKERS, issuerFor, themesOfTicker } from '@/config/stocks'
+import { BSTOCKS, BSTOCKS_BEACON, ONDO_BEACON, STOCK_ISSUERS, ETF_TICKERS, issuerFor, themesOfTicker } from '@/config/stocks'
+import ONDO_STOCKS from '@/config/ondoStocks.json'
 import { getServerPublicClient } from '@/lib/serverPublicClient'
 import { fetchUsdPrices, priceKeyFor } from '@/lib/prices'
 
@@ -149,24 +150,29 @@ const readRobinhood = async () => {
     }))
 }
 
-// EIP-1967's beacon slot: every genuine bStock is a beacon proxy whose slot holds BSTOCKS_BEACON
+// EIP-1967's beacon slot: every genuine bStock and Ondo stock is a beacon proxy whose slot holds
+// its issuer's beacon
 const BEACON_SLOT = '0xa3f0ad74e5423aebfd80d3ef4346578335a9a72aeaee59ff6cb3582b35133d50'
 
 /**
- * Binance's bStocks: the curated list, each token kept only if its beacon slot still points at
- * Binance's beacon. A token that fails (or can't be read) is dropped, never trusted on its name.
+ * The tokens of a curated list whose beacon slot still points at the issuer's beacon. A token
+ * that fails (or can't be read) is dropped, never trusted on its name. The server client batches
+ * the reads into a few JSON-RPC requests.
  */
+const withGenuineBeacon = async (issuer, tokens, beacon) => {
+  const client = getServerPublicClient(issuer.chainId)
+  if (!client) throw new Error(`No ${issuer.chainName} RPC`)
+  const slots = await Promise.all(tokens.map((token) => client.getStorageAt({ address: getAddress(token.address), slot: BEACON_SLOT }).catch(() => null)))
+  const genuine = tokens.filter((token, index) => slots[index] && isAddressEqual(`0x${slots[index].slice(-40)}`, beacon))
+  // Every read failing means the RPC is down, not that every token turned fake
+  if (!genuine.length) throw new Error(`${issuer.label} beacon check failed for every token`)
+  return genuine
+}
+
+/** Binance's bStocks: the curated list, beacon-checked. */
 const readBinance = async () => {
   const issuer = STOCK_ISSUERS.binance
-  const client = getServerPublicClient(issuer.chainId)
-  if (!client) throw new Error('No BNB Chain RPC')
-  const [icons, slots] = await Promise.all([
-    coinbaseIcons(),
-    Promise.all(BSTOCKS.map((token) => client.getStorageAt({ address: getAddress(token.address), slot: BEACON_SLOT }).catch(() => null))),
-  ])
-  const genuine = BSTOCKS.filter((token, index) => slots[index] && isAddressEqual(`0x${slots[index].slice(-40)}`, BSTOCKS_BEACON))
-  // Every read failing means the RPC is down, not that every bStock turned fake
-  if (!genuine.length) throw new Error('bStocks beacon check failed for every token')
+  const [icons, genuine] = await Promise.all([coinbaseIcons(), withGenuineBeacon(issuer, BSTOCKS, BSTOCKS_BEACON)])
 
   return genuine.map((token) => ({
     issuer: issuer.key,
@@ -186,7 +192,30 @@ const readBinance = async () => {
   }))
 }
 
-const READERS = { coinbase: readCoinbase, robinhood: readRobinhood, binance: readBinance }
+/** Ondo's stocks on Ethereum: config/ondoStocks.json, beacon-checked. */
+const readOndo = async () => {
+  const issuer = STOCK_ISSUERS.ondo
+  const [icons, genuine] = await Promise.all([coinbaseIcons(), withGenuineBeacon(issuer, ONDO_STOCKS, ONDO_BEACON)])
+
+  return genuine.map((token) => ({
+    issuer: issuer.key,
+    chainId: issuer.chainId,
+    address: getAddress(token.address),
+    symbol: token.symbol,
+    ticker: issuer.tickerOf(token.symbol),
+    name: token.name,
+    decimals: token.decimals,
+    multiplier: 1,
+    logo: icons.get(issuer.tickerOf(token.symbol)) || null,
+    isin: null,
+    about: '',
+    referencePrice: null,
+    referencePriceAt: null,
+    prospectus: 'https://ondo.finance',
+  }))
+}
+
+const READERS = { coinbase: readCoinbase, robinhood: readRobinhood, binance: readBinance, ondo: readOndo }
 
 /** Market prices for a list of stocks, keyed by address. */
 const priceStocks = async (stocks) => {
@@ -201,7 +230,7 @@ const priceStocks = async (stocks) => {
 
 /**
  * The tradable universe of one issuer, cached for ten minutes per process.
- * @param {'coinbase'|'robinhood'|'binance'} issuerKey
+ * @param {'coinbase'|'robinhood'|'binance'|'ondo'} issuerKey
  * @returns {Promise<object[]>} Stocks sorted by ticker, each with `price` (USD per token) and `themes`.
  * @throws When the issuer's API is down and nothing is cached.
  */

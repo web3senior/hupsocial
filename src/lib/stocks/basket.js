@@ -36,7 +36,7 @@ const tickerList = (value) =>
  */
 export const normalizeBrief = (input = {}) => {
   const issuer = ISSUER_KEYS.includes(input.issuer) ? input.issuer : null
-  if (!issuer) return { brief: null, error: 'Choose an issuer: Coinbase, Robinhood or Binance' }
+  if (!issuer) return { brief: null, error: 'Choose an issuer: Coinbase, Robinhood, Binance or Ondo' }
 
   const themes = [...new Set((Array.isArray(input.themes) ? input.themes : []).filter((id) => THEME_IDS.includes(id)))].slice(0, 6)
   const interests = String(input.interests ?? '').replace(/\s+/g, ' ').trim().slice(0, BASKET_LIMITS.maxBriefChars)

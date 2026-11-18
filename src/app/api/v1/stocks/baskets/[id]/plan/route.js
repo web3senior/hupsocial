@@ -5,7 +5,7 @@
  */
 
 import { parseUnits } from 'viem'
-import { BASKET_LIMITS, issuerFor } from '@/config/stocks'
+import { issuerFor, minLegUsdOf } from '@/config/stocks'
 import { minFundingUsd, planTrades } from '@/lib/stocks/basket'
 import { readHoldings } from '@/lib/stocks/holdings'
 import { fail, failFrom, ok, ownedBasket } from '@/lib/stocks/http'
@@ -28,8 +28,9 @@ export async function GET(request, { params }) {
 
   try {
     const issuer = issuerFor(basket.issuer)
+    const minLegUsd = minLegUsdOf(basket.issuer)
     const position = await readHoldings(basket)
-    const plan = planTrades({ targets: basket.targets.weights, holdings: position.holdings.filter((holding) => holding.tradable), cashUsd: position.cashUsd })
+    const plan = planTrades({ targets: basket.targets.weights, holdings: position.holdings.filter((holding) => holding.tradable), cashUsd: position.cashUsd, minLegUsd })
     const byAddress = new Map(position.holdings.map((holding) => [holding.address, holding]))
 
     const sells = plan.sells
@@ -54,13 +55,13 @@ export async function GET(request, { params }) {
     if (position.walletCashUsd !== null && position.walletCashUsd + 0.01 < basket.cashUsd) {
       warnings.push(`Your wallet holds less ${issuer.cash.symbol} than this basket's cash reserve, so buys are planned from what is there.`)
     }
-    const minimum = minFundingUsd(basket.targets)
+    const minimum = minFundingUsd(basket.targets, minLegUsd)
     if (!sells.length && !buys.length) {
       // Two different reasons for an empty plan, and they need different answers
       warnings.push(
         plan.totalUsd < minimum
-          ? `This basket holds $${plan.totalUsd.toFixed(2)}, too little to split: the smallest holding would be under $${BASKET_LIMITS.minLegUsd}. Add funds to reach at least $${minimum}.`
-          : 'Nothing to trade: every holding is within a couple of dollars of its target.',
+          ? `This basket holds $${plan.totalUsd.toFixed(2)}, too little to split: the smallest holding would be under $${minLegUsd}. Add funds to reach at least $${minimum}.`
+          : `Nothing to trade: every holding is within $${minLegUsd} of its target.`,
       )
     }
 

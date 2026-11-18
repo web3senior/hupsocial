@@ -5,7 +5,8 @@
  *
  * Each issuer lives on one chain and trades against one stablecoin there, which a basket keeps as
  * its cash reserve: Coinbase's stocks on Base against USDC (their deep pools are Aerodrome USDC
- * pairs), Robinhood's on Robinhood Chain against USDG, Binance's bStocks on BNB Chain against USDT.
+ * pairs), Robinhood's on Robinhood Chain against USDG, Binance's bStocks on BNB Chain against USDT, Ondo's
+ * on Ethereum against USDC.
  * Holding and trading them is permissionless; only minting and redeeming need the issuer's KYC.
  *
  * Themes are keyed by the underlying ticker (NVDA, not NVDAc), so one tag serves every issuer.
@@ -69,7 +70,33 @@ export const STOCK_ISSUERS = {
     tickerOf: (symbol) => String(symbol || '').replace(/B$/, ''),
     restricted: 'Binance bStocks are not offered to U.S. persons or in restricted jurisdictions; see the issuer prospectus for eligibility.',
   },
+  ondo: {
+    key: 'ondo',
+    label: 'Ondo',
+    chainId: 1,
+    chainName: 'Ethereum',
+    // Ondo has no keyless list API: the ONDO_STOCKS file below, each checked onchain on load
+    apiBase: null,
+    cash: { address: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', symbol: 'USDC', decimals: 6 },
+    // No HupStockRouter on Ethereum: liquidity is Uniswap v4 plus market makers that mint and redeem
+    // with Ondo, which only aggregators reach, so every trade routes through KyberSwap
+    router: null,
+    kyberChain: 'ethereum',
+    // Mainnet gas runs about a dollar or two a swap: a smaller leg would mostly pay for gas
+    minLegUsd: 25,
+    // Ondo tickers carry a trailing "on" (NVDAon): the underlying is the rest
+    tickerOf: (symbol) => String(symbol || '').replace(/on$/, ''),
+    restricted: 'Ondo tokenized stocks are not offered to U.S. persons or in restricted jurisdictions; see Ondo\'s terms for eligibility.',
+  },
 }
+
+/**
+ * Every genuine Ondo stock on Ethereum is a beacon proxy pointing here, which lookalikes aren't.
+ * The list itself is config/ondoStocks.json (scripts/ondo-stocks.mjs rebuilds it), kept out of
+ * this module so the browser bundles that import the issuers don't carry 450 rows;
+ * lib/stocks/universe.js re-checks the beacon on every load and drops any token that fails.
+ */
+export const ONDO_BEACON = '0x985462c9aa4d6c3ad59ae6e1e9c0c11347ed1598'
 
 /**
  * Binance's bStocks on BNB Chain, from its launch list, each address checked onchain 2026-11-16:
@@ -102,6 +129,9 @@ export const ISSUER_KEYS = Object.keys(STOCK_ISSUERS)
 export const issuerFor = (key) => STOCK_ISSUERS[key] ?? null
 
 export const issuerByChain = (chainId) => Object.values(STOCK_ISSUERS).find((issuer) => issuer.chainId === Number(chainId)) ?? null
+
+/** The smallest trade worth making on an issuer's chain: its own floor where gas is dear, else the shared one. */
+export const minLegUsdOf = (key) => STOCK_ISSUERS[key]?.minLegUsd ?? BASKET_LIMITS.minLegUsd
 
 // Limits a brief may set. Code enforces them after the model answers, never the model alone.
 export const BASKET_LIMITS = {

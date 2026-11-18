@@ -194,7 +194,7 @@ export const quoteSwap = async ({ chainId, fromToken, toToken, fromAmount, fromA
   const best = [direct, kyber].filter(Boolean).sort((a, b) => (BigInt(b.toAmount) > BigInt(a.toAmount) ? 1 : -1))[0]
   if (!best) throw new Error('No route for this trade right now. Try a smaller amount, or again in a minute.')
 
-  // Hup's fee is always in the stablecoin (6 decimals on both issuers), so it reads as dollars
+  // Hup's fee is always in the stablecoin (USDT on BNB Chain has 18 decimals, the rest 6), so it reads as dollars
   const feeUsd = best.hupFee ? Number(best.hupFee) / 10 ** issuer.cash.decimals : 0
   const fees = feeUsd > 0 ? [{ name: `Hup fee (${fee.bps / 100}%)`, usd: feeUsd }] : []
   // What it was built for, so a reviewed quote is only ever sent by the wallet and amount it names

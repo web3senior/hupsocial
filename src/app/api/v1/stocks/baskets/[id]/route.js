@@ -8,7 +8,7 @@
  */
 
 import { getAddress } from 'viem'
-import { BASKET_LIMITS, REBALANCE_CADENCES } from '@/config/stocks'
+import { BASKET_LIMITS, REBALANCE_CADENCES, minLegUsdOf } from '@/config/stocks'
 import { minFundingUsd } from '@/lib/stocks/basket'
 import { activateBasket, archiveBasket, getBasket, listTrades, publicBasket, updateBasketSettings } from '@/lib/stocks/baskets'
 import { readHoldings } from '@/lib/stocks/holdings'
@@ -46,9 +46,10 @@ export async function PATCH(request, { params }) {
   try {
     if (body.action === 'activate') {
       const amountUsd = Number(body.amountUsd)
-      const minimum = minFundingUsd(basket.targets)
+      const minLegUsd = minLegUsdOf(basket.issuer)
+      const minimum = minFundingUsd(basket.targets, minLegUsd)
       if (!Number.isFinite(amountUsd) || amountUsd < minimum) {
-        return fail(`Put in at least $${minimum}, so the smallest holding still comes to a $${BASKET_LIMITS.minLegUsd} trade`)
+        return fail(`Put in at least $${minimum}, so the smallest holding still comes to a $${minLegUsd} trade`)
       }
       const activated = await activateBasket(basket, Math.round(amountUsd * 100) / 100)
       return ok({ basket: activated })

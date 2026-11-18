@@ -24,7 +24,7 @@ import EmptyState from '@/components/ui/EmptyState'
 import OptionPicker from '@/components/ui/OptionPicker'
 import NativeDialog from '@/components/ui/NativeDialog'
 import NewPost from '@/components/NewPost'
-import { BASKET_LIMITS, STOCK_ISSUERS, themeFor } from '@/config/stocks'
+import { STOCK_ISSUERS, minLegUsdOf, themeFor } from '@/config/stocks'
 import { useStockFee } from '@/hooks/stocks/useStockFee'
 import { bpsLabel, minFundingUsd } from '@/lib/stocks/basket'
 import { stocksRequest, useStocksSession } from '@/hooks/stocks/useStocksSession'
@@ -287,7 +287,8 @@ function ResearchCard({ research }) {
 function FundPanel({ basket, issuer, wallet, request, onFunded, cashUsd = 0 }) {
   const fee = useStockFee(issuer.chainId)
   const topUp = basket.status === 'active'
-  const minimum = minFundingUsd(basket.targets)
+  const minLegUsd = minLegUsdOf(basket.issuer)
+  const minimum = minFundingUsd(basket.targets, minLegUsd)
   const [amount, setAmount] = useState(basket.brief.amountUsd ? String(basket.brief.amountUsd) : '')
   const [eligible, setEligible] = useState(topUp)
   const [busy, setBusy] = useState(false)
@@ -350,8 +351,8 @@ function FundPanel({ basket, issuer, wallet, request, onFunded, cashUsd = 0 }) {
             : topUp
               ? `${usd.format(free)} ${issuer.cash.symbol} in your wallet on ${issuer.chainName} isn't in this basket yet.`
               : `You have ${usd.format(held)} ${issuer.cash.symbol} on ${issuer.chainName}.`}
-          {cantAfford && ` Get ${issuer.cash.symbol} on ${issuer.chainName} first: this basket needs ${usd.format(minimum)} so its smallest holding is a ${usd.format(BASKET_LIMITS.minLegUsd)} trade.`}
-          {tooLittle && !cantAfford && ` Below ${usd.format(minimum)} the smallest holding would be under a ${usd.format(BASKET_LIMITS.minLegUsd)} trade.`}
+          {cantAfford && ` Get ${issuer.cash.symbol} on ${issuer.chainName} first: this basket needs ${usd.format(minimum)} so its smallest holding is a ${usd.format(minLegUsd)} trade.`}
+          {tooLittle && !cantAfford && ` Below ${usd.format(minimum)} the smallest holding would be under a ${usd.format(minLegUsd)} trade.`}
           {!topUp && ` ${bpsLabel(basket.targets.cashBps)} stays as cash.`}
           {fee.bps > 0 ? ` Hup charges ${fee.bps / 100}% per trade, shown before you sign.` : ''}
         </small>
