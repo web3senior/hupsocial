@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import clsx from 'clsx'
-import { ArrowsOutSimpleIcon, PowerIcon, SkipBackIcon, SkipForwardIcon } from '@phosphor-icons/react'
+import { ArrowsOutSimpleIcon, CornersInIcon, CornersOutIcon, PowerIcon, SkipBackIcon, SkipForwardIcon } from '@phosphor-icons/react'
 import { RADIO_FREQ_MAX, RADIO_FREQ_MIN, RADIO_FREQ_STEP } from '@/config/radio'
 import { freqLabel } from '@/lib/radio/shared'
 import { useRadioDial } from '@/hooks/useRadio'
@@ -36,7 +36,7 @@ const SIGNAL_STRENGTH = { off: 0, tuning: 1, static: 0, offair: 2, locked: 4 }
  *
  * Always on the desktop column, like "+"; on phones, where "+" is hidden, only while playing.
  */
-function DockedRadio() {
+function DockedRadio({ pathname }) {
   const { dial } = useRadioDial(null)
   const freq = useRadioStore((state) => state.freq)
   const powered = useRadioStore((state) => state.powered)
@@ -47,6 +47,8 @@ function DockedRadio() {
   const togglePower = useRadioStore((state) => state.togglePower)
   const position = useRadioStore((state) => state.dockPosition)
   const setPosition = useRadioStore((state) => state.setDockPosition)
+  const mini = useRadioStore((state) => state.dockStyle === 'mini')
+  const setDockStyle = useRadioStore((state) => state.setDockStyle)
 
   const dockRef = useRef(null)
   const probeRef = useRef(null)
@@ -114,7 +116,8 @@ function DockedRadio() {
     const controls = document.querySelector('[data-header-controls]')
     const rect = controls?.getBoundingClientRect()
     if (!dock || !rect?.width) return null
-    return clamp(rect.right - dock.offsetWidth, rect.bottom + HEADER_GAP)
+    const clearance = document.querySelector('[data-radio-clearance]')?.getBoundingClientRect().bottom ?? 0
+    return clamp(rect.right - dock.offsetWidth, Math.max(rect.bottom, clearance) + HEADER_GAP)
   }, [clamp])
 
   /** Where a saved spot lands in this window, kept on screen. Older x/y saves still read. */
@@ -138,7 +141,7 @@ function DockedRadio() {
   useLayoutEffect(() => {
     const spot = resolve(position)
     if (spot) place(spot)
-  }, [position, resolve, place])
+  }, [pathname, position, resolve, place])
 
   // …and again whenever the window or the radio changes size. Only laid out, never re-saved: the
   // anchor is the listener's intent, so shrinking the window and growing it back returns the radio
@@ -154,12 +157,14 @@ function DockedRadio() {
     // The header's buttons change width as the balance and wallet load, which moves the top-right spot
     const controls = document.querySelector('[data-header-controls]')
     if (controls) observer.observe(controls)
+    const clearance = document.querySelector('[data-radio-clearance]')
+    if (clearance) observer.observe(clearance)
     window.addEventListener('resize', refit)
     return () => {
       observer.disconnect()
       window.removeEventListener('resize', refit)
     }
-  }, [position, resolve, place])
+  }, [pathname, position, resolve, place])
 
   const cornerPosition = (corner) => {
     const far = clamp(Infinity, Infinity)
@@ -236,6 +241,14 @@ function DockedRadio() {
     setPosition(anchor(next))
   }
 
+  // --- Style ---
+
+  /** Full tabletop set ⇄ mini row. The ResizeObserver above keeps it anchored where it was left. */
+  const toggleStyle = () => {
+    setDockStyle(mini ? 'full' : 'mini')
+    announce(mini ? 'Radio set to full size' : 'Radio set to mini')
+  }
+
   // --- Tuning ---
 
   const seek = (direction) => {
@@ -247,7 +260,7 @@ function DockedRadio() {
     <>
       <section
         ref={dockRef}
-        className={clsx(styles.dock, position && styles['dock--placed'], dragging && styles['dock--dragging'], !powered && styles['dock--idle'], powered && styles['dock--on'])}
+        className={clsx(styles.dock, position && styles['dock--placed'], mini && styles['dock--mini'], dragging && styles['dock--dragging'], !powered && styles['dock--idle'], powered && styles['dock--on'])}
         aria-label="Hup Radio"
       >
         <span className={styles.dock__antenna} aria-hidden="true" />
@@ -301,8 +314,17 @@ function DockedRadio() {
               >
                 <PowerIcon size={15} weight="bold" />
               </button>
-              <button type="button" className={styles.dock__key} onClick={() => seek(1)} aria-label="Next station">
+              <button type="button" className={clsx(styles.dock__key, styles['dock__key--next'])} onClick={() => seek(1)} aria-label="Next station">
                 <SkipForwardIcon size={14} weight="fill" />
+              </button>
+              <button
+                type="button"
+                className={clsx(styles.dock__key, styles['dock__key--style'])}
+                onClick={toggleStyle}
+                aria-label={mini ? 'Full size radio' : 'Mini radio'}
+                title={mini ? 'Full size' : 'Mini'}
+              >
+                {mini ? <CornersOutIcon size={13} weight="bold" /> : <CornersInIcon size={13} weight="bold" />}
               </button>
               <Link href="/radio" className={clsx(styles.dock__key, styles['dock__key--open'])} aria-label="Open Hup Radio">
                 <ArrowsOutSimpleIcon size={13} weight="bold" />
@@ -331,5 +353,5 @@ function DockedRadio() {
 export default function RadioDock() {
   const pathname = usePathname()
   if (pathname === '/radio' || pathname?.startsWith('/radio/')) return null
-  return <DockedRadio />
+  return <DockedRadio pathname={pathname} />
 }

@@ -316,9 +316,10 @@
     }
   }
 
+  // 26px so five keys (prev, power, next, mini, open) fit the 144px panel
   &__key {
-    width: 28px;
-    height: 28px;
+    width: 26px;
+    height: 26px;
     border: 0;
     border-radius: 50%;
     background: transparent;
@@ -473,6 +474,97 @@
       width: 30px;
       height: 30px;
     }
+  }
+
+  // --- Mini: one small row, chosen by the listener ---
+  // Grille (still the drag handle), the frequency and signal on a short glass, the power knob and
+  // the key back to full size. Written after the phone strip so its two-class selectors win there.
+  &--mini {
+    width: auto;
+    padding: 10px 0 0;
+  }
+
+  &--mini &__handle,
+  &--mini &__feet,
+  &--mini &__art,
+  &--mini &__band,
+  &--mini &__title,
+  &--mini &__station,
+  &--mini &__key--prev,
+  &--mini &__key--next,
+  &--mini &__key--open {
+    display: none;
+  }
+
+  &--mini &__antenna {
+    right: 12px;
+    bottom: calc(100% - 12px);
+    height: 22px;
+  }
+
+  &--mini &__body {
+    grid-template-columns: 30px auto;
+    gap: 6px;
+    align-items: center;
+    height: 44px;
+    padding: 6px;
+    border-radius: 12px;
+  }
+
+  &--mini &__grille {
+    height: 32px;
+    border-radius: 8px;
+    background:
+      radial-gradient(circle, #0d0c0b 1.1px, transparent 1.4px) 0 0 / 5px 5px,
+      radial-gradient(circle at 35% 30%, #4a443e, #26221f);
+  }
+
+  &--mini &__panel {
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+  }
+
+  &--mini &__screen {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    height: 32px;
+    padding: 0 7px 3px;
+
+    &::before {
+      height: 3px;
+    }
+
+    &::after {
+      height: 5px;
+    }
+  }
+
+  &--mini &__freq {
+    font-size: 14px;
+  }
+
+  &--mini &__bars {
+    height: 9px;
+    margin-left: 6px;
+  }
+
+  &--mini &__keys {
+    gap: 2px;
+  }
+
+  &--mini &__knob {
+    width: 28px;
+    height: 28px;
+    box-shadow:
+      inset 0 0 0 3px #2c2825,
+      0 1px 2px rgba(0, 0, 0, 0.5);
+  }
+
+  &--mini &__key {
+    width: 26px;
+    height: 26px;
   }
 }
 

@@ -11,8 +11,8 @@ export const DOCK_TOP_RIGHT = { h: 'right', dx: 12, v: 'top', dy: DOCK_TOP_CLEAR
 
 /**
  * Hup Radio's player state, shared by the /radio page, the docked radio (RadioDock) and the engine in
- * ClientLayout that owns the one <audio> element. Only the dial position, volume and where the
- * docked radio was dragged persist:
+ * ClientLayout that owns the one <audio> element. Only the dial position, volume, where the
+ * docked radio was dragged and its size (full or mini) persist:
  * power always starts off, because browsers refuse audio that starts without a click.
  */
 export const useRadioStore = create(
@@ -30,6 +30,8 @@ export const useRadioStore = create(
       revision: 0,
       // Where the docked radio sits, anchored to its nearest edges; null is its place on top of "+"
       dockPosition: DOCK_TOP_RIGHT,
+      // The docked radio's size: 'full' (the tabletop set) or 'mini' (one small row)
+      dockStyle: 'full',
 
       setFreq: (freq) => set({ freq: Math.min(RADIO_FREQ_MAX, Math.max(RADIO_FREQ_MIN, Math.round(freq))) }),
       setVolume: (volume) => set({ volume: Math.min(1, Math.max(0, volume)) }),
@@ -40,11 +42,12 @@ export const useRadioStore = create(
       setBuffering: (buffering) => set({ buffering }),
       bumpRevision: () => set((state) => ({ revision: state.revision + 1 })),
       setDockPosition: (dockPosition) => set({ dockPosition }),
+      setDockStyle: (dockStyle) => set({ dockStyle: dockStyle === 'mini' ? 'mini' : 'full' }),
     }),
     {
       name: `${process.env.NEXT_PUBLIC_LOCALSTORAGE_PREFIX || ''}radio`,
       storage: createJSONStorage(() => localStorage),
-      partialize: (state) => ({ freq: state.freq, volume: state.volume, dockPosition: state.dockPosition }),
+      partialize: (state) => ({ freq: state.freq, volume: state.volume, dockPosition: state.dockPosition, dockStyle: state.dockStyle }),
       // v1: the default moved from on top of "+" to the top-right, so a save still on the old default follows it
       // v2: the top-right spot moved below the header, so a save still on the old top-right corner follows it
       version: 2,
