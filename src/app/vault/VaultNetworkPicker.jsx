@@ -1,7 +1,7 @@
 'use client'
 
 import clsx from 'clsx'
-import { ChainLogo } from './VaultIllustration'
+import ChainLogo from './ChainLogo'
 import styles from './VaultNetworkPicker.module.scss'
 
 export default function VaultNetworkPicker({ chains = [], deployments = {}, value, onChange, disabled = false }) {
