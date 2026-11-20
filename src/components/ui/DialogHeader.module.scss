@@ -25,6 +25,24 @@
     // Deliberately quieter than the title — a dismiss affordance, not a headline
     font-size: 1rem;
     cursor: pointer;
+
+    // Icon-only dismiss: a round hit target pulled left by its own padding so the arrow's
+    // glyph lines up with where the text label used to start
+    &--back {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      margin-left: -9px;
+      border-radius: 50%;
+      transition: background-color 0.15s ease;
+
+      &:hover,
+      &:focus-visible {
+        background-color: var(--hover, rgba(127, 127, 127, 0.12));
+      }
+    }
   }
 
   &__actions {

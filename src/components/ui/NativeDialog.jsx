@@ -19,6 +19,15 @@ import styles from './NativeDialog.module.scss'
  * `onExited` fires once the closing animation has finished — unmount
  * from there, not from onClose, or the exit never plays.
  *
+ * `onHistoryBack` (opt-in) puts the open dialog on the history stack: opening
+ * pushes a same-URL entry, so the browser's Back (or a phone's back gesture)
+ * calls this instead of leaving the page underneath — a reader who hits Back
+ * on a full-screen sheet expects the sheet to go, not the feed they scrolled.
+ * Closing any other way pops the entry again, so history never fills with
+ * dead steps. The callback decides what Back means (the composer asks before
+ * discarding a draft); if the dialog is still open afterwards, the entry is
+ * pushed back so the next Back asks again.
+ *
  * Consumer styles: put ONLY `display` under `&[open]`. close() drops the
  * [open] attribute before the exit animation runs; `display` is held through
  * the fade by allow-discrete, but anything else keyed on [open] (flex-direction,
@@ -27,14 +36,48 @@ import styles from './NativeDialog.module.scss'
  * closed, since the closed dialog is display:none anyway.
  */
 const NativeDialog = forwardRef(function NativeDialog(
-  { children, className, lightDismiss = false, appear = 'rise', onExited, onClick, ...rest },
+  { children, className, lightDismiss = false, appear = 'rise', onExited, onHistoryBack, onClick, ...rest },
   ref
 ) {
   const dialogRef = useRef(null)
   const onExitedRef = useRef(onExited)
+  const onHistoryBackRef = useRef(onHistoryBack)
   useEffect(() => {
     onExitedRef.current = onExited
+    onHistoryBackRef.current = onHistoryBack
   })
+
+  // This instance's history entry, while it owns one: { id, onPopState }. Same URL, no url
+  // argument — Next's patched pushState copies its own tree state in and dispatches nothing,
+  // and stepping back to the page's entry is a traverse to the URL already showing (a no-op).
+  const historyRef = useRef(null)
+  const disarmHistory = () => {
+    const entry = historyRef.current
+    if (!entry) return null
+    historyRef.current = null
+    window.removeEventListener('popstate', entry.onPopState)
+    return entry
+  }
+  const armHistory = () => {
+    if (historyRef.current || !onHistoryBackRef.current) return
+    const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
+    const onPopState = () => {
+      // Still on our entry (a forward step onto it, or a nested dialog's entry popping): stay
+      if (window.history.state?.hupDialog === id) return
+      disarmHistory()
+      onHistoryBackRef.current?.()
+      if (dialogRef.current?.open) armHistory()
+    }
+    historyRef.current = { id, onPopState }
+    window.history.pushState({ hupDialog: id }, '')
+    window.addEventListener('popstate', onPopState)
+  }
+  // Closed by its own UI: take the entry back off so Back goes where the reader expects. Only
+  // when it is still the current one — a real navigation that replaced it must not be undone.
+  const releaseHistory = () => {
+    const entry = disarmHistory()
+    if (entry && window.history.state?.hupDialog === entry.id) window.history.back()
+  }
 
   // This instance's claim on the page-scroll lock. Acquire/release are idempotent per
   // instance, so it never matters which of the release paths below wins the race — the
@@ -70,6 +113,7 @@ const NativeDialog = forwardRef(function NativeDialog(
       open: () => {
         const el = dialogRef.current
         if (!el || el.open) return
+        armHistory()
         el.showModal()
         acquireLock()
       },
@@ -105,6 +149,7 @@ const NativeDialog = forwardRef(function NativeDialog(
     let alive = true
     const handleNativeClose = () => {
       releaseLock()
+      releaseHistory()
       Promise.allSettled(el.getAnimations().map((animation) => animation.finished)).then(() => {
         if (alive && !el.open) onExitedRef.current?.()
       })
@@ -115,6 +160,10 @@ const NativeDialog = forwardRef(function NativeDialog(
       alive = false
       el.removeEventListener('close', handleNativeClose)
       releaseLock()
+      // StrictMode's simulated unmount leaves the dialog open and in the document: keep the
+      // entry, or the async back() would land after the replayed setup and close it. A real
+      // unmount has already detached the element.
+      if (!(el.isConnected && el.open)) releaseHistory()
     }
   }, [])
 

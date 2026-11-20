@@ -14,7 +14,9 @@ let verdict = { pathname: null, canGoBack: false }
 
 if (typeof window !== 'undefined') {
   window.addEventListener('popstate', () => {
-    traversed = true
+    // Same-path pops are a dialog's history entry closing (NativeDialog's onHistoryBack), not a
+    // route traversal — left raised, the flag would misjudge the next real push as one
+    if (window.location.pathname !== lastPathname) traversed = true
   })
 }
 

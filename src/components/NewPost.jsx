@@ -2774,9 +2774,13 @@ function NewPostEditor({ text = '', url = '', seedFiles = null, startWithGif = f
       /* Synthetic close bubbles to any dialog this composer is nested in */
       onClose={(e) => e.stopPropagation()}
       onExited={finishClose}
+      // Browser Back closes the composer (asking first over a draft) instead of leaving the feed
+      onHistoryBack={requestClose}
     >
       <DialogHeader
         onCancel={requestClose}
+        // A reply is a step away from the post under it, so it reads as going back, not cancelling
+        back={isComment}
         // Where the post lands, top right — only while no edit, reply, quote or community has fixed it
         actions={isChainPinned ? null : <NetworkSelect placement="bottom-end" />}
         title={
