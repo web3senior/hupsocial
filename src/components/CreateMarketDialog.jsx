@@ -476,6 +476,10 @@ const CreateMarketDialog = forwardRef(function CreateMarketDialog({ onCreated, f
             )}
           </fieldset>
 
+          <p className={styles.marketDialog__notice} suppressHydrationWarning>
+            All times below are in your local time zone ({Intl.DateTimeFormat().resolvedOptions().timeZone}).
+          </p>
+
           <label>
             <span>Betting opens (optional)</span>
             <input type="datetime-local" value={opensLocal} onChange={(e) => setOpensLocal(e.target.value)} disabled={isBusy} />
