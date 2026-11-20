@@ -403,3 +403,47 @@
     color: var(--app-accent);
   }
 }
+
+// The money side of a trade: the issuer's stablecoin or the chain's native coin
+.money {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+
+  &__label {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  &__options {
+    display: inline-flex;
+    gap: 0.2rem;
+    padding: 0.2rem;
+    background: var(--hover);
+    border-radius: 999px;
+  }
+
+  &__option {
+    padding: 0.3rem 0.8rem;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-muted);
+    background: transparent;
+    border: 0;
+    border-radius: 999px;
+    cursor: pointer;
+
+    &--on {
+      color: var(--foreground);
+      background: var(--surface);
+      box-shadow: 0 0 0 1px var(--border);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
+}

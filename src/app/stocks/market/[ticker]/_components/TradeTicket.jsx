@@ -3,13 +3,13 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import clsx from 'clsx'
 import { erc20Abi, formatUnits, parseUnits } from 'viem'
-import { useReadContract } from 'wagmi'
+import { useBalance, useReadContract } from 'wagmi'
 import { ArrowSquareOutIcon, CheckCircleIcon, GearSixIcon, XIcon } from '@phosphor-icons/react'
 import { Spinner } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
 import NativeDialog from '@/components/ui/NativeDialog'
 import NativePopover from '@/components/ui/NativePopover'
-import { STOCK_ISSUERS } from '@/config/stocks'
+import { NATIVE_TOKEN, STOCK_ISSUERS } from '@/config/stocks'
 import { appChains } from '@/config/contracts'
 import { useEvmWallet } from '@/hooks/launchpad/useEvmWallet'
 import { useStockQuote } from '@/hooks/stocks/useStockQuote'
@@ -20,8 +20,11 @@ import styles from './TradeTicket.module.scss'
 
 const usd = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' })
 const shares = new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 })
+const coins = shares
 const MIN_TRADE_USD = 2
 const BUY_PRESETS = [25, 100, 250]
+// Paying with the native coin, the quick picks are shares of what the wallet can spend
+const NATIVE_PERCENTS = [25, 50, 100]
 const SELL_PERCENTS = [25, 50, 100]
 const SLIPPAGES = [0.5, 1, 2] // percent
 // How far the quote may sit from the market price before the ticket speaks up: a warning past the
@@ -64,6 +67,16 @@ const readSlippage = () => {
   return SLIPPAGES.includes(value) ? value : 1
 }
 const readEligible = () => (read(ELIGIBLE_KEY) ?? memory[ELIGIBLE_KEY]) === 'yes'
+
+/** A typed amount as base units, cut to the token's decimals rather than rounded; null when not a number. */
+const toUnits = (text, decimals) => {
+  const [whole, fraction = ''] = String(text).split('.')
+  try {
+    return parseUnits(fraction ? `${whole || '0'}.${fraction.slice(0, decimals)}` : whole || '0', decimals)
+  } catch {
+    return null
+  }
+}
 
 // The server reads the receipt before recording a trade; its RPC can trail the wallet's by a few
 // seconds, so a "not found yet" is retried rather than lost
@@ -163,7 +176,9 @@ function ReviewDialog({ summary, onConfirm, onExited, step, busy, error, done })
           <p className={styles.ticket__fine}>
             {busy
               ? 'You can close this: the trade carries on in your wallet, and you’ll see how it went.'
-              : 'Your wallet asks you to approve the amount first if it hasn’t before, then to confirm the trade.'}
+              : summary.needsApproval
+                ? 'Your wallet asks you to approve the amount first if it hasn’t before, then to confirm the trade.'
+                : 'Your wallet asks you to confirm the trade.'}
           </p>
         </>
       )}
@@ -174,12 +189,16 @@ function ReviewDialog({ summary, onConfirm, onExited, step, busy, error, done })
 /**
  * Buy or sell one listing, laid out as a ticket like the launchpad's: a dollar amount (buy) or a
  * share amount (sell) with quick picks, a live quote with every figure, a slippage setting, and a
- * review popup that executes exactly what it shows.
+ * review popup that executes exactly what it shows. The money side is the issuer's stablecoin or
+ * the chain's native coin (ETH, BNB), which KyberSwap routes in the same transaction; native-coin
+ * figures are priced in dollars from the quote.
  */
 export default function TradeTicket({ stock, listing, onTraded }) {
   const issuer = STOCK_ISSUERS[listing.issuer]
   const { address, isConnected } = useEvmWallet()
   const [side, setSide] = useState('buy')
+  // What the trade pays with on a buy, or is paid in on a sell: the stablecoin or the native coin
+  const [money, setMoney] = useState('cash')
   const [amount, setAmount] = useState('')
   const [reviewing, setReviewing] = useState(null)
   const reviewOpenRef = useRef(false)
@@ -206,13 +225,26 @@ export default function TradeTicket({ stock, listing, onTraded }) {
   const heldUnits = stockRaw === undefined ? null : Number(formatUnits(stockRaw, listing.decimals))
   const heldShares = heldUnits === null ? null : heldUnits * (listing.multiplier || 1)
   const heldUsd = heldUnits === null || !listing.price ? null : heldUnits * listing.price
+  const { data: nativeData, refetch: refetchNative } = useBalance({
+    address,
+    chainId: listing.chainId,
+    query: { enabled: Boolean(address) },
+  })
+  const nativeHeld = nativeData === undefined ? null : Number(formatUnits(nativeData.value, 18))
+  // What a native-coin buy may spend: the balance less what the trade's own gas needs
+  const spendable = nativeHeld === null ? null : Math.max(0, nativeHeld - issuer.native.gasReserve)
 
   const buying = side === 'buy'
+  const native = money === 'native'
+  const moneyToken = native ? NATIVE_TOKEN : issuer.cash.address
+  const moneySymbol = native ? issuer.native.symbol : issuer.cash.symbol
+  const moneyDecimals = native ? 18 : issuer.cash.decimals
   const value = Number(amount)
   // A sell is typed in shares; the token moves in units, which differ from shares by the multiplier
   const fromAmount = (() => {
     if (!Number.isFinite(value) || value <= 0) return null
     try {
+      if (buying && native) return toUnits(amount, 18)
       if (buying) return parseUnits(value.toFixed(issuer.cash.decimals), issuer.cash.decimals)
       if (sellAll && stockRaw !== undefined) return stockRaw
       const units = parseUnits((value / (listing.multiplier || 1)).toFixed(Math.min(listing.decimals, 8)), listing.decimals)
@@ -221,12 +253,13 @@ export default function TradeTicket({ stock, listing, onTraded }) {
       return null
     }
   })()
-  const tradeUsd = buying ? value : listing.price ? (value / (listing.multiplier || 1)) * listing.price : 0
-  const tooMuch = isConnected && (buying ? cash !== null && value > cash + 0.000001 : heldShares !== null && value > heldShares + 1e-9)
-  const tooSmall = value > 0 && tradeUsd < MIN_TRADE_USD
-
-  const fromToken = buying ? issuer.cash.address : listing.address
-  const toToken = buying ? listing.address : issuer.cash.address
+  const fromToken = buying ? moneyToken : listing.address
+  const toToken = buying ? listing.address : moneyToken
+  // A native-coin buy has no dollar figure until a quote prices it, so it is quoted whatever its
+  // size and judged too small afterwards; every other trade is judged before quoting
+  const quoteFirst = buying && native
+  const preUsd = buying ? value : listing.price ? (value / (listing.multiplier || 1)) * listing.price : 0
+  const preSmall = !quoteFirst && value > 0 && preUsd < MIN_TRADE_USD
   const {
     quote,
     loading: quoting,
@@ -235,37 +268,55 @@ export default function TradeTicket({ stock, listing, onTraded }) {
     chainId: listing.chainId,
     fromToken,
     toToken,
-    fromAmount: tooSmall ? null : fromAmount,
+    fromAmount: preSmall ? null : fromAmount,
     account: address ?? null,
     slippage: slippage / 100,
   })
 
-  const outDecimals = buying ? listing.decimals : issuer.cash.decimals
+  const outDecimals = buying ? listing.decimals : moneyDecimals
   const receive = quote ? Number(formatUnits(BigInt(quote.toAmount), outDecimals)) : null
   const minimum = quote ? Number(formatUnits(BigInt(quote.toAmountMin), outDecimals)) : null
   const toShares = (units) => units * (listing.multiplier || 1)
-  const pricePerShare = quote && receive ? (buying ? value / toShares(receive) : receive / value) : null
+  // The money side in dollars: as typed or received in the stablecoin, from Kyber's pricing in the
+  // native coin (null when Kyber has no price for it)
+  const payUsd = buying ? (native ? quote?.amountInUsd || null : value) : null
+  const receiveUsd = buying ? null : native ? quote?.amountOutUsd || null : receive
+  const pricePerShare =
+    quote && receive ? (buying ? (payUsd ? payUsd / toShares(receive) : null) : receiveUsd ? receiveUsd / value : null) : null
+
+  const tradeUsd = quoteFirst ? payUsd : preUsd
+  const spendCap = buying ? (native ? spendable : cash) : heldShares
+  const tooMuch = isConnected && spendCap !== null && value > spendCap + (buying && !native ? 0.000001 : 1e-9)
+  // Over what may be spent but within the balance: only the gas reserve is in the way
+  const gasShort = tooMuch && buying && native && nativeHeld !== null && value <= nativeHeld
+  const tooSmall = value > 0 && tradeUsd !== null && tradeUsd < MIN_TRADE_USD
 
   // The quote against the market price: what the trade gets over what the same amount is worth at
   // market (Hup's fee included). Negative is worse than market.
   const marketPerShare = listing.price ? listing.price / (listing.multiplier || 1) : null
   const impact = (() => {
     if (!quote || !receive || !marketPerShare || !(value > 0)) return null
-    return buying ? toShares(receive) / (value / marketPerShare) - 1 : receive / (value * marketPerShare) - 1
+    if (buying) return payUsd ? toShares(receive) / (payUsd / marketPerShare) - 1 : null
+    return receiveUsd ? receiveUsd / (value * marketPerShare) - 1 : null
   })()
   // The size of the gap, either way: a quote far ABOVE market is as much a warning as one below,
   // since it means the price feed and the pool disagree and the way back out will be just as thin
   const gap = impact === null ? 0 : Math.abs(impact)
   const impactLevel = gap < IMPACT_WARN ? 'ok' : gap < IMPACT_CONFIRM ? 'warn' : 'confirm'
   const percentOff = signedPercent.format(gap).replace('+', '')
-  const impactKey = quote ? `${side}:${fromAmount?.toString()}` : null
+  const impactKey = quote ? `${side}:${money}:${fromAmount?.toString()}` : null
   const impactAccepted = impactLevel !== 'confirm' || acceptedImpact === impactKey
+
+  // An amount of the money side: dollars in the stablecoin, coins (and their worth) in the native coin
+  const moneyText = (figure, worth = null) =>
+    native ? `${coins.format(figure)} ${moneySymbol}${worth ? ` (≈ ${usd.format(worth)})` : ''}` : `${usd.format(figure)} ${moneySymbol}`
 
   const summary = quote && {
     sideLabel: buying ? 'Buy' : 'Sell',
-    payText: buying ? `${usd.format(value)} ${issuer.cash.symbol}` : `${shares.format(value)} ${stock.ticker}`,
-    receiveText: buying ? `${shares.format(toShares(receive))} ${stock.ticker}` : `${usd.format(receive)} ${issuer.cash.symbol}`,
-    minimumText: buying ? `${shares.format(toShares(minimum))} ${stock.ticker}` : `${usd.format(minimum)} ${issuer.cash.symbol}`,
+    payText: buying ? moneyText(value, payUsd) : `${shares.format(value)} ${stock.ticker}`,
+    receiveText: buying ? `${shares.format(toShares(receive))} ${stock.ticker}` : moneyText(receive, receiveUsd),
+    minimumText: buying ? `${shares.format(toShares(minimum))} ${stock.ticker}` : moneyText(minimum),
+    needsApproval: !(buying && native),
     priceText: pricePerShare ? `${usd.format(pricePerShare)} per share` : '—',
     feeText: quote.feesUsd > 0 ? usd.format(quote.feesUsd) : 'None',
     route: quote.tool,
@@ -298,6 +349,7 @@ export default function TradeTicket({ stock, listing, onTraded }) {
     }
     refetchCash()
     refetchStock()
+    refetchNative()
     // Into the history, then every list of it on the page reads it again
     recordTrade({ chainId: listing.chainId, txHash: hash, token: listing.address, owner: address }).then(() =>
       mutate((key) => typeof key === 'string' && key.startsWith('/api/v1/stocks/trades'))
@@ -382,19 +434,50 @@ export default function TradeTicket({ stock, listing, onTraded }) {
         </NativePopover>
       </header>
 
+      <div className={styles.money}>
+        <span id="ticket-money" className={styles.money__label}>
+          {buying ? 'Pay with' : 'Receive in'}
+        </span>
+        <div className={styles.money__options} role="radiogroup" aria-labelledby="ticket-money">
+          {[
+            ['cash', issuer.cash.symbol],
+            ['native', issuer.native.symbol],
+          ].map(([key, symbol]) => (
+            <button
+              key={key}
+              type="button"
+              role="radio"
+              aria-checked={money === key}
+              className={clsx(styles.money__option, money === key && styles['money__option--on'])}
+              onClick={() => {
+                if (money === key) return
+                setMoney(key)
+                // A buy's amount is in the money being paid, so it no longer reads right
+                if (buying) setAmount('')
+              }}
+              disabled={busy}
+            >
+              {symbol}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className={styles.ticket__box}>
         <div className={styles.ticket__boxHead}>
           <span>{buying ? 'You pay' : 'You sell'}</span>
           {isConnected && (
             <span className={styles.ticket__balance}>
               {buying
-                ? `Balance ${cash === null ? '…' : usd.format(cash)} ${issuer.cash.symbol}`
+                ? native
+                  ? `Balance ${nativeHeld === null ? '…' : coins.format(nativeHeld)} ${moneySymbol}`
+                  : `Balance ${cash === null ? '…' : usd.format(cash)} ${moneySymbol}`
                 : `You hold ${heldShares === null ? '…' : shares.format(heldShares)} ${stock.ticker}${heldUsd ? ` · ${usd.format(heldUsd)}` : ''}`}
             </span>
           )}
         </div>
         <div className={styles.ticket__inputRow}>
-          {buying && <span className={styles.ticket__unit}>$</span>}
+          {buying && !native && <span className={styles.ticket__unit}>$</span>}
           <input
             className={styles.ticket__input}
             inputMode="decimal"
@@ -403,14 +486,27 @@ export default function TradeTicket({ stock, listing, onTraded }) {
               setAmount(event.target.value.replace(/[^0-9.]/g, ''))
               setSellAll(false)
             }}
-            placeholder={buying ? '100' : '0.0'}
-            aria-label={buying ? `Amount of ${issuer.cash.symbol} to spend` : `Shares of ${stock.ticker} to sell`}
+            placeholder={buying && !native ? '100' : '0.0'}
+            aria-label={buying ? `Amount of ${moneySymbol} to spend` : `Shares of ${stock.ticker} to sell`}
             disabled={busy}
           />
-          <span className={styles.ticket__unit}>{buying ? issuer.cash.symbol : stock.ticker}</span>
+          <span className={styles.ticket__unit}>{buying ? moneySymbol : stock.ticker}</span>
         </div>
         <div className={styles.ticket__chips}>
-          {buying
+          {buying && native
+            ? NATIVE_PERCENTS.map((percent) => (
+                <button
+                  key={percent}
+                  type="button"
+                  className={styles.ticket__chip}
+                  // Rounded down so it never asks for more than may be spent
+                  onClick={() => setAmount(String(Math.floor(spendable * (percent / 100) * 1e6) / 1e6))}
+                  disabled={busy || !(spendable > 0)}
+                >
+                  {percent === 100 ? 'Max' : `${percent}%`}
+                </button>
+              ))
+            : buying
             ? BUY_PRESETS.map((preset) => (
                 <button
                   key={preset}
@@ -433,7 +529,7 @@ export default function TradeTicket({ stock, listing, onTraded }) {
                   {percent === 100 ? 'Max' : `${percent}%`}
                 </button>
               ))}
-          {buying && isConnected && cash > 0 && (
+          {buying && !native && isConnected && cash > 0 && (
             <button
               type="button"
               className={styles.ticket__chip}
@@ -444,7 +540,7 @@ export default function TradeTicket({ stock, listing, onTraded }) {
             </button>
           )}
         </div>
-        {!buying && value > 0 && listing.price && <p className={styles.ticket__worth}>≈ {usd.format(tradeUsd)}</p>}
+        {value > 0 && (buying ? native : listing.price) && tradeUsd ? <p className={styles.ticket__worth}>≈ {usd.format(tradeUsd)}</p> : null}
       </div>
 
       <dl className={styles.ticket__figures} aria-live="polite">
@@ -466,7 +562,11 @@ export default function TradeTicket({ stock, listing, onTraded }) {
 
       {tooMuch && (
         <p className={styles.ticket__error}>
-          {buying ? `More than the ${issuer.cash.symbol} in your wallet.` : `More than the ${stock.ticker} you hold.`}
+          {gasShort
+            ? `Leave about ${coins.format(issuer.native.gasReserve)} ${moneySymbol} in your wallet for gas.`
+            : buying
+              ? `More than the ${moneySymbol} in your wallet.`
+              : `More than the ${stock.ticker} you hold.`}
         </p>
       )}
       {tooSmall && <p className={styles.ticket__error}>Trades start at {usd.format(MIN_TRADE_USD)}.</p>}
@@ -533,7 +633,7 @@ export default function TradeTicket({ stock, listing, onTraded }) {
       </button>
 
       <p className={styles.ticket__fine}>
-        Paid in {issuer.cash.symbol} on {issuer.chainName}.{' '}
+        Paid in {issuer.cash.symbol} or {issuer.native.symbol} on {issuer.chainName}.{' '}
         {`Routed through KyberSwap for the best price across ${issuer.chainName} pools.`}{' '}
         Each trade waits for your signature.
       </p>

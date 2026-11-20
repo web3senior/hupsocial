@@ -8,14 +8,15 @@
  * well-known router, never a Hup contract.
  *
  * Hup's fee (config/stocks.js STOCK_TRADE_FEE) rides on Kyber's integrator fee: taken inside the
- * swap and paid to Hup's fee wallet, always in the stablecoin, from the input on a buy and from
- * the output on a sell.
+ * swap and paid to Hup's fee wallet from the input on a buy and from the output on a sell. That is
+ * the stablecoin, or the native coin (config/stocks.js NATIVE_TOKEN) when the trader pays with it
+ * or sells into it; either way the quote prices it in dollars.
  *
  * Browser-side, quoting from where the trader is, with no server keys or funds involved.
  */
 
 import { getAddress, isAddress, isAddressEqual } from 'viem'
-import { STOCK_TRADE_FEE, issuerByChain } from '@/config/stocks'
+import { STOCK_TRADE_FEE, isNativeToken, issuerByChain } from '@/config/stocks'
 
 export const DEFAULT_SLIPPAGE = 0.01
 export const MAX_SLIPPAGE = 0.05
@@ -41,7 +42,7 @@ const quoteKyber = async ({ chainId, fromToken, toToken, fromAmount, fromAddress
   // Not when the trader is the fee wallet itself: paying yourself is pointless, and a route that
   // moves the fee from sender to recipient reverts with "sender != recipient" (checked 2026-11-16)
   const charging = fee.bps > 0 && isAddress(fee.recipient ?? '') && !isAddressEqual(fee.recipient, fromAddress)
-  // Hup's fee in the stablecoin either way: the input on a buy, the output on a sell
+  // Hup's fee in the trade's money side either way: the input on a buy, the output on a sell
   if (charging) {
     params.set('feeAmount', String(fee.bps))
     params.set('isInBps', 'true')
@@ -72,7 +73,7 @@ const quoteKyber = async ({ chainId, fromToken, toToken, fromAmount, fromAddress
   // slippage to that same figure, so the trader's minimum holds
   const amountOut = BigInt(tx.amountOut ?? summary.amountOut)
   // extraFee.feeAmount echoes the rate sent (in bps), so the fee itself is worked out here: a share
-  // of the stablecoin in on a buy, or of the gross stablecoin out on a sell
+  // of the money in on a buy, or of the gross money out on a sell
   const bps = BigInt(fee.bps)
   const hupFee = !charging
     ? null
@@ -85,7 +86,11 @@ const quoteKyber = async ({ chainId, fromToken, toToken, fromAmount, fromAddress
     toAmount: amountOut.toString(),
     toAmountMin: minimumOf(amountOut, slippage).toString(),
     hupFee,
-    approvalAddress: getAddress(tx.routerAddress),
+    // Kyber's dollar values of each side, 0 when it has no price: they price a native-coin side
+    amountInUsd: Number(tx.amountInUsd ?? summary.amountInUsd) || 0,
+    amountOutUsd: Number(tx.amountOutUsd ?? summary.amountOutUsd) || 0,
+    // No approval when the native coin goes in: it rides as the transaction's value
+    approvalAddress: isNativeToken(fromToken) ? null : getAddress(tx.routerAddress),
     transaction: {
       to: getAddress(tx.routerAddress),
       data: tx.data,
@@ -101,7 +106,8 @@ const quoteKyber = async ({ chainId, fromToken, toToken, fromAmount, fromAddress
 /**
  * KyberSwap's route for one trade, as a transaction to send.
  * @param {{chainId: number, fromToken: string, toToken: string, fromAmount: string, fromAddress: string, slippage?: number}} input
- * @returns {Promise<{route: 'kyber', tool: string, toAmount: string, toAmountMin: string, hupFee: string|null, fees: {name: string, usd: number}[], feesUsd: number, approvalAddress: string, transaction: {to: string, data: string, value: string, chainId: number, gasLimit: string|null}}>}
+ * Either side that isn't the stock may be the issuer's stablecoin or the native coin (NATIVE_TOKEN).
+ * @returns {Promise<{route: 'kyber', tool: string, toAmount: string, toAmountMin: string, hupFee: string|null, amountInUsd: number, amountOutUsd: number, fees: {name: string, usd: number}[], feesUsd: number, approvalAddress: string|null, transaction: {to: string, data: string, value: string, chainId: number, gasLimit: string|null}}>}
  */
 export const quoteSwap = async ({ chainId, fromToken, toToken, fromAmount, fromAddress, slippage = DEFAULT_SLIPPAGE }) => {
   if (![fromToken, toToken, fromAddress].every((value) => isAddress(value ?? ''))) throw new Error('Bad address')
@@ -116,14 +122,20 @@ export const quoteSwap = async ({ chainId, fromToken, toToken, fromAmount, fromA
     fromAmount: String(fromAmount),
     fromAddress,
     slippage: clampSlippage(slippage),
-    buying: isAddressEqual(fromToken, issuer.cash.address),
+    buying: isNativeToken(fromToken) || isAddressEqual(fromToken, issuer.cash.address),
   }
   const fee = { bps: STOCK_TRADE_FEE.active ? STOCK_TRADE_FEE.bps : 0, recipient: STOCK_TRADE_FEE.recipient }
   const best = await quoteKyber(input, fee).catch(() => null)
   if (!best) throw new Error('No route for this trade right now. Try a smaller amount, or again in a minute.')
 
-  // Hup's fee is always in the stablecoin (USDT on BNB Chain has 18 decimals, the rest 6), so it reads as dollars
-  const feeUsd = best.hupFee ? Number(best.hupFee) / 10 ** issuer.cash.decimals : 0
+  // Hup's fee in the stablecoin reads as dollars (USDT on BNB Chain has 18 decimals, the rest 6);
+  // in the native coin it is priced by Kyber's dollar value of that side, the same share of it
+  const feeUsd = (() => {
+    if (!best.hupFee) return 0
+    if (!(input.buying ? isNativeToken(fromToken) : isNativeToken(toToken))) return Number(best.hupFee) / 10 ** issuer.cash.decimals
+    const [side, sideUsd] = input.buying ? [input.fromAmount, best.amountInUsd] : [best.toAmount, best.amountOutUsd]
+    return Number(side) > 0 ? (Number(best.hupFee) / Number(side)) * sideUsd : 0
+  })()
   const fees = feeUsd > 0 ? [{ name: `Hup fee (${fee.bps / 100}%)`, usd: feeUsd }] : []
   // What it was built for, so a reviewed quote is only ever sent by the wallet and amount it names
   // When it was priced too: a reviewed quote is only sent while fresh (hooks/stocks/useStockTrade.js)

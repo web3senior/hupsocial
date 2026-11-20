@@ -8,17 +8,49 @@
  * operation), it succeeded, and the stock really moved in or out of that wallet. Shares and dollars
  * come from the receipt's own transfers, never from figures the browser sent, so nothing posted
  * here can record a trade that didn't happen. Trades are public onchain, so the history is too.
+ *
+ * A trade paid in, or sold into, the native coin moves no stablecoin. The native side doesn't show
+ * up as a token transfer, so it is read from KyberSwap's own Swapped event in the same receipt, and
+ * valued at the coin's market price.
  */
 
-import { formatUnits, getAddress, isAddress } from 'viem'
+import { decodeEventLog, formatUnits, getAddress, isAddress, parseAbiItem } from 'viem'
 import { basketDb } from '@/lib/stocks/schema'
 import { getServerPublicClient } from '@/lib/serverPublicClient'
-import { issuerByChain } from '@/config/stocks'
+import { NATIVE_TOKEN, issuerByChain } from '@/config/stocks'
+import { fetchUsdPrices, priceKeyFor } from '@/lib/prices'
 import { universeByAddress } from '@/lib/stocks/universe'
 import { ownerFlows, sentBy, sideOf } from '@/lib/stocks/baskets'
 
 const HISTORY_MAX = 100
 const badTrade = (message, status = 400) => Object.assign(new Error(message), { status })
+
+// KyberSwap's router event for every swap it runs, with NATIVE_TOKEN standing for the native coin
+// (read off Base's router logs 2026-11-20)
+const SWAPPED = parseAbiItem(
+  'event Swapped(address sender, address srcToken, address dstToken, address dstReceiver, uint256 spentAmount, uint256 returnAmount)'
+)
+
+/**
+ * The native coin this wallet spent on, or got for, the stock, from Kyber's Swapped event; 0n when
+ * the receipt has no such swap.
+ */
+const nativeLeg = (receipt, wallet, stockAddress, side) => {
+  const native = getAddress(NATIVE_TOKEN)
+  for (const log of receipt.logs) {
+    let event
+    try {
+      event = decodeEventLog({ abi: [SWAPPED], data: log.data, topics: log.topics })
+    } catch {
+      continue
+    }
+    const { srcToken, dstToken, dstReceiver, spentAmount, returnAmount } = event.args
+    if (getAddress(dstReceiver) !== wallet) continue
+    if (side === 'buy' && getAddress(srcToken) === native && getAddress(dstToken) === stockAddress) return spentAmount
+    if (side === 'sell' && getAddress(srcToken) === stockAddress && getAddress(dstToken) === native) return returnAmount
+  }
+  return 0n
+}
 
 /**
  * Verifies one swap's receipt and records it.
@@ -56,14 +88,23 @@ export const recordStockTrade = async ({ chainId, txHash, token = null, owner })
   const units = Number(formatUnits(side === 'buy' ? stockFlow.in - stockFlow.out : stockFlow.out - stockFlow.in, stock.decimals))
   const shares = units * (stock.multiplier || 1)
   const cashFlow = flows.get(cash)
-  // A trade moves the stablecoin the other way: out on a buy, in on a sell. Stock that merely
-  // arrived or left with no payment is a transfer, not a trade, and isn't recorded as one.
-  const paid = side === 'buy' ? cashFlow.out > cashFlow.in : cashFlow.in > cashFlow.out
-  if (!paid) throw badTrade(`No ${issuer.cash.symbol} moved the other way: a transfer, not a trade`)
-  const usd =
-    Math.round(
-      Math.abs(Number(formatUnits(cashFlow.in, issuer.cash.decimals)) - Number(formatUnits(cashFlow.out, issuer.cash.decimals))) * 100
-    ) / 100
+  // A trade moves money the other way: the stablecoin, or the native coin through Kyber, out on a
+  // buy and in on a sell. Stock that merely arrived or left with no payment is a transfer, not a
+  // trade, and isn't recorded as one.
+  const paidInCash = side === 'buy' ? cashFlow.out > cashFlow.in : cashFlow.in > cashFlow.out
+  const nativeAmount = paidInCash ? 0n : nativeLeg(receipt, wallet, stockAddress, side)
+  if (!paidInCash && nativeAmount === 0n) throw badTrade(`No ${issuer.cash.symbol} or ${issuer.native.symbol} moved the other way: a transfer, not a trade`)
+  let usd
+  if (paidInCash) {
+    usd = Math.abs(Number(formatUnits(cashFlow.in, issuer.cash.decimals)) - Number(formatUnits(cashFlow.out, issuer.cash.decimals)))
+  } else {
+    // The coin at today's price (a late backfill drifts, which is fine for a history line); with
+    // no price at all, the stock's own market price stands in
+    const key = priceKeyFor(issuer.chainId, '0x0000000000000000000000000000000000000000')
+    const coinUsd = (await fetchUsdPrices([key]).catch(() => new Map())).get(key)
+    usd = coinUsd ? Number(formatUnits(nativeAmount, 18)) * coinUsd : units * (stock.price || 0)
+  }
+  usd = Math.round(usd * 100) / 100
 
   // When the trade happened is its block's time, not when it was posted here (a backfill is late)
   const block = await client.getBlock({ blockNumber: receipt.blockNumber }).catch(() => null)

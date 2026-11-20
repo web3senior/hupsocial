@@ -7,6 +7,9 @@
  * its cash reserve: Coinbase's stocks on Base against USDC (their deep pools are Aerodrome USDC
  * pairs), Robinhood's on Robinhood Chain against USDG, Binance's bStocks on BNB Chain against USDT, Ondo's
  * on Ethereum against USDC.
+ * A single trade from a stock's page may also pay with, or sell into, the chain's native coin
+ * (`native`: ETH, or BNB on BNB Chain). KyberSwap routes it through the stablecoin pools in the
+ * same transaction. `gasReserve` is the coin that Max leaves in the wallet to pay for gas.
  * Holding and trading them is permissionless; only minting and redeeming need the issuer's KYC.
  *
  * Themes are keyed by the underlying ticker (NVDA, not NVDAc), so one tag serves every issuer.
@@ -23,6 +26,7 @@ export const STOCK_ISSUERS = {
     apiBase: 'https://api.coinbase.com/v1/tokenized-stocks',
     cash: { address: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', symbol: 'USDC', decimals: 6 },
     kyberChain: 'base',
+    native: { symbol: 'ETH', gasReserve: 0.0005 },
     // Coinbase tickers carry a trailing "c" (NVDAc): the underlying is the rest
     tickerOf: (symbol) => String(symbol || '').replace(/c$/, ''),
     restricted: 'Coinbase tokenized stocks are only available to persons in eligible jurisdictions outside the United States.',
@@ -35,6 +39,7 @@ export const STOCK_ISSUERS = {
     apiBase: 'https://api.robinhood.com/rhj',
     cash: { address: '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168', symbol: 'USDG', decimals: 6 },
     kyberChain: 'robinhood',
+    native: { symbol: 'ETH', gasReserve: 0.0005 },
     tickerOf: (symbol) => String(symbol || ''),
     restricted:
       'Robinhood Stock Tokens may not be offered to U.S. persons, or in restricted jurisdictions including Canada, the United Kingdom and Switzerland.',
@@ -49,6 +54,7 @@ export const STOCK_ISSUERS = {
     // BSC's USDT has 18 decimals, unlike USDC and USDG
     cash: { address: '0x55d398326f99059fF775485246999027B3197955', symbol: 'USDT', decimals: 18 },
     kyberChain: 'bsc',
+    native: { symbol: 'BNB', gasReserve: 0.003 },
     // bStocks tickers carry a trailing "B" (NVDAB): the underlying is the rest
     tickerOf: (symbol) => String(symbol || '').replace(/B$/, ''),
     restricted: 'Binance bStocks are not offered to U.S. persons or in restricted jurisdictions; see the issuer prospectus for eligibility.',
@@ -62,6 +68,7 @@ export const STOCK_ISSUERS = {
     apiBase: null,
     cash: { address: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', symbol: 'USDC', decimals: 6 },
     kyberChain: 'ethereum',
+    native: { symbol: 'ETH', gasReserve: 0.006 },
     // Mainnet gas runs about a dollar or two a swap: a smaller leg would mostly pay for gas
     minLegUsd: 25,
     // Ondo tickers carry a trailing "on" (NVDAon): the underlying is the rest
@@ -104,6 +111,12 @@ export const BSTOCKS = [
   { symbol: 'TSLAB', name: 'Tesla', address: '0x5b1910eaad6450e50f816082aa078c41f10c292f', cmc: 40540 },
 ]
 
+/** KyberSwap's address for a chain's native coin, as tokenIn or tokenOut. */
+export const NATIVE_TOKEN = '0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE'
+
+/** Whether a token address is the native coin (KyberSwap's placeholder for it). */
+export const isNativeToken = (token) => String(token ?? '').toLowerCase() === NATIVE_TOKEN.toLowerCase()
+
 export const ISSUER_KEYS = Object.keys(STOCK_ISSUERS)
 
 export const issuerFor = (key) => STOCK_ISSUERS[key] ?? null
@@ -138,7 +151,8 @@ export const REBALANCE_CADENCES = ['daily', 'weekly', 'monthly']
 
 /**
  * Hup's fee on stock trades, the same on every chain: KyberSwap charges it inside each swap
- * (lib/stocks/swap.js) and pays it to `recipient`, always in the issuer's stablecoin. Change the
+ * (lib/stocks/swap.js) and pays it to `recipient`, in the stablecoin, or in the native coin when
+ * the trader pays with it or sells into it. Change the
  * rate here; `active: false` turns it off.
  */
 export const STOCK_TRADE_FEE = {
