@@ -5,9 +5,8 @@ import { useRouter } from 'next/navigation'
 import clsx from 'clsx'
 import { getChainIconUrl } from '@/lib/chains'
 import { toRelativeTimestamp } from '@/lib/dateHelper'
-import { useProfile } from '@/hooks/useProfile'
-import { profilePath } from '@/lib/username'
-import { amountOf, getKindMeta, hrefOf, shortAddress } from './activityModel'
+import Profile from '@/components/Profile'
+import { amountOf, getKindMeta, hrefOf } from './activityModel'
 import styles from './ActivityTape.module.scss'
 
 /**
@@ -33,9 +32,8 @@ function TapeRow({ row, isNew }) {
   const Icon = meta.icon
   const href = hrefOf(row)
   const amount = amountOf(row)
-  const { profile } = useProfile(row.actor)
-  const resolved = profile?.fullName || (profile?.name === 'new-user' ? null : profile?.name)
   const chainIcon = getChainIconUrl(row.network_id)
+  const isFollowSubject = !amount && row.kind === 'follow' && Boolean(row.subject)
   const value = amount || subjectOf(row)
   const valueHref = value && (row.entity_type === 'post' || row.kind === 'follow') ? href : null
 
@@ -61,18 +59,16 @@ function TapeRow({ row, isNew }) {
       ) : (
         <span className={styles.tape__verb}>{meta.label}</span>
       )}
-      {row.actor ? (
-        <Link
-          href={profilePath(row.actor, profile?.username)}
-          className={clsx(styles.tape__actor, styles.tape__link)}
-          onClick={(event) => event.stopPropagation()}
-        >
-          {resolved || shortAddress(row.actor)}
-        </Link>
-      ) : (
-        <span className={styles.tape__actor}>{resolved}</span>
-      )}
-      {valueHref ? (
+      <span className={styles.tape__actor}>
+        {row.actor && <TapeProfile address={row.actor} />}
+      </span>
+      {/* A follow's value is a person, so it gets the same profile chip as the actor rather than
+          a bare address — most followed wallets have a Hup profile */}
+      {isFollowSubject ? (
+        <span className={styles.tape__value}>
+          <TapeProfile address={row.subject} />
+        </span>
+      ) : valueHref ? (
         <Link href={valueHref} className={clsx(styles.tape__value, styles.tape__link)} onClick={(event) => event.stopPropagation()}>
           {value}
         </Link>
@@ -87,10 +83,14 @@ function TapeRow({ row, isNew }) {
   )
 }
 
+/** The shared byline at tape height: a small face and the account's name, hover card included. */
+function TapeProfile({ address }) {
+  return <Profile creator={address} variant="compact" size={16} fingerprint={false} className={styles.tape__profile} />
+}
+
 /** Rows that move no value still have a subject worth a column: a pair, a market, a person. */
 function subjectOf(row) {
   if (row.kind === 'swap') return `${row.meta?.token_in_symbol || '?'} → ${row.meta?.token_out_symbol || '?'}`
-  if (row.kind === 'follow' && row.subject) return shortAddress(row.subject)
   if (row.entity_type === 'drop') return row.meta?.name || 'a drop'
   if (row.entity_type === 'poll') return row.meta?.question || 'a poll'
   if (row.entity_type === 'post' && row.entity_id) return 'a post'
