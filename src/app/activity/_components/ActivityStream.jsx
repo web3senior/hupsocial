@@ -9,7 +9,7 @@ import SegmentedControl from '@/components/ui/SegmentedControl'
 import ActivityBlock, { BlockGap } from './ActivityBlock'
 import ActivityFeed from './ActivityFeed'
 import ActivityTape from './ActivityTape'
-import ActivitySkeleton from './ActivitySkeleton'
+import ActivityLoader from './ActivityLoader'
 import { TABS, groupIntoBlocks, groupIntoDays, skippedBlocksBetween } from './activityModel'
 import styles from './ActivityStream.module.scss'
 
@@ -160,9 +160,7 @@ export default function ActivityStream() {
   useEffect(() => {
     requestedTab.current = tab
     const controller = new AbortController()
-    // Deferred by a tick so the fetch's own setState lands outside the effect body. The previous
-    // tab's rows are never cleared here — the skeleton covers them until the new page replaces
-    // them, so a tab switch has no empty frame.
+    // Deferred by a tick so the fetch's own setState lands outside the effect body.
     const timer = setTimeout(() => load({ tabId: tab, signal: controller.signal }), 0)
 
     return () => {
@@ -228,8 +226,7 @@ export default function ActivityStream() {
       )}
 
       {isLoading ? (
-        // The page's own shape rather than a centred spinner, so the first page lands in place
-        <ActivitySkeleton />
+        <ActivityLoader />
       ) : error ? (
         <div className={styles.stream__state}>
           <p>{error}</p>
@@ -266,12 +263,9 @@ export default function ActivityStream() {
           </div>
 
           {nextCursor && (
-            // Just the observer's target. The spinner announces itself (role="status"); a label on
-            // this div was never read, since a status region speaks its content, not its name.
-            <div ref={paginationRef} className={styles.stream__pagination}>
-              {isPaging && <Spinner color="currentColor" size={16} label="Loading older activity" />}
-            </div>
+            <div ref={paginationRef} className={styles.stream__pagination} aria-hidden="true" />
           )}
+          {isPaging && <ActivityLoader />}
         </>
       )}
     </section>
