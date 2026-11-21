@@ -467,24 +467,72 @@
   pointer-events: none;
 }
 
+// Dark in both themes on purpose: the pill floats over the cards and reads as an overlay.
 .new-posts__pill {
+  --pill-bg: #101010;
+
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
   margin-top: 0.6rem;
-  padding: 0.45rem 1rem;
-  border: none;
+  padding: 0.4rem 1.1rem 0.4rem 0.45rem;
+  border: 1px solid rgb(255 255 255 / 0.12);
   border-radius: 999px;
-  background-color: var(--blue-500);
+  background-color: var(--pill-bg);
   color: #fff;
+  color-scheme: dark;
   font-weight: 600;
-  font-size: 0.9rem;
+  font-size: 0.95rem;
   white-space: nowrap;
   cursor: pointer;
   pointer-events: auto;
-  box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
-  transition: opacity 0.2s ease, translate 0.2s ease;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.28);
+  transition: opacity 0.2s ease, translate 0.2s ease, background-color 0.15s ease;
 
   &:hover {
-    filter: brightness(1.08);
+    --pill-bg: #1c1c1c;
   }
+
+  &:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+  }
+}
+
+.new-posts__faces {
+  display: inline-flex;
+  align-items: center;
+}
+
+.new-posts__face {
+  flex-shrink: 0;
+  border-radius: 50%;
+  // A ring in the pill's own colour separates the overlapping faces
+  box-shadow: 0 0 0 2px var(--pill-bg);
+
+  & + & {
+    margin-inline-start: -0.5rem;
+  }
+}
+
+.new-posts__arrow {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background-color: #fff;
+  color: #101010;
+}
+
+// The arrow alone carries the pill when no faces resolved; keep the padding even
+.new-posts__pill:not(:has(.new-posts__faces)) {
+  padding-inline-start: 0.4rem;
+}
+
+.new-posts__label {
+  line-height: 1;
 }
 
 // Out of the way mid-swipe; it settles back once the scroll stops.

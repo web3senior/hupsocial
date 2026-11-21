@@ -21,6 +21,9 @@ import { postKey } from '@/db/posts'
 import { getListPosts, useListPosts, writeList } from '@/db/lists'
 import { feedScope, readFeedCache, saveFeedState } from '@/db/feedCache'
 import PageTitle from '@/components/PageTitle'
+import Avatar from '@/components/ui/Avatar'
+import { profileFallbackFromRow, useProfile } from '@/hooks/useProfile'
+import { ArrowUpIcon } from '@phosphor-icons/react'
 import { openPost } from '@/stores/usePostOverlayStore'
 import PostSkeletonGrid from '@/components/ui/PostSkeleton'
 import FeedError from '@/components/ui/FeedError'
@@ -42,8 +45,11 @@ const CATCH_UP_MIN_GAP_MS = 30_000
 // being queued — roughly "hasn't really left the top of the feed yet".
 const AUTHORED_MERGE_MAX_SCROLL_PX = 200
 
-// How long the page must sit still before the "Show N posts" pill fades back in after a swipe.
+// How long the page must sit still before the "See more posts" pill fades back in after a swipe.
 const PILL_SCROLL_IDLE_MS = 600
+
+// Distinct authors of the waiting posts shown as overlapping faces on the pill.
+const PILL_MAX_FACES = 3
 
 // "Who to follow" sits after this post, once, and only when another post follows it.
 const SUGGESTIONS_AFTER_INDEX = 4
@@ -59,6 +65,13 @@ const DEFERRED_RENDER_FROM_INDEX = 3
 // How far a row's block time may sit before its ghost's own clock and still be that ghost's
 // post — the browser and the chain never quite agree on the time
 const GHOST_MATCH_SKEW_S = 60
+
+// One author's face on the new-posts pill: paints with the picture the row carries, then the
+// fetched profile replaces it, as the status strip does.
+function PillFace({ row }) {
+  const { profile } = useProfile(row.wallet_address, profileFallbackFromRow(row))
+  return <Avatar className={styles['new-posts__face']} src={profile?.profileImage ?? row.profile_image} alt="" size={24} />
+}
 
 // First occurrence wins, so callers put the copy they want to keep first.
 const dedupePosts = (list) => {
@@ -492,10 +505,24 @@ export default function HomeFeedTab({
   )
   // A held row is the author's own thread mid-publish, already drawn as its ghost — not news.
   // Once the thread is released, the authored-post pull surfaces it the ordinary way.
-  const pillCount = useMemo(
-    () => newPostsQueue.filter((item) => !heldKeys.has(postKey(item)) && !isBlocked(item.wallet_address) && !isBlocked(item.repost_original?.wallet_address)).length,
+  const pillPosts = useMemo(
+    () => newPostsQueue.filter((item) => !heldKeys.has(postKey(item)) && !isBlocked(item.wallet_address) && !isBlocked(item.repost_original?.wallet_address)),
     [newPostsQueue, heldKeys, isBlocked]
   )
+  const pillCount = pillPosts.length
+  // Newest authors first, each once
+  const pillFaces = useMemo(() => {
+    const seen = new Set()
+    const faces = []
+    for (const item of pillPosts) {
+      const key = item.wallet_address?.toLowerCase()
+      if (!key || seen.has(key)) continue
+      seen.add(key)
+      faces.push(item)
+      if (faces.length === PILL_MAX_FACES) break
+    }
+    return faces
+  }, [pillPosts])
 
   // The pill floats over the cards, so it steps aside while the reader is swiping and comes
   // back once the page settles. Only listens while there is a pill to hide.
@@ -533,8 +560,23 @@ export default function HomeFeedTab({
       <div className={clsx('__container')} data-width={containerWidth}>
         {hasPill && (
           <div className={clsx(styles['new-posts'], isPillScrolling && styles['new-posts--scrolling'])}>
-            <button type="button" className={styles['new-posts__pill']} onClick={handleMergeNewPosts}>
-              Show {pillCount} post{pillCount > 1 ? 's' : ''}
+            <button
+              type="button"
+              className={styles['new-posts__pill']}
+              onClick={handleMergeNewPosts}
+              aria-label={`See ${pillCount} new post${pillCount > 1 ? 's' : ''}`}
+            >
+              {pillFaces.length > 0 && (
+                <span className={styles['new-posts__faces']} aria-hidden="true">
+                  {pillFaces.map((row) => (
+                    <PillFace key={row.wallet_address} row={row} />
+                  ))}
+                </span>
+              )}
+              <span className={styles['new-posts__arrow']} aria-hidden="true">
+                <ArrowUpIcon size={14} weight="bold" />
+              </span>
+              <span className={styles['new-posts__label']}>See more posts</span>
             </button>
           </div>
         )}
