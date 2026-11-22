@@ -152,7 +152,9 @@ export default function PredictActivity({ markets, className }) {
           ))}
         </ul>
       ) : (
-        <EmptyState size="sm">No bets yet. The first one shows up here.</EmptyState>
+        <EmptyState size="sm" align="center" icon={PulseIcon} className={styles.activity__empty}>
+          No bets yet. The first one shows up here.
+        </EmptyState>
       )}
       </div>
     </aside>

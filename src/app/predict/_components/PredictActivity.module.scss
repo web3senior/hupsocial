@@ -19,6 +19,15 @@
     }
   }
 
+  &__empty {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    min-height: 140px;
+    padding: 1.5rem 1rem;
+    text-align: center;
+  }
+
   &__list {
     display: flex;
     flex-direction: column;

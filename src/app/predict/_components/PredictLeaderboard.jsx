@@ -81,7 +81,9 @@ export default function PredictLeaderboard({ className }) {
           ))}
         </ol>
       ) : (
-        <EmptyState size="sm">{error ? 'Could not load the leaderboard.' : 'No winners in this period yet.'}</EmptyState>
+        <EmptyState size="sm" align="center" icon={TrophyIcon} className={styles.board__empty}>
+          {error ? 'Could not load the leaderboard.' : 'No winners in this period yet.'}
+        </EmptyState>
       )}
     </section>
   )
