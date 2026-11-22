@@ -5,7 +5,16 @@ import { coinInfo } from '@/config/updownCoins'
 import CoinLogo from './CoinLogo'
 import styles from './UpDownBoard.module.scss'
 
-export const lengthLabel = (seconds) => (seconds % 3600 === 0 ? `${seconds / 3600}h` : `${seconds / 60}m`)
+export const lengthLabel = (seconds) =>
+  seconds === 2_592_000
+    ? '1mo'
+    : seconds % 604_800 === 0
+      ? `${seconds / 604_800}w`
+      : seconds % 86_400 === 0
+        ? `${seconds / 86_400}d`
+        : seconds % 3600 === 0
+          ? `${seconds / 3600}h`
+          : `${seconds / 60}m`
 const lengthTab = (seconds) => (seconds % 86400 === 0 ? '1 Day' : seconds % 3600 === 0 ? `${seconds / 3600} Hour` : `${seconds / 60} Min`)
 
 /**

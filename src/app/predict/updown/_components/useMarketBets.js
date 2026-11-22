@@ -13,10 +13,10 @@ const EMPTY = []
 
 /**
  * Every bet on one market in the last few hours, read from HupUpDown's BetPlaced events (filtered
- * by the indexed market id, so the call stays small). There is no indexer behind this: the first
+ * by the indexed market id, so the call stays small), or on every market with marketId 'all'. There is no indexer behind this: the first
  * read covers the lookback, later reads only the blocks since.
- * @param {{ address: string|null, chainId: number, marketId: number|null }} options
- * @returns {Array<{ key: string, epoch: number, account: string, up: boolean, amount: bigint, block: bigint, txHash: string, at: number }>}
+ * @param {{ address: string|null, chainId: number, marketId: number|'all'|null }} options
+ * @returns {Array<{ key: string, marketId: number, epoch: number, account: string, up: boolean, amount: bigint, block: bigint, txHash: string, at: number }>}
  *   newest first; `at` is an estimated unix ms
  */
 export default function useMarketBets({ address, chainId, marketId }) {
@@ -39,7 +39,7 @@ export default function useMarketBets({ address, chainId, marketId }) {
           address,
           abi: updownAbi,
           eventName: 'BetPlaced',
-          args: { marketId: BigInt(marketId) },
+          args: marketId === 'all' ? undefined : { marketId: BigInt(marketId) },
           fromBlock: start,
           toBlock: head,
         })
@@ -48,6 +48,7 @@ export default function useMarketBets({ address, chainId, marketId }) {
         if (!logs.length && bets.length) return
         const fresh = logs.map((log) => ({
           key: `${log.transactionHash}-${log.logIndex}`,
+          marketId: Number(log.args.marketId),
           epoch: Number(log.args.epoch),
           account: log.args.account,
           up: log.args.up,

@@ -22,6 +22,7 @@ import UpDownChart, { formatUsd } from './UpDownChart'
 import BetBubbles from './BetBubbles'
 import CoinLogo from './CoinLogo'
 import CountdownDigit from './CountdownDigit'
+import { countdownParts, remainingText, roundRangeText, roundStartText } from './roundTime'
 import RollingPrice from './RollingPrice'
 import RoundStrip from './RoundStrip'
 import MarketsList, { lengthLabel } from './MarketsList'
@@ -49,17 +50,12 @@ const REFRESH_MS = 4_000
 const PRICE_LOOKBACK_MS = 60 * 60 * 1000
 const EMPTY_POINTS = []
 
-const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 const dayLong = new Intl.DateTimeFormat(undefined, { month: 'long', day: 'numeric' })
 // Contract prices are 8-decimal USD
 const fromRaw = (raw) => (raw ? Number(raw) / 1e8 : null)
 // `size` makes viem strip trailing zero bytes; trim() on the hex would strip zero nibbles and
 // eat the end of a symbol like XRP (0x585250)
 const symbolOf = (bytes32) => hexToString(bytes32, { size: 32 })
-const mmss = (seconds) => {
-  const s = Math.max(0, Math.floor(seconds))
-  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
-}
 // What the price did, whether or not anyone bet: Up or Down from the two posted prices, void only
 // when one is missing. A round that refunded its bets (an empty side) still has a price result.
 const resultOf = (round) => (round.openPrice > 0n && round.closePrice > 0n ? (round.closePrice >= round.openPrice ? 'up' : 'down') : 'void')
@@ -439,7 +435,9 @@ export default function UpDownBoard({ initialMarketId = null, initialSide = null
   const outcome = viewRound ? (resolving ? 'pending' : resultOf(viewRound)) : null
   // The keeper posts within seconds of a round change; a minute without a price to beat means it's
   // down or stuck, and the round will refund unless a price lands inside the post window
-  const pricesDelayed = !viewRound && Boolean(live) && live.openPrice === 0n && nowS - liveStart > 60
+  // A market added mid-round opens with the next round: until then the current one never had a price
+  const beforeFirstRound = Boolean(market) && currentEpoch < Number(market.firstEpoch)
+  const pricesDelayed = !viewRound && !beforeFirstRound && Boolean(live) && live.openPrice === 0n && nowS - liveStart > 60
   const explorerUrl = config.chains.find((item) => item.id === CHAIN_ID)?.blockExplorers?.default?.url?.replace(/\/$/, '')
 
   // What the viewer got from the open past round
@@ -468,12 +466,12 @@ export default function UpDownBoard({ initialMarketId = null, initialSide = null
               {coin.name} Up or Down {lengthLabel(duration)}
             </h1>
             <p className={styles.updown__subtitle}>
-              {dayLong.format(shownStart * 1000)}, {clock.format(shownStart * 1000)}–{clock.format(shownEnd * 1000)}
+              {duration >= 86_400 ? roundRangeText(shownStart, shownEnd, duration) : `${dayLong.format(shownStart * 1000)}, ${roundRangeText(shownStart, shownEnd, duration)}`}
             </p>
           </div>
         </div>
         <div className={styles.updown__headLinks}>
-          <Link href="/predict/updown" className={styles.updown__rulesLink}>
+          <Link href="/predict" className={styles.updown__rulesLink}>
             All markets
           </Link>
           <button type="button" className={styles.updown__rulesLink} onClick={() => document.getElementById('updown-rules')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
@@ -527,11 +525,8 @@ export default function UpDownBoard({ initialMarketId = null, initialSide = null
                   </span>
                 </div>
               ) : (
-                <div className={styles.updown__clock} role="timer" aria-live="off" aria-label={`Round ends in ${mmss(liveEnd - nowS)}`}>
-                  {[
-                    { value: Math.floor(Math.max(0, liveEnd - nowS) / 60), unit: 'Mins' },
-                    { value: Math.max(0, liveEnd - nowS) % 60, unit: 'Secs' },
-                  ].map((part) => (
+                <div className={styles.updown__clock} role="timer" aria-live="off" aria-label={`Round ends in ${remainingText(liveEnd - nowS)}`}>
+                  {countdownParts(liveEnd - nowS).map((part) => (
                     <span key={part.unit} className={styles.updown__clockPart} aria-hidden="true">
                       <strong>
                         {String(part.value).padStart(2, '0').split('').map((digit, index, digits) => (
@@ -554,7 +549,7 @@ export default function UpDownBoard({ initialMarketId = null, initialSide = null
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={Math.round(progress * 100)}
-                aria-valuetext={`${Math.round(progress * 100)}% elapsed, ${mmss(liveEnd - nowS)} remaining`}
+                aria-valuetext={`${Math.round(progress * 100)}% elapsed, ${remainingText(liveEnd - nowS)} remaining`}
                 style={{ '--updown-progress': progress }}
               >
                 <span className={styles.updown__progressTraveller} aria-hidden="true">
@@ -583,6 +578,10 @@ export default function UpDownBoard({ initialMarketId = null, initialSide = null
                 </button>
               )}
             </div>
+
+            {!viewRound && beforeFirstRound && (
+              <p className={styles.updown__note}>This market&apos;s first round starts {roundStartText(liveEnd, duration)}. Bets on it are open now.</p>
+            )}
 
             {pricesDelayed && (
               <p className={clsx(styles.updown__alert, styles['updown__alert--warning'])} role="status">
@@ -625,10 +624,10 @@ export default function UpDownBoard({ initialMarketId = null, initialSide = null
             explorerUrl={explorerUrl}
             rounds={
               viewRound
-                ? [{ key: 'past', label: clock.format(shownStart * 1000), epoch: viewEpoch, round: viewRound }]
+                ? [{ key: 'past', label: roundStartText(shownStart, duration), epoch: viewEpoch, round: viewRound }]
                 : [
-                    { key: 'live', label: `Live · ${clock.format(liveStart * 1000)}`, epoch: currentEpoch, round: live },
-                    { key: 'next', label: `Next · ${clock.format(liveEnd * 1000)}`, epoch: nextEpoch, round: next },
+                    { key: 'live', label: `Live · ${roundStartText(liveStart, duration)}`, epoch: currentEpoch, round: live },
+                    { key: 'next', label: `Next · ${roundStartText(liveEnd, duration)}`, epoch: nextEpoch, round: next },
                   ]
             }
           />
@@ -653,7 +652,7 @@ export default function UpDownBoard({ initialMarketId = null, initialSide = null
                   <Spinner size={28} />
                   <h2 className={clsx(styles.updown__outcomeTitle, styles['updown__outcomeTitle--pending'])}>Hold on, determining winner…</h2>
                   <p className={styles.updown__muted}>
-                    {coin.name} Up or Down · {clock.format(shownStart * 1000)}–{clock.format(shownEnd * 1000)}
+                    {coin.name} Up or Down · {roundRangeText(shownStart, shownEnd, duration)}
                   </p>
                   <p className={styles.updown__muted}>This round has ended. The result shows here as soon as its closing price is posted onchain.</p>
                 </div>
@@ -666,7 +665,7 @@ export default function UpDownBoard({ initialMarketId = null, initialSide = null
                     {outcome === 'void' ? 'Refunded' : `Outcome: ${outcome === 'up' ? 'Up' : 'Down'}`}
                   </h2>
                   <p className={styles.updown__muted}>
-                    {coin.name} Up or Down · {clock.format(shownStart * 1000)}–{clock.format(shownEnd * 1000)}
+                    {coin.name} Up or Down · {roundRangeText(shownStart, shownEnd, duration)}
                   </p>
                   {viewRound.upPool + viewRound.downPool === 0n ? (
                     <p className={styles.updown__muted}>No bets this round.</p>
@@ -715,7 +714,7 @@ export default function UpDownBoard({ initialMarketId = null, initialSide = null
               <div className={styles.updown__nextHead}>
                 <span className={styles.updown__nextTitle}>Next round</span>
                 <span className={styles.updown__muted}>
-                  {clock.format(liveEnd * 1000)}–{clock.format((liveEnd + duration) * 1000)}
+                  {roundRangeText(liveEnd, liveEnd + duration, duration)}
                 </span>
                 <SegmentedControl
                   label="How to bet"
@@ -784,7 +783,7 @@ export default function UpDownBoard({ initialMarketId = null, initialSide = null
                     ))}
                   </div>
                   <p className={styles.updown__muted}>
-                    {busy === 'Bet' ? busyText('Placing your bet') : !bettingOpen ? `Opens in ${mmss(liveEnd - nowS)}` : side === null ? 'Pick Up or Down, then tap an amount to bet.' : 'Tap an amount to bet it right away.'}
+                    {busy === 'Bet' ? busyText('Placing your bet') : !bettingOpen ? `Opens in ${remainingText(liveEnd - nowS)}` : side === null ? 'Pick Up or Down, then tap an amount to bet.' : 'Tap an amount to bet it right away.'}
                   </p>
                 </div>
               ) : (
@@ -817,14 +816,14 @@ export default function UpDownBoard({ initialMarketId = null, initialSide = null
 
                 <button
                   type="button"
-                  className={styles.updown__submit}
+                  className={clsx(styles.updown__submit, side && styles[`updown__submit--${side}`])}
                   disabled={!bettingOpen || side === null || !stakeWei || tooSmall || Boolean(busy)}
                   onClick={() => placeBet()}
                 >
                   {busy === 'Bet' ? (
                     busyText('Placing your bet')
                   ) : !bettingOpen ? (
-                    `Opens in ${mmss(liveEnd - nowS)}`
+                    `Opens in ${remainingText(liveEnd - nowS)}`
                   ) : tooSmall ? (
                     `Minimum ${moneyText(market.minBet, lyxUsd)}`
                   ) : side === null ? (

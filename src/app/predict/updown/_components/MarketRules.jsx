@@ -1,6 +1,5 @@
 import { InfoIcon, ShieldCheckIcon } from '@phosphor-icons/react'
 import styles from './UpDownBoard.module.scss'
-import { MIN_ROUNDS, POT_SHARE_BPS, PRIZE_SPLIT } from '@/config/updownPot'
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 // The exchanges the keeper asks (cidex lib/updownSources.js); each coin uses the ones that list it
@@ -19,7 +18,12 @@ const EXCHANGES = 'Binance, Coinbase, Kraken, OKX, Bybit, KuCoin, Gate and MEXC'
  * @param {{ epoch: number, outcome: 'up'|'down'|'void' }|null} props.pastRound The open past round
  */
 export default function MarketRules({ market, coinName, contract, explorerUrl, feeBps, betLock, pastRound }) {
-  const minutes = market.duration / 60
+  const roundLength =
+    market.duration % 86_400 === 0
+      ? `${market.duration / 86_400} day`
+      : market.duration % 3600 === 0
+        ? `${market.duration / 3600} hour`
+        : `${market.duration / 60} minute`
   const openedAt = Number(market.firstEpoch) * market.duration * 1000
   const audit = (epoch) => `/api/v1/updown/boundary?marketId=${market.id}&epoch=${epoch}`
 
@@ -28,7 +32,7 @@ export default function MarketRules({ market, coinName, contract, explorerUrl, f
       <h2 className={styles.updown__cardTitle}>Rules</h2>
       <div className={styles.updown__rulesText}>
         <p>
-          This market resolves to &quot;Up&quot; if the price of {coinName} at the end of the {minutes} minute round is greater than or equal to its
+          This market resolves to &quot;Up&quot; if the price of {coinName} at the end of the {roundLength} round is greater than or equal to its
           price at the start of the round (the price to beat). Otherwise it resolves to &quot;Down&quot;.
         </p>
         <p>
@@ -40,11 +44,6 @@ export default function MarketRules({ market, coinName, contract, explorerUrl, f
           You bet on the next round, and betting closes {betLock} seconds before it starts. Winners split the whole pot in LYX in proportion to
           their bets, minus a {feeBps / 100}% fee. If one side has no bets, or a price isn&apos;t posted in time, every bet in that round is
           refunded in full.
-        </p>
-        <p>
-          <strong>Monthly pot:</strong> {POT_SHARE_BPS / 100}% of every settled round&apos;s pot comes out of that fee into a monthly pot. When the
-          month ends (00:00 UTC on the 1st), the {PRIZE_SPLIT.length} wallets with the most profit across all Up or Down markets, with at least {MIN_ROUNDS}{' '}
-          rounds bet, split it {PRIZE_SPLIT.join('/')}. Profit is what a wallet won minus what it staked in settled rounds.
         </p>
         <p>
           <strong>Market opened:</strong> {dateTime.format(openedAt)}

@@ -26,7 +26,7 @@ import { CaretRightIcon, UsersThreeIcon } from '@phosphor-icons/react'
 import UPlogo from '@/../public/up.png'
 import styles from './Profile.module.scss'
 
-export default function Profile({ creator, createdAt, networkId, variant = 'full', size = 32, hoverCard = true, imageCard = false, fingerprint = true, linkBox = false, onNavigate, className, fallback, tag = null, community = null, showAddress = true, timeHref, onTimeClick }) {
+export default function Profile({ creator, createdAt, networkId, variant = 'full', size = 32, hoverCard = true, imageCard = false, fingerprint = true, linkBox = false, onNavigate, className, fallback, tag = null, community = null, showAddress = true, timeHref, onTimeClick, minimal = false, badgeSize = 'sm' }) {
   const router = useRouter()
   // `fallback` is the name and picture a post row already carries (profileFallbackFromRow):
   // the byline paints with it at once and the fetched profile replaces it
@@ -84,7 +84,7 @@ export default function Profile({ creator, createdAt, networkId, variant = 'full
   if (!profile) {
     return (
       <div className={clsx(styles.profileShimmer, 'flex align-items-center gap-050', className)} style={avatarBox}>
-        <div className={clsx(styles.profileShimmer__item,'rounded-full')} style={{ width: size, height: size, flexShrink: 0 }} />
+        {variant !== 'nameOnly' && <div className={clsx(styles.profileShimmer__item,'rounded-full')} style={{ width: size, height: size, flexShrink: 0 }} />}
         {variant !== 'imageOnly' && (
           <div className="flex flex-column gap-025">
             <div className="flex flex-row gap-025">
@@ -171,7 +171,9 @@ export default function Profile({ creator, createdAt, networkId, variant = 'full
     <Container {...containerProps} className={clsx(styles.profile, linkBox && styles['profile--linked'], 'flex', className)} style={avatarBox}>
       {/* Only the name opens the card, and the picture links straight to the profile; `imageCard`
           lets a face shown alone (a coin card's creator) open the card too */}
-      {linkBox ? <span className={styles.imageWrapper}>{picture}</span> : imageCard && variant === 'imageOnly' ? withCard(
+      {/* `nameOnly` is imageOnly's other half: the byline without the picture, for layouts that
+          place the face themselves (a feed row with a large avatar spanning two lines) */}
+      {variant === 'nameOnly' ? null : linkBox ? <span className={styles.imageWrapper}>{picture}</span> : imageCard && variant === 'imageOnly' ? withCard(
         <Link
           href={profileHref}
           prefetch={false}
@@ -203,7 +205,11 @@ export default function Profile({ creator, createdAt, networkId, variant = 'full
             {linkBox ? <span className={styles.name}>{displayName}</span> : hoverCard ? withCard(nameLink) : nameLink}
             {/* Straight after the name, the way a paid mark is read everywhere else. It is a
                 claim about the account, not about the post's chain, so it takes no chain colour. */}
-            <PremiumBadge premium={profile.premium} />
+            <PremiumBadge premium={profile.premium} size={badgeSize} />
+            {/* `minimal` stops here: picture, name and the blue check, for tight rows like a live
+                activity feed where the other marks don't fit */}
+            {!minimal && (
+            <>
             {/* Hup's own mark for its ambassadors, given by an admin — beside the paid one, since
                 both are claims Hup makes about the account. */}
             {/* TODO(achievements): byline — include featured achievements in feed payloads first. */}
@@ -239,6 +245,8 @@ export default function Profile({ creator, createdAt, networkId, variant = 'full
                   </Link>
                 )}
               </>
+            )}
+            </>
             )}
             {/* Timestamp remains completely exclusive to the standard 'full' layout variant. */}
             {/* Relative time is read off two clocks when the byline is server-rendered — a post

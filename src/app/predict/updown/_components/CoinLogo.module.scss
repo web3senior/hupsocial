@@ -19,10 +19,11 @@
     object-fit: contain;
   }
 
-  // A real logo brings its own colours; sit it on a quiet tile rather than the brand fill
+  // A real logo brings its own colours; sit it on a light tile rather than the brand fill. Light in
+  // every theme: a dark mark (XRP's near-black) vanished on a tile derived from the dark background
   &--image {
     padding: calc(var(--coin-size) * 0.16);
-    background-color: color-mix(in srgb, var(--text) 6%, transparent);
+    background-color: #f4f4f5;
   }
 
   // An SVG with its own full background (square or circle) fills the frame edge to edge

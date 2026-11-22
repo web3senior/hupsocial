@@ -1,0 +1,125 @@
+// The profit leaderboard in a panel: period buttons in the header, ranked rows under it
+.board {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background-color: var(--surface);
+  flex-shrink: 0;
+
+  &__periods {
+    display: flex;
+    gap: 0.15rem;
+    padding: 0.15rem;
+    border-radius: 8px;
+    background-color: var(--surface-muted);
+  }
+
+  &__period {
+    padding: 0.25rem 0.5rem;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--text);
+    }
+
+    &--active {
+      background-color: var(--surface);
+      color: var(--text);
+    }
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0.25rem 0.5rem 0.5rem;
+    list-style: none;
+  }
+}
+
+// One trader: rank, face and name, profit over rounds and win rate
+.row {
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border-radius: 10px;
+  transition: background-color 0.12s ease;
+
+  &:hover {
+    background-color: color-mix(in srgb, var(--text) 4%, transparent);
+  }
+
+  &__rank {
+    font-size: 14px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    color: var(--text-muted);
+
+    &--top {
+      color: var(--text);
+      font-weight: 800;
+    }
+  }
+
+  // Profile's name inherits its size, so the byline fits the narrow column
+  &__profile {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 14px;
+    --profile-text-line-height: 18px;
+    --profile-picture-gap: 0.5rem;
+  }
+
+  &__figures {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.1rem;
+    white-space: nowrap;
+  }
+
+  &__profit {
+    color: var(--up);
+    font-size: 14px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__meta {
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+}
+
+// Loading stand-ins, the same shape as a row
+.skeleton {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.5rem 0.5rem 2.25rem;
+
+  &__face {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+  }
+
+  &__line {
+    width: 70%;
+    height: 12px;
+    border-radius: 6px;
+  }
+}

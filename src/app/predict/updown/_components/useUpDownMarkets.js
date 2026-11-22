@@ -28,7 +28,7 @@ function useNowSeconds(stepMs = 5_000) {
 
 /**
  * Every open Up or Down market, straight from HupUpDown: its coin and round length, how its next
- * round leans (the pots on each side), and the LYX staked across its last four hours of rounds.
+ * round leans (the pots on each side), and the LYX staked in its open round and its last 48 rounds.
  * Markets with betting turned off are left out.
  * @returns {{ markets: Array<{ id: number, symbol: string, duration: number, minBet: bigint, next: Object|null, volume: bigint }>, loading: boolean, deployed: boolean }}
  */
@@ -83,7 +83,9 @@ export default function useUpDownMarkets() {
       open.map((market, i) => {
         const next = roundReads?.[i * 2]?.result ?? null
         const rounds = roundReads?.[i * 2 + 1]?.result ?? []
-        const volume = rounds.reduce((sum, round) => sum + round.upPool + round.downPool, 0n)
+        // The open round counts too: on a weekly or monthly market it holds nearly all the money
+        const staked = rounds.reduce((sum, round) => sum + round.upPool + round.downPool, 0n)
+        const volume = staked + (next ? next.upPool + next.downPool : 0n)
         return { ...market, next, volume }
       }),
     [open, roundReads]

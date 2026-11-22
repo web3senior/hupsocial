@@ -22,7 +22,7 @@ import "./../IHup.sol";
  *      whose price never arrives within `postWindow`, refunds every stake in full. Once anyone
  *      claims a refund the round is locked to refunding, so a late price can never pay winners
  *      out of stakes that already left. All payouts are pull-based via claim().
- * @custom:version 1.0.0
+ * @custom:version 2.0.0 (rounds up to 30 days: weekly and monthly markets)
  * @custom:chain lukso
  * @custom:website https://hup.social
  * @custom:security-contact security@hup.social
@@ -36,7 +36,7 @@ contract HupUpDown is Pausable, ReentrancyGuard, AccessControl, ERC2771Context {
   uint256 public constant FEE_DENOMINATOR = 10_000;
   uint256 public constant MAX_FEE_BPS = 1_000;
   uint256 public constant MIN_DURATION = 1 minutes;
-  uint256 public constant MAX_DURATION = 1 days;
+  uint256 public constant MAX_DURATION = 30 days;
   uint256 public constant MIN_POST_WINDOW = 1 minutes;
   uint256 public constant MAX_POST_WINDOW = 1 hours;
   uint256 public constant MAX_ROUNDS_PER_READ = 100;
@@ -292,7 +292,9 @@ contract HupUpDown is Pausable, ReentrancyGuard, AccessControl, ERC2771Context {
    * @notice Opens a market. Its round length is fixed for life — to change it, deactivate this
    *         market and add the coin again at the new length. Betting starts with the next round.
    * @param _symbol Coin ticker, e.g. "BTC".
-   * @param _duration Round length in seconds; must divide a day so rounds line up with the clock.
+   * @param _duration Round length in seconds. Up to a day it must divide a day, so rounds line up
+   *        with the clock; longer rounds must be whole days, up to 30 (7 days = weekly, rounds
+   *        changing Thursday 00:00 UTC; 30 days = monthly).
    */
   function addMarket(
     bytes32 _symbol,
@@ -303,7 +305,8 @@ contract HupUpDown is Pausable, ReentrancyGuard, AccessControl, ERC2771Context {
     uint256 _maxMoveBps
   ) external onlyDirectAdmin returns (uint256 marketId) {
     if (_symbol == bytes32(0)) revert InvalidValue();
-    if (_duration < MIN_DURATION || _duration > MAX_DURATION || 1 days % _duration != 0) revert InvalidValue();
+    if (_duration < MIN_DURATION || _duration > MAX_DURATION) revert InvalidValue();
+    if (_duration <= 1 days ? 1 days % _duration != 0 : _duration % 1 days != 0) revert InvalidValue();
 
     bytes32 key = keccak256(abi.encode(_symbol, _duration));
     if (marketIdOf[key] != 0) revert MarketExists();
@@ -408,7 +411,7 @@ contract HupUpDown is Pausable, ReentrancyGuard, AccessControl, ERC2771Context {
   // --- Views ---
 
   function version() external pure returns (string memory) {
-    return "1.0.0";
+    return "2.0.0";
   }
 
   function getMarket(uint256 _marketId) external view returns (Market memory) {

@@ -755,6 +755,22 @@
       opacity: 0.5;
       cursor: not-allowed;
     }
+
+    // Once a side is picked the button wears it, like a trading UI's buy and sell: filled in the
+    // side's colour with that side's ink
+    &--up {
+      --trade-fill: var(--up);
+      --trade-edge: color-mix(in srgb, var(--up) 65%, #000);
+      --trade-hover: color-mix(in srgb, var(--up) 88%, #fff);
+      --trade-ink: var(--on-up);
+    }
+
+    &--down {
+      --trade-fill: var(--down);
+      --trade-edge: color-mix(in srgb, var(--down) 65%, #000);
+      --trade-hover: color-mix(in srgb, var(--down) 88%, #fff);
+      --trade-ink: var(--on-down);
+    }
   }
 
   &__fine {

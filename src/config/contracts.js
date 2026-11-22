@@ -182,8 +182,10 @@ export const CONTRACTS = {
     offers: '0xf0c1dB3059608bb589726B651108D3984060D5d8',
     events: '0x29fAdA247735a95Ad92A70890cb21106D12a5E0C',
     predict: '0xD76dcBB664a002247269c1fBB161B0440674C570',
-    // HupUpDown: 5 minute Up/Down rounds on top coins, staked in LYX (/predict/updown)
-    updown: '0xAc6Ce76546799Ef5FC9e381C74472B92A4a6240D',
+    // HupUpDown 2.0.0: Up/Down rounds from 1 minute to 30 days on top coins, staked in LYX (/predict)
+    updown: '0x56cb7Ac02444aa001666F4e5FE6bD8B6CD79A76B',
+    // HupUpDown 1.0.0, retired 2026-11-22: no new bets; kept so wallets can still claim what it owes them
+    updownV1: '0xAc6Ce76546799Ef5FC9e381C74472B92A4a6240D',
     apps: '0xe30350Cf486210C299Aef91De61799Daed1Df6C5',
     polls: '0x7A5134435E029b5bBFF0d4EB5aEbCf0255D76D88',
     fund: '0xbFa95c400099b499Cca00E2A6cc52998733bB02A',

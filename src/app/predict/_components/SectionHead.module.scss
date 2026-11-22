@@ -1,0 +1,67 @@
+// A panel's header bar: icon and bold title on the left, icon actions on the right
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 52px;
+  padding: 0 0.6rem 0 1rem;
+  border-bottom: 1px solid var(--border);
+
+  &__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+    margin: 0;
+    color: var(--text);
+    font-size: 16px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  &__icon {
+    display: inline-flex;
+    color: var(--text-muted);
+
+    svg {
+      width: 18px;
+      height: 18px;
+    }
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 0.15rem;
+    color: var(--text-muted);
+    font-size: 13px;
+  }
+
+  &__action {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--text-muted);
+    cursor: pointer;
+
+    svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    &:hover {
+      background-color: color-mix(in srgb, var(--text) 6%, transparent);
+      color: var(--text);
+    }
+
+    &--active {
+      background-color: color-mix(in srgb, var(--text) 8%, transparent);
+      color: var(--text);
+    }
+  }
+}

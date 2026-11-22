@@ -22,7 +22,8 @@
   --dim: #5b6178;
   --muted: #83889c;
   --up: #16a34a;
-  --down: #dc2626;
+  // Coral red, the same hue as the dark theme's down, one step deeper so it reads on white (4.75:1)
+  --down: #d92d47;
   // Ink for a filled --up/--down surface, so a button can carry the same hue as the figures
   --on-up: #ffffff;
   --on-down: #ffffff;
@@ -109,64 +110,70 @@
   color-scheme: light;
 }
 
+// A near-black, slightly cool ground with panels one step up, solid hairline borders and crisp
+// text, the way trading UIs like pump.fun read at night. Three levels: --background (the page),
+// --surface (panels and cards), --surface-muted (fills inside a panel: inputs, pills, tiles).
 [data-theme='dark'] {
-  --surface-1: #191919;
-  --surface-2: #1f1f1f;
-  --surface-3: #2a2a2a;
-  --border: #ffffff0f;
-  --border-strong: #ffffff1f;
-  --text-1: #fff;
-  --text-2: #ffffffa6;
-  --text-3: #ffffff61;
+  --surface-1: #131418;
+  --surface-2: #1b1d22;
+  --surface-3: #24262c;
+  --border: #23252b;
+  --border-strong: #2f323a;
+  --text-1: #f4f4f5;
+  --text-2: #b4b7bf;
+  --text-3: #6f737d;
 
-  --bg: #131313;
-  --background: #131313;
-  --foreground: #e7e9ea;
+  --bg: #0c0d10;
+  --background: #0c0d10;
+  --foreground: #f4f4f5;
 
-  --dim: #8e95b1;
-  --muted: #696e81;
+  --dim: #9aa0b4;
+  --muted: #6f737d;
   --up: #4ade80;
-  --down: #f2694e;
+  // Coral red (6.7:1 on --surface), the trading-UI sell red; filled, it carries near-black ink
+  --down: #ff6b7a;
   // Neon on a dark surface: white on --up is 1.4:1 and unreadable, so the label goes near-black
   --on-up: #06160c;
-  --on-down: #1a0708;
+  --on-down: #2a0a0e;
   --lime: #c6e814;
   --lime-deep: #a5c603;
   --on-lime: #12160a;
   --lime-ink: var(--lime);
 
-  --surface: #171717;
+  --surface: #131418;
   // Chart direction — dark steps, contrast 12.94:1 / 5.00:1 on #191919
   --chart-up: var(--up);
   --chart-down: var(--down);
-  --surface-muted: #2a2a2a;
-  --text: #ffffffa6;
-  --text-muted: #a1a1aa;
+  --surface-muted: #1b1d22;
+  // Body text near-white (15.7:1 on --surface) rather than the old 65% white that turned every
+  // name and post grey; secondary text a cool grey that still clears 5.7:1
+  --text: #ededef;
+  --text-muted: #8b8f98;
   --status-success: #4ade80;
   --status-warning: #fbbf24;
   --status-error: #f87171;
 
-  --hover: #20232a;
-  --tag: var(--black-800);
+  --hover: #1a1c21;
+  --tag: #1b1d22;
   // Cards sit flat here; each card reads box-shadow: var(--card-elevation, <its light shadow>)
   --card-elevation: none;
-  --shimmer-glint: rgba(255, 255, 255, 0.12);
-  --shimmer-bg: #23262c;
+  --shimmer-glint: rgba(255, 255, 255, 0.07);
+  --shimmer-bg: #1b1d22;
   --cashtag-color: #1d9bf0;
 
   // --red-500 sits under the lightness band on this surface; --red-400 clears it and holds
   // ΔE 9.4 against the teal. Teal and the line hue both pass here unchanged.
   --trend-down: #de535e;
 
-  // Scrollbar: the track sits just above the page ground so the channel stays visible, and
-  // the thumb is light against it — the old #2a2a2a thumb was invisible on this background.
-  --scrollbarBG: #262626;
-  --thumbBG: #a3a3a3;
-  --thumbBG-hover: #d4d4d4;
-  --scrollbar-arrow-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 3L9 7H1z' fill='%23a3a3a3'/%3E%3C/svg%3E");
-  --scrollbar-arrow-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 7L9 3H1z' fill='%23a3a3a3'/%3E%3C/svg%3E");
+  // Scrollbar: a quiet channel just above the ground and a mid-grey thumb that is visible
+  // without glaring (the old #a3a3a3 thumb was the brightest thing on a dark page)
+  --scrollbarBG: #15161a;
+  --thumbBG: #3f434c;
+  --thumbBG-hover: #5a5f6a;
+  --scrollbar-arrow-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 3L9 7H1z' fill='%235a5f6a'/%3E%3C/svg%3E");
+  --scrollbar-arrow-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 7L9 3H1z' fill='%235a5f6a'/%3E%3C/svg%3E");
 
-  --fingerprint-border: var(--surface-muted);
+  --fingerprint-border: var(--surface);
   --beta-badge-background: var(--black-400);
   --beta-badge-color: var(--white);
   // Same purple as light mode — it's meant to pop, unlike the muted BETA, and the one
@@ -176,9 +183,9 @@
   --new-orange-badge-background: var(--orange-500);
   --new-orange-badge-color: var(--white);
 
-  --footer-link-color: #a1a1aa;
-  --color-icon-muted: #52525b;
-  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none'%3E%3Cpath d='M4 6l4 4 4-4' stroke='%23a1a1aa' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --footer-link-color: #8b8f98;
+  --color-icon-muted: #5a5f6a;
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none'%3E%3Cpath d='M4 6l4 4 4-4' stroke='%238b8f98' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 
   --accent-primary: var(--app-accent);
   --accent-press: var(--accent-primary);

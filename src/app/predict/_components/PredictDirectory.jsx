@@ -1,26 +1,22 @@
 'use client'
 
 import { Spinner, PageLoader } from '@/components/Loading'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useMemo, useState } from 'react'
 import Link from 'next/link'
 import useSWR from 'swr'
 import useSWRInfinite from 'swr/infinite'
 import clsx from 'clsx'
 import { useConnection } from 'wagmi'
 import { CONTRACTS, appChains } from '@/config/contracts'
-import CreateMarketDialog from '@/components/CreateMarketDialog'
-import DropsHero from '@/components/DropsHero'
 import Profile from '@/components/Profile'
-import AnimatedSticker from '@/components/chat/AnimatedSticker'
 import HowPredictWorks from './HowPredictWorks'
 import useStakeToken, { formatStake } from '@/hooks/useStakeToken'
 import { marketStatus, parseJsonArray, toRelative } from '@/lib/predict'
 import { resolveStorageImageUrl } from '@/lib/storageHelper'
-import { ChartLineUpIcon, MagnifyingGlassIcon, PlusIcon, ScalesIcon, StarIcon, UsersIcon } from '@phosphor-icons/react'
+import { ChartLineUpIcon, MagnifyingGlassIcon, ScalesIcon, StarIcon, UsersIcon } from '@phosphor-icons/react'
 import styles from './PredictDirectory.module.scss'
 
 const PAGE_SIZE = 25
-const CANDLE_ANIMATION = { label: 'Candlestick chart', preview: false }
 
 const fetcher = async (url) => {
   const response = await fetch(url)
@@ -43,8 +39,13 @@ function MarketVolume({ market }) {
   )
 }
 
-export default function PredictDirectory() {
-  const dialogRef = useRef(null)
+/**
+ * Markets people create, with scope tabs, search and categories: the community half of the
+ * /predict hub, under Up or Down. The hub owns the create dialog and calls `refresh` after one.
+ * @param {Object} props
+ * @param {import('react').Ref<{ refresh: () => void }>} [props.ref] Reloads the list.
+ */
+export default function PredictDirectory({ ref }) {
   const { address } = useConnection()
   const [scope, setScope] = useState('open')
   const [networkId, setNetworkId] = useState('')
@@ -88,6 +89,8 @@ export default function PredictDirectory() {
   } = useSWRInfinite(getKey, fetcher, {
     revalidateFirstPage: false,
   })
+
+  useImperativeHandle(ref, () => ({ refresh: () => mutate() }), [mutate])
 
   const markets = useMemo(() => (pages ?? []).flatMap((page) => page?.data ?? []), [pages])
   const featured = useMemo(() => pages?.[0]?.meta?.featured ?? [], [pages])
@@ -208,27 +211,6 @@ export default function PredictDirectory() {
 
   return (
     <div className={styles.directory}>
-      <DropsHero
-        title="Create a market. Back your prediction."
-        action={
-          <button type="button" onClick={() => dialogRef.current?.open()}>
-            <PlusIcon size={16} />
-            New market
-          </button>
-        }
-      >
-        Explore outcome pools across networks. Judges resolve the result.
-      </DropsHero>
-      {CONTRACTS.chain42?.updown && (
-        <Link href="/predict/updown" className={styles.directory__updown}>
-          <span aria-hidden="true">
-            <AnimatedSticker sticker={CANDLE_ANIMATION} src="/candle-6d44e66e.json" loop={false} className={styles.directory__updownAnimation} />
-          </span>
-          <span>
-            <strong>Up or Down</strong> · call BTC, ETH and more every 5 minutes, in LYX
-          </span>
-        </Link>
-      )}
       <div className={styles.directory__toolbar}>
         <div className={styles.directory__toggle} role="group" aria-label="Market scope">
           {scopes.map((option) => (
@@ -335,7 +317,6 @@ export default function PredictDirectory() {
 
       {!isLoading && listMarkets.length > 0 && (
         <section className={styles.directory__section} aria-label="Markets">
-          <h2>{scopes.find((option) => option.key === scope)?.label || 'My'} markets</h2>
           <div className={styles.directory__grid}>{listMarkets.map((market) => renderCard(market))}</div>
         </section>
       )}
@@ -346,7 +327,6 @@ export default function PredictDirectory() {
         </button>
       )}
 
-      <CreateMarketDialog ref={dialogRef} onCreated={() => mutate()} />
     </div>
   )
 }

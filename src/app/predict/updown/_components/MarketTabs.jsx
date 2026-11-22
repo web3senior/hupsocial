@@ -13,10 +13,10 @@ import SegmentedControl from '@/components/ui/SegmentedControl'
 import EmptyState from '@/components/ui/EmptyState'
 import Avatar from '@/components/ui/Avatar'
 import Amount, { moneyText, shortMoney, useLyxUsd } from './Amount'
+import { roundStartText } from './roundTime'
 import CoinComments from '@/app/launchpad/[token]/_components/CoinComments'
 import styles from './UpDownBoard.module.scss'
 
-const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 // Matches HupUpDown.RoundStatus
 const STATUS = { pending: 0, live: 1, settled: 2, refunding: 3 }
 const TOP_BETTORS = 10
@@ -100,7 +100,7 @@ function ActivityPanel({ bets, duration, viewer, now, explorerUrl }) {
                   <strong className={clsx(styles.updown__betSide, bet.up ? styles['updown__betSide--up'] : styles['updown__betSide--down'])}>
                     <Amount wei={bet.amount} /> on {bet.up ? 'Up' : 'Down'}
                   </strong>
-                  <span className={styles.updown__muted}> · {clock.format(bet.epoch * duration * 1000)} round</span>
+                  <span className={styles.updown__muted}> · {roundStartText(bet.epoch * duration, duration)} round</span>
                 </span>
               </span>
               <span className={styles.updown__muted}>{now ? agoOf((now - bet.at) / 1000) : ''}</span>
@@ -285,7 +285,7 @@ function MyBetsPanel({ contract, chainId, marketId, duration, epochs, viewer }) 
         return (
           <li key={String(epoch)} className={styles.updown__bet}>
             <span>
-              {clock.format(Number(epoch) * duration * 1000)}
+              {roundStartText(Number(epoch) * duration, duration)}
               <span className={styles.updown__muted}>
                 {' '}
                 · {position.up > 0n ? `${shortMoney(position.up, price)} Up` : ''}

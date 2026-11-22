@@ -19,7 +19,7 @@ import { nameBadgePixels } from '@/components/ui/nameBadgeSize'
  * who they are. The Universal Profile glyph beside it is the identity claim.
  *
  * @param {{premium: boolean, expiresAt: number|null}|null} props.premium From profile.premium.
- * @param {'sm'|'lg'} [props.size='sm']
+ * @param {'xs'|'sm'|'lg'} [props.size='sm']
  * @param {string} [props.className]
  */
 export default function PremiumBadge({ premium, size = 'sm', className }) {

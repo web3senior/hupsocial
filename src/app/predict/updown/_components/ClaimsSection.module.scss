@@ -1,0 +1,152 @@
+// Money waiting for the wallet: a summary with Claim all, and one row per market under it
+.claims {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid color-mix(in srgb, var(--up) 40%, var(--border));
+  border-radius: 16px;
+  background-color: color-mix(in srgb, var(--up) 7%, var(--surface));
+  scroll-margin-top: 5rem;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+
+    @media (max-width: 600px) {
+      flex-wrap: wrap;
+    }
+  }
+
+  &__icon {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background-color: color-mix(in srgb, var(--up) 18%, transparent);
+    color: var(--up);
+  }
+
+  &__intro {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 800;
+  }
+
+  &__text {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--text-muted);
+  }
+
+  &__all,
+  &__one {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    flex-shrink: 0;
+    border-radius: 999px;
+    font-weight: 700;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+  }
+
+  &__all {
+    min-width: 112px;
+    height: 42px;
+    padding: 0 1.25rem;
+    border: 0;
+    background-color: var(--up);
+    color: #fff;
+    font-size: 14px;
+
+    @media (max-width: 600px) {
+      width: 100%;
+    }
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid color-mix(in srgb, var(--up) 25%, var(--border));
+    list-style: none;
+  }
+
+  &__row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.65rem 0;
+
+    & + & {
+      border-top: 1px solid var(--border);
+    }
+  }
+
+  &__market {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 600;
+
+    a {
+      color: var(--text);
+      text-decoration: none;
+
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+
+    small {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+  }
+
+  &__tag {
+    padding: 0.05rem 0.4rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-size: 11px;
+  }
+
+  &__amount {
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__one {
+    height: 32px;
+    padding: 0 0.9rem;
+    border: 1px solid color-mix(in srgb, var(--up) 50%, var(--border));
+    background: none;
+    color: var(--up);
+    font-size: 13px;
+  }
+}

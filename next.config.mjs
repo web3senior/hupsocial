@@ -145,6 +145,13 @@ const nextConfig = {
         destination: '/stocks',
         permanent: false,
       },
+      // Up or Down and the community markets share one hub on /predict. Exact path only: each
+      // market's own page stays at /predict/updown/:marketId
+      {
+        source: '/predict/updown',
+        destination: '/predict',
+        permanent: false,
+      },
       // The admin console moved up from /admin/contracts; browsers carry a #section across the hop
       {
         source: '/admin/contracts',

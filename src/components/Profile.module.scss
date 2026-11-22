@@ -26,7 +26,9 @@
   width: fit-content;
   max-width: 100%;
   min-width: var(--profile-avatar-size, 32px);
-  gap: 0.7rem;
+  // Picture to name. Sized for the 32px byline; a small one (a 16px face in a feed row) sets
+  // --profile-picture-gap tighter so face and name read as one unit
+  gap: var(--profile-picture-gap, 0.7rem);
 
   code {
     color: var(--gray-400);

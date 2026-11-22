@@ -1,0 +1,181 @@
+// The live bet feed in a panel: a third column on wide screens, under the markets otherwise
+.activity {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background-color: var(--surface);
+
+  &__body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0.25rem 0.75rem 0.5rem;
+    overflow-y: auto;
+    list-style: none;
+    // The scrollbar stays out of sight until the list is hovered, so the column reads clean
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+
+    &:hover,
+    &:focus-within {
+      scrollbar-color: var(--thumbBG) transparent;
+    }
+
+    max-height: 520px;
+
+    // In the pinned column the panel's height is the limit, not a fixed one
+    @media (min-width: 1200px) {
+      max-height: none;
+    }
+  }
+}
+
+// One bet, quote-row style: logo | market over who · when | stake over side. No pills, no rules
+.card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem 0.5rem;
+  border-radius: 10px;
+  transition: background-color 0.12s ease;
+
+  &:hover {
+    background-color: color-mix(in srgb, var(--text) 4%, transparent);
+  }
+
+  &__logo {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    overflow: hidden;
+    border-radius: 10px;
+    background-color: var(--surface-muted);
+    color: var(--text-muted);
+  }
+
+  &__main,
+  &__figures {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+  }
+
+  &__market {
+    overflow: hidden;
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 700;
+    text-decoration: none;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  &__who {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    min-width: 0;
+    color: var(--text-muted);
+  }
+
+  // Profile's name inherits its size and colour, so the byline sits small and grey
+  &__profile {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: 12px;
+    --profile-text-line-height: 16px;
+    --profile-picture-gap: 0.35rem;
+  }
+
+  &__time {
+    flex-shrink: 0;
+    font-size: 12px;
+  }
+
+  &__figures {
+    align-items: flex-end;
+    text-align: end;
+  }
+
+  &__amount {
+    font-size: 14px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  &__side {
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+
+    &--up {
+      color: var(--up);
+    }
+
+    &--down {
+      color: var(--down);
+    }
+
+    &--bet {
+      color: var(--text-muted);
+    }
+  }
+}
+
+// Loading stand-ins, the same shape as a row: a logo square and two lines
+.skeleton {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem 0.5rem;
+
+  &__logo {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+  }
+
+  &__lines {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  &__line {
+    height: 12px;
+    border-radius: 6px;
+
+    &--name {
+      width: 55%;
+    }
+
+    &--bet {
+      width: 80%;
+    }
+  }
+}

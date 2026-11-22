@@ -1,0 +1,537 @@
+.loading {
+  display: grid;
+  place-items: center;
+  min-height: 320px;
+}
+
+// The rail on the left, Up or Down then community markets on the right; on phones the rail
+// becomes scrolling rows on top
+.hub {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+
+  @media (min-width: 900px) {
+    grid-template-columns: 232px minmax(0, 1fr);
+    gap: 2rem;
+  }
+
+  // Wide screens add the leaderboard and live activity column on the right
+  @media (min-width: 1200px) {
+    grid-template-columns: 220px minmax(0, 1fr) 300px;
+    gap: 1.5rem;
+  }
+
+  // The leaderboard over the activity; narrower, both sit under the markets in the main column
+  &__side {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-width: 0;
+
+    @media (min-width: 900px) and (max-width: 1199px) {
+      grid-column: 2;
+    }
+
+    // Wide screens pin the column while the markets scroll: the leaderboard at its own height and
+    // the activity taking the rest, scrolling inside itself. Short enough to fit under the page
+    // header before any scroll, so its bottom is never cut off
+    @media (min-width: 1200px) {
+      position: sticky;
+      top: 1rem;
+      height: calc(100svh - var(--header-height, 70px) - 2.25rem);
+
+      > :last-child {
+        flex: 1 1 auto;
+        min-height: 0;
+      }
+    }
+  }
+}
+
+// Filter rail like an exchange's: All, then foldable Duration and Ticker groups with counts
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+
+  @media (min-width: 900px) {
+    position: sticky;
+    top: 1rem;
+    gap: 1rem;
+    // A tall rail scrolls on its own instead of running past the screen
+    max-height: calc(100svh - 2rem);
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  &__create {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    width: 100%;
+    height: 44px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background-color: var(--surface);
+    color: var(--text);
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+
+    &:hover {
+      border-color: var(--text-muted);
+    }
+  }
+
+  // Shortcut to the claims section, only while the wallet has money waiting
+  &__claims {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: 10px;
+    background-color: color-mix(in srgb, var(--up) 12%, transparent);
+    color: var(--up);
+    font-size: 15px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+
+    &:hover {
+      background-color: color-mix(in srgb, var(--up) 18%, transparent);
+    }
+  }
+
+  &__claimsAmount {
+    margin-inline-start: auto;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+
+    @media (min-width: 900px) {
+      padding-top: 1rem;
+      border-top: 1px solid var(--border);
+    }
+  }
+
+  // Small caps label with a fold caret
+  &__groupHead {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin-bottom: 0.25rem;
+
+    // Phones show every group as a scrolling row, so there is nothing to fold or label
+    @media (max-width: 899px) {
+      display: none;
+    }
+  }
+
+  &__groupToggle {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    padding: 0.25rem 0.75rem;
+    border: 0;
+    background: none;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-align: start;
+    text-transform: uppercase;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--text);
+    }
+
+    .nav__icon svg {
+      width: 15px;
+      height: 15px;
+    }
+  }
+
+  // Under the group's rows while one of them is the active filter
+  &__groupClear {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 0.35rem;
+    margin-top: 0.25rem;
+    padding: 0.35rem 0.75rem;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover {
+      background-color: color-mix(in srgb, var(--text) 6%, transparent);
+      color: var(--text);
+    }
+
+    // Phones clear from the bar above the markets instead
+    @media (max-width: 899px) {
+      display: none;
+    }
+  }
+
+  &__caret {
+    margin-inline-start: auto;
+    transition: transform 0.15s ease;
+
+    &--closed {
+      transform: rotate(180deg);
+    }
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    @media (max-width: 899px) {
+      flex-direction: row;
+      overflow-x: auto;
+      gap: 0.4rem;
+
+      > li {
+        flex-shrink: 0;
+      }
+    }
+
+    @media (min-width: 900px) {
+      &--closed {
+        display: none;
+      }
+    }
+  }
+
+  &__item {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    width: 100%;
+    padding: 0.5rem 0.75rem;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 500;
+    text-align: start;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.12s ease, color 0.12s ease;
+
+    .nav__icon {
+      color: var(--text-muted);
+    }
+
+    &:hover {
+      background-color: color-mix(in srgb, var(--text) 5%, transparent);
+    }
+
+    &--active {
+      background-color: color-mix(in srgb, var(--text) 8%, transparent);
+      font-weight: 650;
+
+      .nav__icon {
+        color: var(--text);
+      }
+
+      .nav__count {
+        background-color: var(--text);
+        color: var(--surface);
+      }
+    }
+
+    // A length with no markets yet: listed, but quiet
+    &--empty:not(&--active) {
+      opacity: 0.55;
+    }
+
+    @media (max-width: 899px) {
+      border: 1px solid var(--border);
+      border-radius: 999px;
+
+      &--active {
+        border-color: var(--text);
+      }
+    }
+  }
+
+  &__icon {
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+
+  // Counts as small pills, inverted on the active row
+  &__count {
+    min-width: 22px;
+    margin-inline-start: auto;
+    padding: 0.05rem 0.4rem;
+    border-radius: 999px;
+    background-color: color-mix(in srgb, var(--text) 6%, transparent);
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    color: var(--text-muted);
+  }
+}
+
+// The active filter in words, with the way out; shown on every width
+.filterBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 0.6rem 0.55rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background-color: var(--surface);
+  font-size: 14px;
+  color: var(--text-muted);
+
+  strong {
+    color: var(--text);
+  }
+
+  &__clear {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-shrink: 0;
+    padding: 0.35rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: none;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover {
+      background-color: color-mix(in srgb, var(--text) 6%, transparent);
+    }
+  }
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+// One kind of market in a panel: a header bar (SectionHead) over its body
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background-color: var(--surface);
+
+  &[hidden] {
+    display: none;
+  }
+
+  &__body {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-width: 0;
+    padding: 1rem;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  &__meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding-inline-end: 0.5rem;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+
+  &__live {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background-color: var(--down);
+  }
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 1rem;
+}
+
+// One market: logo and title with its gauge, the two sides, and a live footer
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  // A step off the panel it sits in, so cards read as cards in light and dark
+  background-color: color-mix(in srgb, var(--text) 2.5%, var(--surface));
+  transition: box-shadow 0.15s ease;
+
+  &:hover {
+    box-shadow: 0 6px 24px color-mix(in srgb, var(--text) 7%, transparent);
+  }
+
+  &__head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+    flex: 1;
+    gap: 0.75rem;
+    color: var(--text);
+    text-decoration: none;
+  }
+
+  &__title {
+    min-width: 0;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  &__sides {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6rem;
+  }
+
+  &__side {
+    display: grid;
+    place-items: center;
+    height: 48px;
+    border-radius: 10px;
+    font-size: 16px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: background-color 0.15s ease;
+
+    &--up {
+      background-color: color-mix(in srgb, var(--up) 16%, transparent);
+      color: var(--up);
+
+      &:hover {
+        background-color: color-mix(in srgb, var(--up) 26%, transparent);
+      }
+    }
+
+    &--down {
+      background-color: color-mix(in srgb, var(--down) 14%, transparent);
+      color: var(--down);
+
+      &:hover {
+        background-color: color-mix(in srgb, var(--down) 24%, transparent);
+      }
+    }
+  }
+
+  &__foot {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+
+  &__live {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    color: var(--down);
+
+    &::before {
+      content: '';
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background-color: currentColor;
+    }
+  }
+}
+
+// Half-circle gauge: the share of the next round's pot on Up, green from half up, red below
+.gauge {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 72px;
+  flex-shrink: 0;
+
+  svg {
+    width: 72px;
+    height: 40px;
+  }
+
+  &__track,
+  &__fill {
+    fill: none;
+    stroke-width: 9;
+    stroke-linecap: round;
+  }
+
+  &__track {
+    stroke: color-mix(in srgb, var(--text) 10%, transparent);
+  }
+
+  &--up .gauge__fill {
+    stroke: var(--up);
+  }
+
+  &--down .gauge__fill {
+    stroke: var(--down);
+  }
+
+  &__value {
+    position: absolute;
+    top: 14px;
+    font-size: 15px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__label {
+    margin-top: -0.15rem;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+}

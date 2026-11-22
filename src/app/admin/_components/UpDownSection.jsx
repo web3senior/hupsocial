@@ -8,25 +8,29 @@ import { createPublicClient, formatEther, getAddress, hexToString, isAddress, ke
 import { CONTRACTS, browserTransport, config } from '@/config/wagmi'
 import updownAbi from '@/abis/HupUpDown.json'
 import styles from '../page.module.scss'
-import UpDownPotCard from './UpDownPotCard'
 
 const CHAIN_ID = 42
 const ADMIN_ROLE = keccak256(toBytes('ADMIN_ROLE'))
 const KEEPER_ROLE = keccak256(toBytes('KEEPER_ROLE'))
 // The launch list: top coins by market cap without stablecoins, exchange tokens or delisted ones
 const PRESET_COINS = ['BTC', 'ETH', 'BNB', 'XRP', 'SOL', 'TRX', 'HYPE', 'ZEC', 'DOGE', 'LINK']
-// Round lengths must divide a day (the contract checks); these are the useful ones
+// Up to a day a round length must divide a day, past that be whole days up to 30 (HupUpDown 2.0.0
+// checks); these are the useful ones. Day and longer need a 2.0.0 contract, 1.0.0 rejects them.
 const DURATIONS = [
   { value: '60', label: '1 minute' },
   { value: '300', label: '5 minutes' },
   { value: '900', label: '15 minutes' },
   { value: '3600', label: '1 hour' },
+  { value: '86400', label: '1 day' },
+  { value: '604800', label: '1 week (changes Thursday 00:00 UTC)' },
+  { value: '2592000', label: '30 days (monthly)' },
 ]
 const STORAGE_KEY = 'admin-updown-address'
 
 const lyx = (wei) => `${Number(formatEther(wei)).toLocaleString(undefined, { maximumFractionDigits: 4 })} LYX`
 const capLabel = (wei) => (wei === 0n ? 'no cap' : lyx(wei))
-const lengthLabel = (seconds) => (seconds % 3600 === 0 ? `${seconds / 3600}h` : seconds % 60 === 0 ? `${seconds / 60}m` : `${seconds}s`)
+const lengthLabel = (seconds) =>
+  seconds % 86_400 === 0 ? `${seconds / 86_400}d` : seconds % 3600 === 0 ? `${seconds / 3600}h` : seconds % 60 === 0 ? `${seconds / 60}m` : `${seconds}s`
 // LYX typed in a field -> wei, or null when it isn't a number
 const toWei = (value) => {
   try {
@@ -581,8 +585,6 @@ export default function UpDownSection() {
           </>
         )}
 
-        {/* --- Monthly pot payouts (offchain, from the admin wallet) --- */}
-        <UpDownPotCard />
       </div>
     </section>
   )

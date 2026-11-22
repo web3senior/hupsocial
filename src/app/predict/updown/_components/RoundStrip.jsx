@@ -1,9 +1,9 @@
 import clsx from 'clsx'
 import { CaretDownIcon, MinusIcon, TriangleIcon } from '@phosphor-icons/react'
 import NativePopover from '@/components/ui/NativePopover'
+import { roundStartText } from './roundTime'
 import styles from './UpDownBoard.module.scss'
 
-const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 const dayOf = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
 const WORD = { up: 'Up won', down: 'Down won', void: 'Refunded' }
 
@@ -67,7 +67,7 @@ export default function RoundStrip({ results, viewEpoch, liveStart, nextStart, o
                     <span className={clsx(styles.updown__dot, styles[`updown__dot--${round.result}`])} title={WORD[round.result]}>
                       <ResultMark result={round.result} />
                     </span>
-                    <span>{clock.format(round.startsAt * 1000)}</span>
+                    <span>{roundStartText(round.startsAt, nextStart - liveStart)}</span>
                     <span className={styles.updown__muted}>· {day === today ? 'Today' : day}</span>
                   </button>
                 </li>
@@ -79,10 +79,10 @@ export default function RoundStrip({ results, viewEpoch, liveStart, nextStart, o
 
       <button type="button" className={clsx(styles.updown__roundChip, styles['updown__roundChip--live'], !viewingPast && styles['updown__roundChip--active'])} onClick={() => onView(null)}>
         <span className={styles.updown__liveTag}>Live</span>
-        {clock.format(liveStart * 1000)}
+        {roundStartText(liveStart, nextStart - liveStart)}
       </button>
       <button type="button" className={styles.updown__roundChip} onClick={() => onView(null)} title="Bets are open for this round">
-        {clock.format(nextStart * 1000)}
+        {roundStartText(nextStart, nextStart - liveStart)}
       </button>
     </nav>
   )

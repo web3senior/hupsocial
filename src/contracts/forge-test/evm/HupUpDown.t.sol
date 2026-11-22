@@ -363,6 +363,66 @@ contract HupUpDownTest is TestBase {
     updown.addMarket("SOL", FIVE_MIN, 1 ether, 0, 0, 0);
   }
 
+  function test_longRoundLengths() external {
+    vm.startPrank(admin);
+    // Past a day a round must be whole days, and never longer than 30
+    vm.expectRevert(HupUpDown.InvalidValue.selector);
+    updown.addMarket("ETH", 1 days + 1 hours, 1 ether, 0, 0, 0);
+    vm.expectRevert(HupUpDown.InvalidValue.selector);
+    updown.addMarket("ETH", 31 days, 1 ether, 0, 0, 0);
+
+    uint256 daily = updown.addMarket("ETH", 1 days, 1 ether, 0, 0, 0);
+    uint256 weekly = updown.addMarket("ETH", 7 days, 1 ether, 0, 0, 0);
+    uint256 monthly = updown.addMarket("ETH", 30 days, 1 ether, 0, 0, 0);
+    vm.stopPrank();
+
+    assertEq(updown.getMarket(daily).duration, 1 days, "daily stored");
+    assertEq(updown.getMarket(weekly).duration, 7 days, "weekly stored");
+    assertEq(updown.getMarket(monthly).duration, 30 days, "monthly stored");
+    assertEq(updown.MAX_DURATION(), 30 days, "cap");
+    assertEq(keccak256(bytes(updown.version())), keccak256("2.0.0"), "version");
+  }
+
+  function test_weeklyRoundSettles() external {
+    vm.prank(admin);
+    uint256 weekly = updown.addMarket("ETH", 7 days, 1 ether, 0, 0, 0);
+    uint256 epoch = T0 / 7 days + 1;
+    assertEq(updown.getMarket(weekly).firstEpoch, epoch, "first round is the next week");
+
+    // A whole week of betting, open until betLockSeconds before the round starts
+    vm.warp(epoch * 7 days - 11);
+    vm.prank(alice);
+    updown.placeBet{ value: 10 ether }(address(0), weekly, epoch, true);
+    vm.prank(bob);
+    updown.placeBet{ value: 30 ether }(address(0), weekly, epoch, false);
+
+    uint256[] memory ids = new uint256[](1);
+    uint256[] memory epochs = new uint256[](1);
+    uint256[] memory prices = new uint256[](1);
+    bytes32[] memory hashes = new bytes32[](1);
+    ids[0] = weekly;
+
+    vm.warp(epoch * 7 days);
+    epochs[0] = epoch;
+    prices[0] = 3_000e8;
+    vm.prank(keeper);
+    updown.postPrices(ids, epochs, prices, hashes);
+    assertTrue(updown.getRound(weekly, epoch).status == HupUpDown.RoundStatus.Live, "live all week");
+
+    vm.warp((epoch + 1) * 7 days);
+    epochs[0] = epoch + 1;
+    prices[0] = 3_100e8;
+    vm.prank(keeper);
+    updown.postPrices(ids, epochs, prices, hashes);
+    assertTrue(updown.getRound(weekly, epoch).status == HupUpDown.RoundStatus.Settled, "settled");
+    assertEq(updown.getRound(weekly, epoch).endsAt - updown.getRound(weekly, epoch).startsAt, 7 days, "a week long");
+
+    uint256 before = alice.balance;
+    vm.prank(alice);
+    updown.claim(address(0), weekly, _epochs(epoch));
+    assertEq(alice.balance - before, 39.6 ether, "alice takes the pot minus 1%");
+  }
+
   // --- Callers ---
 
   function test_universalProfileCanBetAndClaim() external {
