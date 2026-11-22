@@ -94,14 +94,15 @@
     overflow-wrap: anywhere;
   }
 
+  // The Profile byline sits in the sentence like a word: inline, centred on the text, sized by it
   &__actor {
+    display: inline-flex;
+    max-width: 14rem;
+    vertical-align: middle;
     font-weight: 700;
     color: inherit;
-    text-decoration: none;
-
-    &:hover {
-      text-decoration: underline;
-    }
+    --profile-picture-gap: 0.3rem;
+    --profile-text-line-height: 1.3;
   }
 
   &__verb {

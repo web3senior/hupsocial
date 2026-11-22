@@ -85,7 +85,7 @@ function TapeRow({ row, isNew }) {
 
 /** The shared byline at tape height: a small face and the account's name, hover card included. */
 function TapeProfile({ address }) {
-  return <Profile creator={address} variant="compact" size={16} fingerprint={false} className={styles.tape__profile} />
+  return <Profile creator={address} variant="compact" size={16} fingerprint={false} minimal badgeSize="xs" className={styles.tape__profile} />
 }
 
 /** Rows that move no value still have a subject worth a column: a pair, a market, a person. */

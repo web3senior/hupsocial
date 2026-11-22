@@ -9,7 +9,7 @@ import clsx from 'clsx'
 import { ArrowSquareOutIcon, CaretDownIcon, CopySimpleIcon } from '@phosphor-icons/react'
 import useNftMetadata from '@/hooks/useNftMetadata'
 import { useProfile } from '@/hooks/useProfile'
-import { profilePath } from '@/lib/username'
+import Profile from '@/components/Profile'
 import { categoryLabel } from '@/lib/task'
 import { getChainIconUrl } from '@/lib/chains'
 import { toRelativeTimestamp } from '@/lib/dateHelper'
@@ -492,16 +492,15 @@ function Amount({ value }) {
   return <span className={styles.row__amount}>{value}</span>
 }
 
+/**
+ * Who did it, inline in the sentence: the shared Profile byline cut to picture, name and the blue
+ * check, so names, handles and pictures read the same here as everywhere else in Hup.
+ */
 function ActorLink({ address }) {
-  const { profile } = useProfile(address)
-  // `new-user` is the hook's placeholder for a wallet with no profile at all — a truncated
-  // address identifies them, a shared placeholder name does not.
-  const resolved = profile?.fullName || (profile?.name === 'new-user' ? null : profile?.name)
-  const name = resolved || shortAddress(address)
-
   return (
-    <Link href={profilePath(address, profile?.username)} className={styles.row__actor} onClick={(event) => event.stopPropagation()}>
-      {name}
-    </Link>
+    // The row opens its action on click; a click on the person stays on the person
+    <span className={styles.row__actor} onClick={(event) => event.stopPropagation()}>
+      <Profile creator={address} variant="compact" size={18} fingerprint={false} minimal badgeSize="xs" />
+    </span>
   )
 }
