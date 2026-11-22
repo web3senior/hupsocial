@@ -44,8 +44,21 @@ if (process.env.NODE_ENV !== 'production') {
   globalThis.__hupUpdownMarketInfo = marketInfo
 }
 
-/** Reads BetPlaced logs from `from` to `to`, halving the span when the RPC refuses a range. */
+// Log windows read at once on a cold start, and block headers fetched at once
+const PARALLEL_WINDOWS = 4
+const PARALLEL_BLOCKS = 8
+
+/** Reads BetPlaced logs from `from` to `to` in parallel windows of MAX_SPAN blocks. */
 async function readBets(client, from, to, into) {
+  const windows = []
+  for (let start = from; start <= to; start += MAX_SPAN) windows.push([start, start + MAX_SPAN - 1n < to ? start + MAX_SPAN - 1n : to])
+  for (let i = 0; i < windows.length; i += PARALLEL_WINDOWS) {
+    await Promise.all(windows.slice(i, i + PARALLEL_WINDOWS).map(([start, end]) => readRange(client, start, end, into)))
+  }
+}
+
+/** Reads BetPlaced logs from `from` to `to`, halving the span when the RPC refuses a range. */
+async function readRange(client, from, to, into) {
   let next = from
   let span = MAX_SPAN
   while (next <= to) {
@@ -102,11 +115,23 @@ async function readRounds(client, keys) {
   return rounds
 }
 
-/** Tops up the bet log to the chain head, at most every REFRESH_MS. */
+/**
+ * The bet log, topped up to the chain head at most every REFRESH_MS. Once it has been read, a stale
+ * log is still answered at once while the top-up runs in the background (stale-while-revalidate),
+ * so only the very first read after a restart waits on the chain.
+ */
 async function loadBets() {
   if (store.scannedTo !== null && Date.now() - store.at < REFRESH_MS) return store
-  if (store.pending) return store.pending
+  const run = store.pending ?? refreshBets()
+  if (store.scannedTo !== null) {
+    run.catch((error) => console.error('[UPDOWN_BETS_REFRESH]:', error.message))
+    return store
+  }
+  return run
+}
 
+/** One top-up of the bet log; concurrent callers share it. */
+function refreshBets() {
   store.pending = (async () => {
     const client = getServerPublicClient(CHAIN_ID)
     if (!client || !CONTRACT) throw new Error('Up or Down is not configured')
@@ -120,13 +145,10 @@ async function loadBets() {
     store.scannedTo = head
     store.at = Date.now()
     return store
-  })()
-
-  try {
-    return await store.pending
-  } finally {
+  })().finally(() => {
     store.pending = null
-  }
+  })
+  return store.pending
 }
 
 /**
@@ -212,9 +234,13 @@ async function marketTitles(client, ids) {
 /** Exact unix seconds for each block, read once per block. */
 async function timesOf(client, blocks) {
   const missing = [...new Set(blocks.filter((block) => !blockTimes.has(block)))]
-  for (const block of missing) {
-    const header = await client.getBlock({ blockNumber: block })
-    blockTimes.set(block, Number(header.timestamp))
+  for (let i = 0; i < missing.length; i += PARALLEL_BLOCKS) {
+    await Promise.all(
+      missing.slice(i, i + PARALLEL_BLOCKS).map(async (block) => {
+        const header = await client.getBlock({ blockNumber: block })
+        blockTimes.set(block, Number(header.timestamp))
+      })
+    )
   }
   return blockTimes
 }
@@ -229,8 +255,9 @@ export async function upDownActivity({ before, limit }) {
   const client = getServerPublicClient(CHAIN_ID)
   // Newest first by block, then by position in the block; only the page's worth gets a timestamp
   const ordered = [...bets.values()].sort((a, b) => (b.block !== a.block ? (b.block > a.block ? 1 : -1) : b.logIndex - a.logIndex))
-  // Block times only fall as the list goes on, so walk it, reading each block's time once, and
-  // stop the moment the page is full
+  // The newest page's block times in one parallel round, then walk on (times only fall as the
+  // list goes on), reading any further block's time once, until the page is full
+  await timesOf(client, ordered.slice(0, limit * 2).map((bet) => bet.block))
   const page = []
   for (const bet of ordered) {
     if (page.length >= limit) break

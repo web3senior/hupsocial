@@ -113,7 +113,9 @@ export default function PredictActivity({ markets, className }) {
         at: bet.at,
       }
     })
-    const fromCommunity = (community?.data ?? []).map((item) => ({
+    // The stream also carries Up or Down bets now (entity_type 'updown_market'); those already come
+    // straight from the chain above, so only community market bets are taken from it
+    const fromCommunity = (community?.data ?? []).filter((item) => item.entity_type !== 'updown_market').map((item) => ({
       key: item.uid,
       account: item.actor,
       networkId: item.network_id,
