@@ -197,7 +197,8 @@ export default function Footer() {
       aria-label={isExpanded ? 'Close account menu' : 'Account menu'}
       aria-expanded={isExpanded}
     >
-      <Avatar className={styles['footer__avatar']} src={profile?.profileImage ?? ''} size={44} decorations={profile?.decorations} />
+      {/* Plain picture: decorations overflow the bubble and crowd the card */}
+      <Avatar className={styles['footer__avatar']} src={profile?.profileImage ?? ''} size={44} />
       <Rise show={isExpanded} as="span" className={styles['footer__identity']}>
         <span className={styles['footer__name']}>{displayName}</span>
         <span className={styles['footer__subtitle']}>{subtitle}</span>
