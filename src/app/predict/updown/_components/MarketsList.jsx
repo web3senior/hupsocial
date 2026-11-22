@@ -15,7 +15,15 @@ export const lengthLabel = (seconds) =>
         : seconds % 3600 === 0
           ? `${seconds / 3600}h`
           : `${seconds / 60}m`
-const lengthTab = (seconds) => (seconds % 86400 === 0 ? '1 Day' : seconds % 3600 === 0 ? `${seconds / 3600} Hour` : `${seconds / 60} Min`)
+/** A round length as a tab label: "5 Min", "1 Hour", "1 Day", "1 Week", "1 Month". */
+const lengthTab = (seconds) => {
+  const plural = (count, unit) => `${count} ${unit}${count === 1 ? '' : 's'}`
+  if (seconds === 2_592_000) return '1 Month'
+  if (seconds % 604_800 === 0) return plural(seconds / 604_800, 'Week')
+  if (seconds % 86_400 === 0) return plural(seconds / 86_400, 'Day')
+  if (seconds % 3600 === 0) return plural(seconds / 3600, 'Hour')
+  return `${seconds / 60} Min`
+}
 
 /**
  * Every open market, grouped by round length, with how the next round leans: the share of its pot
