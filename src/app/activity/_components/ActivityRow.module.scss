@@ -109,6 +109,19 @@
     color: var(--text-muted);
   }
 
+  // The side an Up or Down bet took, in the market's own colours
+  &__side {
+    font-weight: 700;
+
+    &--up {
+      color: var(--up);
+    }
+
+    &--down {
+      color: var(--down);
+    }
+  }
+
   &__asset {
     display: inline-block;
     max-width: 16rem;

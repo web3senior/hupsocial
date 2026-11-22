@@ -20,6 +20,9 @@
  *                                           notification does not have).
  *   bet                  market_bets      — the notification for a bet carries no amount, and
  *                                           exists only when the bettor is not the market owner.
+ *   bet (Up or Down)     the chain        — HupUpDown bets have no table: lib/updown/profits.js
+ *                                           keeps its BetPlaced log, and those rows are merged
+ *                                           into the page by time (entity_type 'updown_market').
  *   swap                 swap_activity    — swaps have no Hup contract, so there is no
  *                                           notification and no indexed event at all.
  *   mint                 drop_mints       — HupDrops writes no notification, and the mint row is
@@ -60,6 +63,7 @@
  * idx_drop_feed, but it leads with network_id and cannot order the whole table by created_at.
  */
 import { NextResponse } from 'next/server'
+import { upDownActivity } from '@/lib/updown/profits'
 import pool from '@/lib/db'
 
 export const runtime = 'nodejs'
@@ -690,6 +694,30 @@ const SOURCES = [
 
 export const ACTIVITY_KINDS = SOURCES.flatMap((source) => source.kinds)
 
+const UPDOWN_NETWORK_ID = 42
+let upDownNetwork = null
+
+/** Up or Down bets for this page, wearing the network columns the SQL rows get from their join. */
+async function upDownRows(before, limit) {
+  try {
+    if (!upDownNetwork) {
+      const [[network]] = await pool.execute('SELECT name, currency_symbol, explorer_url FROM networks WHERE id = ?', [UPDOWN_NETWORK_ID])
+      upDownNetwork = { network_name: network?.name ?? null, currency_symbol: network?.currency_symbol ?? null, explorer_url: network?.explorer_url ?? null }
+    }
+    const bets = await upDownActivity({ before, limit })
+    return bets.map((bet) => ({ ...bet, ...upDownNetwork, meta: JSON.stringify(bet.meta) }))
+  } catch (error) {
+    // The chain read is best effort: the rest of the stream still answers without it
+    console.error('[ACTIVITY_UPDOWN_ERROR]:', error.message)
+    return []
+  }
+}
+
+/** Two newest-first lists as one, newest first. */
+function mergeByTime(a, b) {
+  return [...a, ...b].sort((x, y) => Number(y.ts) - Number(x.ts))
+}
+
 export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url)
@@ -714,7 +742,11 @@ export async function GET(request) {
       return [source.build({ kinds, networkId, before, limit: branchLimit })].flat()
     })
 
-    if (branches.length === 0) {
+    // Up or Down bets live only onchain (HupUpDown, LUKSO): read from the chain log the Up or Down
+    // leaderboard already keeps, then merged into the page by time below
+    const wantsUpDown = requested.includes('bet') && (networkId === null || networkId === UPDOWN_NETWORK_ID)
+
+    if (branches.length === 0 && !wantsUpDown) {
       return NextResponse.json({ success: true, data: [], nextCursor: null, meta: { count: 0, hasMore: false } })
     }
 
@@ -730,8 +762,9 @@ export async function GET(request) {
     const params = branches.flatMap(({ params: branchParams }) => branchParams)
     if (branches.length > 1) params.push(branchLimit)
 
-    const [rows] = await pool.execute(
-      `
+    const [dbRows] = branches.length
+      ? await pool.execute(
+          `
         SELECT a.*, nw.name AS network_name, nw.currency_symbol, nw.explorer_url
         FROM (
           ${unioned}
@@ -739,8 +772,11 @@ export async function GET(request) {
         LEFT JOIN networks nw ON nw.id = a.network_id
         ORDER BY a.ts DESC
       `,
-      params,
-    )
+          params,
+        )
+      : [[]]
+
+    const rows = wantsUpDown ? mergeByTime(dbRows, await upDownRows(before, branchLimit)).slice(0, branchLimit) : dbRows
 
     const hasMore = rows.length > limit
     const page = hasMore ? rows.slice(0, limit) : rows

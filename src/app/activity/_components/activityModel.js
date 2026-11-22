@@ -165,6 +165,7 @@ export function hrefOf(row) {
   if (row.entity_type === 'post' && networkId && entityId) return `/networks/${networkId}/${entityId}`
   if (kind === 'follow' && subject) return `/${subject}`
   if (kind === 'nft_sale' && networkId && entityId) return `/nfts/${networkId}/${entityId}`
+  if (row.entity_type === 'updown_market' && entityId) return `/predict/updown/${entityId}`
   if (kind === 'bet' && networkId && entityId) return `/predict/${networkId}/${entityId}`
   if (row.entity_type === 'poll' && networkId && entityId) return `/polls/${networkId}/${entityId}`
   if (row.entity_type === 'drop' && networkId && entityId) return `/drops/${networkId}/${entityId}`

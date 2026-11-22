@@ -1,6 +1,7 @@
 /**
  * @file lib/updown/profits.js
- * @description Up or Down profit standings, worked out from the chain. Server-only.
+ * @description Up or Down bets read from the chain: the profit standings and the bets themselves
+ * for the /activity stream. Server-only.
  *
  * Every BetPlaced log since HupUpDown 2.0.0 went live is read once and kept (later calls read only
  * the blocks since), each round those bets were in is read back with getRound, and a wallet's
@@ -8,7 +9,9 @@
  * staked. Only settled rounds count; a refunded round gives everyone their stake back, so it adds
  * nothing either way. A round counts toward a period when it starts inside it.
  */
+import { hexToString } from 'viem'
 import { CONTRACTS } from '@/config/contracts'
+import { coinInfo } from '@/config/updownCoins'
 import updownAbi from '@/abis/HupUpDown.json'
 import { getServerPublicClient } from '@/lib/serverPublicClient'
 
@@ -31,9 +34,14 @@ export const PERIODS = { '1d': 86_400_000, '7d': 7 * 86_400_000, '30d': 30 * 86_
 const store = globalThis.__hupUpdownProfits ?? { scannedTo: null, bets: new Map(), at: 0, pending: null }
 // A final round (settled or refunding) never changes, so it is read once
 const finalRounds = globalThis.__hupUpdownFinalRounds2 ?? new Map()
+// A block's time and a market's coin and length never change either
+const blockTimes = globalThis.__hupUpdownBlockTimes ?? new Map()
+const marketInfo = globalThis.__hupUpdownMarketInfo ?? new Map()
 if (process.env.NODE_ENV !== 'production') {
   globalThis.__hupUpdownProfits = store
   globalThis.__hupUpdownFinalRounds2 = finalRounds
+  globalThis.__hupUpdownBlockTimes = blockTimes
+  globalThis.__hupUpdownMarketInfo = marketInfo
 }
 
 /** Reads BetPlaced logs from `from` to `to`, halving the span when the RPC refuses a range. */
@@ -52,6 +60,9 @@ async function readBets(client, from, to, into) {
     }
     for (const log of logs) {
       into.set(`${log.transactionHash}-${log.logIndex}`, {
+        txHash: log.transactionHash,
+        logIndex: Number(log.logIndex),
+        block: log.blockNumber,
         marketId: Number(log.args.marketId),
         epoch: Number(log.args.epoch),
         account: log.args.account.toLowerCase(),
@@ -175,4 +186,71 @@ export async function profitStandings(period, limit) {
     }))
 
   return { period, standings }
+}
+
+/** "1w", "1mo", "5m": a market's round length, short. */
+const lengthLabel = (seconds) =>
+  seconds === 2_592_000 ? '1mo' : seconds % 604_800 === 0 ? `${seconds / 604_800}w` : seconds % 86_400 === 0 ? `${seconds / 86_400}d` : seconds % 3600 === 0 ? `${seconds / 3600}h` : `${seconds / 60}m`
+
+/** "Bitcoin Up or Down 1w" for each market id, read once per market. */
+async function marketTitles(client, ids) {
+  const missing = ids.filter((id) => !marketInfo.has(id))
+  if (missing.length) {
+    const results = await client.multicall({
+      allowFailure: true,
+      contracts: missing.map((id) => ({ address: CONTRACT, abi: updownAbi, functionName: 'getMarket', args: [BigInt(id)] })),
+    })
+    results.forEach((result, index) => {
+      if (result.status !== 'success') return
+      const symbol = hexToString(result.result.symbol, { size: 32 })
+      marketInfo.set(missing[index], `${coinInfo(symbol).name} Up or Down ${lengthLabel(Number(result.result.duration))}`)
+    })
+  }
+  return marketInfo
+}
+
+/** Exact unix seconds for each block, read once per block. */
+async function timesOf(client, blocks) {
+  const missing = [...new Set(blocks.filter((block) => !blockTimes.has(block)))]
+  for (const block of missing) {
+    const header = await client.getBlock({ blockNumber: block })
+    blockTimes.set(block, Number(header.timestamp))
+  }
+  return blockTimes
+}
+
+/**
+ * Up or Down bets as /activity rows (kind "bet", the same shape the activity route serializes),
+ * newest first: up to `limit` placed before `before` (unix seconds), or the newest when null.
+ */
+export async function upDownActivity({ before, limit }) {
+  if (!CONTRACT) return []
+  const { bets } = await loadBets()
+  const client = getServerPublicClient(CHAIN_ID)
+  // Newest first by block, then by position in the block; only the page's worth gets a timestamp
+  const ordered = [...bets.values()].sort((a, b) => (b.block !== a.block ? (b.block > a.block ? 1 : -1) : b.logIndex - a.logIndex))
+  // Block times only fall as the list goes on, so walk it, reading each block's time once, and
+  // stop the moment the page is full
+  const page = []
+  for (const bet of ordered) {
+    if (page.length >= limit) break
+    const times = await timesOf(client, [bet.block])
+    if (before === null || times.get(bet.block) < before) page.push(bet)
+  }
+  const titles = await marketTitles(client, [...new Set(page.map((bet) => bet.marketId))])
+
+  return page.map((bet) => ({
+    kind: 'bet',
+    actor: bet.account,
+    subject: null,
+    network_id: CHAIN_ID,
+    entity_type: 'updown_market',
+    entity_id: String(bet.marketId),
+    ts: blockTimes.get(bet.block),
+    uid: `updown:${bet.txHash}-${bet.logIndex}`,
+    block_number: Number(bet.block),
+    tx_hash: bet.txHash,
+    log_index: bet.logIndex,
+    meta: { side: bet.up ? 'up' : 'down', title: titles.get(bet.marketId) || 'Up or Down', amount: bet.amount.toString(), symbol: 'LYX', decimals: 18 },
+  }))
 }

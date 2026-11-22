@@ -408,7 +408,18 @@ function Sentence({ row, amount, asset, nftName }) {
         <>
           {actor} <span className={styles.row__verb}>bet</span>
           {amount ? <Amount value={amount} /> : null}
-          {row.meta?.title ? (
+          {/* An Up or Down bet names its side, then the market it went to */}
+          {row.meta?.side ? (
+            <>
+              <span className={styles.row__verb}> on</span>{' '}
+              <span className={clsx(styles.row__side, styles[`row__side--${row.meta.side}`])}>{row.meta.side === 'up' ? 'Up' : 'Down'}</span>
+              {row.meta?.title ? (
+                <>
+                  <span className={styles.row__verb}> ·</span> <span className={styles.row__asset}>{row.meta.title}</span>
+                </>
+              ) : null}
+            </>
+          ) : row.meta?.title ? (
             <>
               <span className={styles.row__verb}> on</span> <span className={styles.row__asset}>{row.meta.title}</span>
             </>
