@@ -20,30 +20,11 @@ const PERIODS = [
   { value: '30d', label: '30D' },
   { value: 'all', label: 'All' },
 ]
-// A test board stands in for an empty one while developing (add ?demo=off to hide it); production
-// builds never show it, since NODE_ENV is always 'production' there
-const DEMO = process.env.NODE_ENV !== 'production'
-
 const fetcher = async (url) => {
   const response = await fetch(url)
   const payload = await response.json()
   if (!response.ok || payload.success === false) throw new Error(payload.error || 'Could not load the leaderboard')
   return payload.data ?? payload
-}
-
-/** A made-up board from people already on Hup, so the column can be seen before real winners. */
-const demoStandings = (accounts, period) => {
-  const scale = { '1d': 1, '7d': 4, '30d': 12, all: 20 }[period]
-  return accounts.slice(0, TOP).map((account, index) => {
-    const rounds = Math.max(3, Math.round((14 - index) * scale * 0.6))
-    return {
-      rank: index + 1,
-      account,
-      profit: (BigInt(Math.round((2600 / (index + 1.4)) * scale)) * 10n ** 18n).toString(),
-      rounds,
-      wins: Math.round(rounds * (0.72 - index * 0.03)),
-    }
-  })
 }
 
 /**
@@ -54,14 +35,7 @@ export default function PredictLeaderboard({ className }) {
   const lyxUsd = useLyxUsd()
   const [period, setPeriod] = useState('7d')
   const { data, error, isLoading } = useSWR(`/api/v1/updown/leaderboard?period=${period}&limit=${TOP}`, fetcher, { refreshInterval: 60_000, keepPreviousData: true })
-  // Same key as the activity column, so this is a cache hit, not a second request
-  const { data: activity } = useSWR(DEMO ? '/api/v1/activity?kinds=bet&limit=20' : null, (url) => fetch(url).then((r) => r.json()))
-  const [demoOff] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('demo') === 'off')
-
-  const real = data?.standings ?? []
-  const accounts = [...new Set((activity?.data ?? []).map((item) => item.actor).filter(Boolean))]
-  const demo = DEMO && !demoOff && !isLoading && !real.length && accounts.length > 0
-  const standings = demo ? demoStandings(accounts, period) : real
+  const standings = data?.standings ?? []
 
   return (
     <section className={clsx(styles.board, className)} aria-labelledby="predict-leaderboard">

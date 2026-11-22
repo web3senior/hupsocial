@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import useSWR from 'swr'
 import clsx from 'clsx'
@@ -54,61 +54,6 @@ function useNow() {
   return now
 }
 
-// Test bets stand in for real ones while developing: on in `next dev` (add ?demo=off to hide
-// them), compiled out of production builds, where NODE_ENV is always 'production'
-const DEMO = process.env.NODE_ENV !== 'production'
-const DEMO_LYX = [5, 10, 25, 50, 100, 250]
-// The seed batch lands at once, spread over the last few minutes so it reads like a real feed
-const DEMO_SEED_AGES_S = [8, 40, 95, 180, 300]
-
-/**
- * Made-up Up or Down bets for development, from the people already in the feed, so the rows and
- * their motion can be seen before real bets exist: a seeded batch, then a new one every few
- * seconds. Returns nothing in production.
- */
-function useDemoBets(markets, accounts) {
-  const [enabled, setEnabled] = useState(false)
-  const [bets, setBets] = useState([])
-  // The latest lists, read by the timer without restarting it on every refetch
-  const source = useRef({ markets, accounts })
-  useEffect(() => {
-    source.current = { markets, accounts }
-  }, [markets, accounts])
-
-  useEffect(() => {
-    if (!DEMO) return undefined
-    const id = setTimeout(() => setEnabled(new URLSearchParams(window.location.search).get('demo') !== 'off'), 0)
-    return () => clearTimeout(id)
-  }, [])
-
-  const ready = enabled && markets.length > 0
-  useEffect(() => {
-    if (!ready) return undefined
-    let n = 0
-    const make = (ageS = 0) => {
-      const { markets: list, accounts: people } = source.current
-      const pool = people.length ? people : ['0x000000000000000000000000000000000000dEaD']
-      n += 1
-      return {
-        key: `demo-${n}`,
-        marketId: list[Math.floor(Math.random() * list.length)].id,
-        account: pool[Math.floor(Math.random() * pool.length)],
-        up: Math.random() < 0.55,
-        amount: BigInt(DEMO_LYX[Math.floor(Math.random() * DEMO_LYX.length)]) * 10n ** 18n,
-        at: Date.now() - ageS * 1000,
-      }
-    }
-    const seed = setTimeout(() => setBets(DEMO_SEED_AGES_S.map((age) => make(age))), 0)
-    const id = setInterval(() => setBets((current) => [make(), ...current].slice(0, 20)), 3_500)
-    return () => {
-      clearTimeout(seed)
-      clearInterval(id)
-    }
-  }, [ready])
-
-  return bets
-}
-
 /**
  * One bet, quote-row style: the market's logo; its name over who bet and when; the stake over
  * the side it went to.
@@ -151,12 +96,10 @@ export default function PredictActivity({ markets, className }) {
   const now = useNow()
   const upDownBets = useMarketBets({ address: ADDRESS, chainId: CHAIN_ID, marketId: 'all' })
   const { data: community, error: communityError } = useSWR('/api/v1/activity?kinds=bet&limit=20', fetcher, { refreshInterval: 20_000 })
-  const demoAccounts = useMemo(() => [...new Set((community?.data ?? []).map((item) => item.actor).filter(Boolean))], [community])
-  const demoBets = useDemoBets(markets, demoAccounts)
 
   const rows = useMemo(() => {
     const byId = new Map(markets.map((market) => [market.id, market]))
-    const fromUpDown = [...demoBets, ...upDownBets].map((bet) => {
+    const fromUpDown = upDownBets.map((bet) => {
       const market = byId.get(bet.marketId)
       return {
         key: `updown-${bet.key}`,
@@ -182,7 +125,7 @@ export default function PredictActivity({ markets, className }) {
       at: item.ts * 1000,
     }))
     return [...fromUpDown, ...fromCommunity].sort((a, b) => b.at - a.at).slice(0, ROWS)
-  }, [markets, upDownBets, demoBets, community, lyxUsd])
+  }, [markets, upDownBets, community, lyxUsd])
   // Shimmer until the community feed answers (or fails); Up or Down bets stream in after it
   const loading = !rows.length && community === undefined && !communityError
 
