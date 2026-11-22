@@ -1,13 +1,39 @@
 @use './../styles/components/responsive' as *;
 
-// Full-width bottom navigation with theme-aware glass and safe-area spacing.
+// Shared smoked glass for the tab pill, the profile bubble and the account menu. The alpha is what
+// makes the blur legible: at 88% opaque only a twelfth of the backdrop survives and the surface just
+// reads as a flat slab, so it is deliberately kept thin enough for the feed to smear through it.
+%glass {
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  background-color: color-mix(in srgb, var(--surface) 62%, transparent);
+  // No hand-written -webkit- twin here: lightningcss drops BOTH declarations when the
+  // legacy alias is present, and it already emits the prefix per browser target itself.
+  backdrop-filter: blur(28px) saturate(180%);
+  box-shadow:
+    0 8px 28px rgba(15, 23, 42, 0.14),
+    0 1px 3px rgba(15, 23, 42, 0.08);
+
+  // Without a backdrop filter that thin surface would leave the feed legible straight
+  // through it, so those browsers get a near-solid one instead.
+  @supports not (backdrop-filter: blur(2px)) {
+    background-color: color-mix(in srgb, var(--surface) 94%, transparent);
+  }
+}
+
+// Fold and unfold share one curve so the pill and the bubble trade width in step
+$fold: 0.42s cubic-bezier(0.32, 0.72, 0, 1);
+
+// Floating bottom navigation: a labelled tab pill beside a round profile bubble. Opening the
+// account menu folds the pill into a circle and widens the bubble into a card.
 .footer {
   position: fixed;
-  right: 0;
-  bottom: 0;
-  left: 0;
+  right: 0.75rem;
+  bottom: calc(var(--bottom-nav-inset) + env(safe-area-inset-bottom, 0px));
+  left: 0.75rem;
   z-index: 2;
-  padding: 0;
+  display: flex;
+  gap: 0.5rem;
+  height: var(--bottom-nav-height);
   pointer-events: none;
   user-select: none;
 
@@ -29,103 +55,95 @@
   }
 
   &__bar {
-    transition:
-      background-color 0.32s ease,
-      border-color 0.32s ease,
-      backdrop-filter 0.32s ease;
-
-    @media (prefers-reduced-motion: reduce) {
-      transition-duration: 0.01ms;
-    }
-
-    pointer-events: auto;
-    box-sizing: border-box;
-    width: 100%;
-    height: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px));
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-    border-radius: 0;
-    border-top: 1px solid var(--border);
-    // Smoked glass. The alpha is what makes the blur legible: at 88% opaque only a
-    // twelfth of the backdrop survives and the bar just reads as a flat slab, so the
-    // surface is deliberately kept thin enough for the feed to smear through it.
-    background-color: color-mix(in srgb, var(--surface) 62%, transparent);
-    // No hand-written -webkit- twin here: lightningcss drops BOTH declarations when the
-    // legacy alias is present, and it already emits the prefix per browser target itself.
-    backdrop-filter: blur(28px) saturate(180%);
+    @extend %glass;
+    position: relative;
+    flex: 1 1 0;
+    min-width: var(--bottom-nav-height);
+    border-radius: 999px;
     overflow: hidden;
-
-    // Without a backdrop filter that thin surface would leave the feed legible straight
-    // through the bar, so those browsers get a near-solid one instead.
-    @supports not (backdrop-filter: blur(2px)) {
-      background-color: color-mix(in srgb, var(--surface) 94%, transparent);
-    }
+    pointer-events: auto;
+    transition:
+      flex-grow $fold,
+      flex-basis $fold,
+      background-color 0.32s ease;
   }
 
   &__list {
+    position: relative;
     display: flex;
     align-items: stretch;
     height: 100%;
     margin: 0;
-    padding: 0;
+    padding: 4px;
+    box-sizing: border-box;
     list-style: none;
+    transition:
+      opacity 0.2s ease,
+      visibility 0.2s allow-discrete;
+  }
+
+  // The single selection pill. It slides to the active tab rather than each tab lighting up,
+  // which is what makes switching read as one surface moving.
+  &__highlight {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    left: 4px;
+    width: calc((100% - 8px) / var(--tab-count));
+    border-radius: 999px;
+    background-color: color-mix(in srgb, var(--foreground) 8%, transparent);
+    opacity: 0;
+    translate: calc(var(--tab-index) * 100%) 0;
+    transition:
+      translate 0.36s cubic-bezier(0.34, 1.26, 0.64, 1),
+      opacity 0.2s ease;
+
+    &--visible {
+      opacity: 1;
+    }
   }
 
   &__item {
+    position: relative;
     flex: 1 1 0;
     display: flex;
+    min-width: 0;
   }
 
-  &__link {
-    position: relative;
-    isolation: isolate; // Keeps the icon and label strictly above the pill layer
+  &__tab {
     display: flex;
     flex: 1;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 0.25rem;
+    gap: 2px;
+    min-width: 0;
     padding: 0;
     border: none;
-    border-radius: 0;
+    border-radius: 999px;
     background: transparent;
     color: var(--text-muted);
     cursor: pointer;
+    text-decoration: none;
     transition:
       color 0.2s ease,
-      opacity 0.32s ease,
       transform 0.12s ease;
 
-    // The One UI selection pill. It lives behind the item and grows into place
-    // instead of appearing, which is what gives the switch its soft snap.
-    &::before {
-      content: '';
-      position: absolute;
-      z-index: -1;
-      inset: 4px 4px;
-      border-radius: 0;
-      background-color: color-mix(in srgb, var(--foreground) 12%, transparent);
-      opacity: 0;
-      transform: scale(0.72);
-      transition:
-        transform 0.18s cubic-bezier(0.34, 1.46, 0.64, 1),
-        opacity 0.2s ease;
-    }
-
-    @media (hover: hover) and (pointer: fine) {
-      &:hover::before {
-        opacity: 0.6;
-        transform: scale(1);
-      }
-    }
-
-    // Soft tap shrink, matching One UI's press feedback
+    // Soft tap shrink
     &:active {
       transform: scale(0.94);
     }
-  }
 
-  &__link--active {
-    color: var(--foreground);
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        color: var(--foreground);
+      }
+    }
+
+    &--active,
+    &--active:hover {
+      color: var(--blue-500);
+    }
   }
 
   &__icon {
@@ -134,6 +152,16 @@
     align-items: center;
     justify-content: center;
     line-height: 0;
+  }
+
+  &__label {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 0.6875rem;
+    font-weight: 500;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   // Unread marker on a tab's glyph (Chat), in the notification colour
@@ -148,18 +176,187 @@
     background-color: var(--blue-300);
   }
 
-}
+  // The current tab's glyph, shown only while the pill is folded into a circle
+  &__folded {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--foreground);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
 
-// Compact structural notification dot matching the Aside implementation
-.compactBadgeDot {
-  position: absolute;
-  top: -2px;
-  right: -2px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+  &__profile {
+    @extend %glass;
+    display: flex;
+    flex: 0 0 var(--bottom-nav-height);
+    align-items: center;
+    justify-content: center;
+    gap: 0.625rem;
+    min-width: var(--bottom-nav-height);
+    height: 100%;
+    margin: 0;
+    padding: 0 10px;
+    box-sizing: border-box;
+    border-radius: 999px;
+    overflow: hidden;
+    color: var(--foreground);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+    pointer-events: auto;
+    transition:
+      flex-grow $fold,
+      flex-basis $fold,
+      transform 0.12s ease;
 
-  // Pulling the live yellow batch variable directly from your light/dark system tokens
-  background-color: var(--batch-like-color, #facc15);
-  border: 1px solid var(--surface);
+    &:active {
+      transform: scale(0.96);
+    }
+
+    &--expanded {
+      flex: 1 1 0;
+      justify-content: flex-start;
+    }
+  }
+
+  &__avatar {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+
+  &__connect {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+  }
+
+  &__identity {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  &__name,
+  &__subtitle {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__name {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  &__subtitle {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    line-height: 1.3;
+  }
+
+  &__caret {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    margin-inline-start: auto;
+    border-radius: 50%;
+    background-color: color-mix(in srgb, var(--foreground) 8%, transparent);
+    color: var(--text-muted);
+  }
+
+  // Folded: the tabs give way to the single glyph, and only the bubble takes taps on the bar
+  // through light dismiss of the menu
+  &--expanded &__bar {
+    flex: 0 0 var(--bottom-nav-height);
+  }
+
+  &--expanded &__list {
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  &--expanded &__folded {
+    opacity: 1;
+  }
+
+  // The account menu, hung above the bubble. It is a DOM child of the footer, so it has to take
+  // pointer events back: the top layer lifts it visually but still inherits the footer's `none`.
+  &__menu {
+    @extend %glass;
+    pointer-events: auto;
+    min-width: 232px;
+    padding: 6px;
+    border-radius: 26px;
+  }
+
+  &__menu-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__menu-item {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    padding: 6px 12px 6px 6px;
+    border: none;
+    border-radius: 20px;
+    background: transparent;
+    color: var(--foreground);
+    font: inherit;
+    font-size: 0.9375rem;
+    font-weight: 500;
+    text-align: start;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+
+    &:hover,
+    &:focus-visible {
+      background-color: color-mix(in srgb, var(--foreground) 6%, transparent);
+    }
+
+    &:active {
+      background-color: color-mix(in srgb, var(--foreground) 10%, transparent);
+    }
+  }
+
+  &__menu-icon {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background-color: color-mix(in srgb, var(--blue-500) 14%, transparent);
+    color: var(--blue-500);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &__bar,
+    &__profile,
+    &__list,
+    &__highlight,
+    &__folded {
+      transition-duration: 0.01ms;
+    }
+  }
 }
