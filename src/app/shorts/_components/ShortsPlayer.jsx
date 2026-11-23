@@ -27,6 +27,7 @@ export default function ShortsPlayer({ post, video, caption, isActive, isMuted, 
      same as paused. Showing a play button over a video that is still loading would be a lie,
      and a boolean can't tell those apart. */
   const [status, setStatus] = useState('idle')
+  const [progress, setProgress] = useState(null)
 
   /* Range-capable gateway first, the rest as fallbacks — see resolveIPFSStreamUrls */
   const sources = resolveStorageStreamUrls(video.cid)
@@ -59,6 +60,16 @@ export default function ShortsPlayer({ post, video, caption, isActive, isMuted, 
     else element.pause()
   }
 
+  const updateProgress = (event) => {
+    const { currentTime, duration } = event.currentTarget
+    if (!Number.isFinite(duration) || duration <= 0) {
+      setProgress(null)
+      return
+    }
+
+    setProgress(Math.min(100, Math.floor((currentTime / duration) * 100)))
+  }
+
   return (
     <div className={styles.shortsPlayer}>
       <div className={styles.shortsPlayer__frame}>
@@ -75,6 +86,9 @@ export default function ShortsPlayer({ post, video, caption, isActive, isMuted, 
           onClick={togglePlayback}
           onPlay={() => setStatus('playing')}
           onPause={() => setStatus('paused')}
+          onDurationChange={updateProgress}
+          onTimeUpdate={updateProgress}
+          onEmptied={() => setProgress(null)}
         >
           {sources.map((source) => (
             <source key={source} src={source} />
@@ -143,6 +157,15 @@ export default function ShortsPlayer({ post, video, caption, isActive, isMuted, 
             <Bookmark post={post} />
           </div>
         </div>
+
+        {progress !== null && (
+          <progress
+            className={styles.shortsPlayer__progress}
+            aria-label="Video playback progress"
+            value={isActive ? progress : 0}
+            max={100}
+          />
+        )}
       </div>
     </div>
   )

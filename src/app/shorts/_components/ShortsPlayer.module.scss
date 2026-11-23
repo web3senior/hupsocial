@@ -33,6 +33,31 @@
     background: linear-gradient(to top, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.5) 16%, rgba(0, 0, 0, 0) 42%);
   }
 
+  &__progress {
+    position: absolute;
+    inset: auto 1.25rem 0.5rem;
+    width: calc(100% - 2.5rem);
+    height: 3px;
+    appearance: none;
+    border: 0;
+    border-radius: 999px;
+    overflow: clip;
+    background-color: #666;
+    pointer-events: none;
+
+    &::-webkit-progress-bar {
+      background-color: transparent;
+    }
+
+    &::-webkit-progress-value {
+      background-color: #fff;
+    }
+
+    &::-moz-progress-bar {
+      background-color: #fff;
+    }
+  }
+
   &__info {
     position: absolute;
     inset: auto 0 0 0;
