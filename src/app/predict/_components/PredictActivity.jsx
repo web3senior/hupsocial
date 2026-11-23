@@ -95,7 +95,7 @@ export default function PredictActivity({ markets, className }) {
   const lyxUsd = useLyxUsd()
   const now = useNow()
   const upDownBets = useMarketBets({ address: ADDRESS, chainId: CHAIN_ID, marketId: 'all' })
-  const { data: community, error: communityError } = useSWR('/api/v1/activity?kinds=bet&limit=20', fetcher, { refreshInterval: 20_000 })
+  const { data: community, error: communityError } = useSWR(`/api/v1/activity?kinds=bet&limit=${ROWS}`, fetcher, { refreshInterval: 20_000 })
 
   const rows = useMemo(() => {
     const byId = new Map(markets.map((market) => [market.id, market]))
@@ -113,9 +113,28 @@ export default function PredictActivity({ markets, className }) {
         at: bet.at,
       }
     })
-    // The stream also carries Up or Down bets now (entity_type 'updown_market'); those already come
-    // straight from the chain above, so only community market bets are taken from it
-    const fromCommunity = (community?.data ?? []).filter((item) => item.entity_type !== 'updown_market').map((item) => ({
+    const stream = community?.data ?? []
+    // The stream also carries Up or Down bets (entity_type 'updown_market', uid 'updown:<tx>-<log>').
+    // The chain read above only covers the last few hours, so the stream supplies the older ones;
+    // they share the chain rows' key, so a bet seen in both shows once
+    const fromStreamUpDown = stream
+      .filter((item) => item.entity_type === 'updown_market')
+      .map((item) => {
+        const market = byId.get(Number(item.entity_id))
+        const meta = item.meta ?? {}
+        return {
+          key: `updown-${String(item.uid).replace(/^updown:/, '')}`,
+          account: item.actor,
+          amount: meta.amount ? shortMoney(BigInt(meta.amount), lyxUsd) : 'a stake',
+          networkId: item.network_id ?? CHAIN_ID,
+          side: meta.side === 'up' || meta.side === 'down' ? meta.side : null,
+          symbol: market?.symbol ?? null,
+          market: market ? `${coinInfo(market.symbol).name} ${lengthLabel(market.duration)}` : meta.title || 'Up or Down',
+          href: `/predict/updown/${item.entity_id}`,
+          at: item.ts * 1000,
+        }
+      })
+    const fromCommunity = stream.filter((item) => item.entity_type !== 'updown_market').map((item) => ({
       key: item.uid,
       account: item.actor,
       networkId: item.network_id,
@@ -126,7 +145,10 @@ export default function PredictActivity({ markets, className }) {
       href: `/predict/${item.network_id}/${item.entity_id}`,
       at: item.ts * 1000,
     }))
-    return [...fromUpDown, ...fromCommunity].sort((a, b) => b.at - a.at).slice(0, ROWS)
+    // Chain rows first so they win the dedupe: their timestamps tick with the live feed
+    const unique = new Map()
+    for (const row of [...fromUpDown, ...fromStreamUpDown, ...fromCommunity]) if (!unique.has(row.key)) unique.set(row.key, row)
+    return [...unique.values()].sort((a, b) => b.at - a.at).slice(0, ROWS)
   }, [markets, upDownBets, community, lyxUsd])
   // Shimmer until the community feed answers (or fails); Up or Down bets stream in after it
   const loading = !rows.length && community === undefined && !communityError
