@@ -115,7 +115,7 @@ function ActivityPanel({ bets, duration, viewer, now, explorerUrl }) {
           ))}
         </ul>
       ) : (
-        <EmptyState size="sm">{bets.length ? 'No bets that size in the last few hours.' : 'No bets in the last few hours.'}</EmptyState>
+        <EmptyState size="sm">{bets.length ? 'No bets that size yet.' : 'No bets yet.'}</EmptyState>
       )}
     </div>
   )
@@ -134,7 +134,7 @@ function TopPanel({ bets, viewer }) {
     }
     return [...totals.values()].sort((a, b) => (b.staked > a.staked ? 1 : b.staked < a.staked ? -1 : 0)).slice(0, TOP_BETTORS)
   }, [bets])
-  if (!top.length) return <EmptyState size="sm">No bettors in the last few hours.</EmptyState>
+  if (!top.length) return <EmptyState size="sm">No bettors yet.</EmptyState>
   return (
     <ol className={styles.updown__bets}>
       {top.map((row, index) => (

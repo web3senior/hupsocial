@@ -281,3 +281,33 @@ export async function upDownActivity({ before, limit }) {
     meta: { side: bet.up ? 'up' : 'down', title: titles.get(bet.marketId) || 'Up or Down', amount: bet.amount.toString(), symbol: 'LYX', decimals: 18 },
   }))
 }
+
+/**
+ * Every bet on one market since HupUpDown 2.0.0 went live, newest first, up to `limit`, for the
+ * market page's Activity, Top bettors and Positions. The page itself only tails the chain for the
+ * last few hours, which leaves a weekly or monthly market looking empty.
+ * @param {number} marketId
+ * @param {number} limit
+ * @returns {Promise<Array<{ txHash: string, logIndex: number, block: string, epoch: number, account: string, up: boolean, amount: string, ts: number }>>}
+ */
+export async function marketBets(marketId, limit) {
+  if (!CONTRACT) return []
+  const { bets } = await loadBets()
+  const client = getServerPublicClient(CHAIN_ID)
+  const page = [...bets.values()]
+    .filter((bet) => bet.marketId === marketId)
+    .sort((a, b) => (b.block !== a.block ? (b.block > a.block ? 1 : -1) : b.logIndex - a.logIndex))
+    .slice(0, limit)
+  const times = await timesOf(client, page.map((bet) => bet.block))
+
+  return page.map((bet) => ({
+    txHash: bet.txHash,
+    logIndex: bet.logIndex,
+    block: bet.block.toString(),
+    epoch: bet.epoch,
+    account: bet.account,
+    up: bet.up,
+    amount: bet.amount.toString(),
+    ts: times.get(bet.block),
+  }))
+}
