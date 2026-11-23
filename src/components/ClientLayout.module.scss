@@ -31,8 +31,9 @@
   :global([data-page-shell]) {
     border: 1px solid var(--border);
     border-inline: var(--page-shell-side-border, 1px solid var(--border));
-    border-top: 0;
-    border-radius: 0;
+    border-bottom: 0;
+    // Rounded top under the bare page title (Header), Threads-style; the bottom runs off the page
+    border-radius: 1.75rem 1.75rem 0 0;
     box-shadow: none;
   }
   @media (min-width: 768px) {

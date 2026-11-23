@@ -68,6 +68,8 @@
     }
 
     @include resp.md-up {
+      // Threads-style: bare tabs over the feed card, which draws its own rounded top edge
+      border: 0;
       top: 0;
       margin-top: 0;
       min-height: var(--header-height);
@@ -97,8 +99,15 @@
 
   }
 
+  // Rounded top under the bare tab bar, matching the page shells (ClientLayout); the bottom runs
+  // off the page. The container's overflow: hidden keeps the first row inside the curve.
   &.home &__container {
-    border-top: 0;
+    border-bottom: 0;
+    border-radius: 1.75rem 1.75rem 0 0;
+
+    @include resp.sm-down {
+      border-radius: unset;
+    }
   }
 
   &__container {
