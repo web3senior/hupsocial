@@ -1,3 +1,8 @@
+@use '@/styles/components/responsive' as resp;
+
+// The page shell's top curve (ClientLayout's rounded shell); the toolbar rests inside it
+$shell-radius: 1.75rem;
+
 // The shell carries no chrome of its own: in Blocks view every card draws itself against the page,
 // and the rail has to run between them uninterrupted.
 .stream {
@@ -5,45 +10,95 @@
   flex-direction: column;
   gap: 0.75rem;
 
+  // The sticky element itself, and a scroll-state container so the bar inside can tell resting
+  // at the top of the shell from being stuck over scrolled rows
   &__header {
-    border-radius: 0;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.4375rem 0.5rem;
-    background: var(--surface);
     position: sticky;
-    top: 0.5rem;
+    top: 0;
     z-index: 3;
+    container-type: scroll-state;
+
+    // Below md the fixed app header is solid; stick under it rather than behind it
+    @include resp.md-down {
+      top: var(--header-height);
+    }
   }
 
-  // Both controls are SegmentedControls; the header only says how they sit on the row. The
-  // filters take the slack and scroll inside themselves on a narrow phone, so the view switch
-  // and the refresh button keep their place instead of being pushed off the end.
+  &__bar {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.625rem 0.75rem;
+    border-bottom: 1px solid var(--border);
+    // At rest the bar is the shell's first row, so it takes the shell's curve (less its 1px
+    // border) instead of laying square corners over it
+    border-radius: calc(#{$shell-radius} - 1px) calc(#{$shell-radius} - 1px) 0 0;
+    background-color: color-mix(in srgb, var(--surface) 82%, transparent);
+    -webkit-backdrop-filter: blur(16px) saturate(150%);
+    backdrop-filter: blur(16px) saturate(150%);
+    transition: border-radius 0.2s ease;
+
+    // Stuck over scrolled rows there is no shell edge left to follow, and rounded corners would
+    // only let the rows show through them
+    @container scroll-state(stuck: top) {
+      border-radius: 0;
+    }
+
+    @include resp.md-down {
+      border-radius: 0;
+    }
+
+    // A phone cannot fit five filters beside the view switch: the tools drop to a row of their
+    // own instead of squeezing the filters into a scroll
+    @include resp.sm-down {
+      flex-wrap: wrap;
+      row-gap: 0.5rem;
+      padding: 0.5rem 0.75rem;
+    }
+  }
+
   &__filters {
     min-width: 0;
   }
 
-  &__views {
+  &__tools {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
     flex: 0 0 auto;
     margin-left: auto;
+
+    @include resp.sm-down {
+      flex-basis: 100%;
+      justify-content: space-between;
+      margin-left: 0;
+    }
   }
 
+  // Sized and finished like the segmented tracks beside it (sm: 28px, muted fill, hairline)
   &__refresh {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex: 0 0 auto;
-    width: 1.875rem;
-    height: 1.875rem;
+    width: 28px;
+    height: 28px;
+    padding: 0;
     border: 1px solid var(--border);
     border-radius: 999px;
-    background: transparent;
+    background-color: var(--surface-muted);
     color: var(--text-muted);
     cursor: pointer;
+    transition: color 0.15s ease, background-color 0.15s ease;
 
     &:hover:not(:disabled) {
       color: var(--foreground);
+      background-color: var(--surface);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--foreground);
+      outline-offset: 2px;
     }
 
     &:disabled {
@@ -55,7 +110,8 @@
   // Sits under the toolbar rather than pushing the feed down, so reading position never jumps.
   &__pill {
     position: sticky;
-    top: 3.5rem;
+    top: 4rem;
+
     z-index: 2;
     align-self: center;
     display: inline-flex;
@@ -71,6 +127,15 @@
     cursor: pointer;
     box-shadow: 0 6px 18px -10px rgba(0, 0, 0, 0.5);
     animation: activity-pill-drop 0.28s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+
+    // Clears the toolbar under the fixed app header: one row of controls, or two on a phone
+    @include resp.md-down {
+      top: calc(var(--header-height) + 3.75rem);
+    }
+
+    @include resp.sm-down {
+      top: calc(var(--header-height) + 6rem);
+    }
   }
 
   &__body {

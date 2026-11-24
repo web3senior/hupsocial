@@ -228,21 +228,27 @@ export default function ActivityStream() {
   return (
     <section className={styles.stream}>
       <header className={styles.stream__header}>
-        {/* Tabs, because each filter swaps the feed below for a different set of rows */}
-        <SegmentedControl options={TAB_OPTIONS} value={tab} onChange={setTab} label="Activity filters" as="tabs" size="sm" className={styles.stream__filters} />
+        <div className={styles.stream__bar}>
+          {/* Tabs, because each filter swaps the feed below for a different set of rows */}
+          <SegmentedControl options={TAB_OPTIONS} value={tab} onChange={setTab} label="Activity filters" as="tabs" size="sm" className={styles.stream__filters} />
 
-        {/* A group rather than tabs: both views are the same rows, read differently */}
-        <SegmentedControl options={VIEWS} value={view} onChange={setView} label="Layout" size="sm" iconOnly className={styles.stream__views} />
+          {/* How to read the rows and when to re-read them: one cluster, so it moves as a unit */}
+          <div className={styles.stream__tools}>
+            {/* A group rather than tabs: every view is the same rows, read differently */}
+            <SegmentedControl options={VIEWS} value={view} onChange={setView} label="Layout" size="sm" iconOnly />
 
-        <button
-          type="button"
-          className={styles.stream__refresh}
-          onClick={() => load({ tabId: tab, mode: 'merge' })}
-          disabled={isRefreshing || isLoading}
-          aria-label="Refresh activity"
-        >
-          {isRefreshing ? <Spinner size={16} color="currentColor" label="Refreshing" /> : <ArrowClockwiseIcon size={16} aria-hidden="true" />}
-        </button>
+            <button
+              type="button"
+              className={styles.stream__refresh}
+              onClick={() => load({ tabId: tab, mode: 'merge' })}
+              disabled={isRefreshing || isLoading}
+              aria-label="Refresh activity"
+              title="Refresh"
+            >
+              {isRefreshing ? <Spinner size={14} color="currentColor" label="Refreshing" /> : <ArrowClockwiseIcon size={14} weight="bold" aria-hidden="true" />}
+            </button>
+          </div>
+        </div>
       </header>
 
       {pendingCount > 0 && (
