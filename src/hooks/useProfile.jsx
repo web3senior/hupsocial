@@ -5,6 +5,7 @@ import useSWR from 'swr'
 import { getProfile } from '@/lib/api'
 import { isEvmAddress } from '@/lib/address'
 import { AVATAR_MAX_SIZE, resolveAvatarImageUrl, resolveIPFSImageUrl } from '@/lib/storageHelper'
+import { rememberHandle } from '@/lib/handleDirectory'
 
 export const DEFAULT_USERNAME = 'new-user'
 const PROFILE_DEDUPE_MS = 5 * 60_000
@@ -22,6 +23,8 @@ export const DEFAULT_PFP = resolveIPFSImageUrl(process.env.NEXT_PUBLIC_DEFAULT_P
  */
 export const profileFallbackFromRow = (row) => {
   if (!row?.wallet_address || typeof row.display_name !== 'string' || row.display_name.trim() === '') return undefined
+  // A byline is where most profile clicks start, so its handle is worth knowing before the click
+  rememberHandle(row.username, row.wallet_address)
   return {
     // Lowercased like the profile API emits it: the byline's address tag is sliced from this
     // verbatim, and a checksummed row would flip its case when the profile lands
@@ -51,6 +54,7 @@ export const profileFetcher = async (address, fallback, { fresh = false } = {}) 
     // console.log('Fetched profile data from LUKSO endpoint:', profile)
 
     if (profile) {
+      rememberHandle(profile.username, profile.wallet_address)
       return {
         ...profile,
         source: rawProfile.source,

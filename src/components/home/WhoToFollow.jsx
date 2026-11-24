@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import Link from 'next/link'
+import IntentLink from '@/components/ui/IntentLink'
 import useSWR from 'swr'
 import { useChainId, useConnection, useSignMessage } from 'wagmi'
 import clsx from 'clsx'
@@ -122,14 +122,14 @@ const SuggestionCard = ({ user }) => {
   return (
     <li className={styles.follow__card}>
 
-      <Link href={href} prefetch={false} className={styles.follow__identity}>
+      <IntentLink href={href} className={styles.follow__identity}>
         <span className={styles.follow__picture}>
           <Avatar className={styles.follow__avatar} src={profile?.profileImage ?? user.profileImage} alt={name} size={AVATAR_SIZE} />
           <PremiumBadge premium={profile?.premium} size="lg" className={styles.follow__badge} />
         </span>
         <span className={styles.follow__name}>{name}</span>
         <span className={styles.follow__handle}>{username || shortAddress(user.address)}</span>
-      </Link>
+      </IntentLink>
 
       <FollowButton target={user.address} />
     </li>

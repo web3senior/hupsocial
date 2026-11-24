@@ -12,6 +12,7 @@ import Shimmer from '@/components/ui/Shimmer'
 import { ADMISSION_OPTIONS } from '../membershipOptions'
 import { coverObjectPosition, coverPositionFrom } from '@/lib/coverPosition'
 import styles from './CommunityTile.module.scss'
+import { rememberCommunity } from '@/lib/communityDirectory'
 
 const memberFormat = new Intl.NumberFormat(undefined, { notation: 'compact' })
 const relativeFormat = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto', style: 'narrow' })
@@ -60,6 +61,8 @@ function Highlight({ text, term }) {
  * @param {string} [props.highlight] Active search term, marked in the name and summary.
  */
 export default function CommunityTile({ row, metadata, categories, highlight = '' }) {
+  // The detail page's loading state paints from this row when the tile is opened
+  rememberCommunity(row)
   const chainId = Number(row.network_id)
   const id = Number(row.id)
   const chainInfo = appChains.find((chain) => chain.id === chainId)

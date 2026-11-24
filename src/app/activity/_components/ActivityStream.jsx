@@ -47,14 +47,25 @@ const mergeRows = (kept, added) => {
   return [...kept, ...added.filter((row) => !seen.has(row.uid))].sort((a, b) => b.ts - a.ts)
 }
 
+// The rows each filter last showed, kept for the SPA session so coming back to Activity paints
+// them at once and merges anything newer in above, instead of starting over on the loader.
+// Module scope outlives the route; a reload starts fresh. Older than this, a visit loads anew.
+const SESSION_TTL_MS = 10 * 60_000
+const sessionRows = new Map()
+const readSessionRows = (tabId) => {
+  const entry = sessionRows.get(tabId)
+  return entry && Date.now() - entry.at < SESSION_TTL_MS ? entry : null
+}
+
 export default function ActivityStream() {
   // Which slice you watch and how you read it are both habits, so a reload lands back where you
   // left off rather than on 'All' in Feed every time
   const [tab, setTab] = useStoredChoice('activity-filter', TAB_IDS, TABS[0].id)
   const [view, setView] = useStoredChoice('activity-view', VIEW_IDS, VIEWS[0].value)
-  const [rows, setRows] = useState([])
-  const [nextCursor, setNextCursor] = useState(null)
-  const [isLoading, setIsLoading] = useState(true)
+  const [initialEntry] = useState(() => readSessionRows(tab))
+  const [rows, setRows] = useState(() => initialEntry?.rows ?? [])
+  const [nextCursor, setNextCursor] = useState(() => initialEntry?.nextCursor ?? null)
+  const [isLoading, setIsLoading] = useState(!initialEntry)
   const [isPaging, setIsPaging] = useState(false)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [error, setError] = useState(null)
@@ -140,7 +151,9 @@ export default function ActivityStream() {
 
   useEffect(() => {
     rowsRef.current = rows
-  }, [rows])
+    // Only rows that belong to the filter on screen; mid-switch they are still the old filter's
+    if (appliedTab.current === tab && rows.length) sessionRows.set(tab, { rows, nextCursor, at: Date.now() })
+  }, [rows, nextCursor, tab])
 
   useEffect(() => {
     const sentinel = paginationRef.current
@@ -161,7 +174,21 @@ export default function ActivityStream() {
     requestedTab.current = tab
     const controller = new AbortController()
     // Deferred by a tick so the fetch's own setState lands outside the effect body.
-    const timer = setTimeout(() => load({ tabId: tab, signal: controller.signal }), 0)
+    const timer = setTimeout(() => {
+      const cached = readSessionRows(tab)
+      if (!cached) {
+        load({ tabId: tab, signal: controller.signal })
+        return
+      }
+      // Paint what this filter showed last time, then fetch only what is newer than it. The ref is
+      // set by hand because the merge diffs against it before the effect that syncs it has run.
+      rowsRef.current = cached.rows
+      appliedTab.current = tab
+      setRows(cached.rows)
+      setNextCursor(cached.nextCursor)
+      setIsLoading(false)
+      load({ tabId: tab, mode: 'merge', signal: controller.signal })
+    }, 0)
 
     return () => {
       clearTimeout(timer)

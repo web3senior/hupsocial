@@ -20,6 +20,7 @@ import { CommunityGovernancePanel, useCommunityGovernanceState } from '@/app/pro
 import SegmentedControl from '@/components/ui/SegmentedControl'
 import { coverObjectPosition, coverPositionFrom } from '@/lib/coverPosition'
 import ProposalFeedItem from './ProposalFeedItem'
+import { rememberCommunity } from '@/lib/communityDirectory'
 import styles from './CommunityDetails.module.scss'
 
 const FEED_FILTERS = [
@@ -73,6 +74,8 @@ export default function CommunityDetails({ networkId, communityId, initialCommun
   const communityKey = `${resolvedNetworkId}:${resolvedCommunityId}`
   const community =
     viewerCommunity && `${viewerCommunity.network_id}:${viewerCommunity.id}` === communityKey ? viewerCommunity : initialCommunity
+  // Kept for the next visit's loading state, which paints this page from it
+  rememberCommunity(community)
 
   // Presence, not identity: the seeded row is a fresh object on every server render, and depending
   // on it directly would re-run this fetch on any router refresh.

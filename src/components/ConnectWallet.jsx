@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import IntentLink from '@/components/ui/IntentLink'
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { CaretRightIcon, QrCodeIcon, WalletIcon } from '@phosphor-icons/react'
 import useSWRImmutable from 'swr/immutable'
@@ -404,10 +405,10 @@ export function Profile({ addr }) {
     )
 
   return (
-    <Link href={profilePath(addr, profile.username)} prefetch={false}>
+    <IntentLink href={profilePath(addr, profile.username)}>
       <figure className={`${styles.pfp} relative d-f-c flex-column grid--gap-050 rounded`} title={profile.name}>
         <Avatar alt={profile.name || `PFP`} src={profile.profileImage} size={38} className={`rounded`} />
       </figure>
-    </Link>
+    </IntentLink>
   )
 }

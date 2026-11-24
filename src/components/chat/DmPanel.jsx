@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import clsx from 'clsx'
-import Link from 'next/link'
+import IntentLink from '@/components/ui/IntentLink'
 import { useChainId, useConnection, useSignMessage } from 'wagmi'
 import { ArrowDownIcon, ArrowLeftIcon, BookmarkSimpleIcon, ChatCircleIcon, LockKeyIcon, PushPinIcon } from '@phosphor-icons/react'
 import Avatar from '@/components/ui/Avatar'
@@ -1013,10 +1013,10 @@ function DmThread({ active, me, dmKey, peer, isSelf, peerKeys, lookupStatus, isR
             <span className={styles.thread__name}>{name}</span>
           </span>
         ) : (
-          <Link href={`/${peer}`} prefetch={false} className={styles.thread__who}>
+          <IntentLink href={`/${peer}`} className={styles.thread__who}>
             <Avatar src={profile?.profileImage} size={28} alt="" className={clsx(styles.item__face, styles['item__face--small'])} />
             <span className={styles.thread__name}>{name}</span>
-          </Link>
+          </IntentLink>
         )}
         <span className={styles.thread__sealed} title="End-to-end encrypted">
           <LockKeyIcon size={14} weight="fill" />

@@ -3,7 +3,6 @@
 import { useMemo, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import useSWR from 'swr'
 import { useProfile } from '@/hooks/useProfile'
 import { useFollowState } from '@/hooks/useFollowState'
@@ -21,13 +20,13 @@ import PremiumBadge from './ui/PremiumBadge'
 import Shimmer from './ui/Shimmer'
 import { Identicon } from './ui/UniversalIdentity/Identicon'
 import NativePopover from './ui/NativePopover'
+import IntentLink from './ui/IntentLink'
 import clsx from 'clsx'
 import { CaretRightIcon, UsersThreeIcon } from '@phosphor-icons/react'
 import UPlogo from '@/../public/up.png'
 import styles from './Profile.module.scss'
 
 export default function Profile({ creator, createdAt, networkId, variant = 'full', size = 32, hoverCard = true, imageCard = false, fingerprint = true, linkBox = false, onNavigate, className, fallback, tag = null, community = null, showAddress = true, timeHref, onTimeClick, minimal = false, badgeSize = 'sm' }) {
-  const router = useRouter()
   // `fallback` is the name and picture a post row already carries (profileFallbackFromRow):
   // the byline paints with it at once and the fetched profile replaces it
   const { profile } = useProfile(creator, fallback)
@@ -143,29 +142,16 @@ export default function Profile({ creator, createdAt, networkId, variant = 'full
     </NativePopover>
   )
 
-  // Hover-only prefetch: visible links re-prefetch on every router cache invalidation,
+  // Intent-only prefetch: visible links re-prefetch on every router cache invalidation,
   // which looped the chat's sender names into a render per link per second
   const nameLink = (
-    <Link
-      href={profileHref}
-      prefetch={false}
-      className={styles.name}
-      onClick={(e) => e.stopPropagation()}
-      onMouseEnter={() => creator && router.prefetch(profileHref)}
-      onFocus={() => creator && router.prefetch(profileHref)}
-    >
+    <IntentLink href={profileHref} className={styles.name} onClick={(e) => e.stopPropagation()}>
       {displayName}
-    </Link>
+    </IntentLink>
   )
 
-  const Container = linkBox ? Link : 'div'
-  const containerProps = linkBox ? {
-    href: profileHref,
-    prefetch: false,
-    onClick: onNavigate,
-    onMouseEnter: () => creator && router.prefetch(profileHref),
-    onFocus: () => creator && router.prefetch(profileHref),
-  } : {}
+  const Container = linkBox ? IntentLink : 'div'
+  const containerProps = linkBox ? { href: profileHref, onClick: onNavigate } : {}
 
   return (
     <Container {...containerProps} className={clsx(styles.profile, linkBox && styles['profile--linked'], 'flex', className)} style={avatarBox}>
@@ -174,29 +160,23 @@ export default function Profile({ creator, createdAt, networkId, variant = 'full
       {/* `nameOnly` is imageOnly's other half: the byline without the picture, for layouts that
           place the face themselves (a feed row with a large avatar spanning two lines) */}
       {variant === 'nameOnly' ? null : linkBox ? <span className={styles.imageWrapper}>{picture}</span> : imageCard && variant === 'imageOnly' ? withCard(
-        <Link
+        <IntentLink
           href={profileHref}
-          prefetch={false}
           className={styles.imageWrapper}
           onClick={(e) => e.stopPropagation()}
-          onMouseEnter={() => creator && router.prefetch(profileHref)}
-          onFocus={() => creator && router.prefetch(profileHref)}
           aria-label={`Open the profile of ${profile.name}`}
         >
           {picture}
-        </Link>,
+        </IntentLink>,
       ) : (
-        <Link
+        <IntentLink
           href={profileHref}
-          prefetch={false}
           className={styles.imageWrapper}
           onClick={(e) => e.stopPropagation()}
-          onMouseEnter={() => creator && router.prefetch(profileHref)}
-          onFocus={() => creator && router.prefetch(profileHref)}
           aria-label={`Open the profile of ${profile.name}`}
         >
           {picture}
-        </Link>
+        </IntentLink>
       )}
 
       {variant !== 'imageOnly' && (
@@ -256,9 +236,9 @@ export default function Profile({ creator, createdAt, networkId, variant = 'full
                 route into a card that otherwise opens on a click anywhere in it */}
             {variant === 'full' && createdAt &&
               (timeHref ? (
-                <Link href={timeHref} prefetch={false} className={clsx(styles.createdAt, styles['createdAt--link'])} onClick={onTimeClick} suppressHydrationWarning>
+                <IntentLink href={timeHref} className={clsx(styles.createdAt, styles['createdAt--link'])} onClick={onTimeClick} suppressHydrationWarning>
                   {toRelativeTime(createdAt)}
-                </Link>
+                </IntentLink>
               ) : (
                 <small className={styles.createdAt} suppressHydrationWarning>
                   {toRelativeTime(createdAt)}
@@ -353,9 +333,9 @@ const ProfileHoverCard = ({ creator, profile, displayName, profileHref }) => {
       <div className={styles.hoverCard__header}>
         <div className={styles.hoverCard__identity}>
           <span className={styles.hoverCard__nameRow}>
-            <Link href={profileHref} prefetch={false} className={styles.hoverCard__name}>
+            <IntentLink href={profileHref} className={styles.hoverCard__name}>
               {cardName}
-            </Link>
+            </IntentLink>
             <PremiumBadge premium={profile.premium} />
           </span>
           {cardHandle && <span className={styles.hoverCard__handle}>{cardHandle}</span>}
@@ -371,9 +351,9 @@ const ProfileHoverCard = ({ creator, profile, displayName, profileHref }) => {
             </span>
           )}
         </div>
-        <Link href={profileHref} prefetch={false} className={styles.hoverCard__avatar} aria-label={`Open the profile of ${cardName}`}>
+        <IntentLink href={profileHref} className={styles.hoverCard__avatar} aria-label={`Open the profile of ${cardName}`}>
           <Avatar className="rounded-full" alt={cardName} src={profile.profileImage} size={72} decorations={profile.decorations} />
-        </Link>
+        </IntentLink>
       </div>
 
       {profile.description && <p className={styles.hoverCard__bio}>{profile.description}</p>}

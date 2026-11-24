@@ -2,7 +2,10 @@
 
 import { Spinner } from '@/components/Loading'
 import Link from 'next/link'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
+import useSWR from 'swr'
+import useSWRInfinite from 'swr/infinite'
+import { seedPost, usePost } from '@/db/posts'
 import { ArrowSquareOutIcon, ArrowsCounterClockwiseIcon, ClockIcon, HeartIcon, PulseIcon, UserIcon } from '@phosphor-icons/react'
 import { useConnection } from 'wagmi'
 import Profile from '@/components/Profile'
@@ -12,62 +15,45 @@ import styles from './LikedPosts.module.scss'
 
 const PAGE_SIZE = 20
 
+/**
+ * One page of the viewer's likes. Throws on a failed read so SWR keeps the pages it already has
+ * on screen rather than replacing them with nothing.
+ * @param {string} url
+ */
+const likedFetcher = async (url) => {
+  const response = await fetch(url)
+  const payload = await response.json()
+  if (!response.ok || !payload.success) throw new Error(payload.error || 'Failed to fetch liked posts')
+  return payload
+}
+
 export default function LikedPosts() {
   const { address, isConnected } = useConnection()
-  const [items, setItems] = useState([])
-  const [nextPage, setNextPage] = useState(null)
-  const [totalCount, setTotalCount] = useState(0)
-  const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState(null)
 
-  const loadLikedPosts = useCallback(
-    async ({ page = 1, append = false, signal } = {}) => {
-      if (!address) return
+  // SWR's cache outlives the route, so coming back to Liked paints the pages already read and
+  // refreshes the first one behind them, instead of starting over on a spinner
+  const getKey = (index, previous) => {
+    if (!isConnected || !address) return null
+    if (index > 0 && !previous?.nextPage) return null
+    const params = new URLSearchParams({
+      wallet_address: address,
+      page: String(index === 0 ? 1 : previous.nextPage),
+      limit: String(PAGE_SIZE),
+    })
+    return `/api/v1/networks/posts/liked?${params}`
+  }
+  const { data: pages, error: fetchError, isValidating, size, setSize, mutate } = useSWRInfinite(getKey, likedFetcher, {
+    revalidateOnFocus: false,
+  })
 
-      setIsLoading(true)
-      setError(null)
+  const items = useMemo(() => (pages ?? []).flatMap((page) => page.data ?? []), [pages])
+  const lastPage = pages?.[pages.length - 1]
+  const nextPage = lastPage?.nextPage ?? null
+  const totalCount = pages?.[0]?.meta?.total_count || 0
+  const isLoading = isValidating || (size > 0 && pages?.length !== size && !fetchError)
+  const error = fetchError ? 'Could not load liked posts.' : null
 
-      try {
-        const params = new URLSearchParams({
-          wallet_address: address,
-          page: String(page),
-          limit: String(PAGE_SIZE),
-        })
-
-        const response = await fetch(`/api/v1/networks/posts/liked?${params}`, { signal })
-        const payload = await response.json()
-
-        if (!response.ok || !payload.success) {
-          throw new Error(payload.error || 'Failed to fetch liked posts')
-        }
-
-        setItems((current) => (append ? [...current, ...payload.data] : payload.data))
-        setNextPage(payload.nextPage)
-        setTotalCount(payload.meta?.total_count || 0)
-      } catch (err) {
-        if (err.name === 'AbortError') return
-        console.error('Liked posts fetch error:', err)
-        setError('Could not load liked posts.')
-      } finally {
-        if (!signal?.aborted) setIsLoading(false)
-      }
-    },
-    [address],
-  )
-
-  useEffect(() => {
-    if (!isConnected || !address) return
-
-    const controller = new AbortController()
-    const timer = setTimeout(() => {
-      loadLikedPosts({ signal: controller.signal })
-    }, 0)
-
-    return () => {
-      clearTimeout(timer)
-      controller.abort()
-    }
-  }, [address, isConnected, loadLikedPosts])
+  const loadLikedPosts = ({ append = false } = {}) => (append ? setSize(size + 1) : mutate())
 
   const visibleItems = useMemo(
     () =>
@@ -177,37 +163,24 @@ function LikedPostRow({ item, currentAddress }) {
   const targetAuthor = item.recipient_wallet_address
   const href = getPostHref(item)
 
-  const [post, setPost] = useState(null)
-  const [isLoadingPost, setIsLoadingPost] = useState(false)
-
   const entityId = item.data?.parent_post_id || item.entity_id || item.data?.post_id
   const networkId = item.network_id || item.data?.network_id
 
-  useEffect(() => {
-    if (!networkId || !entityId) return
-
-    let cancelled = false
-    setIsLoadingPost(true)
-
-    getPostById(networkId, entityId, currentAddress)
-      .then((res) => {
-        if (cancelled) return
-
-        const fetchedPost = Array.isArray(res?.data) ? res.data[0] : res?.data
-        setPost(fetchedPost || null)
-      })
-      .catch((err) => {
-        console.error('Error fetching liked post raw content:', err)
-        if (!cancelled) setPost(null)
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoadingPost(false)
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [networkId, entityId, currentAddress])
+  // A post this session has already shown anywhere (feed, profile, thread) paints from the post
+  // store at once; only one it has never seen is fetched, and that fetch fills the store too
+  const stored = usePost(networkId, entityId)
+  const { data: fetched, isLoading } = useSWR(
+    networkId && entityId && !stored ? ['liked-post', networkId, entityId, currentAddress ?? null] : null,
+    async () => {
+      const res = await getPostById(networkId, entityId, currentAddress)
+      const row = (Array.isArray(res?.data) ? res.data[0] : res?.data) || null
+      if (row) seedPost(row)
+      return row
+    },
+    { revalidateOnFocus: false, onError: (err) => console.error('Error fetching liked post raw content:', err) },
+  )
+  const post = stored ?? fetched ?? null
+  const isLoadingPost = !post && isLoading
 
   const postTextPreview = useMemo(() => {
     if (!post) return null

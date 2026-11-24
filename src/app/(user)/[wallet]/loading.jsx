@@ -1,19 +1,68 @@
+'use client'
+
 import clsx from 'clsx'
+import { useParams } from 'next/navigation'
+import useSWR from 'swr'
+import PageTitle from '@/components/PageTitle'
 import PostSkeletonGrid from '@/components/ui/PostSkeleton'
+import { isWalletAddress, shortAddress } from '@/lib/address'
+import { lookupHandle } from '@/lib/handleDirectory'
+import { readHandleSegment } from '@/lib/username'
+import UserProfile from './_components/UserProfile'
 import styles from './loading.module.scss'
 
 const TAB_COUNT = 3
 
 /**
- * Instant route-level fallback for the profile page. Because this shell is
- * prefetched alongside the <Link>, navigation from the feed paints immediately
- * instead of waiting on the server render (profile fetch chain).
+ * The wallet a profile URL points at, when the browser can tell without asking the server: the
+ * segment is an address, or a handle this session has already seen resolved.
+ * @param {string} segment The raw `[wallet]` route parameter.
+ * @returns {string|null}
+ */
+function resolveLocally(segment) {
+  let raw = String(segment ?? '')
+  try {
+    raw = decodeURIComponent(raw)
+  } catch {
+    // A malformed escape is not an address or a handle; let the server answer it
+    return null
+  }
+  if (isWalletAddress(raw)) return raw
+  return lookupHandle(readHandleSegment(raw)?.key)
+}
+
+/**
+ * Route-level fallback for the profile page, shown for the length of the server roundtrip.
  *
- * Shaped like the page it stands in for: the identity block, the tab strip, then the same post
- * skeleton the home feed uses, long enough to fill a tall screen. Four flat blocks used to end
- * halfway down the page and then jump into a layout that looked nothing like them.
+ * X-style: when the browser already knows whose page this is, it renders the real profile here
+ * rather than a stand-in. UserProfile is a client component that reads its own data, and the
+ * profile, its feeds and the tab the reader left it on all come from session caches, so the page
+ * is complete on the first frame and the server render that replaces it changes nothing visible.
+ * Only an unseen handle — which genuinely needs the server to say who holds it — falls back to the
+ * skeleton.
  */
 export default function Loading() {
+  const params = useParams()
+  const address = resolveLocally(params?.wallet)
+  // Read-only peek at the cache useProfile fills; no fetch of its own (UserProfile makes that one)
+  const { data: profile } = useSWR(address ? `profile-${address}` : null, null, { revalidateOnMount: false })
+
+  if (!address) return <ProfileSkeleton />
+
+  return (
+    <>
+      <PageTitle name={profile?.username || shortAddress(address)} changeDocumentTitle={false} backHref="/" backLabel="Home" />
+      <UserProfile address={address} provisional />
+    </>
+  )
+}
+
+/**
+ * The stand-in for a profile nobody has resolved yet. Shaped like the page it stands in for: the
+ * identity block, the tab strip, then the same post skeleton the home feed uses, long enough to
+ * fill a tall screen.
+ */
+function ProfileSkeleton() {
   return (
     <div className={styles.loading} aria-busy="true">
       <div className={clsx('__container', styles.loading__container)} data-width="small" aria-hidden="true">

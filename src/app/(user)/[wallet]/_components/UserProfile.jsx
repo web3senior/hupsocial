@@ -242,7 +242,7 @@ const DEFAULT_ACCENT = '#0095f6'
  *   segment — which may have been a handle. Everything below is keyed by address, never by what
  *   was in the URL.
  */
-export default function UserProfile({ address: routeAddress }) {
+export default function UserProfile({ address: routeAddress, provisional = false }) {
   const params = useParams()
   const profileAddress = routeAddress || params.wallet
   const router = useRouter()
@@ -352,7 +352,7 @@ export default function UserProfile({ address: routeAddress }) {
       <div className={`${styles.page} ms-motion-slideDownIn`}>
         <div className={`__container ${styles.page__container}`} data-width={`small`} ref={containerRef} style={containerStyle}>
           <div className={`${styles.profileWrapper}`}>
-            <Profile addr={profileAddress} />
+            <Profile addr={profileAddress} provisional={provisional} />
 
           </div>
 
@@ -585,7 +585,7 @@ const ProfileSkeleton = () => (
  * Detailed Profile View Layer
  * Handles data mapping for local profiles and native LUKSO Universal Profiles.
  */
-const Profile = ({ addr }) => {
+const Profile = ({ addr, provisional = false }) => {
   const [data, setData] = useState(null)
   const [showProfileModal, setShowProfileModal] = useState(false)
   const [isItUp, setIsItUp] = useState(false)
@@ -623,13 +623,15 @@ const Profile = ({ addr }) => {
      route change: the page is already the right page, so re-running the route would cost a
      loading state to arrive back where it is. */
   useEffect(() => {
-    if (!profile?.username || typeof window === 'undefined') return
+    // Painted from the route's loading state, a navigation is still in flight; rewriting the URL
+    // under it would race the router. The real page that replaces this one does it instead.
+    if (provisional || !profile?.username || typeof window === 'undefined') return
 
     const canonical = `/@${profile.username}`
     if (decodeURIComponent(window.location.pathname) === canonical) return
 
     window.history.replaceState(null, '', `${canonical}${window.location.search}${window.location.hash}`)
-  }, [profile?.username])
+  }, [provisional, profile?.username])
 
   // The count is the aggregate of every follow (offchain, LUKSO and older chains); the button is the
   // viewer's own relation, read and written through the one offchain graph
