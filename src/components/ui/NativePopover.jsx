@@ -148,6 +148,7 @@ const NativePopover = forwardRef(function NativePopover({
   type = 'auto',
   action = 'toggle',
   openOnHover = false,
+  openOnPress = false,
   hoverOpenDelay = 250,
   hoverCloseDelay = 200,
   placement = 'bottom-start',
@@ -301,6 +302,43 @@ const NativePopover = forwardRef(function NativePopover({
       panel.removeEventListener('mouseleave', scheduleClose)
     }
   }, [openOnHover, hoverOpenDelay, hoverCloseDelay])
+
+  // Press opening, opt-in: a mouse or pen toggles the panel on pointerdown instead of waiting
+  // for the release, and the click that follows is cancelled so popovertarget doesn't toggle it
+  // straight back. Touch keeps the click (a press that turns into a scroll must not open it),
+  // and keyboard Enter/Space still reach the native popovertarget path through their click.
+  useEffect(() => {
+    if (!openOnPress) return
+    const panel = popoverRef.current
+    const triggerEl = triggerRef.current
+    if (!panel || !triggerEl) return
+
+    let pressed = false
+
+    const handlePointerDown = (e) => {
+      if (e.pointerType === 'touch' || e.button !== 0) return
+      pressed = true
+      // A press dragged off the trigger never clicks; don't let the flag eat a later keyboard click
+      window.addEventListener('pointerup', () => setTimeout(() => { pressed = false }), { once: true })
+      const isOpen = panel.matches(':popover-open')
+      if (isOpen && action !== 'show') panel.hidePopover()
+      else if (!isOpen && action !== 'hide') panel.showPopover({ source: triggerEl })
+    }
+
+    const handleClick = (e) => {
+      if (!pressed) return
+      pressed = false
+      e.preventDefault()
+    }
+
+    triggerEl.addEventListener('pointerdown', handlePointerDown)
+    triggerEl.addEventListener('click', handleClick, true)
+
+    return () => {
+      triggerEl.removeEventListener('pointerdown', handlePointerDown)
+      triggerEl.removeEventListener('click', handleClick, true)
+    }
+  }, [openOnPress, action])
 
   const close = () => {
     popoverRef.current?.hidePopover()

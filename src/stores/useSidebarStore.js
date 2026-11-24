@@ -76,7 +76,6 @@ export const NAV_ITEMS_SCHEMA = [
   { id: 'launchpad', name: 'Launchpad', path: '/launchpad', icon: RocketLaunchIcon },
   { id: 'predict', name: 'Predict', path: '/predict', icon: ChartLineUpIcon },
   { id: 'stocks', name: 'Stocks', path: sectionLanding(SECTIONS.stocks), icon: ChartPieSliceIcon, activePaths: sectionPaths(SECTIONS.stocks) },
-  { id: 'tasks', name: 'Tasks', path: '/tasks', icon: ToolboxIcon },
   { id: 'apps', name: 'Apps', path: '/apps', icon: SquaresFourIcon },
   { id: 'hupi', name: 'Hupi', path: '/hupi', icon: SparkleIcon },
   // The directory; it lights up on /agents/mine too, where owners run their own
@@ -100,6 +99,7 @@ export const MORE_NAV_ITEMS_SCHEMA = [
   { id: 'articles', name: 'Articles', path: '/articles', icon: ArticleIcon },
   { id: 'p2p', name: 'P2P', path: '/p2p', icon: HandshakeIcon },
   { id: 'events', name: 'Events', path: '/events', icon: CalendarBlankIcon },
+  { id: 'tasks', name: 'Tasks', path: '/tasks', icon: ToolboxIcon },
 ]
 
 // Baskets migrated from the pre-wallet era live under this key until the
