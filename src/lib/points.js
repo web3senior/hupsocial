@@ -96,6 +96,7 @@ async function computeSeasonStandings(season, networkId) {
       tips_received: leader?.tips_received ?? 0,
       tx_count: leader?.tx_count ?? 0,
       follower_count: leader?.follower_count ?? 0,
+      agents_launched: leader?.agents_launched ?? 0,
       launches: item.launches,
       eligible,
       // Why a wallet is not ranked yet: no profile, or one too new

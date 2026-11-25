@@ -18,6 +18,7 @@ import {
   PackageIcon,
   PencilSimpleIcon,
   RepeatIcon,
+  RobotIcon,
   RocketLaunchIcon,
   ShieldCheckIcon,
   SparkleIcon,
@@ -68,6 +69,7 @@ const TOTAL_SORTS = [
   { value: 'tips', label: 'Tips received', field: 'tips_received' },
   { value: 'followers', label: 'Followers', field: 'follower_count' },
   { value: 'transactions', label: 'Transactions', field: 'tx_count' },
+  { value: 'agents', label: 'Agents launched', field: 'agents_launched' },
 ]
 
 const SORTS_BY_PERIOD = { total: TOTAL_SORTS, season: STANDINGS_SORTS }
@@ -259,7 +261,7 @@ function StandingRow({ row, order, period, pinned = false, deferred = false }) {
   const place = row.position ?? row.rank
   const value = row[order.field] ?? 0
   const breakdown = season
-    ? `${numberFormatter.format(row.social_points ?? 0)} social + ${numberFormatter.format(row.launchpad_points ?? 0)} launchpad + ${numberFormatter.format(row.achievement_points ?? 0)} achievement points`
+    ? `${numberFormatter.format(row.social_points ?? 0)} social + ${numberFormatter.format(row.launchpad_points ?? 0)} launchpad +${numberFormatter.format(row.achievement_points ?? 0)} achievement points`
     : `${numberFormatter.format(row.score ?? 0)} total score`
   return (
     <Rise
@@ -286,8 +288,9 @@ function StandingRow({ row, order, period, pinned = false, deferred = false }) {
         <Activity icon={HandCoinsIcon} label="Tips received" value={row.tips_received} />
         <Activity icon={PackageIcon} label="Transactions" value={row.tx_count} />
         <Activity icon={UsersIcon} label="Followers" value={row.follower_count} />
-        {/* Coins launched, the launchpad's own group — season points count them, the all-time board does not */}
-        {season && <Activity icon={RocketLaunchIcon} label="Coins launched" value={row.launches} group="launchpad" />}
+        {/* Agents launched score on both boards; coins launched only in season points */}
+        <Activity icon={RobotIcon} label="Agents launched" value={row.agents_launched} group="launchpad" />
+        {season && <Activity icon={RocketLaunchIcon} label="Coins launched" value={row.launches} />}
       </ul>
       <strong
         className={styles.board__points}
@@ -407,6 +410,15 @@ function HowToEarn({ season, rules }) {
         {EARN_GROUPS.map((group) => (
           <EarnCard key={group.title} icon={group.icon} title={group.title} rows={toRows(group.rows)} note={group.note} />
         ))}
+        <EarnCard
+          icon={RocketLaunchIcon}
+          title="Build"
+          rows={toRows([
+            ['Coin launched', rules.perLaunch],
+            ['Agent launched', W.agent],
+          ])}
+          note="Trading earns nothing. Only the agents you still have count."
+        />
         {bonuses.length > 0 && (
           <EarnCard icon={CrownSimpleIcon} title="Achievement bonuses" rows={bonuses}
             note={`Team-given bonuses add at most +${numberFormatter.format(ACHIEVEMENT_GRANTED_CAP)} a season.`}>

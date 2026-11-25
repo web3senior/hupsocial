@@ -5,7 +5,7 @@
  */
 import pool from '@/lib/db'
 import { countMembers } from '@/lib/members'
-import { hasColumn } from '@/lib/schema'
+import { hasColumn, hasTable } from '@/lib/schema'
 import { readPremiumCounts } from '@/lib/premiumServer'
 import { hasAiAgentTag } from '@/lib/agentProfile'
 import { SOCIAL_SCORE_WEIGHTS } from '@/config/points'
@@ -29,6 +29,7 @@ export const SORTS = {
   transactions: 'ranked.tx_count DESC, ranked.score DESC, ranked.latest_post_at DESC',
   followers: 'ranked.follower_count DESC, ranked.score DESC, ranked.latest_post_at DESC',
   tips: 'ranked.tips_received DESC, ranked.tippers DESC, ranked.score DESC, ranked.latest_post_at DESC',
+  agents: 'ranked.agents_launched DESC, ranked.score DESC, ranked.latest_post_at DESC',
 }
 
 // The ranking is identical for every viewer, and computing it means scanning
@@ -67,8 +68,27 @@ const SCORE_SQL = `
   (COALESCE(tips_in.tips_received, 0) * ${W.tipReceived}) +
   (COALESCE(tips_out.tips_given, 0) * ${W.tipGiven}) +
   FLOOR(SQRT(COALESCE(followers.follower_count, 0)) * ${W.followerScale}) +
+  (COALESCE(agents.agents_launched, 0) * ${W.agent}) +
   (${TX_COUNT_SQL}) * ${W.perAction}
 `
+
+/*
+ * Hosted agents each owner launched in the window, still held. An agent belongs to no chain, so a
+ * network's view counts none, and a database without hosted agents yet reads an empty set rather
+ * than failing the whole ranking.
+ */
+async function agentsJoin({ networkId, since, until }) {
+  if (networkId || !(await hasTable('hosted_agents'))) {
+    return { sql: 'SELECT NULL AS wallet_address, 0 AS agents_launched FROM DUAL WHERE FALSE', params: [] }
+  }
+  const filter = buildWhere({ alias: 'ha', timeColumn: 'created_at', networkId: null, since, until })
+  return {
+    sql: `SELECT CONVERT(ha.owner_address USING utf8mb4) COLLATE utf8mb4_general_ci AS wallet_address, COUNT(*) AS agents_launched
+          FROM hosted_agents ha ${filter.where}
+          GROUP BY CONVERT(ha.owner_address USING utf8mb4) COLLATE utf8mb4_general_ci`,
+    params: filter.params,
+  }
+}
 
 /**
  * Returns the cached { rows, stats, networks } snapshot for a leaderboard
@@ -162,6 +182,7 @@ async function computeLeaderboardSnapshot({ sort, networkId, since, until }) {
      named outright: naming a column production has not migrated yet would reject this entire
      query — see cidex/scripts/add-usernames.sql. */
   const handleColumn = (await hasColumn('users', 'username_key')) ? 'u.username' : 'NULL'
+  const agentsSource = await agentsJoin({ networkId, since, until })
 
   /* Construct base query fields to execute dynamic window rank sequencing */
   const queryBase = `
@@ -189,6 +210,7 @@ async function computeLeaderboardSnapshot({ sort, networkId, since, until }) {
         COALESCE(tips_in.tips_received, 0) AS tips_received,
         COALESCE(tips_in.tippers, 0) AS tippers,
         COALESCE(tips_out.tips_given, 0) AS tips_given,
+        COALESCE(agents.agents_launched, 0) AS agents_launched,
         (${TX_COUNT_SQL}) AS tx_count,
         ${SCORE_SQL} AS score
       FROM (
@@ -279,6 +301,7 @@ async function computeLeaderboardSnapshot({ sort, networkId, since, until }) {
         ${tipsGivenFilter.where}
         GROUP BY CONVERT(t.tipper USING utf8mb4) COLLATE utf8mb4_general_ci
       ) tips_out ON tips_out.wallet_address = wallets.wallet_address
+      LEFT JOIN (${agentsSource.sql}) agents ON agents.wallet_address = wallets.wallet_address
     ) ranked
     WHERE ranked.score > 0
   `
@@ -295,6 +318,7 @@ async function computeLeaderboardSnapshot({ sort, networkId, since, until }) {
     ...followFilter.params,
     ...tipsReceivedFilter.params,
     ...tipsGivenFilter.params,
+    ...agentsSource.params,
   ]
 
   const [rows] = await pool.execute(fullListQuery, params)
@@ -442,6 +466,7 @@ export function serializeLeader(row, rank) {
     tips_given: toNumber(row.tips_given),
     tippers: toNumber(row.tippers),
     tx_count: toNumber(row.tx_count),
+    agents_launched: toNumber(row.agents_launched),
     score: toNumber(row.score),
     latest_post_at: row.latest_post_at,
   }

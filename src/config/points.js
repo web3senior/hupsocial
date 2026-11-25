@@ -32,7 +32,10 @@ export const POINTS_RULES = {
  * The leaderboard score's weights — lib/leaderboard.js builds its SQL from these, and the season
  * page explains points with them, so the two can never disagree. Every action a wallet takes
  * (post, comment, repost, like, tip) also earns `perAction` on top of its own weight. Followers
- * score `followerScale × √followers`, so follow farming flattens out fast.
+ * score `followerScale × √followers`, so follow farming flattens out fast. Each hosted agent a wallet
+ * launched scores `agent`: creating one is free, but an owner holds at most AGENT_LIMIT
+ * (lib/hostedAgentMessages.js) and only agents still held count, so deleting and recreating never
+ * adds up past that cap.
  */
 export const SOCIAL_SCORE_WEIGHTS = {
   post: 10,
@@ -44,6 +47,7 @@ export const SOCIAL_SCORE_WEIGHTS = {
   tipReceived: 25,
   tipGiven: 10,
   followerScale: 40,
+  agent: 10,
   perAction: 2,
 }
 
@@ -60,6 +64,7 @@ export const STANDINGS_SORTS = [
   { value: 'likes', label: 'Likes received', field: 'likes_received' },
   { value: 'tips', label: 'Tips received', field: 'tips_received' },
   { value: 'followers', label: 'Followers', field: 'follower_count' },
+  { value: 'agents', label: 'Agents launched', field: 'agents_launched' },
 ]
 
 export const standingsSort = (value) => STANDINGS_SORTS.find((sort) => sort.value === value) ?? STANDINGS_SORTS[0]
