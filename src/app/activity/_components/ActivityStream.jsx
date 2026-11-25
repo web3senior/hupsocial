@@ -10,6 +10,7 @@ import ActivityBlock, { BlockGap } from './ActivityBlock'
 import ActivityFeed from './ActivityFeed'
 import ActivityTape from './ActivityTape'
 import ActivityLoader from './ActivityLoader'
+import ActivitySkeleton from './ActivitySkeleton'
 import { TABS, groupIntoBlocks, groupIntoDays, skippedBlocksBetween } from './activityModel'
 import styles from './ActivityStream.module.scss'
 
@@ -259,7 +260,7 @@ export default function ActivityStream() {
       )}
 
       {isLoading ? (
-        <ActivityLoader />
+        <ActivitySkeleton />
       ) : error ? (
         <div className={styles.stream__state}>
           <p>{error}</p>

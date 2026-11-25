@@ -77,7 +77,7 @@ function TapeRow({ row, isNew }) {
       )}
       <span className={styles.tape__chain} title={row.network_name}>
         {chainIcon && <img src={chainIcon} alt="" width={12} height={12} loading="lazy" />}
-        {row.network_name}
+        <span className={styles['tape__chain-name']}>{row.network_name}</span>
       </span>
     </div>
   )

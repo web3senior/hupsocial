@@ -101,6 +101,11 @@
     }
   }
 
+  &__chain-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   &__block {
     --chain-color: var(--text-muted);
 
@@ -222,14 +227,15 @@
   }
 }
 
+// A phone keeps the chain as its logo alone: the name goes, the mark still says where it happened
 @media (max-width: 40rem) {
   .tape__row {
-    grid-template-columns: 2.25rem 1rem minmax(4rem, 1fr) minmax(0, 1fr);
+    grid-template-columns: 2.25rem 1rem minmax(4rem, 1fr) minmax(0, 1fr) 0.75rem;
   }
 
   .tape__block,
   .tape__verb,
-  .tape__chain {
+  .tape__chain-name {
     display: none;
   }
 }
