@@ -194,7 +194,9 @@ $fold: 0.42s cubic-bezier(0.32, 0.72, 0, 1);
     display: flex;
     flex: 0 0 var(--bottom-nav-height);
     align-items: center;
-    justify-content: center;
+    // Start-aligned in both states: folded, padding + avatar fill the circle exactly, so the
+    // avatar rides the closing edge instead of jumping to the middle of a still-wide bubble
+    justify-content: flex-start;
     gap: 0.625rem;
     min-width: var(--bottom-nav-height);
     height: 100%;
@@ -219,7 +221,6 @@ $fold: 0.42s cubic-bezier(0.32, 0.72, 0, 1);
 
     &--expanded {
       flex: 1 1 0;
-      justify-content: flex-start;
     }
   }
 
@@ -235,7 +236,19 @@ $fold: 0.42s cubic-bezier(0.32, 0.72, 0, 1);
     display: flex;
     align-items: center;
     justify-content: center;
+    // The bubble is start-aligned for the avatar; auto margins keep this icon centered
+    margin-inline: auto;
     color: var(--text-muted);
+  }
+
+  // Opacity only on open, no slide; they unmount at once on close so the bubble folds in one motion
+  &__identity,
+  &__caret {
+    transition: opacity 0.2s ease;
+
+    @starting-style {
+      opacity: 0;
+    }
   }
 
   &__identity {

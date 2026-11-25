@@ -5,7 +5,6 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import useSWR from 'swr'
 import clsx from 'clsx'
-import { Rise } from 'cube-motion/react'
 import {
   BellIcon,
   CaretUpIcon,
@@ -199,13 +198,18 @@ export default function Footer() {
     >
       {/* Plain picture: decorations overflow the bubble and crowd the card */}
       <Avatar className={styles['footer__avatar']} src={profile?.profileImage ?? ''} size={44} />
-      <Rise show={isExpanded} as="span" className={styles['footer__identity']}>
-        <span className={styles['footer__name']}>{displayName}</span>
-        <span className={styles['footer__subtitle']}>{subtitle}</span>
-      </Rise>
-      <Rise show={isExpanded} as="span" className={styles['footer__caret']} aria-hidden="true">
-        <CaretUpIcon size={16} weight="bold" />
-      </Rise>
+      {/* Plain mount and unmount: any exit motion holds the bubble wide while it folds */}
+      {isExpanded && (
+        <>
+          <span className={styles['footer__identity']}>
+            <span className={styles['footer__name']}>{displayName}</span>
+            <span className={styles['footer__subtitle']}>{subtitle}</span>
+          </span>
+          <span className={styles['footer__caret']} aria-hidden="true">
+            <CaretUpIcon size={16} weight="bold" />
+          </span>
+        </>
+      )}
     </button>
   )
 
