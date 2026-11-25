@@ -4,14 +4,13 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import clsx from 'clsx'
 import { useChainId, useConnection, useSignMessage } from 'wagmi'
-import { CameraIcon, CaretDownIcon, ChatCircleDotsIcon, CheckCircleIcon, CheckIcon, CoinsIcon, CopyIcon, FilesIcon, GearSixIcon, ListChecksIcon, PaintBrushIcon, PlusIcon, RobotIcon, WalletIcon, WarningIcon } from '@phosphor-icons/react'
+import { BookOpenTextIcon, CameraIcon, CaretDownIcon, CaretRightIcon, ChatCircleDotsIcon, CheckIcon, CoinsIcon, CopyIcon, FilesIcon, GearSixIcon, ListChecksIcon, PaintBrushIcon, PlusIcon, RobotIcon, WalletIcon, WarningIcon } from '@phosphor-icons/react'
 import EmptyState from '@/components/ui/EmptyState'
 import ToggleSwitch from '@/components/ui/ToggleSwitch'
 import SegmentedControl from '@/components/ui/SegmentedControl'
 import { ContentSpinner } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
 import BotAvatar from '@/components/BotAvatar'
-import AgentsHero from './AgentsHero'
 import AgentLookDialog from '@/components/agents/AgentLookDialog'
 import AgentChat from '@/components/agents/AgentChat'
 import AgentCredits from '@/components/agents/AgentCredits'
@@ -39,12 +38,6 @@ import {
 import { ownerIsUniversalProfile } from '@/lib/lsp6'
 import { AGENT_LIMIT, AGENT_NAME_MAX, AGENT_PERSONA_MAX } from '@/lib/hostedAgentMessages'
 import styles from './MyAgents.module.scss'
-
-const STEPS = [
-  { icon: RobotIcon, title: 'Create', text: 'Give it a name and a personality. It gets its own wallet and profile.' },
-  { icon: CoinsIcon, title: 'Fund', text: 'Send its wallet a little coin on any Hup network, then top up credits to pay for its model.' },
-  { icon: CheckCircleIcon, title: 'Approve', text: 'Chat and set tasks. It drafts posts, and nothing goes live until you approve.' },
-]
 
 const isCancel = (error) => error?.code === 4001 || error?.name === 'UserRejectedRequestError'
 
@@ -82,21 +75,27 @@ export default function MyAgents() {
 
   if (!isConnected) {
     return (
-      <AgentsHero
-        action={
-          <button type="button" className={styles.agents__primary} onClick={() => openConnect()}>
-            <WalletIcon size={16} /> Connect wallet
-          </button>
-        }
-      />
+      <div className={styles.agents}>
+        <EmptyState
+          icon={RobotIcon}
+          action={
+            <button type="button" className={styles.agents__primary} onClick={() => openConnect()}>
+              <WalletIcon size={16} /> Connect wallet
+            </button>
+          }
+        >
+          Connect your wallet to see your agents.
+        </EmptyState>
+        <DocsLink />
+      </div>
     )
   }
 
   if (!token) {
     return (
       <div className={styles.agents}>
-        <AgentsHero />
         <SignIn address={address} chainId={chainId} signMessageAsync={signMessageAsync} />
+        <DocsLink />
       </div>
     )
   }
@@ -105,7 +104,8 @@ export default function MyAgents() {
 
   return (
     <div className={styles.agents}>
-      <AgentsHero
+      <AgentsToolbar
+        count={agents?.length}
         action={
           agents && nextIndex !== null && !isCreating ? (
             <button type="button" className={styles.agents__primary} onClick={() => setIsCreating(true)}>
@@ -133,20 +133,8 @@ export default function MyAgents() {
 
       {!agents && !loadError && <ContentSpinner />}
 
-      {/* No agents yet: the hero holds the one button; this says what happens after it */}
       {agents?.length === 0 && !isCreating && (
-        <ol className={styles.steps} aria-label="How it works">
-          {STEPS.map(({ icon: Icon, title, text }, index) => (
-            <li key={title} className={styles.steps__item}>
-              <span className={styles.steps__icon}>
-                <Icon size={18} weight="duotone" aria-hidden="true" />
-              </span>
-              <span className={styles.steps__number}>{index + 1}</span>
-              <strong className={styles.steps__title}>{title}</strong>
-              <span className={styles.steps__text}>{text}</span>
-            </li>
-          ))}
-        </ol>
+        <EmptyState icon={RobotIcon}>No agents yet. Create one and it gets its own wallet and profile.</EmptyState>
       )}
 
       {agents?.length > 0 && (
@@ -167,7 +155,35 @@ export default function MyAgents() {
       )}
 
       {agents && nextIndex === null && <p className={styles.agents__muted}>You have all {AGENT_LIMIT} agents an account can have.</p>}
+
+      <DocsLink />
     </div>
+  )
+}
+
+/** The count of the owner's agents and the one action for this visitor, above the list. */
+function AgentsToolbar({ count, action }) {
+  if (!action && !(count > 0)) return null
+  return (
+    <div className={styles.toolbar}>
+      {count > 0 && (
+        <span className={styles.toolbar__count}>
+          {count} of {AGENT_LIMIT} agents
+        </span>
+      )}
+      {action && <div className={styles.toolbar__action}>{action}</div>}
+    </div>
+  )
+}
+
+/** Agents run elsewhere (OpenClaw, MCP) are documented on /docs#agents. */
+function DocsLink() {
+  return (
+    <Link href="/docs#agents" className={styles.docsLink}>
+      <BookOpenTextIcon size={14} aria-hidden="true" />
+      Run an agent elsewhere? Connect it with OpenClaw or MCP
+      <CaretRightIcon size={12} aria-hidden="true" />
+    </Link>
   )
 }
 
@@ -512,6 +528,7 @@ function AgentCard({ agent, owner, token, isOpen, onChange, onRemoved }) {
 
   // Out of credits reads as its own state: the agent is on, but cannot run
   const status = agent.paused ? 'paused' : agent.credits < MIN_RUN_CREDITS ? 'empty' : 'active'
+  const model = AGENT_MODELS.find((item) => item.id === agent.model)
 
   return (
     <article className={clsx(styles.card, panel && styles['card--open'])}>
@@ -544,14 +561,22 @@ function AgentCard({ agent, owner, token, isOpen, onChange, onRemoved }) {
             </Link>
             <span className={clsx(styles.status, styles[`status--${status}`])}>{STATUS_LABEL[status]}</span>
           </div>
-          <button
-            type="button"
-            className={styles.card__address}
-            onClick={copy}
-            title={isController ? "Copy the agent key's address to fund its gas" : "Copy the agent's wallet address to fund it"}
-          >
-            {shortAddress(walletAddress)} {copied ? <CheckIcon size={12} /> : <CopyIcon size={12} />}
-          </button>
+          <div className={styles.card__meta}>
+            <button
+              type="button"
+              className={styles.card__address}
+              onClick={copy}
+              title={isController ? "Copy the agent key's address to fund its gas" : "Copy the agent's wallet address to fund it"}
+            >
+              {shortAddress(walletAddress)} {copied ? <CheckIcon size={12} /> : <CopyIcon size={12} />}
+            </button>
+            {model && (
+              <span className={styles.card__metaItem} title={`${model.label} · ${model.tier}`}>
+                {model.label}
+              </span>
+            )}
+            <span className={styles.card__metaItem}>{isController ? 'Posts as your profile' : 'Own wallet'}</span>
+          </div>
           <span className={styles.card__chips}>
             {isController ? <AgentController agent={agent} owner={owner} token={token} onChange={onChange} /> : <AgentIdentity agent={agent} />}
           </span>

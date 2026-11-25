@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { useConnection } from 'wagmi'
-import { ArrowRightIcon, ArrowUpIcon, ChatCircleDotsIcon, CheckIcon, GifIcon, PaperclipIcon, PencilSimpleIcon, PlusIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
+import { ArrowRightIcon, ArrowUpIcon, ChatCircleDotsIcon, CheckIcon, GifIcon, ListChecksIcon, PaperclipIcon, PencilSimpleIcon, PlusIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
 import { ContentSpinner, ThinkingOrb } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
 import NativeDialog from '@/components/ui/NativeDialog'
@@ -30,6 +30,14 @@ const isCancel = (error) => error?.code === 4001 || error?.name === 'UserRejecte
 const now = () => new Date().toISOString()
 
 const sessionDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+const sessionTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+const sessionDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
+
+// The history list's short stamp: the time for today's chats, the day for older ones
+const sessionStamp = (value) => {
+  const date = new Date(value)
+  return date.toDateString() === new Date().toDateString() ? sessionTime.format(date) : sessionDay.format(date)
+}
 
 // Starters for an empty chat. A tap puts the words in the box rather than sending them, so the
 // owner can change them first and nothing spends credits by accident
@@ -150,17 +158,26 @@ export default function AgentChat({ token, agent, initialSession = null }) {
 
   const deleteRef = useRef(null)
   const [isDeleting, setIsDeleting] = useState(false)
+  // The chat the delete dialog is about: the open one, or any row in the history list
+  const [deleteTarget, setDeleteTarget] = useState(null)
 
-  // The open session goes; the next most recent one opens in its place, or a fresh chat
+  const askDelete = (target) => {
+    setDeleteTarget(target)
+    deleteRef.current?.open()
+  }
+
+  // The chat goes; when it was the open one, the next most recent opens in its place, or a fresh chat
   const deleteSession = async () => {
-    if (!session) return
+    if (!deleteTarget) return
     setIsDeleting(true)
     try {
-      await deleteAgentSession(token, agent.address, session.id)
-      const remaining = sessions.filter((item) => item.id !== session.id)
+      await deleteAgentSession(token, agent.address, deleteTarget.id)
+      const remaining = sessions.filter((item) => item.id !== deleteTarget.id)
       setSessions(remaining)
-      if (remaining.length) setRequested(remaining[0].id)
-      else newChat()
+      if (session?.id === deleteTarget.id) {
+        if (remaining.length) setRequested(remaining[0].id)
+        else newChat()
+      }
       deleteRef.current?.close()
       toast('Chat deleted', 'success')
     } catch (error) {
@@ -357,142 +374,189 @@ export default function AgentChat({ token, agent, initialSession = null }) {
 
   return (
     <div className={styles.chat}>
-      <div className={styles.chat__sessions}>
-        <select
-          className={styles.chat__sessionPicker}
-          value={session?.id ?? 'new'}
-          onChange={(e) => pickSession(e.target.value)}
-          disabled={isBusy}
-          aria-label="Conversation"
-        >
-          {!session && <option value="new">New conversation</option>}
-          {sessions.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.kind === 'task' ? '▶ ' : ''}
-              {item.title || 'Untitled chat'} · {sessionDate.format(new Date(item.updatedAt))}
-            </option>
-          ))}
-        </select>
-        <button type="button" className={styles.chat__tool} onClick={newChat} disabled={isBusy || !session} aria-label="New chat" title="New chat">
-          <PlusIcon size={16} />
-          <span className={styles.chat__toolLabel}>New chat</span>
+      {/* Wide screens: every recent chat in a column on the left. Phones use the picker row instead */}
+      <aside className={styles.chat__history} aria-label={`${agent.name} chats`}>
+        <button type="button" className={styles.chat__historyNew} onClick={newChat} disabled={isBusy || !session}>
+          <PlusIcon size={16} aria-hidden="true" /> New chat
         </button>
-        <button
-          type="button"
-          className={clsx(styles.chat__tool, styles['chat__tool--danger'])}
-          onClick={() => deleteRef.current?.open()}
-          disabled={isBusy || !session}
-          aria-label="Delete this chat"
-          title="Delete this chat"
-        >
-          <TrashIcon size={16} />
-        </button>
-      </div>
+        <ul className={styles.chat__historyList}>
+          {!session && (
+            <li>
+              <span className={clsx(styles.chat__historyItem, styles['chat__historyItem--active'])} aria-current="true">
+                <span className={styles.chat__historyTitle}>New conversation</span>
+              </span>
+            </li>
+          )}
+          {sessions.map((item) => {
+            const isActive = session?.id === item.id
+            return (
+              <li key={item.id} className={styles.chat__historyRow}>
+                <button
+                  type="button"
+                  className={clsx(styles.chat__historyItem, isActive && styles['chat__historyItem--active'])}
+                  onClick={() => pickSession(item.id)}
+                  disabled={isBusy}
+                  aria-current={isActive ? 'true' : undefined}
+                  title={`${item.title || 'Untitled chat'} · ${sessionDate.format(new Date(item.updatedAt))}`}
+                >
+                  {item.kind === 'task' && <ListChecksIcon size={14} className={styles.chat__historyKind} aria-label="Task run" />}
+                  <span className={styles.chat__historyTitle}>{item.title || 'Untitled chat'}</span>
+                  <span className={styles.chat__historyTime}>{sessionStamp(item.updatedAt)}</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.chat__historyDelete}
+                  onClick={() => askDelete(item)}
+                  disabled={isBusy}
+                  aria-label={`Delete ${item.title || 'Untitled chat'}`}
+                  title="Delete this chat"
+                >
+                  <TrashIcon size={14} />
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      </aside>
 
-      <NativeDialog ref={deleteRef} className={styles.dialog} aria-label="Delete this chat" onCancel={(event) => isDeleting && event.preventDefault()}>
-        <h3 className={styles.dialog__title}>Delete this chat?</h3>
-        <p className={styles.dialog__text}>
-          {session?.title || 'Untitled chat'} and its drafts are removed from Hup. Posts {agent.name} already made stay onchain, and
-          what it remembers or keeps in its workspace stays too.
-        </p>
-        <div className={styles.dialog__actions}>
-          <button type="button" className={styles.dialog__cancel} onClick={() => deleteRef.current?.close()} disabled={isDeleting}>
-            Keep it
+      <div className={styles.chat__main}>
+        <div className={styles.chat__sessions}>
+          <select
+            className={styles.chat__sessionPicker}
+            value={session?.id ?? 'new'}
+            onChange={(e) => pickSession(e.target.value)}
+            disabled={isBusy}
+            aria-label="Conversation"
+          >
+            {!session && <option value="new">New conversation</option>}
+            {sessions.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.kind === 'task' ? '▶ ' : ''}
+                {item.title || 'Untitled chat'} · {sessionDate.format(new Date(item.updatedAt))}
+              </option>
+            ))}
+          </select>
+          <button type="button" className={styles.chat__tool} onClick={newChat} disabled={isBusy || !session} aria-label="New chat" title="New chat">
+            <PlusIcon size={16} />
+            <span className={styles.chat__toolLabel}>New chat</span>
           </button>
-          <button type="button" className={styles.dialog__delete} onClick={deleteSession} disabled={isDeleting}>
-            {isDeleting ? 'Deleting…' : 'Delete chat'}
+          <button
+            type="button"
+            className={clsx(styles.chat__tool, styles['chat__tool--danger'])}
+            onClick={() => askDelete(session)}
+            disabled={isBusy || !session}
+            aria-label="Delete this chat"
+            title="Delete this chat"
+          >
+            <TrashIcon size={16} />
           </button>
         </div>
-      </NativeDialog>
 
-      <div ref={logRef} className={styles.chat__log} onScroll={onLogScroll} aria-busy={isBusy}>
-        {messages === null && <ContentSpinner />}
-        {messages?.length === 0 && (
-          <div className={styles.chat__empty}>
-            <span className={styles.chat__emptyIcon}>
-              <ChatCircleDotsIcon size={22} weight="duotone" aria-hidden="true" />
-            </span>
-            <strong className={styles.chat__emptyTitle}>Say hello to {agent.name}</strong>
-            <p className={styles.chat__emptyText}>Ask it to draft a post, check its wallet or plan a task. Nothing goes live until you approve it.</p>
-            <div className={styles.chat__starters}>
-              {STARTERS.map((text) => (
-                <button key={text} type="button" className={styles.chat__starter} onClick={() => pickStarter(text)}>
-                  {text}
-                </button>
-              ))}
+        <NativeDialog ref={deleteRef} className={styles.dialog} aria-label="Delete this chat" onCancel={(event) => isDeleting && event.preventDefault()}>
+          <h3 className={styles.dialog__title}>Delete this chat?</h3>
+          <p className={styles.dialog__text}>
+            {deleteTarget?.title || 'Untitled chat'} and its drafts are removed from Hup. Posts {agent.name} already made stay onchain, and
+            what it remembers or keeps in its workspace stays too.
+          </p>
+          <div className={styles.dialog__actions}>
+            <button type="button" className={styles.dialog__cancel} onClick={() => deleteRef.current?.close()} disabled={isDeleting}>
+              Keep it
+            </button>
+            <button type="button" className={styles.dialog__delete} onClick={deleteSession} disabled={isDeleting}>
+              {isDeleting ? 'Deleting…' : 'Delete chat'}
+            </button>
+          </div>
+        </NativeDialog>
+
+        <div ref={logRef} className={styles.chat__log} onScroll={onLogScroll} aria-busy={isBusy}>
+          {messages === null && <ContentSpinner />}
+          {messages?.length === 0 && (
+            <div className={styles.chat__empty}>
+              <span className={styles.chat__emptyIcon}>
+                <ChatCircleDotsIcon size={22} weight="duotone" aria-hidden="true" />
+              </span>
+              <strong className={styles.chat__emptyTitle}>Say hello to {agent.name}</strong>
+              <p className={styles.chat__emptyText}>Ask it to draft a post, check its wallet or plan a task. Nothing goes live until you approve it.</p>
+              <div className={styles.chat__starters}>
+                {STARTERS.map((text) => (
+                  <button key={text} type="button" className={styles.chat__starter} onClick={() => pickStarter(text)}>
+                    {text}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {messages !== null &&
+            timeline.map((item) =>
+              item.kind === 'proposal' ? (
+                <ProposalCard key={item.key} proposal={item.proposal} onApprove={approve} onDiscard={discard} onSave={saveProposal} onImage={saveLaunchImage} uploadAddress={owner} />
+              ) : item.content ? (
+                <div key={item.key} className={clsx(styles.chat__message, styles[`chat__message--${item.role}`])}>
+                  {item.role === 'assistant' ? (
+                    <div className={styles.chat__markdown} dangerouslySetInnerHTML={{ __html: renderMarkdown(item.content, { linkPostPaths: true }) }} />
+                  ) : (
+                    item.content
+                  )}
+                </div>
+              ) : null,
+            )}
+
+          {isBusy && (
+            <div className={styles.chat__status} role="status">
+              <ThinkingOrb size={18} /> {status || `${agent.name} is thinking…`}
+            </div>
+          )}
+        </div>
+
+        {/* Laid out as the chat room's composer: the words on top, the tools and Send under them.
+            The bottom nav steps aside while the box has focus (Footer.module.scss), so nothing
+            covers the tools row with the keyboard up */}
+        <form className={styles.chat__composer} onSubmit={send} data-hide-bottom-nav="">
+          <div className={styles.chat__field}>
+            <textarea
+              ref={inputRef}
+              className={styles.chat__input}
+              rows={1}
+              aria-label={`Message ${agent.name}`}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={onInputKeyDown}
+              placeholder={session?.kind === 'task' ? `Reply to ${agent.name} about this task run` : `Message ${agent.name}…`}
+              maxLength={MESSAGE_MAX}
+            />
+            <div className={styles.chat__tools}>
+              <button
+                type="button"
+                className={styles.chat__tool}
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isUploading}
+                title="Attach"
+                aria-label="Attach a file as a link"
+              >
+                <PaperclipIcon size={20} />
+              </button>
+              <input ref={fileInputRef} type="file" multiple hidden onChange={attachFiles} />
+              <button type="button" className={styles.chat__tool} onClick={() => gifPickerRef.current?.open()} title="GIF" aria-label="Add a GIF">
+                <GifIcon size={20} />
+              </button>
+              {isUploading && (
+                <span className={styles.chat__upload} role="status">
+                  <ContentSpinner size={14} /> Uploading {uploadPercent.format(uploadProgress)}
+                </span>
+              )}
+              <button
+                type="submit"
+                className={clsx(styles.chat__send, draft.trim() && !isBusy && styles['chat__send--ready'])}
+                disabled={isBusy || isUploading || !draft.trim()}
+                aria-label="Send message"
+                title="Send"
+              >
+                <ArrowUpIcon size={18} weight="bold" />
+              </button>
             </div>
           </div>
-        )}
-        {messages !== null &&
-          timeline.map((item) =>
-            item.kind === 'proposal' ? (
-              <ProposalCard key={item.key} proposal={item.proposal} onApprove={approve} onDiscard={discard} onSave={saveProposal} onImage={saveLaunchImage} uploadAddress={owner} />
-            ) : item.content ? (
-              <div key={item.key} className={clsx(styles.chat__message, styles[`chat__message--${item.role}`])}>
-                {item.role === 'assistant' ? (
-                  <div className={styles.chat__markdown} dangerouslySetInnerHTML={{ __html: renderMarkdown(item.content, { linkPostPaths: true }) }} />
-                ) : (
-                  item.content
-                )}
-              </div>
-            ) : null,
-          )}
-
-        {isBusy && (
-          <div className={styles.chat__status} role="status">
-            <ThinkingOrb size={18} /> {status || `${agent.name} is thinking…`}
-          </div>
-        )}
+        </form>
       </div>
-
-      {/* Laid out as the chat room's composer: the words on top, the tools and Send under them.
-          The bottom nav steps aside while the box has focus (Footer.module.scss), so nothing
-          covers the tools row with the keyboard up */}
-      <form className={styles.chat__composer} onSubmit={send} data-hide-bottom-nav="">
-        <div className={styles.chat__field}>
-          <textarea
-            ref={inputRef}
-            className={styles.chat__input}
-            rows={1}
-            aria-label={`Message ${agent.name}`}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={onInputKeyDown}
-            placeholder={session?.kind === 'task' ? `Reply to ${agent.name} about this task run` : `Message ${agent.name}…`}
-            maxLength={MESSAGE_MAX}
-          />
-          <div className={styles.chat__tools}>
-            <button
-              type="button"
-              className={styles.chat__tool}
-              onClick={() => fileInputRef.current?.click()}
-              disabled={isUploading}
-              title="Attach"
-              aria-label="Attach a file as a link"
-            >
-              <PaperclipIcon size={20} />
-            </button>
-            <input ref={fileInputRef} type="file" multiple hidden onChange={attachFiles} />
-            <button type="button" className={styles.chat__tool} onClick={() => gifPickerRef.current?.open()} title="GIF" aria-label="Add a GIF">
-              <GifIcon size={20} />
-            </button>
-            {isUploading && (
-              <span className={styles.chat__upload} role="status">
-                <ContentSpinner size={14} /> Uploading {uploadPercent.format(uploadProgress)}
-              </span>
-            )}
-            <button
-              type="submit"
-              className={clsx(styles.chat__send, draft.trim() && !isBusy && styles['chat__send--ready'])}
-              disabled={isBusy || isUploading || !draft.trim()}
-              aria-label="Send message"
-              title="Send"
-            >
-              <ArrowUpIcon size={18} weight="bold" />
-            </button>
-          </div>
-        </div>
-      </form>
 
       <GifPicker ref={gifPickerRef} onSelect={(gif) => gif?.full?.url && appendToDraft(gif.full.url)} />
     </div>

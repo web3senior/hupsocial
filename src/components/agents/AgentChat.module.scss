@@ -1,18 +1,202 @@
 .chat {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   box-sizing: border-box;
   height: 100%;
   min-width: 0;
   padding-top: 0.25rem;
 
-  // The conversation picker with its two tools beside it, on one row at every width
+  // History on the left once there is room for two columns
+  @media (min-width: 768px) {
+    grid-template-columns: 15rem minmax(0, 1fr);
+    gap: 1rem;
+  }
+
+  // The conversation itself: picker row (phones), log and composer
+  &__main {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+  }
+
+  // Every recent chat, newest first, each with its own delete
+  &__history {
+    display: none;
+
+    @media (min-width: 768px) {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      min-height: 0;
+      padding-inline-end: 1rem;
+      border-inline-end: 1px solid var(--border);
+    }
+  }
+
+  &__historyNew {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    height: 2.25rem;
+    padding: 0 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface, var(--background));
+    color: inherit;
+    font-family: inherit;
+    font-size: var(--font-size-13, 0.8125rem);
+    font-weight: 600;
+    cursor: pointer;
+
+    @media (hover: hover) {
+      &:hover:not(:disabled) {
+        background-color: var(--surface-muted);
+      }
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+
+  &__historyList {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  &__historyRow {
+    position: relative;
+
+    @media (hover: hover) {
+      &:hover .chat__historyDelete,
+      &:focus-within .chat__historyDelete {
+        opacity: 1;
+      }
+
+      &:hover .chat__historyTime,
+      &:focus-within .chat__historyTime {
+        opacity: 0;
+      }
+    }
+  }
+
+  &__historyItem {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    width: 100%;
+    min-height: 2.25rem;
+    padding: 0.45rem 0.6rem;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    font-size: var(--font-size-13, 0.8125rem);
+    text-align: start;
+    cursor: pointer;
+
+    @media (hover: hover) {
+      &:hover:not(:disabled) {
+        background-color: var(--surface-muted);
+      }
+    }
+
+    &:disabled {
+      cursor: not-allowed;
+    }
+
+    &--active,
+    &--active:hover:not(:disabled) {
+      background-color: color-mix(in srgb, var(--primary, #0d6efd) 12%, transparent);
+      font-weight: 600;
+    }
+  }
+
+  &__historyKind {
+    flex: none;
+    color: var(--text-muted);
+  }
+
+  &__historyTitle {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__historyTime {
+    flex: none;
+    font-size: 0.7rem;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    transition: opacity 0.15s ease;
+
+    // Touch screens show the delete button all the time, in this spot
+    @media (hover: none) {
+      visibility: hidden;
+    }
+  }
+
+  // Sits over the time stamp, shown on hover or focus
+  &__historyDelete {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0.25rem;
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    margin-block: auto;
+    height: 1.75rem;
+    padding: 0;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--danger-600, #dc2626);
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+
+    &:hover:not(:disabled) {
+      background-color: color-mix(in srgb, var(--danger-600, #dc2626) 12%, transparent);
+    }
+
+    &:focus-visible {
+      opacity: 1;
+    }
+
+    @media (hover: none) {
+      opacity: 1;
+    }
+  }
+
+  // The conversation picker with its two tools beside it, on one row; phones only, since wide
+  // screens list every chat in the history column
   &__sessions {
     display: flex;
     flex-shrink: 0;
     align-items: center;
     gap: 0.4rem;
+
+    @media (min-width: 768px) {
+      display: none;
+    }
   }
 
   &__sessionPicker {

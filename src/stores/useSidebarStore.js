@@ -78,7 +78,7 @@ export const NAV_ITEMS_SCHEMA = [
   { id: 'stocks', name: 'Stocks', path: sectionLanding(SECTIONS.stocks), icon: ChartPieSliceIcon, activePaths: sectionPaths(SECTIONS.stocks) },
   { id: 'apps', name: 'Apps', path: '/apps', icon: SquaresFourIcon },
   { id: 'hupi', name: 'Hupi', path: '/hupi', icon: SparkleIcon },
-  // The directory; it lights up on /agents/mine too, where owners run their own
+  // The owner's own hosted agents; sending an outside agent is documented on /docs#agents
   { id: 'agents', name: 'Agents', path: '/agents', icon: RobotIcon },
   { id: 'divider-secondary', type: 'divider' },
   { id: 'saved', name: 'Saved', path: '/saved', icon: BookmarkSimpleIcon },

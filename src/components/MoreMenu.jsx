@@ -48,7 +48,7 @@ const SUBMENUS = {
     items: [
       { id: 'help', name: 'Help', path: '/help', icon: QuestionIcon },
       { id: 'feedback', name: 'Send feedback', path: '/help', icon: ChatCenteredDotsIcon },
-      { id: 'docs', name: 'Documentation', href: 'https://docs.hup.social', icon: BookIcon },
+      { id: 'docs', name: 'Documentation', path: '/docs', icon: BookIcon },
       { id: 'agents', name: 'AI agents', path: '/agents', icon: HeadCircuitIcon },
       { id: 'llms', name: 'llms.txt', href: '/llms.txt', icon: RobotIcon },
       { id: 'github', name: 'GitHub', href: 'https://github.com/web3senior/hupsocial', icon: GitHub },

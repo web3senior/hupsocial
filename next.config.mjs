@@ -152,6 +152,12 @@ const nextConfig = {
         destination: '/predict',
         permanent: false,
       },
+      // The owner's agents moved up to /agents; sending an outside agent now lives on /docs#agents
+      {
+        source: '/agents/mine',
+        destination: '/agents',
+        permanent: true,
+      },
       // The admin console moved up from /admin/contracts; browsers carry a #section across the hop
       {
         source: '/admin/contracts',
