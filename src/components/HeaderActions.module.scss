@@ -50,6 +50,29 @@
       padding: 0;
     }
 
+    // The look the old floating "+" had (Aside): a raised tile on the surface colour
+    &--create {
+      background: var(--surface);
+      border-radius: var(--global-border-radius);
+      transition: transform 0.2s ease;
+
+      svg {
+        width: 20px;
+        height: 20px;
+      }
+
+      @media (hover: hover) {
+        &:hover {
+          background: var(--surface);
+          transform: scale(1.1);
+        }
+      }
+
+      &:active {
+        transform: scale(0.95);
+      }
+    }
+
     &--balance {
       font-variant-numeric: tabular-nums;
 

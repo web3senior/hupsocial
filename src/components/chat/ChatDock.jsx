@@ -36,6 +36,7 @@ import { stickerBody, stickerFromBody, stickerCaption } from '@/lib/chatStickers
 import GifPicker from '@/components/GifPicker'
 import EmptyState from '@/components/ui/EmptyState'
 import { Spinner, ContentSpinner, MessageLoader } from '@/components/Loading'
+import ChatSkeleton from './ChatSkeleton'
 import NativePopover from '@/components/ui/NativePopover'
 import NativeDialog from '@/components/ui/NativeDialog'
 import { toast } from '@/components/NextToast'
@@ -738,17 +739,11 @@ function useDraggableCard({ enabled, offset, setOffset }) {
   }
 }
 
-// Stands in for the room while the remembered wallet comes back: a few bubbles on each side
+// Stands in for the room while the remembered wallet comes back
 function RoomSkeleton() {
   return (
-    <div className={styles.room} aria-busy="true" aria-label="Loading chat">
-      <div className={styles.skeleton}>
-        <span className={clsx(styles.skeleton__bubble, styles['skeleton__bubble--theirs'])} style={{ width: '58%' }} />
-        <span className={clsx(styles.skeleton__bubble, styles['skeleton__bubble--theirs'])} style={{ width: '34%' }} />
-        <span className={clsx(styles.skeleton__bubble, styles['skeleton__bubble--mine'])} style={{ width: '46%' }} />
-        <span className={clsx(styles.skeleton__bubble, styles['skeleton__bubble--theirs'])} style={{ width: '64%' }} />
-        <span className={clsx(styles.skeleton__bubble, styles['skeleton__bubble--mine'])} style={{ width: '28%' }} />
-      </div>
+    <div className={styles.room}>
+      <ChatSkeleton />
     </div>
   )
 }
@@ -1358,7 +1353,7 @@ function Room({
       <div className={styles.room} ref={listRef} onScroll={onScroll} hidden={searching}>
         <div className={styles.room__content} ref={contentRef}>
           {messages === null ? (
-            <div className={styles.room__notice}><Spinner size={16} color="currentColor" /> Loading…</div>
+            <ChatSkeleton />
           ) : (
             <>
               {hasOlder && (

@@ -58,7 +58,7 @@ export default function BatchLikeTrigger({ className, badgeClassName }) {
         const isSending = pendingNetworkId === group.networkId
 
         return (
-          <div key={group.networkId} className={styles.chainHeart}>
+          <div key={group.networkId} className={styles.chainHeart} data-floating-action>
             <button
               type="button"
               className={clsx(className, styles.chainHeart__send)}

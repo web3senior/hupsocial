@@ -8,6 +8,7 @@ import { ArrowDownIcon, ArrowLeftIcon, BookmarkSimpleIcon, ChatCircleIcon, LockK
 import Avatar from '@/components/ui/Avatar'
 import EmptyState from '@/components/ui/EmptyState'
 import { Spinner } from '@/components/Loading'
+import ChatSkeleton from './ChatSkeleton'
 import { toast } from '@/components/NextToast'
 import { useProfile } from '@/hooks/useProfile'
 import { isEvmAddress, sameAddress, shortAddress } from '@/lib/address'
@@ -1026,9 +1027,7 @@ function DmThread({ active, me, dmKey, peer, isSelf, peerKeys, lookupStatus, isR
       <div className={clsx(dock.room, styles.thread__scroll)} ref={listRef} onScroll={onScroll}>
         <div className={dock.room__content} ref={contentRef}>
           {waitingForKey || (current && !isLoaded) ? (
-            <div className={dock.room__notice}>
-              <Spinner size={16} color="currentColor" /> Loading…
-            </div>
+            <ChatSkeleton />
           ) : (
             <>
               {hasOlder && (

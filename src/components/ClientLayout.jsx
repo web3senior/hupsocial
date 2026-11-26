@@ -91,7 +91,7 @@ export default function ClientLayout({ children }) {
         <LiveNotifications />
         {/* Offchain messenger docked on the right edge; the onchain /chat page hides it */}
         {!isTokenTradePage && <ChatDock />}
-        {/* Hup Radio's one audio output; the player you see is RadioDock, on top of the floating "+" */}
+        {/* Hup Radio's one audio output; the player you see is RadioDock, in the bottom-right corner */}
         <RadioHost />
       </WagmiContext>
 

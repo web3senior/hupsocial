@@ -2,8 +2,8 @@
 @use '@/styles/components/shimmer' as *;
 @use './theme' as chat;
 
-// Left of the floating action column in Aside.module.scss (1rem in, one button wide), so the
-// "+" keeps its corner and the chat sits beside it
+// Left of the floating action column in Aside.module.scss (1rem in, one button wide). Only used
+// while that column shows a button (the like basket); otherwise the chat takes the corner
 $floating-column: calc(1rem + clamp(70px, 9vw, 100px) + 0.75rem);
 
 // More of the screen than this covered means the keyboard is up
@@ -36,8 +36,10 @@ $app-toolbar-clearance: 5.25rem;
   --bubble-mine: var(--dock-accent);
   --bubble-mine-text: var(--dock-accent-text);
 
+  --dock-right: 1rem;
+
   position: fixed;
-  right: $floating-column;
+  right: var(--dock-right);
   bottom: 1rem;
   z-index: 90;
   display: flex;
@@ -63,8 +65,13 @@ $app-toolbar-clearance: 5.25rem;
     height: var(--dock-height);
   }
 
+  // Queued likes put hearts in the corner (BatchLikeTrigger); step aside for them
+  :global(body:has([data-floating-action])) & {
+    --dock-right: #{$floating-column};
+  }
+
   &--expanded {
-    width: min(520px, calc(100vw - #{$floating-column} - 1rem));
+    width: min(520px, calc(100vw - var(--dock-right) - 1rem));
     height: calc(100vh - var(--header-height) - 2rem);
   }
 

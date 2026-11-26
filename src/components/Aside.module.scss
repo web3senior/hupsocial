@@ -406,7 +406,7 @@
   right: 1rem;
   display: flex;
   flex-direction: column;
-  // Right-aligned so the wider radio on top (RadioDock) never pulls "+" out of its corner
+  // Right-aligned so the wider radio (RadioDock) never pulls the like basket out of its corner
   align-items: flex-end;
   gap: 0.75rem;
   // Keep corner actions below the chat dock (90), including its mobile full-screen view.
@@ -454,12 +454,6 @@
 
     &:active {
       transform: scale(0.95);
-    }
-  }
-
-  &__button--create {
-    @include md-down() {
-      display: none;
     }
   }
 

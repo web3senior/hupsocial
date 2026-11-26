@@ -7,7 +7,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useActiveWallet } from '@/hooks/useActiveWallet'
 import clsx from 'clsx'
-import { CaretDoubleLeftIcon, CaretDoubleRightIcon, CircleIcon, EqualsIcon, PlusIcon, UserIcon, XIcon } from '@phosphor-icons/react'
+import { CaretDoubleLeftIcon, CaretDoubleRightIcon, CircleIcon, EqualsIcon, UserIcon, XIcon } from '@phosphor-icons/react'
 import logo from '@/../public/logo.svg'
 import NewPost from '@/components/NewPost'
 import { toast } from '@/components/NextToast'
@@ -200,7 +200,6 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
   // Identity follows the active network (hooks/useActiveWallet): profile link, avatar and
   // the notification badge all belong to the wallet that signs on this network
   const { address, isConnected } = useActiveWallet()
-  const canCompose = isConnected
   const mounted = useClientMounted()
 
   const getNavItems = useSidebarStore((state) => state.getNavItems)
@@ -469,27 +468,12 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
       {isComponentOpen && <NewPost onClose={() => setIsComponentOpen(false)} />}
 
       {!hideFloatingActions && <div className={styles.floatingActions}>
-        {/* Hup Radio's player, a little tabletop set sitting on top of "+" (components/radio/RadioDock) */}
+        {/* Hup Radio's player, a little tabletop set in the corner (components/radio/RadioDock) */}
         <RadioDock />
 
         {!isAgentsPage && (
           <BatchLikeTrigger className={styles.floatingActions__button} badgeClassName={styles.floatingActions__badge} />
         )}
-
-        <button
-          type="button"
-          className={clsx(styles.floatingActions__button, styles['floatingActions__button--create'])}
-          onClick={() => {
-            if (!canCompose) {
-              if (!openConnect()) toast('Please connect wallet', 'error')
-              return
-            }
-            setIsComponentOpen(true)
-          }}
-          aria-label="Create new post"
-        >
-          <PlusIcon aria-hidden="true" />
-        </button>
       </div>}
     </>
   )
