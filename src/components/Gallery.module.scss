@@ -363,6 +363,10 @@
 /* Main Gallery Carousel (embla) */
 .embla {
   overflow: hidden;
+  /* Embla drags on pointer events. Left to the default, a phone's browser claims the horizontal
+     swipe as its own pan and cancels the pointer, so the strip never moves under a finger —
+     vertical page scroll and pinch stay native, the horizontal axis is Embla's */
+  touch-action: pan-y pinch-zoom;
   .mediaItem {
     height: var(--gallery-strip-height, 340px);
     width: auto;
