@@ -10,6 +10,10 @@
   background-color: var(--surface-muted);
   transition: border-color 0.15s ease;
 
+  &:hover {
+    border-color: color-mix(in srgb, var(--network-color-primary, var(--color-primary)) 35%, var(--border));
+  }
+
   &--compact {
     margin-top: 0;
   }
@@ -28,6 +32,7 @@
   }
 
   &__piece {
+    position: relative;
     display: block;
     aspect-ratio: 1;
     overflow: hidden;
@@ -40,12 +45,32 @@
       width: 100%;
       height: 100%;
       object-fit: cover;
+      transition: scale 0.25s ease;
 
       &[data-broken] {
         object-fit: contain;
         padding: 24%;
       }
     }
+
+    &:hover img:not([data-broken]) {
+      scale: 1.04;
+    }
+  }
+
+  &__pieceNumber {
+    position: absolute;
+    bottom: 0.35rem;
+    left: 0.35rem;
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    background-color: rgb(0 0 0 / 55%);
+    color: #fff;
+    font-size: 0.68rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    backdrop-filter: blur(6px);
+    pointer-events: none;
   }
 
   &__pieceFallback {
@@ -71,7 +96,7 @@
     overflow: hidden;
     border: 1px solid var(--border);
 
-    img {
+    img:not(.dropCard__chain) {
       display: block;
       width: 100%;
       height: 100%;
@@ -83,6 +108,16 @@
         background-color: color-mix(in srgb, var(--network-color-primary, var(--color-primary)) 10%, var(--surface-muted));
       }
     }
+  }
+
+  &__chain {
+    position: absolute;
+    right: 0.3rem;
+    bottom: 0.3rem;
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 6px;
+    box-shadow: 0 0 0 2px var(--surface-muted);
   }
 
   &__mediaBadge {
@@ -118,14 +153,43 @@
   }
 
   &__eyebrow {
-    overflow: hidden;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
     color: var(--text-muted);
     font-size: 0.75rem;
     font-weight: 500;
     letter-spacing: 0.02em;
     text-transform: uppercase;
+  }
+
+  &__eyebrowText {
+    overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  &__live {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 0.3rem;
+    color: var(--green-600, #16a34a);
+    font-weight: 700;
+  }
+
+  &__liveDot {
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 50%;
+    background-color: currentColor;
+    box-shadow: 0 0 0 0 currentColor;
+    animation: dropCardLive 1.8s ease-out infinite;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
   }
 
   &__title {
@@ -166,12 +230,32 @@
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
+
+    &--row {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+    }
   }
 
   &__progressLabel {
     color: var(--text-muted);
     font-size: 0.8rem;
     font-weight: 600;
+
+    strong {
+      color: var(--text);
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  &__mine {
+    flex-shrink: 0;
+    color: var(--network-color-primary, var(--color-primary));
+    font-size: 0.78rem;
+    font-weight: 700;
   }
 
   &__actions {
@@ -224,6 +308,7 @@
 
   &__mint {
     display: inline-flex;
+    flex: 1 1 6rem;
     align-items: center;
     justify-content: center;
     height: var(--drop-card-control);
@@ -256,6 +341,7 @@
   &__view {
     display: inline-flex;
     align-items: center;
+    flex-shrink: 0;
     height: var(--drop-card-control);
     margin-left: auto;
     padding: 0 1.1rem;
@@ -281,3 +367,12 @@
   }
 }
 
+@keyframes dropCardLive {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 60%, transparent);
+  }
+
+  100% {
+    box-shadow: 0 0 0 0.4rem transparent;
+  }
+}

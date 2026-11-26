@@ -5,10 +5,11 @@ import Link from 'next/link'
 import { useConnection, usePublicClient, useReadContract, useReadContracts, useWaitForTransactionReceipt, useWriteContract } from 'wagmi'
 import { formatUnits, isAddress, zeroAddress } from 'viem'
 import clsx from 'clsx'
-import { LockSimpleOpenIcon, LockSimpleIcon, MinusIcon, PlusIcon, UsersIcon } from '@phosphor-icons/react'
+import { LockSimpleIcon, MinusIcon, PlusIcon, UsersIcon } from '@phosphor-icons/react'
 import HupMark from '@/components/ui/HupMark'
 import ProgressBar from '@/components/ui/ProgressBar'
 import { CONTRACTS } from '@/config/wagmi'
+import { CHAIN_ICONS } from '@/config/chainIcons'
 import { appChains } from '@/config/contracts'
 import { isSessionActive, writeWithBurnerSession } from '@/lib/burnerSession'
 import { DROP_GATES, DROP_RECORD_ABI, formatPhaseTime, gateLabel, isLuksoStandard, isNumberedStandard, latestMintedTokenIds, normalizeDropCardOptions, phaseStatus, PHASE_STATUS } from '@/lib/drops'
@@ -76,14 +77,20 @@ const LSP7_TOKEN_ABI = [
 function DropPiece({ chainId, collection, tokenId, isLsp8, fallbackUrl, preview }) {
   const { image, name } = useNftMetadata({ chainId, collection, tokenId, isLsp8, imageWidth: 192, still: true })
   const src = image || fallbackUrl
-  const label = name || `#${BigInt(tokenId).toString()}`
+  const number = `#${BigInt(tokenId).toString()}`
+  const label = name || number
   const href = preview ? null : tokenPageHref({ networkId: chainId, collection, tokenId, isLsp8 })
-  const body = src ? (
-    <img src={src} alt={label} loading="lazy" onError={handleBrokenImage} />
-  ) : (
-    <span className={styles.dropCard__pieceFallback}>
-      <HupMark size={14} />
-    </span>
+  const body = (
+    <>
+      {src ? (
+        <img src={src} alt={label} loading="lazy" onError={handleBrokenImage} />
+      ) : (
+        <span className={styles.dropCard__pieceFallback}>
+          <HupMark size={14} />
+        </span>
+      )}
+      <span className={styles.dropCard__pieceNumber}>{number}</span>
+    </>
   )
 
   return href ? (
@@ -310,6 +317,9 @@ const DropCard = ({ drop, referral, showDetailsLink = true, compact = false, pre
   // The square icon reads at marker size where the full artwork cannot; older feed embeds carry no icon
   const markerArt = drop.icon || drop.image
   const markerUrl = markerArt ? resolveStorageImageUrl(markerArt, { width: 48 }) : null
+  // Which chain the mint lands on, stamped on the artwork so it reads before the price does
+  const chainIconUrl = CHAIN_ICONS[chainId] ? `data:image/svg+xml,${encodeURIComponent(CHAIN_ICONS[chainId])}` : null
+  const myMinted = Number(mintedByMe)
 
   /**
    * Runs the mint against the chain before the wallet is asked, so a refusal arrives as a reason
@@ -484,10 +494,21 @@ const DropCard = ({ drop, referral, showDetailsLink = true, compact = false, pre
               </div>
             )}
             {isSoldOut && <span className={styles.dropCard__mediaBadge}>Sold out</span>}
+            {chainIconUrl && (
+              <img className={styles.dropCard__chain} src={chainIconUrl} alt={chainInfo?.name ?? ''} title={chainInfo?.name} />
+            )}
           </div>
 
           <div className={styles.dropCard__info}>
-            <span className={styles.dropCard__eyebrow}>{drop.symbol ? `Drop · ${drop.symbol}` : 'Drop'}</span>
+            <span className={styles.dropCard__eyebrow}>
+              {isLive && (
+                <span className={styles.dropCard__live}>
+                  <span className={styles.dropCard__liveDot} aria-hidden="true" />
+                  Live
+                </span>
+              )}
+              <span className={styles.dropCard__eyebrowText}>{drop.symbol ? `Drop · ${drop.symbol}` : 'Drop'}</span>
+            </span>
             <div className={styles.dropCard__title}>{drop.name || 'Untitled drop'}</div>
 
             {show.stats && phase && (
@@ -498,13 +519,18 @@ const DropCard = ({ drop, referral, showDetailsLink = true, compact = false, pre
                     + {amountFormat.format(Number(formatUnits(platformFee, nativeCurrency?.decimals ?? 18)))} {nativeSymbol} fee
                   </span>
                 )}
-                <span className={clsx(styles.dropCard__chip, styles['dropCard__chip--muted'])}>
-                  {gate === DROP_GATES.OPEN ? <LockSimpleOpenIcon size={11} /> : gate === DROP_GATES.FOLLOWERS ? <UsersIcon size={11} /> : <LockSimpleIcon size={11} />}
-                  {gateLabel(gate)}
-                </span>
-                <span className={clsx(styles.dropCard__chip, styles['dropCard__chip--muted'])}>
-                  {perWallet === 0 ? '∞ per wallet' : `${perWallet} per wallet`}
-                </span>
+                {/* An open gate and an unlimited wallet cap are the defaults — chips only for what restricts */}
+                {gate !== DROP_GATES.OPEN && (
+                  <span className={clsx(styles.dropCard__chip, styles['dropCard__chip--muted'])}>
+                    {gate === DROP_GATES.FOLLOWERS ? <UsersIcon size={11} /> : <LockSimpleIcon size={11} />}
+                    {gateLabel(gate)}
+                  </span>
+                )}
+                {perWallet > 0 && (
+                  <span className={clsx(styles.dropCard__chip, styles['dropCard__chip--muted'])}>
+                    {countFormat.format(perWallet)} per wallet
+                  </span>
+                )}
               </div>
             )}
           </div>
@@ -512,15 +538,23 @@ const DropCard = ({ drop, referral, showDetailsLink = true, compact = false, pre
       )}
 
       {show.stats && isOpenEdition && (
-        <div className={styles.dropCard__progress}>
-          <span className={styles.dropCard__progressLabel}>{countFormat.format(minted)} minted · open edition</span>
+        <div className={clsx(styles.dropCard__progress, styles['dropCard__progress--row'])}>
+          <span className={styles.dropCard__progressLabel}>
+            <strong>{countFormat.format(minted)}</strong> minted · open edition
+          </span>
+          {myMinted > 0 && <span className={styles.dropCard__mine}>You minted {countFormat.format(myMinted)}</span>}
         </div>
       )}
 
       {show.stats && !isOpenEdition && (
         <ProgressBar
           className={styles.dropCard__progress}
-          label={<span className={styles.dropCard__progressLabel}>{`${countFormat.format(minted)}/${countFormat.format(maxSupply)} minted`}</span>}
+          label={
+            <span className={styles.dropCard__progressLabel}>
+              <strong>{countFormat.format(minted)}</strong>/{countFormat.format(maxSupply)} minted
+            </span>
+          }
+          hint={myMinted > 0 ? <span className={styles.dropCard__mine}>You minted {countFormat.format(myMinted)}</span> : null}
           value={minted}
           max={maxSupply}
           animated={isLive}
