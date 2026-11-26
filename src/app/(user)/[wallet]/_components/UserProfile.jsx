@@ -8,7 +8,7 @@ import { useSolanaWalletStore } from '@/stores/useSolanaWalletStore'
 import { SOLANA_DEVNET_ID, solanaExplorerUrl } from '@/config/solana'
 import { useEffect, useState, useCallback, useMemo, lazy, useRef, useId } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import { updateProfile, subscribeUser, unsubscribeUser, sendNotification, getPosts, getPostCount, recordProfileView, getUserBadges, getCountries } from '@/lib/api'
+import { updateProfile, subscribeUser, unsubscribeUser, sendNotification, getPosts, recordProfileView, getUserBadges, getCountries } from '@/lib/api'
 import { ORIGIN_OPTIONS } from '@/config/originOptions'
 import { INTEREST_OPTIONS, MAX_INTERESTS, normalizeInterests } from '@/config/interestOptions'
 import InterestIcon from '@/components/ui/InterestIcon'
@@ -97,8 +97,8 @@ const compactNumber = new Intl.NumberFormat('en', { notation: 'compact', maximum
 
 /**
  * Posts, Replies and Reposts are the same wallet-scoped feed under a different post_type filter,
- * so all of those tabs ride this hook. Only the open tab (`enabled`) fetches its posts; a closed
- * one asks for its total alone so the badge still shows, and loads page 1 the first time it opens.
+ * so all of those tabs ride this hook. Nothing loads until a tab is opened (`enabled`): a closed
+ * tab sends no request at all, not even for its badge, and loads page 1 the first time it opens.
  * A loaded tab keeps its pages, so switching back to it never refetches.
  *
  * Like the home feed (tabs/HomeFeedTab), the posts live as a list in the session post store, so
@@ -131,8 +131,6 @@ const useProfileFeed = ({ wallet, viewer, postType, enabled }) => {
   // Params the applied data was fetched for; the mount effect only fetches when they differ, so a
   // cache hydration skips the page-1 fetch while a viewer change still refetches.
   const appliedParamsRef = useRef(initialCache ? `${wallet}|${viewer ?? null}|${postType}` : null)
-  // Params the badge total alone was counted for, while the tab was still closed
-  const countedParamsRef = useRef(null)
   const cacheSnapshotRef = useRef(null)
 
   useEffect(() => {
@@ -176,26 +174,6 @@ const useProfileFeed = ({ wallet, viewer, postType, enabled }) => {
       setIsFetching(false)
     }
   }, [wallet, viewer, postType, listScope])
-
-  // A closed tab only needs its badge: one COUNT(*) instead of a hydrated page of posts.
-  useEffect(() => {
-    if (enabled) return
-    const params = `${wallet}|${viewer ?? null}|${postType}`
-    if (appliedParamsRef.current === params || countedParamsRef.current === params) return
-    let cancelled = false
-
-    getPostCount(wallet, viewer, postType)
-      .then((count) => {
-        if (cancelled) return
-        setTotal(count)
-        countedParamsRef.current = params
-      })
-      .catch((error) => console.error('Error counting posts:', error))
-
-    return () => {
-      cancelled = true
-    }
-  }, [enabled, wallet, viewer, postType])
 
   // Waits for the tab to open. Re-runs when the viewer connects so has_liked/has_bookmarked flags
   // reflect their wallet.
