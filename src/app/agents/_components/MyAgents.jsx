@@ -8,7 +8,7 @@ import { BookOpenTextIcon, CameraIcon, CaretDownIcon, CaretRightIcon, ChatCircle
 import EmptyState from '@/components/ui/EmptyState'
 import ToggleSwitch from '@/components/ui/ToggleSwitch'
 import SegmentedControl from '@/components/ui/SegmentedControl'
-import { ContentSpinner } from '@/components/Loading'
+import { AgentContentSpinner } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
 import BotAvatar from '@/components/BotAvatar'
 import AgentLookDialog from '@/components/agents/AgentLookDialog'
@@ -131,7 +131,7 @@ export default function MyAgents() {
 
       {loadError && <p className={styles.agents__error}>{loadError}</p>}
 
-      {!agents && !loadError && <ContentSpinner />}
+      {!agents && !loadError && <AgentContentSpinner />}
 
       {agents?.length === 0 && !isCreating && (
         <EmptyState icon={RobotIcon}>No agents yet. Create one and it gets its own wallet and profile.</EmptyState>
@@ -207,7 +207,7 @@ function SignIn({ address, chainId, signMessageAsync }) {
       icon={RobotIcon}
       action={
         <button type="button" className={styles.agents__primary} onClick={signIn} disabled={isSigningIn}>
-          {isSigningIn ? <ContentSpinner size={16} /> : 'Sign in'}
+          {isSigningIn ? <AgentContentSpinner size={16} /> : 'Sign in'}
         </button>
       }
     >
@@ -545,7 +545,7 @@ function AgentCard({ agent, owner, token, isOpen, onChange, onRemoved }) {
           </button>
           {!isController && (
             <label className={clsx(styles.card__upload, isUpdatingProfile && styles['card__upload--busy'])} title="Upload a photo">
-              {isUpdatingProfile ? <ContentSpinner size={12} /> : <CameraIcon size={13} weight="bold" />}
+              {isUpdatingProfile ? <AgentContentSpinner size={12} /> : <CameraIcon size={13} weight="bold" />}
               <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" onChange={changePicture} disabled={isUpdatingProfile} hidden />
             </label>
           )}

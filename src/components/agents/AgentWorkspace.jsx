@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { ethers } from 'ethers'
 import { ArrowSquareOutIcon, ArrowsLeftRightIcon, ClockCounterClockwiseIcon, CubeIcon, FileTextIcon, InfoIcon, PlusIcon, ShieldCheckIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
-import { ContentSpinner, Spinner } from '@/components/Loading'
+import { AgentSpinner, ContentSpinner } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
 import NativeDialog from '@/components/ui/NativeDialog'
 import { CORE_FILES, FILE_MAX_CHARS, isSkillPath, SKILL_LIMIT, skillPath, skillSlug, skillTemplate, STARTER_SKILLS } from '@/lib/agentWorkspaceFiles'
@@ -336,7 +336,7 @@ export default function AgentWorkspace({ token, agent }) {
             <button type="button" className={clsx(styles.workspace__primary, styles.chain__button)} onClick={priceSave} disabled={busy}>
               {isPricing ? (
                 <>
-                  <Spinner size={12} label="Working" /> Pricing…
+                  <AgentSpinner size={12} label="Working" /> Pricing…
                 </>
               ) : (
                 'Save onchain'
@@ -355,7 +355,7 @@ export default function AgentWorkspace({ token, agent }) {
               <button type="button" className={clsx(styles.workspace__primary, styles.chain__button)} onClick={saveOnchain} disabled={busy}>
                 {chainStep && chainStep !== 'restore' ? (
                   <>
-                    <Spinner size={12} label="Working" /> {STEP_TEXT[chainStep]}
+                    <AgentSpinner size={12} label="Working" /> {STEP_TEXT[chainStep]}
                   </>
                 ) : (
                   'Pay and save'
@@ -381,7 +381,7 @@ export default function AgentWorkspace({ token, agent }) {
                 <button type="button" className={styles.workspace__secondary} onClick={() => restore(snapshot)} disabled={busy}>
                   {restoringId === snapshot.fileId ? (
                     <>
-                      <Spinner size={12} label="Working" /> Restoring…
+                      <AgentSpinner size={12} label="Working" /> Restoring…
                     </>
                   ) : (
                     'Restore'

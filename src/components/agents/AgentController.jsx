@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { ArrowsClockwiseIcon, ShieldCheckIcon, ShieldPlusIcon, XIcon } from '@phosphor-icons/react'
 import NativeDialog from '@/components/ui/NativeDialog'
-import { Spinner } from '@/components/Loading'
+import { AgentSpinner } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
 import { hasAgentKey, importAgentKey } from '@/lib/agentKeys'
 import { restoreControllerAgent } from '@/lib/agentWallet'
@@ -187,7 +187,7 @@ function ControllerDialog({ agent, owner, token, mode, onDone, onExited }) {
       <button type="button" className={clsx(styles.dialog__action, mode === 'revoke' && styles['dialog__action--danger'])} onClick={run} disabled={isBusy}>
         {isBusy ? (
           <>
-            <Spinner size={12} label="Waiting" /> Confirm in your Universal Profile…
+            <AgentSpinner size={12} label="Waiting" /> Confirm in your Universal Profile…
           </>
         ) : (
           copy.action

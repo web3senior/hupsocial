@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { IdentificationBadgeIcon, XIcon } from '@phosphor-icons/react'
 import NativeDialog from '@/components/ui/NativeDialog'
 import AgentIdentityChip from '@/components/ui/AgentIdentityChip'
-import { Spinner } from '@/components/Loading'
+import { AgentSpinner } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
 import { fetchAgentIdentities, identityChains, linkAgentIdentity, registerAgentIdentity } from '@/lib/agentWallet'
 import styles from './AgentIdentity.module.scss'
@@ -106,7 +106,7 @@ function IdentityDialog({ agent, taken, onAdded, onExited }) {
       <button type="button" className={styles.dialog__primary} onClick={() => run('register')} disabled={Boolean(busy) || taken.includes(chainId)}>
         {busy === 'register' ? (
           <>
-            <Spinner size={12} label="Registering" /> Registering…
+            <AgentSpinner size={12} label="Registering" /> Registering…
           </>
         ) : (
           `Mint ID on ${chain?.name ?? 'this network'}`
@@ -120,7 +120,7 @@ function IdentityDialog({ agent, taken, onAdded, onExited }) {
       <div className={styles.dialog__link}>
         <input value={agentId} onChange={(e) => setAgentId(e.target.value)} inputMode="numeric" placeholder="Agent id, e.g. 1234" disabled={Boolean(busy)} aria-label="Agent id" />
         <button type="button" className={styles.dialog__secondary} onClick={() => run('link')} disabled={Boolean(busy) || !agentId.trim()}>
-          {busy === 'link' ? <Spinner size={12} label="Linking" /> : 'Link'}
+          {busy === 'link' ? <AgentSpinner size={12} label="Linking" /> : 'Link'}
         </button>
       </div>
     </NativeDialog>

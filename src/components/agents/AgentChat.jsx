@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { useConnection } from 'wagmi'
 import { ArrowRightIcon, ArrowUpIcon, ChatCircleDotsIcon, CheckIcon, GifIcon, ListChecksIcon, PaperclipIcon, PencilSimpleIcon, PlusIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
-import { ContentSpinner, ThinkingOrb } from '@/components/Loading'
+import { AgentContentSpinner, ContentSpinner, ThinkingOrb } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
 import NativeDialog from '@/components/ui/NativeDialog'
 import { config } from '@/config/wagmi'
@@ -541,7 +541,7 @@ export default function AgentChat({ token, agent, initialSession = null }) {
               </button>
               {isUploading && (
                 <span className={styles.chat__upload} role="status">
-                  <ContentSpinner size={14} /> Uploading {uploadPercent.format(uploadProgress)}
+                  <AgentContentSpinner size={14} /> Uploading {uploadPercent.format(uploadProgress)}
                 </span>
               )}
               <button
@@ -833,7 +833,7 @@ function ProposalCard({ proposal, onApprove, onDiscard, onSave, onImage, uploadA
         <>
           <input ref={fileRef} className={styles.proposal__fileInput} type="file" multiple onChange={attach} disabled={isWorking} aria-label="Attach files to draft" />
           <span className={styles.proposal__hint}>Up to {PROPOSAL_FILE_MAX} files · 10 MB each</span>
-          {isUploading && <span className={styles.proposal__upload} role="status"><ContentSpinner size={14} /> {uploadProgress}</span>}
+          {isUploading && <span className={styles.proposal__upload} role="status"><AgentContentSpinner size={14} /> {uploadProgress}</span>}
         </>
       )}
       {proposal.status === 'published' ? (
@@ -867,7 +867,7 @@ function ProposalCard({ proposal, onApprove, onDiscard, onSave, onImage, uploadA
           )}
           {isEditing && (
             <button type="button" className={styles.proposal__discard} onClick={save} disabled={isWorking || !isEditValid}>
-              {isSaving ? <ContentSpinner size={14} /> : <CheckIcon size={14} />} Save changes
+              {isSaving ? <AgentContentSpinner size={14} /> : <CheckIcon size={14} />} Save changes
             </button>
           )}
           <button
@@ -876,7 +876,7 @@ function ProposalCard({ proposal, onApprove, onDiscard, onSave, onImage, uploadA
             onClick={() => onApprove(proposal, isEditing ? changes : null)}
             disabled={isWorking || !isEditValid}
           >
-            {isPublishing ? <ContentSpinner size={14} /> : <CheckIcon size={14} />} {copy.approve}
+            {isPublishing ? <AgentContentSpinner size={14} /> : <CheckIcon size={14} />} {copy.approve}
           </button>
         </div>
       )}

@@ -6,7 +6,7 @@ import { useBalance, useConnection } from 'wagmi'
 import { formatUnits } from 'viem'
 import { CheckIcon, CopyIcon, EyeIcon, EyeSlashIcon, KeyIcon, TrashIcon, WarningIcon, XIcon } from '@phosphor-icons/react'
 import NativeDialog from '@/components/ui/NativeDialog'
-import { Spinner } from '@/components/Loading'
+import { AgentSpinner } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
 import { config } from '@/config/wagmi'
 import { TOP_UP_CHAIN_ID } from '@/config/agentModels'
@@ -95,7 +95,7 @@ function Withdraw({ agent }) {
           <button type="submit" className={styles.primary} disabled={isSending || !amount || !to.trim()}>
             {isSending ? (
               <>
-                <Spinner size={12} label="Sending" /> Sending…
+                <AgentSpinner size={12} label="Sending" /> Sending…
               </>
             ) : (
               'Withdraw'

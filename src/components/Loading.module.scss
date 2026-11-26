@@ -55,3 +55,8 @@
   isolation: isolate;
   overflow: hidden;
 }
+
+// The orb draws in currentColor, so the accent comes from here
+.agentOrb {
+  color: var(--app-accent, #1d9bf0);
+}

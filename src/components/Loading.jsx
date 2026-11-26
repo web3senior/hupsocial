@@ -1,6 +1,7 @@
 import React from 'react'
 import clsx from 'clsx'
 import { Classic, Clock, Ring } from 'loading-dev'
+import { Orb } from '@yogesharc/thinking-orbs'
 import styles from './Loading.module.scss'
 
 // Swap this for any other loading-dev export to restyle every spinner in the app.
@@ -67,9 +68,26 @@ export const MessageLoader = () => (
   </span>
 )
 
-// Keep the shared AI status slot on the app's loading indicator.
-export const ThinkingOrb = ({ size = 18, label = 'Thinking', className }) => (
-  <Spinner size={size} label={label} className={className} />
+// The AI "is thinking" status slot shows the dotted thinking orb; `state` picks the orb's motion.
+export const ThinkingOrb = ({ size = 18, state = 'working', label = 'Thinking', className }) => (
+  <span className={clsx(styles.spinner, styles.agentOrb, className)} role="status" aria-label={label}>
+    <Orb state={state} size={Math.max(toPixels(size, 20), 16)} />
+  </span>
+)
+
+// Agent surfaces wait on an agent doing something, so they show the "working" orb instead of the
+// spinner. The orb is drawn to read at 20px, so smaller inline sizes are lifted to 16.
+export const AgentSpinner = ({ size = 20, className, label = 'Working' }) => (
+  <span className={clsx(styles.spinner, styles.agentOrb, className)} role="status" aria-label={label}>
+    <Orb state="working" size={Math.max(toPixels(size, 20), 16)} />
+  </span>
+)
+
+// ContentSpinner's agent counterpart: the centred block an agent panel shows while it loads
+export const AgentContentSpinner = ({ size = 24, className }) => (
+  <div className={clsx(styles.contentSpinner, 'd-f-c', className)} aria-busy="true">
+    <AgentSpinner size={size} label="Content loading" />
+  </div>
 )
 
 export default GlobalLoader

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import clsx from 'clsx'
 import { PlayIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react'
 import ToggleSwitch from '@/components/ui/ToggleSwitch'
-import { ContentSpinner } from '@/components/Loading'
+import { AgentContentSpinner, ContentSpinner } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
 import { createAgentTask, deleteAgentTask, fetchTasks, runAgentTask, updateAgentTask } from '@/lib/agentWallet'
 import styles from './AgentTasks.module.scss'
@@ -112,7 +112,7 @@ export default function AgentTasks({ token, agent, onRan }) {
                     <TrashIcon size={14} />
                   </button>
                   <button type="button" className={styles.task__run} onClick={() => run(task)} disabled={runningId !== null || agent.paused}>
-                    {runningId === task.id ? <ContentSpinner size={14} /> : <PlayIcon size={14} />} Run now
+                    {runningId === task.id ? <AgentContentSpinner size={14} /> : <PlayIcon size={14} />} Run now
                   </button>
                 </div>
               </div>
