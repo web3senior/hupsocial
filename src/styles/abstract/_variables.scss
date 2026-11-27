@@ -300,7 +300,7 @@ $secondary-color: #9e481d;
   // Floating mobile bottom nav (components/Footer). The bar is inset from the viewport
   // edges, so anything anchored to the bottom on mobile clears it with --bottom-nav-space
   // instead of restating the height and the safe area a second time.
-  --bottom-nav-height: 64px;
+  --bottom-nav-height: 56px;
   --bottom-nav-inset: 0.5rem;
   --bottom-nav-space: calc(var(--bottom-nav-height) + var(--bottom-nav-inset) * 2 + env(safe-area-inset-bottom, 0px));
 

@@ -226,7 +226,7 @@ export default function Footer() {
       aria-expanded={isExpanded}
     >
       {/* Plain picture: decorations overflow the bubble and crowd the card */}
-      <Avatar className={styles['footer__avatar']} src={profile?.profileImage ?? ''} size={44} />
+      <Avatar className={styles['footer__avatar']} src={profile?.profileImage ?? ''} size={40} />
       {/* Plain mount and unmount: any exit motion holds the bubble wide while it folds */}
       {isExpanded && (
         <>
