@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import clsx from 'clsx'
 import { useChainId, useConnection, useSignMessage } from 'wagmi'
-import { BookOpenTextIcon, CameraIcon, CaretDownIcon, CaretRightIcon, ChatCircleDotsIcon, CheckIcon, CoinsIcon, CopyIcon, FilesIcon, GearSixIcon, ListChecksIcon, PaintBrushIcon, PlusIcon, RobotIcon, WalletIcon, WarningIcon } from '@phosphor-icons/react'
+import { BookOpenTextIcon, CameraIcon, CaretDownIcon, CaretRightIcon, ChatCircleDotsIcon, CheckIcon, CoinsIcon, CopyIcon, FilesIcon, GearSixIcon, ListChecksIcon, PaintBrushIcon, PlusIcon, RobotIcon, ShieldCheckIcon, SignatureIcon, WalletIcon, WarningIcon } from '@phosphor-icons/react'
 import EmptyState from '@/components/ui/EmptyState'
 import ToggleSwitch from '@/components/ui/ToggleSwitch'
 import SegmentedControl from '@/components/ui/SegmentedControl'
@@ -76,16 +76,14 @@ export default function MyAgents() {
   if (!isConnected) {
     return (
       <div className={styles.agents}>
-        <EmptyState
-          icon={RobotIcon}
+        <AgentsGate
+          step={1}
           action={
-            <button type="button" className={styles.agents__primary} onClick={() => openConnect()}>
-              <WalletIcon size={16} /> Connect wallet
+            <button type="button" className={clsx(styles.agents__primary, styles.gate__button)} onClick={() => openConnect()}>
+              <WalletIcon size={18} /> Connect wallet
             </button>
           }
-        >
-          Connect your wallet to see your agents.
-        </EmptyState>
+        />
         <DocsLink />
       </div>
     )
@@ -203,16 +201,72 @@ function SignIn({ address, chainId, signMessageAsync }) {
   }
 
   return (
-    <EmptyState
-      icon={RobotIcon}
+    <AgentsGate
+      step={2}
+      address={address}
       action={
-        <button type="button" className={styles.agents__primary} onClick={signIn} disabled={isSigningIn}>
-          {isSigningIn ? <AgentContentSpinner size={16} /> : 'Sign in'}
-        </button>
+        <>
+          <button type="button" className={clsx(styles.agents__primary, styles.gate__button)} onClick={signIn} disabled={isSigningIn}>
+            {isSigningIn ? <AgentContentSpinner size={18} /> : <SignatureIcon size={18} />}
+            {isSigningIn ? 'Check your wallet…' : 'Sign in to continue'}
+          </button>
+          <p className={styles.gate__note}>Free, no gas. One signature proves it&rsquo;s you and also signs you in to chat and Hupi.</p>
+        </>
       }
-    >
-      One signature proves it&rsquo;s you. It also signs you in to chat and Hupi.
-    </EmptyState>
+    />
+  )
+}
+
+const GATE_PERKS = [
+  { icon: WalletIcon, text: 'Each agent gets its own wallet and profile' },
+  { icon: ChatCircleDotsIcon, text: 'It posts, replies and runs tasks for you' },
+  { icon: ShieldCheckIcon, text: 'You stay in control: pause, fund or remove anytime' },
+]
+
+/** What a visitor sees before their agents load: what agents are, and the step they're on (connect, then sign). */
+function AgentsGate({ step, address, action }) {
+  return (
+    <section className={styles.gate} aria-labelledby="agents-gate-title">
+      <span className={styles.gate__badge} aria-hidden="true">
+        <RobotIcon size={28} weight="duotone" />
+      </span>
+      <h2 id="agents-gate-title" className={styles.gate__title}>
+        {step === 1 ? 'Your agents live here' : 'One more step'}
+      </h2>
+      <p className={styles.gate__lead}>
+        {step === 1 ? 'Connect your wallet to create agents, fund them and chat with them.' : 'Sign a message so Hup knows these agents are yours.'}
+      </p>
+
+      <ol className={styles.gate__steps}>
+        {['Connect wallet', 'Sign in'].map((label, i) => {
+          const n = i + 1
+          const done = n < step
+          return (
+            <li
+              key={label}
+              className={clsx(styles.gate__step, done && styles['gate__step--done'], n === step && styles['gate__step--current'])}
+              aria-current={n === step ? 'step' : undefined}
+            >
+              <span className={styles.gate__stepDot}>{done ? <CheckIcon size={12} weight="bold" /> : n}</span>
+              <span>{done && address ? shortAddress(address) : label}</span>
+            </li>
+          )
+        })}
+      </ol>
+
+      <div className={styles.gate__action}>{action}</div>
+
+      {step === 1 && (
+        <ul className={styles.gate__perks}>
+          {GATE_PERKS.map(({ icon: Icon, text }) => (
+            <li key={text} className={styles.gate__perk}>
+              <Icon size={16} aria-hidden="true" />
+              {text}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }
 

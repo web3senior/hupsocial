@@ -88,6 +88,155 @@
 }
 
 // Under the list: where to go for an agent that runs outside Hup
+// Signed out or not yet signed in: what agents are and which step the visitor is on
+.gate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.85rem;
+  width: 100%;
+  max-width: 26rem;
+  margin: 1.5rem auto 0;
+  padding: 1.75rem 1.25rem 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--global-border-radius) * 1.5);
+  background-color: var(--surface-muted);
+  text-align: center;
+
+  &__badge {
+    display: grid;
+    place-items: center;
+    width: 3.5rem;
+    height: 3.5rem;
+    border-radius: 50%;
+    background-color: color-mix(in srgb, var(--primary, #0d6efd) 12%, transparent);
+    color: var(--primary, #0d6efd);
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+
+  &__lead {
+    margin: -0.35rem 0 0;
+    font-size: 0.9rem;
+    line-height: 1.5;
+    color: var(--text-muted);
+  }
+
+  &__steps {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0.25rem 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+
+  &__step {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+
+    & + &::before {
+      content: '';
+      width: 1.25rem;
+      height: 1px;
+      margin-right: 0.1rem;
+      background-color: var(--border);
+    }
+
+    &--current {
+      color: var(--foreground);
+    }
+
+    &--done {
+      color: var(--success-600, #16a34a);
+    }
+  }
+
+  &__stepDot {
+    display: grid;
+    place-items: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    font-size: 0.7rem;
+    font-variant-numeric: tabular-nums;
+
+    .gate__step--current & {
+      border-color: var(--primary, #0d6efd);
+      background-color: var(--primary, #0d6efd);
+      color: #fff;
+    }
+
+    .gate__step--done & {
+      border-color: currentColor;
+      background-color: currentColor;
+
+      svg {
+        color: #fff;
+      }
+    }
+  }
+
+  &__action {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+    width: 100%;
+    margin-top: 0.25rem;
+  }
+
+  &__button {
+    width: 100%;
+    padding: 0.75rem 1rem;
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
+
+  &__note {
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.5;
+    color: var(--text-muted);
+  }
+
+  &__perks {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    width: 100%;
+    margin: 0.35rem 0 0;
+    padding: 0.9rem 0 0;
+    border-top: 1px solid var(--border);
+    list-style: none;
+    text-align: start;
+  }
+
+  &__perk {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.85rem;
+    line-height: 1.4;
+    color: var(--text-muted);
+
+    svg {
+      flex-shrink: 0;
+      color: var(--primary, #0d6efd);
+    }
+  }
+}
+
 .docsLink {
   display: inline-flex;
   align-items: center;
