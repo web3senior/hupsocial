@@ -10,7 +10,8 @@ export const metadata = {
 export default function Page() {
   return (
     <>
-      <PageTitle name={`Activity`} />
+      {/* The stream titles itself ("Activity All ⌄"), so the app header only keeps document.title */}
+      <PageTitle name={`Activity`} showInHeader={false} spacer={false} />
       <div className={`${styles.page} ms-motion-slideDownIn`}>
         <div className={`__container ${styles.page__container}`} data-width="small">
           <ActivityStream />

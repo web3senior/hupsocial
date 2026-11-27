@@ -1,11 +1,9 @@
 'use client'
 
-import { Spinner } from '@/components/Loading'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import clsx from 'clsx'
-import { ArrowClockwiseIcon, ArrowUpIcon, CubeIcon, ListDashesIcon, PulseIcon, UsersIcon } from '@phosphor-icons/react'
+import { ArrowUpIcon, CubeIcon, ListDashesIcon, PulseIcon, UsersIcon } from '@phosphor-icons/react'
 import useStoredChoice from '@/hooks/useStoredChoice'
-import SegmentedControl from '@/components/ui/SegmentedControl'
+import ActivityHeader from './ActivityHeader'
 import ActivityBlock, { BlockGap } from './ActivityBlock'
 import ActivityFeed from './ActivityFeed'
 import ActivityTape from './ActivityTape'
@@ -32,11 +30,12 @@ const VIEWS = [
   { value: 'tape', label: 'Tape', icon: ListDashesIcon },
 ]
 
-// The filters carry an empty-state message and a kind list the segmented control has no use for,
-// so it gets the two fields it reads and nothing else
+// The filters carry an empty-state message and a kind list the filter menu has no use for, so it
+// gets the two fields it reads and nothing else
 const TAB_OPTIONS = TABS.map((tab) => ({ value: tab.id, label: tab.label }))
 const TAB_IDS = TABS.map((tab) => tab.id)
 const VIEW_IDS = VIEWS.map((view) => view.value)
+const AUTO_UPDATE_VALUES = ['on', 'off']
 
 const tabById = (id) => TABS.find((tab) => tab.id === id) || TABS[0]
 
@@ -63,6 +62,8 @@ export default function ActivityStream() {
   // left off rather than on 'All' in Feed every time
   const [tab, setTab] = useStoredChoice('activity-filter', TAB_IDS, TABS[0].id)
   const [view, setView] = useStoredChoice('activity-view', VIEW_IDS, VIEWS[0].value)
+  const [autoUpdateChoice, setAutoUpdateChoice] = useStoredChoice('activity-auto-update', AUTO_UPDATE_VALUES, 'on')
+  const autoUpdate = autoUpdateChoice === 'on'
   const [initialEntry] = useState(() => readSessionRows(tab))
   const [rows, setRows] = useState(() => initialEntry?.rows ?? [])
   const [nextCursor, setNextCursor] = useState(() => initialEntry?.nextCursor ?? null)
@@ -198,7 +199,10 @@ export default function ActivityStream() {
   }, [tab, load])
 
   // Poll the newest page while the tab is visible and merge anything new in above the fold.
+  // Auto-update off leaves the rows as they are until the reader refreshes from the ⋯ menu.
   useEffect(() => {
+    if (!autoUpdate) return undefined
+
     const timer = setInterval(() => {
       if (document.visibilityState !== 'visible') return
       if (appliedTab.current !== tab) return
@@ -206,7 +210,7 @@ export default function ActivityStream() {
     }, REFRESH_MS)
 
     return () => clearInterval(timer)
-  }, [tab, load])
+  }, [tab, load, autoUpdate])
 
   // The arrival animation plays once. Clearing the flags after it finishes keeps a later re-render
   // (a profile resolving, a preview landing) from replaying it.
@@ -229,79 +233,72 @@ export default function ActivityStream() {
   return (
     <section className={styles.stream}>
       <header className={styles.stream__header}>
-        <div className={styles.stream__bar}>
-          {/* Tabs, because each filter swaps the feed below for a different set of rows */}
-          <SegmentedControl options={TAB_OPTIONS} value={tab} onChange={setTab} label="Activity filters" as="tabs" size="sm" className={styles.stream__filters} />
-
-          {/* How to read the rows and when to re-read them: one cluster, so it moves as a unit */}
-          <div className={styles.stream__tools}>
-            {/* A group rather than tabs: every view is the same rows, read differently */}
-            <SegmentedControl options={VIEWS} value={view} onChange={setView} label="Layout" size="sm" iconOnly />
-
-            <button
-              type="button"
-              className={styles.stream__refresh}
-              onClick={() => load({ tabId: tab, mode: 'merge' })}
-              disabled={isRefreshing || isLoading}
-              aria-label="Refresh activity"
-              title="Refresh"
-            >
-              {isRefreshing ? <Spinner size={14} color="currentColor" label="Refreshing" /> : <ArrowClockwiseIcon size={14} weight="bold" aria-hidden="true" />}
-            </button>
-          </div>
-        </div>
+        <ActivityHeader
+          filters={TAB_OPTIONS}
+          filter={tab}
+          onFilterChange={setTab}
+          views={VIEWS}
+          view={view}
+          onViewChange={setView}
+          autoUpdate={autoUpdate}
+          onAutoUpdateChange={(next) => setAutoUpdateChoice(next ? 'on' : 'off')}
+          onRefresh={() => load({ tabId: tab, mode: 'merge' })}
+          isRefreshing={isRefreshing || isLoading}
+        />
       </header>
 
-      {pendingCount > 0 && (
-        <button type="button" className={styles.stream__pill} onClick={jumpToNewest}>
-          <ArrowUpIcon size={13} weight="bold" aria-hidden="true" />
-          {pendingCount} new {pendingCount === 1 ? 'action' : 'actions'}
-        </button>
-      )}
-
-      {isLoading ? (
-        <ActivitySkeleton />
-      ) : error ? (
-        <div className={styles.stream__state}>
-          <p>{error}</p>
-          <button type="button" onClick={() => load({ tabId: tab })}>
-            Try again
+      <div className={styles.stream__card}>
+        {pendingCount > 0 && (
+          <button type="button" className={styles.stream__pill} onClick={jumpToNewest}>
+            <ArrowUpIcon size={13} weight="bold" aria-hidden="true" />
+            {pendingCount} new {pendingCount === 1 ? 'action' : 'actions'}
           </button>
-        </div>
-      ) : rows.length === 0 ? (
-        <div className={styles.stream__state}>
-          <PulseIcon size={28} />
-          <p>{active.empty}</p>
-        </div>
-      ) : (
-        <>
-          <div className={styles.stream__body}>
-            {view === 'feed' ? (
-              <ActivityFeed days={days} />
-            ) : view === 'blocks' ? (
-              <div className={styles.stream__chain}>
-                {blocks.map((block, index) => {
-                  const skipped = skippedBlocksBetween(blocks[index - 1], block)
+        )}
 
-                  return (
-                    <Fragment key={block.key}>
-                      {skipped > 0 && <BlockGap skipped={skipped} networkId={block.networkId} />}
-                      <ActivityBlock block={block} isNew={block.rows.some((row) => newUids.has(row.uid))} deferred={index >= DEFERRED_RENDER_FROM_INDEX} />
-                    </Fragment>
-                  )
-                })}
-              </div>
-            ) : (
-              <ActivityTape rows={rows} newUids={newUids} />
-            )}
+        {isLoading ? (
+          <ActivitySkeleton />
+        ) : error ? (
+          <div className={styles.stream__state}>
+            <p>{error}</p>
+            <button type="button" onClick={() => load({ tabId: tab })}>
+              Try again
+            </button>
           </div>
+        ) : rows.length === 0 ? (
+          <div className={styles.stream__state}>
+            <PulseIcon size={28} />
+            <p>{active.empty}</p>
+          </div>
+        ) : (
+          <>
+            <div className={styles.stream__body}>
+              {view === 'feed' ? (
+                <ActivityFeed days={days} />
+              ) : view === 'blocks' ? (
+                <div className={styles.stream__chain}>
+                  {blocks.map((block, index) => {
+                    const skipped = skippedBlocksBetween(blocks[index - 1], block)
 
-          {nextCursor && (
-            <div ref={paginationRef} className={styles.stream__pagination} aria-hidden="true" />
-          )}
-          {isPaging && <ActivityLoader />}
-        </>
-      )}
+                    return (
+                      <Fragment key={block.key}>
+                        {skipped > 0 && <BlockGap skipped={skipped} networkId={block.networkId} />}
+                        <ActivityBlock block={block} isNew={block.rows.some((row) => newUids.has(row.uid))} deferred={index >= DEFERRED_RENDER_FROM_INDEX} />
+                      </Fragment>
+                    )
+                  })}
+                </div>
+              ) : (
+                <ActivityTape rows={rows} newUids={newUids} />
+              )}
+            </div>
+
+            {nextCursor && (
+              <div ref={paginationRef} className={styles.stream__pagination} aria-hidden="true" />
+            )}
+            {isPaging && <ActivityLoader />}
+          </>
+        )}
+      </div>
     </section>
   )
 }

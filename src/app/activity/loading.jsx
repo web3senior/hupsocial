@@ -5,7 +5,7 @@ import styles from './page.module.scss'
 export default function Loading() {
   return (
     <>
-      <PageTitle name="Activity" />
+      <PageTitle name="Activity" showInHeader={false} spacer={false} />
       <div className={styles.page}>
         <div className={`__container ${styles.page__container}`} data-width="small">
           <ActivitySkeleton withBar />

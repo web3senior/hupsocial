@@ -2,15 +2,22 @@
   height: 100%;
   min-height: 80svh;
 
-  // The stream draws its own card, so the shell only sets width and rhythm.
+  // The stream draws its own title row and card, so the container sets width alone: no border,
+  // surface or padding, and the title row sits on the page background like Threads' columns
   &__container {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
     padding: 0;
+    border: none;
     border-radius: 0;
+    background: none;
     // Keeps the stream's sticky toolbar in its own stacking context, under the fixed aside.
     isolation: isolate;
+
+    // Phones: the fixed app header is solid, so the stream starts below it
+    @media (max-width: 767px) {
+      padding-top: var(--header-height);
+    }
   }
 
 }

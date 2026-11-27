@@ -6,32 +6,54 @@
   flex-direction: column;
   gap: 0.75rem;
 
+  // The route fallback: ActivityHeader's row over ActivityStream's card, same sizes
+  &--framed {
+    gap: 0;
+  }
+
   &__bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    padding: 0.625rem 0.75rem;
-    border-bottom: 1px solid var(--border);
-
-    @include resp.sm-down {
-      flex-wrap: wrap;
-      row-gap: 0.5rem;
-      padding: 0.5rem 0.75rem;
-    }
+    min-height: var(--header-height);
+    padding: 0 0.5rem 0 1.25rem;
   }
 
-  &__pill {
-    height: 1.875rem;
+  &__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    color: var(--foreground);
+    font-size: var(--font-size-17);
+    font-weight: var(--font-weight-bold);
+    line-height: 1.25;
+  }
+
+  &__filter {
+    width: 2.25rem;
+    height: 1.0625rem;
+    border-radius: 0.5rem;
+  }
+
+  &__more {
+    width: 28px;
+    height: 28px;
     border-radius: 999px;
+  }
 
-    &--filters {
-      flex: 0 1 22rem;
-      min-width: 12rem;
-    }
+  &__frame {
+    min-height: 60svh;
+    padding-top: 0.75rem;
+    border: 1px solid var(--border);
+    border-bottom: 0;
+    border-radius: 1.75rem 1.75rem 0 0;
+    background-color: var(--surface);
+    overflow: clip;
 
-    &--tools {
-      flex: 0 0 8rem;
+    @include resp.sm-down {
+      border: 0;
+      border-radius: 0;
     }
   }
 
