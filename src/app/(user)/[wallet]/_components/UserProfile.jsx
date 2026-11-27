@@ -8,7 +8,7 @@ import { useSolanaWalletStore } from '@/stores/useSolanaWalletStore'
 import { SOLANA_DEVNET_ID, solanaExplorerUrl } from '@/config/solana'
 import { useEffect, useState, useCallback, useMemo, lazy, useRef, useId } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import { updateProfile, subscribeUser, unsubscribeUser, sendNotification, getPosts, recordProfileView, getUserBadges, getCountries } from '@/lib/api'
+import { updateProfile, subscribeUser, unsubscribeUser, sendNotification, getPosts, getPostCount, recordProfileView, getUserBadges, getCountries } from '@/lib/api'
 import { ORIGIN_OPTIONS } from '@/config/originOptions'
 import { INTEREST_OPTIONS, MAX_INTERESTS, normalizeInterests } from '@/config/interestOptions'
 import InterestIcon from '@/components/ui/InterestIcon'
@@ -97,8 +97,8 @@ const compactNumber = new Intl.NumberFormat('en', { notation: 'compact', maximum
 
 /**
  * Posts, Replies and Reposts are the same wallet-scoped feed under a different post_type filter,
- * so all of those tabs ride this hook. Nothing loads until a tab is opened (`enabled`): a closed
- * tab sends no request at all, not even for its badge, and loads page 1 the first time it opens.
+ * so all of those tabs ride this hook. Every tab's badge count loads with the page (a count-only
+ * request), but its posts wait until the tab is opened (`enabled`) and load page 1 then.
  * A loaded tab keeps its pages, so switching back to it never refetches.
  *
  * Like the home feed (tabs/HomeFeedTab), the posts live as a list in the session post store, so
@@ -174,6 +174,28 @@ const useProfileFeed = ({ wallet, viewer, postType, enabled }) => {
       setIsFetching(false)
     }
   }, [wallet, viewer, postType, listScope])
+
+  // The badge loads with the page, open or not: one COUNT(*) per tab, no posts. Skipped when a
+  // cached visit already knows the total; a fetched page 1 overwrites it with the same number.
+  const countParamsRef = useRef(initialCache ? `${wallet}|${viewer ?? null}|${postType}` : null)
+  useEffect(() => {
+    if (!wallet) return
+    const params = `${wallet}|${viewer ?? null}|${postType}`
+    if (countParamsRef.current === params) return
+    let cancelled = false
+
+    getPostCount(wallet, viewer, postType)
+      .then((count) => {
+        if (cancelled) return
+        countParamsRef.current = params
+        setTotal(count)
+      })
+      .catch((error) => console.error('Error loading post count:', error))
+
+    return () => {
+      cancelled = true
+    }
+  }, [wallet, viewer, postType])
 
   // Waits for the tab to open. Re-runs when the viewer connects so has_liked/has_bookmarked flags
   // reflect their wallet.
