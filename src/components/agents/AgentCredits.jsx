@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { ContentSpinner } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
-import { agentBillingAddress, agentModelLabel, CREDIT_MARGIN, creditsToUsd, TOP_UP_CHAIN_ID } from '@/config/agentModels'
+import { agentBillingAddress, agentModelLabel, creditsToUsd, TOP_UP_CHAIN_ID } from '@/config/agentModels'
 import { fetchCredits, paymentChains, topUpAgent } from '@/lib/agentWallet'
 import AgentWalletActions from './AgentWalletActions'
 import styles from './AgentCredits.module.scss'
@@ -12,9 +12,6 @@ const usd = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 const isCancel = (error) => error?.code === 4001 || error?.name === 'UserRejectedRequestError'
-
-// "20%": Hup's share on top of each run's model cost
-const marginLabel = `${Math.round((CREDIT_MARGIN - 1) * 100)}%`
 
 /**
  * What an agent has to spend on its model, what it spent it on, and topping it up from its own
@@ -64,7 +61,7 @@ export default function AgentCredits({ token, agent, onBalance }) {
     <div className={styles.credits}>
       <div className={styles.credits__balance}>
         <span className={styles.credits__amount}>{usd.format(creditsToUsd(billing.balance))}</span>
-        <span className={styles.credits__muted}>in credits · each run costs its model price plus {marginLabel}</span>
+        <span className={styles.credits__muted}>in credits</span>
       </div>
 
       {topUpsOn ? (
