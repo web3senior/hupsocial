@@ -9,6 +9,7 @@ import {
   BellIcon,
   CaretUpIcon,
   ChatCircleIcon,
+  CheckIcon,
   GearSixIcon,
   HouseIcon,
   MagnifyingGlassIcon,
@@ -26,7 +27,8 @@ import { useScrollDim } from '@/hooks/useScrollDim'
 import { useScrollChrome } from '@/hooks/useScrollChrome'
 import { useActiveWallet } from '@/hooks/useActiveWallet'
 import { useProfile } from '@/hooks/useProfile'
-import { useSidebarStore } from '@/stores/useSidebarStore'
+import { useSwitchNetwork } from '@/hooks/useSwitchNetwork'
+import { MORE_NAV_ITEMS_SCHEMA, NAV_ITEMS_SCHEMA, useSidebarStore } from '@/stores/useSidebarStore'
 import { usePostStore } from '@/stores/usePostStore'
 import { useChatDockStore } from '@/stores/useChatDockStore'
 import { openConnect } from '@/lib/connectDialog'
@@ -40,6 +42,16 @@ const isActivePath = (pathname, path) => {
   if (path === '/') return pathname === '/'
   return pathname === path || pathname.startsWith(`${path}/`)
 }
+
+// The sections a phone can't reach without the sidebar, as tiles in the network menu. Names and icons
+// come from the sidebar's own schema so both lists stay in step; reorder or trim the ids here.
+const APP_IDS = ['radio', 'communities', 'stocks', 'predict', 'bazaar', 'launchpad', 'polls', 'articles']
+const APPS = APP_IDS.map((id) => [...NAV_ITEMS_SCHEMA, ...MORE_NAV_ITEMS_SCHEMA].find((item) => item.id === id)).filter(Boolean)
+
+// Which footer menu is open after one popover toggles
+const trackMenu = (current, name, event) => (event.newState === 'open' ? name : current === name ? null : current)
+
+const chainMark = (chain) => (chain?.iconUrl ? <img src={chain.iconUrl} alt="" /> : chain?.name?.charAt(0))
 
 // Same read and key as the home status strip (components/home/StatusStrip), so both share one cache entry
 const fetchOwnStatus = async ([, address]) => {
@@ -59,6 +71,7 @@ export default function Footer() {
   const { address, isConnected } = useActiveWallet()
   const hasWallet = Boolean(isConnected && address)
   const { profile } = useProfile(hasWallet ? address : null)
+  const { chain, chainId, chains, switchTo } = useSwitchNetwork()
 
   const { data: ownStatus, mutate: setOwnStatus } = useSWR(hasWallet ? ['own-status', address] : null, fetchOwnStatus, {
     revalidateOnFocus: false,
@@ -74,13 +87,19 @@ export default function Footer() {
   const minimizeChat = useChatDockStore((state) => state.minimize)
   const isChatOpen = chatMode !== 'minimized'
 
-  // The account menu is open: the tabs fold into one circle and the profile bubble widens into a card
-  const [isExpanded, setIsExpanded] = useState(false)
+  // A menu is open: the tabs fold into one circle and the bubble that owns the menu widens into a card.
+  // Only one auto popover is open at a time, so a close only clears the state if it was the open one.
+  const [openMenu, setOpenMenu] = useState(null)
+  const isExpanded = openMenu === 'account'
+  const isNetworkOpen = openMenu === 'network'
+  const isFolded = openMenu !== null
   const popoverRef = useRef(null)
-  const handleMenuToggle = useCallback((event) => setIsExpanded(event.newState === 'open'), [])
+  const networkRef = useRef(null)
+  const handleMenuToggle = useCallback((event) => setOpenMenu((current) => trackMenu(current, 'account', event)), [])
+  const handleNetworkToggle = useCallback((event) => setOpenMenu((current) => trackMenu(current, 'network', event)), [])
   const statusEditorRef = useRef(null)
 
-  const chromeRef = useScrollChrome(isDimmed && !isChatOpen && !isExpanded, mounted, 'bottom')
+  const chromeRef = useScrollChrome(isDimmed && !isChatOpen && !isFolded, mounted, 'bottom')
 
   // Home link double-duty: scrolled down -> back to top, already at top -> pull fresh posts
   const handleHomeLinkClick = (event) => {
@@ -136,6 +155,16 @@ export default function Footer() {
     router.push(id === 'profile' ? profilePath(address, profile?.username) : '/settings')
   }
 
+  const handleNetworkPick = (target) => {
+    networkRef.current?.close()
+    if (target.id !== chainId) switchTo(target)
+  }
+
+  const handleAppClick = () => {
+    networkRef.current?.close()
+    closeChatOnNavigate()
+  }
+
   if (!mounted) return null
 
   const displayName = profile?.name || shortAddress(address)
@@ -165,7 +194,7 @@ export default function Footer() {
           onClick={item.action}
           aria-label={label}
           aria-pressed={isActive}
-          tabIndex={isExpanded ? -1 : undefined}
+          tabIndex={isFolded ? -1 : undefined}
         >
           {content}
         </button>
@@ -178,7 +207,7 @@ export default function Footer() {
         className={className}
         aria-current={isActive ? 'page' : undefined}
         aria-label={label}
-        tabIndex={isExpanded ? -1 : undefined}
+        tabIndex={isFolded ? -1 : undefined}
         onClick={(event) => {
           closeChatOnNavigate()
           if (item.path === '/') handleHomeLinkClick(event)
@@ -213,15 +242,37 @@ export default function Footer() {
     </button>
   )
 
+  const networkBubble = (
+    <button
+      type="button"
+      className={clsx(styles['footer__network'], isNetworkOpen && styles['footer__network--expanded'])}
+      aria-label={isNetworkOpen ? 'Close network and apps menu' : `Network: ${chain?.name}. Switch network or open apps`}
+      aria-expanded={isNetworkOpen}
+    >
+      <span className={styles['footer__chain']}>{chainMark(chain)}</span>
+      {isNetworkOpen && (
+        <>
+          <span className={styles['footer__identity']}>
+            <span className={styles['footer__name']}>{chain?.name}</span>
+            <span className={styles['footer__subtitle']}>Switch network</span>
+          </span>
+          <span className={styles['footer__caret']} aria-hidden="true">
+            <CaretUpIcon size={16} weight="bold" />
+          </span>
+        </>
+      )}
+    </button>
+  )
+
   return (
     <>
       {/* The open room is seated above the bar and closes from it, so the bar stays while it is open */}
-      <footer ref={chromeRef} className={clsx(styles.footer, isExpanded && styles['footer--expanded'])}>
+      <footer ref={chromeRef} className={clsx(styles.footer, isFolded && styles['footer--expanded'])}>
         <nav className={styles['footer__bar']} aria-label="Mobile Navigation">
           <ul
             className={styles['footer__list']}
             style={{ '--tab-count': navLinks.length, '--tab-index': Math.max(activeIndex, 0) }}
-            aria-hidden={isExpanded || undefined}
+            aria-hidden={isFolded || undefined}
           >
             {/* One highlight that slides between tabs instead of each tab lighting up on its own */}
             <span
@@ -240,6 +291,59 @@ export default function Footer() {
             <FoldedIcon size={24} weight="fill" />
           </span>
         </nav>
+
+        {chain && (
+          // Anchored by its end: that edge sits against the profile bubble and holds still while the tabs fold
+          <NativePopover
+            ref={networkRef}
+            trigger={networkBubble}
+            placement="top-end"
+            className={clsx(styles['footer__menu'], styles['footer__menu--apps'])}
+            onToggle={handleNetworkToggle}
+          >
+            <p className={styles['footer__menu-heading']}>Network</p>
+            <div className={styles['footer__chains']} role="group" aria-label="Network">
+              {chains.map((item) => {
+                const isCurrent = item.id === chainId
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    title={item.name}
+                    aria-label={item.name}
+                    aria-pressed={isCurrent}
+                    className={clsx(styles['footer__chain-option'], isCurrent && styles['footer__chain-option--current'])}
+                    onClick={() => handleNetworkPick(item)}
+                  >
+                    <span className={styles['footer__chain']}>{chainMark(item)}</span>
+                    {isCurrent && (
+                      <span className={styles['footer__chain-check']} aria-hidden="true">
+                        <CheckIcon size={10} weight="bold" />
+                      </span>
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+
+            <p className={styles['footer__menu-heading']}>Apps</p>
+            <ul className={styles['footer__apps']}>
+              {APPS.map((app) => {
+                const Icon = app.icon
+                return (
+                  <li key={app.id}>
+                    <Link href={app.path} className={styles['footer__app']} onClick={handleAppClick}>
+                      <span className={styles['footer__app-icon']}>
+                        <Icon size={22} weight="fill" aria-hidden="true" />
+                      </span>
+                      <span className={styles['footer__app-name']}>{app.name}</span>
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          </NativePopover>
+        )}
 
         {hasWallet ? (
           <NativePopover

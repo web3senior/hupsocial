@@ -23,6 +23,37 @@
 // Fold and unfold share one curve so the pill and the bubble trade width in step
 $fold: 0.42s cubic-bezier(0.32, 0.72, 0, 1);
 
+// A round glass button beside the tab pill (profile, network) that widens into a card when its menu
+// opens. Start-aligned in both states: folded, padding + mark fill the circle exactly, so the mark
+// rides the closing edge instead of jumping to the middle of a still-wide bubble.
+%bubble {
+  @extend %glass;
+  display: flex;
+  flex: 0 0 var(--bottom-nav-height);
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.625rem;
+  min-width: var(--bottom-nav-height);
+  height: 100%;
+  margin: 0;
+  box-sizing: border-box;
+  border-radius: 999px;
+  overflow: hidden;
+  color: var(--foreground);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  pointer-events: auto;
+  transition:
+    flex-grow $fold,
+    flex-basis $fold,
+    transform 0.12s ease;
+
+  &:active {
+    transform: scale(0.96);
+  }
+}
+
 // Floating bottom navigation: a labelled tab pill beside a round profile bubble. Opening the
 // account menu folds the pill into a circle and widens the bubble into a card.
 .footer {
@@ -190,37 +221,42 @@ $fold: 0.42s cubic-bezier(0.32, 0.72, 0, 1);
   }
 
   &__profile {
-    @extend %glass;
-    display: flex;
-    flex: 0 0 var(--bottom-nav-height);
-    align-items: center;
-    // Start-aligned in both states: folded, padding + avatar fill the circle exactly, so the
-    // avatar rides the closing edge instead of jumping to the middle of a still-wide bubble
-    justify-content: flex-start;
-    gap: 0.625rem;
-    min-width: var(--bottom-nav-height);
-    height: 100%;
-    margin: 0;
+    @extend %bubble;
     padding: 0 10px;
-    box-sizing: border-box;
-    border-radius: 999px;
-    overflow: hidden;
-    color: var(--foreground);
-    font: inherit;
-    text-align: start;
-    cursor: pointer;
-    pointer-events: auto;
-    transition:
-      flex-grow $fold,
-      flex-basis $fold,
-      transform 0.12s ease;
-
-    &:active {
-      transform: scale(0.96);
-    }
 
     &--expanded {
       flex: 1 1 0;
+    }
+  }
+
+  // The network bubble: the active chain's mark, widening into "<chain> · Switch network" while its
+  // menu is open. Padding centers the 32px mark in the folded circle (the 1px border included).
+  &__network {
+    @extend %bubble;
+    padding: 0 calc((var(--bottom-nav-height) - 34px) / 2);
+
+    &--expanded {
+      flex: 1 1 0;
+    }
+  }
+
+  &__chain {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    overflow: hidden;
+    background-color: color-mix(in srgb, var(--foreground) 6%, transparent);
+    font-size: 0.875rem;
+    font-weight: 700;
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
     }
   }
 
@@ -363,9 +399,134 @@ $fold: 0.42s cubic-bezier(0.32, 0.72, 0, 1);
     color: var(--blue-500);
   }
 
+  // The network menu: a row of chain marks over a grid of app tiles
+  &__menu--apps {
+    width: min(304px, calc(100vw - 24px));
+    max-height: min(70dvh, 520px);
+    padding: 10px;
+    box-sizing: border-box;
+    overflow-y: auto;
+  }
+
+  &__menu-heading {
+    margin: 4px 6px 8px;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  &__chains {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+    padding: 0 2px;
+  }
+
+  &__chain-option {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 2px solid transparent;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--foreground);
+    cursor: pointer;
+    transition:
+      border-color 0.15s ease,
+      transform 0.12s ease;
+
+    &:hover,
+    &:focus-visible {
+      border-color: color-mix(in srgb, var(--foreground) 14%, transparent);
+    }
+
+    &:active {
+      transform: scale(0.92);
+    }
+
+    &--current,
+    &--current:hover {
+      border-color: var(--blue-500);
+    }
+  }
+
+  &__chain-check {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--surface);
+    border-radius: 50%;
+    background-color: var(--blue-500);
+    color: #fff;
+  }
+
+  &__apps {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__app {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 2px;
+    border-radius: 16px;
+    color: var(--foreground);
+    text-decoration: none;
+    transition:
+      background-color 0.15s ease,
+      transform 0.12s ease;
+
+    &:hover,
+    &:focus-visible {
+      background-color: color-mix(in srgb, var(--foreground) 6%, transparent);
+    }
+
+    &:active {
+      transform: scale(0.94);
+    }
+  }
+
+  &__app-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    background-color: color-mix(in srgb, var(--blue-500) 14%, transparent);
+    color: var(--blue-500);
+  }
+
+  &__app-name {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 0.6875rem;
+    font-weight: 500;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     &__bar,
     &__profile,
+    &__network,
     &__list,
     &__highlight,
     &__folded {

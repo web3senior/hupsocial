@@ -4,11 +4,8 @@ import { useCallback, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import clsx from 'clsx'
 import { CaretDownIcon, CheckCircleIcon, CheckFatIcon } from '@phosphor-icons/react'
-import { useSwitchChain } from 'wagmi'
-import { config } from '@/config/wagmi'
 import { useClientMounted } from '@/hooks/useClientMount'
-import { setActiveChainId, useActiveChain } from '@/hooks/useActiveChain'
-import { SOLANA_CHAINS } from '@/config/solana'
+import { useSwitchNetwork } from '@/hooks/useSwitchNetwork'
 import NativePopover from '@/components/ui/NativePopover'
 import styles from './NetworkSelect.module.scss'
 
@@ -26,8 +23,7 @@ import styles from './NetworkSelect.module.scss'
  */
 export default function NetworkSelect({ className, placement = 'bottom-end', maxIcons = 4, onChange }) {
   const mounted = useClientMounted()
-  const { chain, chainId, isConnected } = useActiveChain()
-  const switchChain = useSwitchChain({ config })
+  const { chain, chainId, chains, switchTo } = useSwitchNetwork()
   const router = useRouter()
 
   const [isOpen, setIsOpen] = useState(false)
@@ -36,31 +32,11 @@ export default function NetworkSelect({ className, placement = 'bottom-end', max
   const handleToggle = useCallback((event) => setIsOpen(event.newState === 'open'), [])
 
   const handleSelect = (target, close) => {
-    const apply = () => {
-      setActiveChainId(target.id)
-      onChange?.(target.id)
-    }
-
-    if (isConnected && !target.isSolana) {
-      switchChain.mutate(
-        { chainId: target.id },
-        {
-          onSuccess: apply,
-          onError: (error) => {
-            console.error('Switch chain failed:', error)
-          },
-        }
-      )
-    } else {
-      apply()
-    }
-
+    switchTo(target, onChange)
     close?.()
   }
 
   if (!mounted || !chain) return null
-
-  const chains = [...config.chains, ...SOLANA_CHAINS]
 
   // The active chain leads the stack; the rest trail it in config order
   const stack = [...chains].sort((a, b) => (b.id === chainId) - (a.id === chainId)).slice(0, maxIcons)
