@@ -744,6 +744,39 @@ const Profile = ({ addr, provisional = false }) => {
               <code className={styles.profile__wallet}>{displayWalletString}</code>
             </p>
 
+            {/* Small facts someone volunteered: under the handle, none of them louder than the name */}
+            {(birthdayLabel || profile.origin) && (
+              <div className={styles.profile__meta}>
+                {birthdayLabel &&
+                  (isCelebratingBirthday ? (
+                    <button
+                      type="button"
+                      className={clsx(styles.profile__birthday, styles['profile__birthday--today'])}
+                      onClick={() => setBirthdayBurstKey((k) => k + 1)}
+                      aria-label="Replay birthday celebration"
+                    >
+                      <CakeIcon size={14} weight="fill" />
+                      {`Birthday today · ${birthdayLabel}`}
+                    </button>
+                  ) : (
+                    <span className={styles.profile__birthday}>
+                      <CakeIcon size={14} />
+                      {birthdayLabel}
+                    </span>
+                  ))}
+
+                {/* Resolved server-side into { emoji, label }. A country arrives without an emoji —
+                    Windows has no flag glyphs — and the pin alone marks those. */}
+                {profile.origin && (
+                  <span className={styles.profile__origin}>
+                    <MapPinIcon size={14} />
+                    {profile.origin.emoji && <span aria-hidden="true">{profile.origin.emoji}</span>}
+                    {profile.origin.label}
+                  </span>
+                )}
+              </div>
+            )}
+
             {/* A row of its own: an agent registers once per chain, and the name row does not wrap. */}
             {profile.erc8004?.length > 0 && (
               <div className={styles.profile__identities}>
@@ -780,39 +813,6 @@ const Profile = ({ addr, provisional = false }) => {
         <ProfileLinks links={profile.links} />
 
         <ProfileTags rawTags={profile.tags} />
-
-        {/* Small facts someone volunteered: one quiet line, none of them louder than the name */}
-        {(birthdayLabel || profile.origin) && (
-          <div className={styles.profile__meta}>
-            {birthdayLabel &&
-              (isCelebratingBirthday ? (
-                <button
-                  type="button"
-                  className={clsx(styles.profile__birthday, styles['profile__birthday--today'])}
-                  onClick={() => setBirthdayBurstKey((k) => k + 1)}
-                  aria-label="Replay birthday celebration"
-                >
-                  <CakeIcon size={14} weight="fill" />
-                  {`Birthday today · ${birthdayLabel}`}
-                </button>
-              ) : (
-                <span className={styles.profile__birthday}>
-                  <CakeIcon size={14} />
-                  {birthdayLabel}
-                </span>
-              ))}
-
-            {/* Resolved server-side into { emoji, label }. A country arrives without an emoji —
-                Windows has no flag glyphs — and the pin alone marks those. */}
-            {profile.origin && (
-              <span className={styles.profile__origin}>
-                <MapPinIcon size={14} />
-                {profile.origin.emoji && <span aria-hidden="true">{profile.origin.emoji}</span>}
-                {profile.origin.label}
-              </span>
-            )}
-          </div>
-        )}
 
         <div className={styles.profile__extras}>
           <ProfileInterests interests={profile.interests} />
