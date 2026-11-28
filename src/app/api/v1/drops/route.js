@@ -9,6 +9,7 @@
 import { NextResponse } from 'next/server'
 import pool from '@/lib/db'
 import { appChains } from '@/config/contracts'
+import { hiddenDropsFilter } from '@/config/hiddenDrops'
 
 export const runtime = 'nodejs'
 
@@ -45,6 +46,10 @@ const isMissingColumn = (error) => error?.code === 'ER_BAD_FIELD_ERROR'
 // directory's Live drops section lists with it, so the number always matches what the link shows.
 const LIVE_FILTER = 'd.closed = 0 AND (d.max_supply = 0 OR d.minted < d.max_supply)'
 
+// Retired drops (config/hiddenDrops.js) never list, whatever the query
+const HIDDEN = hiddenDropsFilter('d')
+const HIDDEN_SQL = HIDDEN.sql ? ` AND ${HIDDEN.sql}` : ''
+
 export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url)
@@ -52,8 +57,8 @@ export async function GET(request) {
       const [rows] = await pool.execute(
         `SELECT COUNT(*) AS count FROM drops d
          WHERE d.network_id IN (${LIVE_NETWORK_IDS.map(() => '?').join(',')})
-           AND ${LIVE_FILTER}`,
-        LIVE_NETWORK_IDS,
+           AND ${LIVE_FILTER}${HIDDEN_SQL}`,
+        [...LIVE_NETWORK_IDS, ...HIDDEN.args],
       )
       return NextResponse.json({ success: true, count: Number(rows[0].count) })
     }
@@ -66,6 +71,10 @@ export async function GET(request) {
 
     const filters = [`d.network_id IN (${LIVE_NETWORK_IDS.map(() => '?').join(',')})`]
     const args = [...LIVE_NETWORK_IDS]
+    if (HIDDEN.sql) {
+      filters.push(HIDDEN.sql)
+      args.push(...HIDDEN.args)
+    }
     if (networkId) {
       filters.push('d.network_id = ?')
       args.push(networkId)
@@ -117,10 +126,10 @@ export async function GET(request) {
          FROM drops d
          LEFT JOIN users u ON u.wallet_address = d.creator
          WHERE d.network_id IN (${LIVE_NETWORK_IDS.map(() => '?').join(',')})
-           AND d.featured = 1 AND ${LIVE_FILTER}
+           AND d.featured = 1 AND ${LIVE_FILTER}${HIDDEN_SQL}
          ORDER BY d.created_at DESC, d.drop_id DESC
          LIMIT 12`,
-        LIVE_NETWORK_IDS,
+        [...LIVE_NETWORK_IDS, ...HIDDEN.args],
       )
       featured = featuredRows
     }

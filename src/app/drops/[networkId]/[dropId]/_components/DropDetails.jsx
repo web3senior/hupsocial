@@ -49,6 +49,7 @@ import { buildAssetLinks } from '@/components/TradeCard'
 import DropCard from '@/components/DropCard'
 import DropEligibility from '@/components/DropEligibility'
 import DropManagePanel from '@/components/DropManagePanel'
+import TokenizeLink from '@/components/tokenize/TokenizeLink'
 import DropSchedule from '@/components/DropSchedule'
 import SplitPayoutCard from '@/components/SplitPayoutCard'
 import Profile from '@/components/Profile'
@@ -723,6 +724,9 @@ export default function DropDetails({ networkId, dropId, referral }) {
           </ul>
         </section>
       )}
+
+      {/* Using the token (tickets, sending, redeeming) lives on its own Tokenize page */}
+      <TokenizeLink chainId={chainId} dropId={dropId} drop={drop} />
 
       <DropManagePanel chainId={chainId} dropId={dropId} drop={drop} collection={collection} onClosed={refetchDrop} />
     </div>

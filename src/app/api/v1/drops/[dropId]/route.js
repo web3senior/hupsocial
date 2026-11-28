@@ -7,6 +7,7 @@
 import { NextResponse } from 'next/server'
 import { zeroAddress } from 'viem'
 import pool from '@/lib/db'
+import { isHiddenDrop } from '@/config/hiddenDrops'
 import { fetchUsdPrices, priceKeyFor } from '@/lib/prices'
 
 export const runtime = 'nodejs'
@@ -19,6 +20,11 @@ export async function GET(request, { params }) {
 
     if (!networkId || !/^\d+$/.test(String(dropId))) {
       return NextResponse.json({ success: false, error: 'networkId and a numeric dropId are required' }, { status: 400 })
+    }
+
+    // A retired drop answers like one that was never indexed
+    if (isHiddenDrop(networkId, dropId)) {
+      return NextResponse.json({ success: true, data: null, indexed: true })
     }
 
     // Best effort and cached five minutes; a chain with no market price ships no rate at all

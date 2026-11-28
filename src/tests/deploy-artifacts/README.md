@@ -53,6 +53,37 @@ address a Core balance first (send it HYPE on Core, or send HYPE from it to the 
 `0x2222222222222222222222222222222222222222` on HyperEVM). Check the switch with the
 `eth_usingBigBlocks` RPC method, and switch back afterwards with `usingBigBlocks: false`.
 
+## HupDrops V2 satellites (Tokenize)
+
+V2 collections add creator airdrops, non-transferable tokens and revocation, each fixed at launch.
+They register **beside** V1 on the existing engine, so no engine redeploy and no V1 drop changes:
+
+1. `node build-drops-v2.cjs "%APPDATA%\svm\0.8.36\solc-0.8.36"` (re)builds the four satellites and
+   their collections — solc 0.8.36, optimizer 200, viaIR, cancun, the V1 suite's own settings — and
+   writes the matching verification inputs under `src/contracts/v2/for-verification/`. Only needed
+   after editing a `*V2.sol`; the artifacts are checked in.
+2. In `deploy.html`, pick the V2 satellite for the chain (EVM: `721V2` and `1155V2`; LUKSO: `LSP7V2`
+   and `LSP8V2`). The engine address prefills per chain; deploy with the default salt.
+3. On `/admin`, HupDrops card, register them as standards **5** (721V2), **6** (1155V2), **7**
+   (LSP7V2) and **8** (LSP8V2), signing directly from the admin EOA.
+
+The app switches to V2 by itself wherever standard 5–8 has a deployer; until then it launches V1.
+
+Deployed 2026-11-28:
+
+| Chain | Standard | Deployer |
+| --- | --- | --- |
+| LUKSO (42) | 7 · LSP7V2 | `0xc354A75D7025a3bB0c6E40e9A2E4139c4d96515D` (predicted, current artifact) |
+| LUKSO (42) | 8 · LSP8V2 | `0xB0609320354b74846CCD110A1392786aA250E6CC` (predicted, current artifact) |
+| Base (8453) | 5 · 721V2 | `0x577494643634f99aDB7cA922bf308D1BDcd343c7` |
+| Base (8453) | 6 · 1155V2 | `0x2d07a112aE74523009b9442010eAFe55dEef93ED` |
+
+The first LUKSO pair (`0xa1d1…63B6` LSP7, `0x8325…e540` LSP8, 2026-11-28) is superseded: its
+`revoke` burned through LSP7/LSP8's sender notification, so a holder contract whose
+`universalReceiver` reverts could make its token unrevocable. The current collections give that
+notification a fixed gas allowance during `revoke` and ignore its result. Same version (2.0.0),
+same ABI. Drops launched on the first pair keep its contracts.
+
 ## Order matters
 
 The satellites take the engine address as an **immutable** constructor argument, so a new engine
@@ -90,6 +121,26 @@ arguments**, so the default salt lands it on one address on every chain. Deploy 
 chain, fill `chain<id>.nativeGate` in `src/config/contracts.js`, and the drop form offers a
 "native coin" button in the asset gate. The engine needs no change and no registration: it reads
 the adapter like any other asset.
+
+## HupStockRouter (Stocks)
+
+Direct stock trades for `/stocks`: swaps through Aerodrome CL pools and takes Hup's fee in the
+stablecoin (capped at 1% in code). One per chain, **Base (8453)** and **Robinhood Chain (4663)**.
+`node build-stock-router.cjs "%APPDATA%\svm\0.8.36\solc-0.8.36"` rebuilds the artifact, the
+verification input (`v2/for-verification/{base,robinhood}-mainnet/HupStockRouter.json`) and
+`src/abis/HupStockRouter.json` from one compile — solc 0.8.36, optimizer 200, viaIR, cancun.
+Tests: `forge test --match-contract HupStockRouterTest` in `src/contracts`; `StockRouterProbe`
+there quotes live pools through the router inside an eth_call, with nothing deployed.
+
+1. Pick **HupStockRouter** in `../deploy.html`. The factory, the 25 bps fee and the fee token (USDC
+   on Base, USDG on Robinhood Chain) prefill per chain; `owner_` and `feeRecipient_` prefill from the
+   wallet — **set `feeRecipient_` to the treasury** before signing. `feeTokens` is a comma-separated
+   list. The owner is explicit because through the factory the constructor's caller is the factory.
+2. Set `NEXT_PUBLIC_STOCK_ROUTER_8453` / `NEXT_PUBLIC_STOCK_ROUTER_4663` and
+   `NEXT_PUBLIC_STOCKS_FEE_RECIPIENT` (the same treasury, for the KyberSwap fallback) in the
+   production env, then rebuild: `NEXT_PUBLIC_*` values are baked in at build time.
+3. Trade a few dollars each way on each chain before announcing it. Until a router is set, the app
+   routes everything through KyberSwap.
 
 ## HupOffers
 

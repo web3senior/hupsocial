@@ -356,11 +356,26 @@
       { id: "HupDropsDeployerLSP8", group: "HupDrops suite", label: "HupDrops deployer · LSP8 (numbered, LUKSO)", file: "HupDropsDeployerLSP8.json" },
       { id: "HupDropsDeployer721", group: "HupDrops suite", label: "HupDrops deployer · ERC721 (numbered, EVM)", file: "HupDropsDeployer721.json" },
       { id: "HupDropsDeployer1155", group: "HupDrops suite", label: "HupDrops deployer · ERC1155 (editions, EVM)", file: "HupDropsDeployer1155.json" },
+      // V2 satellites (Tokenize): creator airdrops, non-transferable and revocable tokens. Registered
+      // BESIDE V1 on /admin as standards 5 (721), 6 (1155), 7 (LSP7) and 8 (LSP8); built by
+      // deploy-artifacts/build-drops-v2.cjs, which also writes their verification inputs.
+      { id: "HupDropsDeployer721V2", group: "HupDrops suite", label: "HupDrops deployer V2 · ERC721 (numbered, EVM) → register as standard 5", file: "HupDropsDeployer721V2.json" },
+      { id: "HupDropsDeployer1155V2", group: "HupDrops suite", label: "HupDrops deployer V2 · ERC1155 (editions, EVM) → register as standard 6", file: "HupDropsDeployer1155V2.json" },
+      { id: "HupDropsDeployerLSP7V2", group: "HupDrops suite", label: "HupDrops deployer V2 · LSP7 (editions, LUKSO) → register as standard 7", file: "HupDropsDeployerLSP7V2.json" },
+      { id: "HupDropsDeployerLSP8V2", group: "HupDrops suite", label: "HupDrops deployer V2 · LSP8 (numbered, LUKSO) → register as standard 8", file: "HupDropsDeployerLSP8V2.json" },
+      // Hup Radio: one LSP8 per FM frequency, 88.0–108.0, held a year at a time and paid in LYX.
+      // Built by deploy-artifacts/build-radio.cjs (also writes its verification inputs and src/abis).
+      // Prices are in wei and changeable later with setPrices; LUKSO only.
+      { id: "HupRadioFrequencies", group: "Hup Radio", label: "Hup Radio frequencies · LSP8 (LUKSO; prices in wei, metadata args may be 0x)", file: "HupRadioFrequencies.json", signerArgs: ["owner_"] },
       // Up or Down: 5 minute rounds on top coins, staked in LYX, priced by the cidex updown-keeper.
       // Built by deploy-artifacts/build-updown.cjs (also writes its verification inputs and src/abis).
       // _admin takes ADMIN_ROLE; after deploying, grant KEEPER_ROLE to the keeper wallet and add the
       // markets (addMarket), then set CONTRACTS.chain42.updown. LUKSO only.
       { id: "HupUpDown", group: "Predict", label: "HupUpDown · Up or Down rounds in LYX (LUKSO; forwarder may be 0x0)", file: "HupUpDown.json", signerArgs: ["_admin"] },
+      // Stocks: direct trades through Aerodrome CL pools, Hup's fee in the stablecoin (feeBps 25 =
+      // 0.25%, capped at 100 in the contract). One per chain: Base (8453) and Robinhood Chain (4663).
+      // feeTokens takes a comma-separated list. After deploying, set NEXT_PUBLIC_STOCK_ROUTER_<chainId>.
+      { id: "HupStockRouter", group: "Stocks", label: "HupStockRouter (direct stock trades via Aerodrome CL — Base / Robinhood Chain)", file: "HupStockRouter.json", signerArgs: ["owner_", "feeRecipient_"], verificationInput: "../contracts/v2/for-verification/base-mainnet/HupStockRouter.json" },
       { id: "HupOffers", group: "Extensions", label: "HupOffers (escrowed offers / OTC)", file: "HupOffers.json" },
       { id: "HupSell", group: "Extensions", label: "HupSell (gated content sales, escrowed until the key is granted)", file: "HupSell.json" },
       { id: "HupFund", group: "Extensions", label: "HupFund (fundraising campaigns, escrowed — admin only)", file: "HupFund.json" },
@@ -395,6 +410,17 @@
     // Known constructor values per chain, so the common deploy is a click rather than a
     // hunt through config/contracts.js. Anything missing stays blank.
     const CTOR_DEFAULTS = {
+      // factory_, owner_ (wallet), feeRecipient_ (wallet — change to the treasury), feeBps_, feeTokens
+      // (the chain's stablecoin). Factories checked onchain 2026-11-16; see src/config/stocks.js.
+      HupStockRouter: {
+        8453: ["0x9cb220581b91b0c83223012fe69688b92ad07a76", "", "", "25", "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"],
+        4663: ["0xc63d7338c178e805c544b8f897066bd3bbcbe136", "", "", "25", "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168"],
+      },
+      // Owner prefills from the wallet (signerArgs); 100 LYX to mint, 100 LYX a year to renew.
+      HupRadioFrequencies: {
+        42: ["", "100000000000000000000", "100000000000000000000", "0x", "0x"],
+        4201: ["", "100000000000000000000", "100000000000000000000", "0x", "0x"],
+      },
       // _hupAddress (LUKSO Hup core, for burner sessions), _trustedForwarder (none; addable later
       // with setTrustedForwarder), _admin (wallet)
       HupUpDown: {
@@ -520,6 +546,12 @@
       HupDropsDeployerLSP8: {
         42: ["0xB1E03B5d2fb35f5414fd209e34E7500DFD6782DC"], // predicted HupDrops engine on LUKSO
       },
+      HupDropsDeployerLSP7V2: {
+        42: ["0xB1E03B5d2fb35f5414fd209e34E7500DFD6782DC"], // predicted HupDrops engine on LUKSO
+      },
+      HupDropsDeployerLSP8V2: {
+        42: ["0xB1E03B5d2fb35f5414fd209e34E7500DFD6782DC"], // predicted HupDrops engine on LUKSO
+      },
       // No 42 entry for the ERC pair on purpose: LUKSO mainnet mints LSP7/LSP8, and a
       // satellite nothing will ever register is only a way to burn real LYX. The LSP pair is
       // absent off LUKSO for the same reason.
@@ -533,6 +565,25 @@
         42220: ["0x52900b137403a52402CE0D83E6C96c54708f6B42"], // predicted HupDrops engine on Celo
       },
       HupDropsDeployer1155: {
+        1: ["0x18256B8935ac35C617A85694EE18A31BBf7eC21D"], // predicted HupDrops engine on Ethereum
+        56: ["0x50f9643A4E1c5285A6Ac23cdA23304Cbe7783E68"], // predicted HupDrops engine on BNB
+        143: ["0xE0380267cdDdE4658bF1d933F02670fAef4E3C5a"], // predicted HupDrops engine on Monad
+        4663: ["0xa9a40F6Cd90E840A29319100d18AE7aE1C549d2F"], // predicted HupDrops engine on Robinhood
+        8453: ["0xf60a2F3D2644f2f9D57878e031603672DfD8bAF1"], // predicted HupDrops engine on Base
+        42161: ["0x144eCAb60429Cf1b6BF55C21BF0FbdF3B56963cD"], // predicted HupDrops engine on Arbitrum
+        42220: ["0x52900b137403a52402CE0D83E6C96c54708f6B42"], // predicted HupDrops engine on Celo
+      },
+      // V2 satellites take the same engine: one engine, V1 and V2 registered side by side
+      HupDropsDeployer721V2: {
+        1: ["0x18256B8935ac35C617A85694EE18A31BBf7eC21D"], // predicted HupDrops engine on Ethereum
+        56: ["0x50f9643A4E1c5285A6Ac23cdA23304Cbe7783E68"], // predicted HupDrops engine on BNB
+        143: ["0xE0380267cdDdE4658bF1d933F02670fAef4E3C5a"], // predicted HupDrops engine on Monad
+        4663: ["0xa9a40F6Cd90E840A29319100d18AE7aE1C549d2F"], // predicted HupDrops engine on Robinhood
+        8453: ["0xf60a2F3D2644f2f9D57878e031603672DfD8bAF1"], // predicted HupDrops engine on Base
+        42161: ["0x144eCAb60429Cf1b6BF55C21BF0FbdF3B56963cD"], // predicted HupDrops engine on Arbitrum
+        42220: ["0x52900b137403a52402CE0D83E6C96c54708f6B42"], // predicted HupDrops engine on Celo
+      },
+      HupDropsDeployer1155V2: {
         1: ["0x18256B8935ac35C617A85694EE18A31BBf7eC21D"], // predicted HupDrops engine on Ethereum
         56: ["0x50f9643A4E1c5285A6Ac23cdA23304Cbe7783E68"], // predicted HupDrops engine on BNB
         143: ["0xE0380267cdDdE4658bF1d933F02670fAef4E3C5a"], // predicted HupDrops engine on Monad
@@ -1256,6 +1307,12 @@
     // Text in, ABI value out. Only the types these constructors actually use.
     function coerceArg(raw, type) {
       const value = raw.trim();
+      // A list (address[], uint256[]...): a JSON array, or values separated by commas or spaces
+      if (type.endsWith("[]")) {
+        const base = type.slice(0, -2);
+        const items = value.startsWith("[") ? JSON.parse(value) : value.split(/[\s,]+/).filter(Boolean);
+        return items.map((item) => coerceArg(String(item), base));
+      }
       if (type.startsWith("uint") || type.startsWith("int")) return BigInt(value || "0");
       if (type === "bool") return value === "true" || value === "1";
       return value;

@@ -1,0 +1,187 @@
+// "Your tokens" tiles, drawn like the drops directory's (app/drops/_components/DropsDirectory):
+// square artwork with chips riding over it, then the name, details and launch terms
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.9rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  @media (max-width: 700px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @media (max-width: 480px) {
+    gap: 0.6rem;
+  }
+}
+
+.card {
+  position: relative;
+  overflow: hidden;
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  transition: border-color 0.15s ease;
+
+  &:hover {
+    border-color: var(--app-accent);
+  }
+
+  &__link {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  &__media {
+    position: relative;
+    display: block;
+    aspect-ratio: 1;
+    overflow: hidden;
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+
+  &__fallback {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    color: var(--text-muted, #888);
+    background: var(--surface-muted);
+  }
+
+  &__emoji {
+    font-size: 48px;
+    line-height: 1;
+  }
+
+  // Rides over the artwork, outside the card's link
+  &__overlay {
+    position: absolute;
+    inset-block-start: 0.6rem;
+    inset-inline: 0.6rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    pointer-events: none;
+  }
+
+  // One height for every chip, icon or not, as on the drops tiles
+  &__chip {
+    --chip-height: 1.7rem;
+    --chip-icon: calc(var(--chip-height) - 0.7rem);
+
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.3rem;
+    height: var(--chip-height);
+    padding: 0 0.6rem;
+    overflow: hidden;
+    font-size: var(--font-size-12);
+    font-weight: 600;
+    line-height: 1;
+    color: #f4f4f5;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    background: rgba(20, 22, 28, 0.62);
+    border-radius: 999px;
+    backdrop-filter: blur(8px);
+
+    &--age {
+      padding-inline-start: calc((var(--chip-height) - var(--chip-icon)) / 2);
+
+      img {
+        display: block;
+        flex-shrink: 0;
+        width: var(--chip-icon);
+        height: var(--chip-icon);
+        border-radius: 999px;
+      }
+    }
+
+    // The template it was made from: the one thing a creator scans the grid for
+    &--kind {
+      display: block;
+      flex-shrink: 1;
+      min-width: 0;
+      line-height: var(--chip-height);
+    }
+  }
+
+  &__info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    min-width: 0;
+    padding: 1rem 0.95rem 1.25rem 1rem;
+  }
+
+  &__nameRow {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4rem;
+    min-width: 0;
+  }
+
+  &__name {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    font-size: var(--font-size-16, 1rem);
+    font-weight: 600;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  &__ticker {
+    flex-shrink: 0;
+    max-width: 6rem;
+    margin-inline-start: auto;
+    padding: 0.1rem 0.4rem;
+    overflow: hidden;
+    font-size: var(--font-size-10, 0.625rem);
+    font-weight: 700;
+    color: var(--text-muted, #888);
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    background: color-mix(in srgb, var(--text-muted, #888) 14%, transparent);
+    border-radius: var(--chip-border-radius);
+  }
+
+  &__summary {
+    overflow: hidden;
+    font-size: var(--font-size-12);
+    font-weight: 600;
+    color: var(--app-accent);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  &__terms {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+
+  &__term {
+    padding: 0.05rem 0.4rem;
+    font-size: var(--font-size-10, 0.625rem);
+    font-weight: 600;
+    color: var(--text-muted, #888);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+}

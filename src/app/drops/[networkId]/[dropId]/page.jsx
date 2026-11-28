@@ -1,4 +1,6 @@
+import { notFound } from 'next/navigation'
 import PageTitle from '@/components/PageTitle'
+import { isHiddenDrop } from '@/config/hiddenDrops'
 import DropDetails from './_components/DropDetails'
 import styles from './page.module.scss'
 
@@ -17,6 +19,8 @@ export async function generateMetadata({ params }, parent) {
 
 export default async function Page({ params, searchParams }) {
   const { networkId, dropId } = await params
+  // Retired drops (config/hiddenDrops.js) are gone from Hup, even by direct link
+  if (isHiddenDrop(networkId, dropId)) notFound()
   // A shared referral link (?ref=0x…) credits its owner with the mints it brings in
   const { ref } = await searchParams
 

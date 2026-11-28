@@ -1220,3 +1220,17 @@
   // The dark knob is near-black, so its tick stays white rather than taking the chain colour
   --toggle-tick: #ffffff;
 }
+
+// Tokenize templates: the "a thing or access, not profits" confirmation under the template fields
+.dropForm__confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-size: 13px;
+  color: var(--foreground);
+
+  input {
+    margin-top: 3px;
+    accent-color: var(--app-accent);
+  }
+}

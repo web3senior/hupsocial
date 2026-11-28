@@ -11,6 +11,7 @@ import {
   ChartBarIcon,
   ChartLineUpIcon,
   ChartPieSliceIcon,
+  CubeIcon,
   CoinVerticalIcon,
   VaultIcon,
   CurrencyCircleDollarIcon,
@@ -75,6 +76,8 @@ export const NAV_ITEMS_SCHEMA = [
   { id: 'bazaar', name: 'Marketplace', path: sectionLanding(SECTIONS.bazaar), icon: ImageIcon, activePaths: sectionPaths(SECTIONS.bazaar) },
   { id: 'token', name: '$HUP', path: '/token', icon: CoinVerticalIcon },
   { id: 'launchpad', name: 'Launchpad', path: '/launchpad', icon: RocketLaunchIcon },
+  // Tickets, passes, products, items, certificates and points as tokens (config/tokenize.js)
+  { id: 'tokenize', name: 'Tokenize', path: '/tokenize', icon: CubeIcon },
   { id: 'predict', name: 'Predict', path: '/predict', icon: ChartLineUpIcon },
   { id: 'stocks', name: 'Stocks', path: sectionLanding(SECTIONS.stocks), icon: ChartPieSliceIcon, activePaths: sectionPaths(SECTIONS.stocks) },
   { id: 'apps', name: 'Apps', path: '/apps', icon: SquaresFourIcon },

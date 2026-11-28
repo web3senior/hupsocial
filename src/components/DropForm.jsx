@@ -47,7 +47,10 @@ import {
   scheduleErrorMessage,
   scheduleFollowing,
   scheduleIsSet,
+  v2StandardOf,
 } from '@/lib/drops'
+import { templateAttributes } from '@/config/tokenize'
+import { checkTokenizeText } from '@/lib/tokenize/guardrail'
 import { isValidSplit, MAX_SPLIT_PAYEES, predictSplitAddress, toSplitPayees } from '@/lib/splits'
 import dropsAbi from '@/abis/HupDrops.json'
 import { toast } from '@/components/NextToast'
@@ -152,6 +155,25 @@ const truncateLabel = (value, max) => {
 /** Mirrors the engine's MAX_PHASES */
 const MAX_PHASES = 8
 
+/**
+ * Which parts of the form are on. Everything is, for a plain drop; a Tokenize template switches
+ * parts off through its own `form` object (config/tokenize.js), so templates are data and the
+ * form never names one.
+ */
+const FULL_FORM = {
+  branding: true,
+  family: true,
+  shape: true,
+  phases: 'full',
+  royalty: true,
+  burnable: true,
+  terms: true,
+  featured: true,
+  referral: true,
+  artwork: true,
+  payout: true,
+}
+
 const emptyPhase = (schedule) => ({
   name: '',
   schedule: schedule ?? emptySchedule(),
@@ -234,6 +256,16 @@ const loadDropDraft = () => {
       allowlistText: str(parsed.allowlistText, 100_000),
       royaltyBps: royalty(parsed.royaltyBps),
       burnable: Boolean(parsed.burnable),
+      // V2 launch terms; transferable defaults on, as a V1 collection always is
+      transferable: parsed.transferable !== false,
+      revocable: Boolean(parsed.revocable),
+      // A Tokenize template's draft: which template, its details, and the creator's confirmation
+      templateId: typeof parsed.templateId === 'string' ? parsed.templateId.slice(0, 40) : null,
+      templateValues:
+        parsed.templateValues && typeof parsed.templateValues === 'object'
+          ? Object.fromEntries(Object.entries(parsed.templateValues).slice(0, 20).map(([key, value]) => [str(key, 40), str(value, 500)]))
+          : {},
+      templateConfirmed: Boolean(parsed.templateConfirmed),
       featured: Boolean(parsed.featured),
       payoutMode: ['me', 'address', 'split'].includes(parsed.payoutMode) ? parsed.payoutMode : 'me',
       payoutAddress: str(parsed.payoutAddress, 42),
@@ -271,7 +303,20 @@ const clearDropDraft = () => {
  * @param {number} props.chainId The chain to deploy on — chosen in the first step, owned by the caller.
  * @param {Function} [props.onCreated] Receives { dropId, chainId, collection, standardId, name, symbol, image } once the tx confirms.
  */
-export default function DropForm({ chainId, onCreated }) {
+/**
+ * @param {Object} props
+ * @param {number} props.chainId
+ * @param {Function} [props.onCreated]
+ * @param {Object} [props.template] A Tokenize template (config/tokenize.js): its `form` switches
+ *   parts of this form off, its `fields` join the details step, and the guardrail gates Review.
+ * @param {Object} [props.preset] A Tokenize template's starting values (config/tokenize.js), in
+ *   the draft's own shape. When given it replaces any saved draft, so a stale drop in progress
+ *   never bleeds into a new ticket or pass. `preset.tokenize` rides into the metadata.
+ */
+export default function DropForm({ chainId, onCreated, preset = null, template = null }) {
+  const form = useMemo(() => ({ ...FULL_FORM, ...(template?.form ?? {}) }), [template])
+  // What the thing is called in labels: the template's own name ("Certificate name"), else a collection
+  const nounLabel = template?.label ?? 'Collection'
   /* The draft lives in localStorage, which the server cannot see — so the server renders step one
      with empty fields while the client renders wherever the creator left off. Waiting for the mount
      is what NetworkSelect does with the same problem, and it costs one frame. */
@@ -290,7 +335,13 @@ export default function DropForm({ chainId, onCreated }) {
   const activeFamily = families.includes(family) ? family : families[0]
   const standards = useMemo(() => dropStandardsFor(chainId ?? 0, activeFamily), [chainId, activeFamily])
 
-  const [draft] = useState(loadDropDraft)
+  // A template resumes its own saved draft (a refresh mid-form keeps everything typed); a draft from
+  // another template, or from a plain drop, gives way to the template's preset
+  const [draft] = useState(() => {
+    const saved = loadDropDraft()
+    if (!preset) return saved
+    return template && saved?.templateId === template.id ? saved : { ...preset }
+  })
 
   const [chosenStep, setStep] = useState(draft?.step ?? 'chain')
   const [image, setImage] = useState(draft?.image ?? '')
@@ -315,6 +366,25 @@ export default function DropForm({ chainId, onCreated }) {
   const [royaltyPercent, setRoyaltyPercent] = useState(String((draft?.royaltyBps ?? DEFAULT_ROYALTY_BPS) / 100))
   const royaltyBps = useMemo(() => bpsFromPercent(royaltyPercent, MAX_ROYALTY_BPS), [royaltyPercent])
   const [burnable, setBurnable] = useState(draft?.burnable ?? false)
+  // V2 launch terms; both need a chain whose V2 deployer is placed (see v2Ready below)
+  const [transferable, setTransferable] = useState(draft?.transferable ?? true)
+  const [revocable, setRevocable] = useState(draft?.revocable ?? false)
+  // A Tokenize template's own details (date, venue, what it unlocks) and the creator's confirmation
+  // that the token gives a thing or access, not profits
+  const [templateValues, setTemplateValues] = useState(draft?.templateValues ?? {})
+  const [templateConfirmed, setTemplateConfirmed] = useState(draft?.templateConfirmed ?? false)
+  // What a template adds to the metadata: its kind and those details, as attributes
+  const draftTokenize = draft?.tokenize ?? null
+  const tokenize = useMemo(
+    () => (template ? { template: template.id, attributes: templateAttributes(template, templateValues) } : draftTokenize),
+    [template, templateValues, draftTokenize],
+  )
+  const templateGuard = useMemo(
+    () => (template ? checkTokenizeText(name, description, ...Object.values(templateValues)) : { ok: true, reasons: [] }),
+    [template, name, description, templateValues],
+  )
+  const templateMissing = template ? template.fields.filter((field) => field.required && !String(templateValues[field.key] ?? '').trim()) : []
+  const templateReady = !template || (templateMissing.length === 0 && templateGuard.ok && templateConfirmed)
   const [featured, setFeatured] = useState(draft?.featured ?? false)
   // Where the money goes: mint proceeds and resale royalties, each to the creator or to a split
   const [payoutMode, setPayoutMode] = useState(draft?.payoutMode ?? 'me')
@@ -397,6 +467,12 @@ export default function DropForm({ chainId, onCreated }) {
           allowlistText,
           royaltyBps,
           burnable,
+          transferable,
+          revocable,
+          tokenize,
+          templateValues,
+          templateId: template?.id ?? null,
+          templateConfirmed,
           featured,
           payoutMode,
           payoutAddress,
@@ -431,6 +507,12 @@ export default function DropForm({ chainId, onCreated }) {
     allowlistText,
     royaltyBps,
     burnable,
+    transferable,
+    revocable,
+    tokenize,
+    templateValues,
+    templateConfirmed,
+    template,
     featured,
     payoutMode,
     payoutAddress,
@@ -551,7 +633,23 @@ export default function DropForm({ chainId, onCreated }) {
 
   const activeFlatMintFee = mintFeeEnabled ? flatMintFee : 0n
 
-  const standardId = shape === 'numbered' ? standards.numbered : standards.editions
+  const v1StandardId = shape === 'numbered' ? standards.numbered : standards.editions
+
+  // V2 (airdrops, transfer and revocation terms) wherever its deployer is placed; V1 elsewhere, so
+  // a chain the V2 rollout hasn't reached keeps launching exactly as before
+  const { data: registeredV2 } = useReadContract({
+    abi: dropsAbi,
+    address: dropsAddress,
+    functionName: 'deployers',
+    args: [BigInt(v2StandardOf(v1StandardId))],
+    chainId,
+    query: { enabled: Boolean(dropsAddress) },
+  })
+  const v2Ready = Boolean(registeredV2 && registeredV2 !== zeroAddress)
+  const standardId = v2Ready ? v2StandardOf(v1StandardId) : v1StandardId
+  // A template that needs a V2 term can't launch on V1, where the term would silently not exist
+  const needsV2 = !transferable || revocable
+  const v2Missing = needsV2 && registeredV2 !== undefined && !v2Ready
 
   // A standard with no registered deployer reverts createDrop with InvalidStandard
   const { data: registeredDeployer } = useReadContract({
@@ -813,13 +911,15 @@ export default function DropForm({ chainId, onCreated }) {
 
   /* Only a numbered collection resolves `baseURI + tokenId`, so only it has per-token metadata
      to prepare — an edition is one artwork by definition. */
-  const hasArtworkStep = shape === 'numbered'
+  const hasArtworkStep = shape === 'numbered' && form.artwork
+  // A template that sells nothing (certificates, points) has no proceeds or royalty to route
+  const hasPayoutStep = form.payout
   const canTemplate = !isOpenEdition && supplyCount <= MAX_TEMPLATE_TOKENS
   const wantsTemplate = !artworkPin && hasArtworkStep && canTemplate && Boolean(tokenBaseName.trim())
 
   // Derived, not synchronized: switching to editions mid-flow would otherwise strand the form on
   // an artwork step that no longer exists, with no way back to a rail that never lists it
-  const step = !hasArtworkStep && chosenStep === 'artwork' ? 'review' : chosenStep
+  const step = (!hasArtworkStep && chosenStep === 'artwork') || (!hasPayoutStep && chosenStep === 'payout') ? 'review' : chosenStep
 
   const steps = useMemo(
     () => [
@@ -842,11 +942,15 @@ export default function DropForm({ chainId, onCreated }) {
             },
           ]
         : []),
-      {
-        key: 'payout',
-        label: 'Payout',
-        hint: 'Where the money goes: your share of every mint, and the royalty on resales. Each can be you, one wallet, or a split between several — all changeable later from the manage panel.',
-      },
+      ...(hasPayoutStep
+        ? [
+            {
+              key: 'payout',
+              label: 'Payout',
+              hint: 'Where the money goes: your share of every mint, and the royalty on resales. Each can be you, one wallet, or a split between several — all changeable later from the manage panel.',
+            },
+          ]
+        : []),
       {
         key: 'review',
         label: 'Review',
@@ -858,7 +962,7 @@ export default function DropForm({ chainId, onCreated }) {
         hint: 'Deployed and minting. Share the drop link in a post here and the card mints inline for your community, or take the same link anywhere else you post.',
       },
     ],
-    [hasArtworkStep],
+    [hasArtworkStep, hasPayoutStep],
   )
   const stepIndex = Math.max(0, steps.findIndex((entry) => entry.key === step))
 
@@ -910,8 +1014,20 @@ export default function DropForm({ chainId, onCreated }) {
       toast(problem, 'error')
       return
     }
+    // A template's own requirements, said out loud rather than leaving Continue silently disabled
+    if (template && !templateReady) {
+      toast(
+        templateMissing.length
+          ? `Fill in ${templateMissing.map((field) => field.label).join(', ')}`
+          : !templateGuard.ok
+            ? 'Reword it: describe the thing or access the token gives, not profits or returns'
+            : 'Tick the box confirming the token gives a thing or access, not profits',
+        'error',
+      )
+      return
+    }
 
-    setStep(hasArtworkStep ? 'artwork' : 'payout')
+    setStep(hasArtworkStep ? 'artwork' : hasPayoutStep ? 'payout' : 'review')
   }
 
   /* One check shared by the payout step's Continue and the final Create, so a draft restored
@@ -944,6 +1060,10 @@ export default function DropForm({ chainId, onCreated }) {
     }
     if (isWrongChain) {
       toast(`Switch your wallet to ${chainInfo?.name || 'the right network'} first`, 'error')
+      return
+    }
+    if (v2Missing) {
+      toast('Non-transferable and revocable tokens need the newer drop contracts, which are not on this network yet. Pick another network.', 'error')
       return
     }
     if (standardReady === false) {
@@ -1001,6 +1121,8 @@ export default function DropForm({ chainId, onCreated }) {
               iconUrl: iconUri,
               iconHash,
               links,
+              // LSP4 attributes take { key, value, type }; the template stores { trait_type, value }
+              attributes: (tokenize?.attributes ?? []).map((item) => ({ key: item.trait_type, value: String(item.value), type: 'string' })),
             })
           : {
               name: name.trim(),
@@ -1011,6 +1133,8 @@ export default function DropForm({ chainId, onCreated }) {
               ...(iconUri ? { icon: iconUri } : {}),
               ...(socials.website.trim() ? { external_link: socials.website.trim() } : {}),
               links,
+              // A Tokenize template's kind and details (event date, venue, what it unlocks)
+              ...(tokenize ? { attributes: tokenize.attributes ?? [], hup_tokenize: { template: tokenize.template, terms: { burnable, transferable, revocable } } } : {}),
             },
         address
       )
@@ -1080,6 +1204,9 @@ export default function DropForm({ chainId, onCreated }) {
       royaltyReceiver,
       royaltyBps,
       burnable,
+      // Read by the V2 encoders only; V1 tuples have no place for them
+      transferable,
+      revocable,
     })
 
     // Token prices are parsed in the token's own decimals; native is 18 on every supported chain
@@ -1438,7 +1565,7 @@ export default function DropForm({ chainId, onCreated }) {
                 ) : (
                   <>
                     <strong>
-                      Collection image <span className={styles.dropForm__required}>*</span>{' '}
+                      {nounLabel} image <span className={styles.dropForm__required}>*</span>{' '}
                       {isImageUploading && <em>uploading…</em>}
                     </strong>
                     <small>256px or larger recommended — every minted item carries it.</small>
@@ -1450,7 +1577,7 @@ export default function DropForm({ chainId, onCreated }) {
             <div className={styles.dropForm__row}>
               <label className={styles.dropForm__field}>
                 <span>
-                  Collection name <span className={styles.dropForm__required}>*</span>
+                  {nounLabel} name <span className={styles.dropForm__required}>*</span>
                   <InfoHint label="Collection name">
                     Written into the contract as the token&rsquo;s name, and permanent — no standard lets it change
                     after deploy. The artwork, description and links are all editable later; this is not.
@@ -1510,6 +1637,51 @@ export default function DropForm({ chainId, onCreated }) {
               />
             </label>
 
+            {/* A Tokenize template's own details: they become the token's metadata attributes */}
+            {template?.fields.map((field) => (
+              <label key={field.key} className={styles.dropForm__field}>
+                <span>
+                  {field.label}
+                  {field.required ? <span className={styles.dropForm__required}>*</span> : null}
+                </span>
+                {field.type === 'textarea' ? (
+                  <textarea
+                    rows={3}
+                    maxLength={500}
+                    value={templateValues[field.key] ?? ''}
+                    onChange={(event) => setTemplateValues((current) => ({ ...current, [field.key]: event.target.value }))}
+                    placeholder={field.placeholder}
+                    disabled={isBusy}
+                  />
+                ) : (
+                  <input
+                    type={field.type}
+                    maxLength={200}
+                    value={templateValues[field.key] ?? ''}
+                    onChange={(event) => setTemplateValues((current) => ({ ...current, [field.key]: event.target.value }))}
+                    placeholder={field.placeholder}
+                    disabled={isBusy}
+                  />
+                )}
+              </label>
+            ))}
+
+            {template && !templateGuard.ok && (
+              <p className={styles.dropForm__note} role="alert">
+                This reads like it offers {templateGuard.reasons.join(', ')}. That makes it a security, which needs licences and
+                can&rsquo;t be made here. Describe the thing or access the token gives instead.
+              </p>
+            )}
+
+            {template && (
+              <label className={styles.dropForm__confirm}>
+                <input type="checkbox" checked={templateConfirmed} onChange={(event) => setTemplateConfirmed(event.target.checked)} disabled={isBusy} />
+                <span>This token gives a thing or access. It does not promise holders profits, revenue or returns.</span>
+              </label>
+            )}
+
+            {form.branding && (
+              <>
             <button
               type="button"
               className={styles.dropForm__brandingToggle}
@@ -1570,8 +1742,10 @@ export default function DropForm({ chainId, onCreated }) {
                 ))}
               </div>
             )}
+              </>
+            )}
 
-            {families.length > 1 && (
+            {form.family && families.length > 1 && (
               <div className={styles.dropForm__presets}>
                 <span>Token family</span>
                 <div>
@@ -1591,6 +1765,8 @@ export default function DropForm({ chainId, onCreated }) {
               </div>
             )}
 
+            {form.shape && (
+              <>
             <div className={styles.dropForm__presets}>
               <span>Collection type</span>
               <div>
@@ -1620,6 +1796,8 @@ export default function DropForm({ chainId, onCreated }) {
                 </Tooltip>
               </div>
             </div>
+              </>
+            )}
 
             <label className={styles.dropForm__field}>
               <span>
@@ -1640,7 +1818,7 @@ export default function DropForm({ chainId, onCreated }) {
               />
             </label>
 
-            {phases.map((phase, index) => (
+            {form.phases !== 'none' && phases.map((phase, index) => (
               <div key={index} className={styles.dropForm__phase}>
                 {phases.length > 1 && (
                   <div className={styles.dropForm__phaseHead}>
@@ -1980,7 +2158,7 @@ export default function DropForm({ chainId, onCreated }) {
               </div>
             ))}
 
-            {phases.length < MAX_PHASES && (
+            {form.phases === 'full' && phases.length < MAX_PHASES && (
               <button type="button" className={styles.dropForm__addPhase} onClick={addPhase} disabled={isBusy}>
                 <PlusIcon size={13} />
                 Add a phase
@@ -1988,6 +2166,8 @@ export default function DropForm({ chainId, onCreated }) {
               </button>
             )}
 
+            {form.phases === 'full' && (
+              <>
             {/* Leads with what a creator can do, because that is the part that changes whether they
                 bother building a schedule at all — the constraint follows as its consequence rather
                 than as a wall. Said here, where the phases are, rather than only at review, and
@@ -2020,7 +2200,11 @@ export default function DropForm({ chainId, onCreated }) {
                 )}
               </div>
             </div>
+              </>
+            )}
 
+            {form.royalty && (
+              <>
             <div className={styles.dropForm__presets}>
               <span>
                 Royalty, % of resales
@@ -2069,7 +2253,11 @@ export default function DropForm({ chainId, onCreated }) {
               </label>
               <small className={styles.dropForm__rateHint}>Up to {formatBps(MAX_ROYALTY_BPS)}, editable later</small>
             </div>
+              </>
+            )}
 
+            {form.burnable && (
+              <>
             <div className={styles.dropForm__presets}>
               <span>
                 Burnable
@@ -2087,7 +2275,51 @@ export default function DropForm({ chainId, onCreated }) {
                 disabled={isBusy}
               />
             </div>
+              </>
+            )}
 
+            {form.terms && v2Ready && (
+              <>
+                <div className={styles.dropForm__presets}>
+                  <span>
+                    Transferable
+                    <InfoHint label="Transferable">
+                      {transferable
+                        ? 'Holders can send or sell their tokens to anyone.'
+                        : 'Tokens stay in the wallet they were minted to: right for certificates, memberships and loyalty points. They can still be burned if burnable.'}{' '}
+                      Fixed forever at launch.
+                    </InfoHint>
+                  </span>
+                  <ToggleSwitch
+                    checked={transferable}
+                    onChange={(event) => setTransferable(event.target.checked)}
+                    aria-label="Let holders transfer their tokens"
+                    disabled={isBusy}
+                  />
+                </div>
+
+                <div className={styles.dropForm__presets}>
+                  <span>
+                    Revocable
+                    <InfoHint label="Revocable">
+                      {revocable
+                        ? 'You can take a token back from its holder: spend points at the counter, end a membership, revoke a certificate. Every holder sees this before minting.'
+                        : 'Nobody can take a token away from its holder.'}{' '}
+                      Fixed forever at launch.
+                    </InfoHint>
+                  </span>
+                  <ToggleSwitch
+                    checked={revocable}
+                    onChange={(event) => setRevocable(event.target.checked)}
+                    aria-label="Let me take tokens back from holders"
+                    disabled={isBusy}
+                  />
+                </div>
+              </>
+            )}
+
+            {form.featured && (
+              <>
             <div className={styles.dropForm__presets}>
               <span>
                 Feature this drop
@@ -2111,7 +2343,11 @@ export default function DropForm({ chainId, onCreated }) {
                     : `${formatEther(featuredFee)} ${nativeSymbol}, on top of the creation fee`}
               </small>
             </div>
+              </>
+            )}
 
+            {form.referral && (
+              <>
             <div className={styles.dropForm__presets}>
               <span>
                 Referral, % of mints
@@ -2160,9 +2396,11 @@ export default function DropForm({ chainId, onCreated }) {
               </label>
               <small className={styles.dropForm__rateHint}>Up to {formatBps(MAX_REFERRAL_BPS)}, fixed at launch</small>
             </div>
+              </>
+            )}
 
             <button type="submit" className={styles.dropForm__submit} disabled={!canReview}>
-              {hasArtworkStep ? 'Continue to artwork' : 'Continue to payout'}
+              {hasArtworkStep ? 'Continue to artwork' : hasPayoutStep ? 'Continue to payout' : 'Continue to review'}
             </button>
           </form>
         )}
@@ -2250,7 +2488,7 @@ export default function DropForm({ chainId, onCreated }) {
             </div>
 
             <div className={styles.dropForm__nav}>
-              <button type="button" className={styles.dropForm__submit} onClick={() => setStep('payout')} disabled={isBusy}>
+              <button type="button" className={styles.dropForm__submit} onClick={() => setStep(hasPayoutStep ? 'payout' : 'review')} disabled={isBusy}>
                 Continue to payout
               </button>
             </div>
@@ -2506,6 +2744,24 @@ export default function DropForm({ chainId, onCreated }) {
                   <small>permanent — this cannot be changed after launch</small>
                 </dd>
               </div>
+              {v2Ready && (
+                <>
+                  <div>
+                    <dt>Transferable</dt>
+                    <dd>
+                      {transferable ? 'Holders can send and sell tokens' : 'No: tokens stay with the wallet they were minted to'}
+                      <small>permanent — this cannot be changed after launch</small>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Revocable</dt>
+                    <dd>
+                      {revocable ? 'Yes: you can take a token back from its holder' : 'No'}
+                      <small>permanent — shown to every holder</small>
+                    </dd>
+                  </div>
+                </>
+              )}
               <div>
                 <dt>Referral share</dt>
                 <dd>{referralBps === 0 ? 'None' : `${formatBps(referralBps)} of each paid mint`}</dd>
@@ -2558,6 +2814,13 @@ export default function DropForm({ chainId, onCreated }) {
               created — check them above. Artwork, description, links, royalty and where the money goes stay editable
               from the drop&rsquo;s manage panel.
             </p>
+
+            {v2Missing && (
+              <p className={styles.dropForm__note}>
+                This token is non-transferable or revocable, which needs the newer drop contracts. They aren&rsquo;t on
+                this network yet, so pick another network to launch it.
+              </p>
+            )}
 
             {standardReady === false && (
               <p className={styles.dropForm__note}>
@@ -2653,7 +2916,7 @@ export default function DropForm({ chainId, onCreated }) {
               type="button"
               className={styles.dropForm__submit}
               onClick={handleCreate}
-              disabled={isBusy || !address || standardReady === false || engineOutdated || pendingBlocks}
+              disabled={isBusy || !address || standardReady === false || v2Missing || engineOutdated || pendingBlocks}
             >
               <ImageIcon size={16} weight="fill" />
               {isBusy ? (createSteps[currentStep]?.label ?? 'Working…') : 'Create drop'}

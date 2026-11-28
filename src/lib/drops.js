@@ -12,7 +12,31 @@ export const DROP_STANDARDS = {
   ERC1155: 2,
   LSP7: 3,
   LSP8: 4,
+  // V2 collections (HupDropCollection*V2): the same token standards plus creator airdrops,
+  // non-transferable tokens and revocation, each fixed at launch. Registered beside V1, so a
+  // chain whose V2 deployers aren't placed yet keeps launching V1.
+  ERC721_V2: 5,
+  ERC1155_V2: 6,
+  LSP7_V2: 7,
+  LSP8_V2: 8,
 }
+
+// V1 id → its V2 sibling, and back
+const V2_OF = { 1: 5, 2: 6, 3: 7, 4: 8 }
+const V1_OF = { 5: 1, 6: 2, 7: 3, 8: 4 }
+
+/** The V2 sibling of a V1 standard id (the same id when there is none). */
+export const v2StandardOf = (standardId) => V2_OF[Number(standardId)] ?? Number(standardId)
+
+/** The token standard behind an id, V2 folded onto V1: what shape, family and label questions ask. */
+export const baseStandardOf = (standardId) => V1_OF[Number(standardId)] ?? Number(standardId)
+
+/** Whether a drop's collection is V2: airdrops, transfer and revocation terms. */
+export const isV2Standard = (standardId) => Boolean(V1_OF[Number(standardId)])
+
+/** The V2 launch-term bitmask the V2 constructors read: bit 0 burnable, 1 transferable, 2 revocable. */
+export const dropFlags = ({ burnable = false, transferable = true, revocable = false } = {}) =>
+  (burnable ? 1 : 0) | (transferable ? 2 : 0) | (revocable ? 4 : 0)
 
 export const LSP4_TOKEN_TYPE_NFT = 1
 export const LSP4_TOKEN_TYPE_COLLECTION = 2
@@ -53,24 +77,26 @@ export const dropStandardsFor = (chainId, family = nativeStandardFamily(chainId)
     ? { editions: DROP_STANDARDS.LSP7, numbered: DROP_STANDARDS.LSP8 }
     : { editions: DROP_STANDARDS.ERC1155, numbered: DROP_STANDARDS.ERC721 }
 
-/** Every (standard, shape) row a chain can register a deployer for. */
+/** Every (standard, shape) row a chain can register a deployer for, V1 and its V2 sibling. */
 export const dropStandardRowsFor = (chainId) =>
   dropStandardFamilies(chainId).flatMap((family) => {
     const standards = dropStandardsFor(chainId, family)
     return [
       { id: standards.editions, hint: 'editions', family },
       { id: standards.numbered, hint: 'numbered', family },
+      { id: v2StandardOf(standards.editions), hint: 'editions V2: airdrops, transfer and revocation terms', family },
+      { id: v2StandardOf(standards.numbered), hint: 'numbered V2: airdrops, transfer and revocation terms', family },
     ]
   })
 
 export const isNumberedStandard = (standardId) =>
-  Number(standardId) === DROP_STANDARDS.ERC721 || Number(standardId) === DROP_STANDARDS.LSP8
+  baseStandardOf(standardId) === DROP_STANDARDS.ERC721 || baseStandardOf(standardId) === DROP_STANDARDS.LSP8
 
 export const isLuksoStandard = (standardId) =>
-  Number(standardId) === DROP_STANDARDS.LSP7 || Number(standardId) === DROP_STANDARDS.LSP8
+  baseStandardOf(standardId) === DROP_STANDARDS.LSP7 || baseStandardOf(standardId) === DROP_STANDARDS.LSP8
 
 export const dropStandardLabel = (standardId) =>
-  ({ 1: 'ERC721', 2: 'ERC1155', 3: 'LSP7', 4: 'LSP8' })[Number(standardId)] ?? 'NFT'
+  ({ 1: 'ERC721', 2: 'ERC1155', 3: 'LSP7', 4: 'LSP8' })[baseStandardOf(standardId)] ?? 'NFT'
 
 export const gateLabel = (gate) =>
   ({
@@ -114,6 +140,8 @@ export const buildLsp4MetadataJson = ({
   backgroundImageUrl = '',
   backgroundImageHash = '',
   links = [],
+  // LSP4 attributes: { key, value, type } — a Tokenize template's event date, venue, what it unlocks
+  attributes = [],
 }) => ({
   LSP4Metadata: {
     name,
@@ -124,7 +152,7 @@ export const buildLsp4MetadataJson = ({
     images: imageUrl ? [[imageEntry(imageUrl, imageHash)]] : [],
     backgroundImage: backgroundImageUrl ? [[imageEntry(backgroundImageUrl, backgroundImageHash)]] : [],
     assets: [],
-    attributes: [],
+    attributes,
   },
 })
 
@@ -291,9 +319,45 @@ const encodeLsp8 = ({
     [name, symbol, BigInt(tokenType), lsp4MetadataValue, baseURIValue, royaltyReceiver, BigInt(royaltyBps), Boolean(burnable)],
   )
 
+// V2 tuples are the V1 tuples with the trailing `bool burnable` replaced by `uint8 flags`
+// (dropFlags), so a V1 satellite handed a V2 blob fails to decode rather than mis-decoding.
+const FLAGS = { type: 'uint8' }
+
+const encode721V2 = ({ name, symbol, baseURI = '', uriSuffix = '', contractURI = '', royaltyReceiver, royaltyBps = 0, ...terms }) =>
+  encodeAbiParameters(
+    [{ type: 'string' }, { type: 'string' }, { type: 'string' }, { type: 'string' }, { type: 'string' }, { type: 'address' }, { type: 'uint96' }, FLAGS],
+    [name, symbol, baseURI, uriSuffix, contractURI, royaltyReceiver, BigInt(royaltyBps), dropFlags(terms)],
+  )
+
+const encode1155V2 = ({ name, symbol, tokenURI = '', contractURI = '', royaltyReceiver, royaltyBps = 0, ...terms }) =>
+  encodeAbiParameters(
+    [{ type: 'string' }, { type: 'string' }, { type: 'string' }, { type: 'string' }, { type: 'address' }, { type: 'uint96' }, FLAGS],
+    [name, symbol, tokenURI, contractURI, royaltyReceiver, BigInt(royaltyBps), dropFlags(terms)],
+  )
+
+const encodeLsp7V2 = ({ name, symbol, lsp4MetadataValue = '0x', royaltyReceiver, royaltyBps = 0, ...terms }) =>
+  encodeAbiParameters(
+    [{ type: 'string' }, { type: 'string' }, { type: 'bytes' }, { type: 'address' }, { type: 'uint96' }, FLAGS],
+    [name, symbol, lsp4MetadataValue, royaltyReceiver, BigInt(royaltyBps), dropFlags(terms)],
+  )
+
+const encodeLsp8V2 = ({ name, symbol, tokenType = LSP4_TOKEN_TYPE_NFT, lsp4MetadataValue = '0x', baseURIValue = '0x', royaltyReceiver, royaltyBps = 0, ...terms }) =>
+  encodeAbiParameters(
+    [{ type: 'string' }, { type: 'string' }, { type: 'uint256' }, { type: 'bytes' }, { type: 'bytes' }, { type: 'address' }, { type: 'uint96' }, FLAGS],
+    [name, symbol, BigInt(tokenType), lsp4MetadataValue, baseURIValue, royaltyReceiver, BigInt(royaltyBps), dropFlags(terms)],
+  )
+
 /** ABI-encodes the `_collectionParams` blob `createDrop` forwards to the standard's deployer satellite. */
 export const encodeCollectionParams = (standardId, params) => {
   switch (Number(standardId)) {
+    case DROP_STANDARDS.ERC721_V2:
+      return encode721V2(params)
+    case DROP_STANDARDS.ERC1155_V2:
+      return encode1155V2(params)
+    case DROP_STANDARDS.LSP7_V2:
+      return encodeLsp7V2(params)
+    case DROP_STANDARDS.LSP8_V2:
+      return encodeLsp8V2(params)
     case DROP_STANDARDS.ERC721:
       return encode721(params)
     case DROP_STANDARDS.ERC1155:
@@ -575,7 +639,7 @@ export const normalizeDropCardOptions = (show) => ({
 export const latestMintedTokenIds = (minted, standardId, count = 3) => {
   const ids = []
   for (let id = Number(minted); id >= 1 && ids.length < count; id--) {
-    ids.push(Number(standardId) === DROP_STANDARDS.LSP8 ? toHex(BigInt(id), { size: 32 }) : String(id))
+    ids.push(baseStandardOf(standardId) === DROP_STANDARDS.LSP8 ? toHex(BigInt(id), { size: 32 }) : String(id))
   }
   return ids
 }
