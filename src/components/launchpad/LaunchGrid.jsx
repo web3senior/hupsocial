@@ -32,10 +32,10 @@ function LaunchRow({ launch }) {
         </span>
       </td>
       <td>
-        <LaunchChains chains={launch.chains} />
+        <LaunchChains chains={launch.chains} className={styles.table__stack} />
       </td>
       <td className={styles.table__muted}>
-        <LaunchPairs launch={launch} />
+        <LaunchPairs launch={launch} className={styles.table__pairs} />
       </td>
       <td className={styles.table__graph}>
         <LaunchSparkline launch={launch} height={36} />

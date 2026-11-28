@@ -123,11 +123,26 @@
   }
 
   &__chains {
-    width: 90px;
+    width: 110px;
+  }
+
+  // The icons overlap like an avatar stack, so a coin on five chains still fits its column.
+  // :is(ul) outweighs the card's own .chains gap whichever stylesheet loads last
+  &__stack:is(ul) {
+    gap: 0;
+
+    li + li {
+      margin-inline-start: -5px;
+    }
   }
 
   &__pair {
-    width: 80px;
+    width: 130px;
+  }
+
+  // Block, so a long list of pairs ellipsizes inside its cell instead of running into the graph
+  &__pairs {
+    display: block;
   }
 
   &__token :is(strong, a, span) {
