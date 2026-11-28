@@ -15,11 +15,11 @@
     padding: 0 4px;
   }
 
-  // Phones: the header is solid and has the menu button where the arrow would be, so the row
-  // starts below it, as the spacer used to push it
+  // Phones: the header and footer nav are hidden on post pages, so the row is the top bar and
+  // only clears the notch
   @include md-down() {
     min-height: 64px;
-    margin-top: 4.5rem;
+    margin-top: env(safe-area-inset-top, 0px);
     padding: 0 10px 8px;
   }
 

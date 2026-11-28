@@ -34,6 +34,7 @@ import { useChatDockStore } from '@/stores/useChatDockStore'
 import { openConnect } from '@/lib/connectDialog'
 import { shortAddress } from '@/lib/address'
 import { profilePath } from '@/lib/username'
+import { isPostRoute } from '@/lib/postRoute'
 import styles from './Footer.module.scss'
 
 // Helper function synced with Aside to track active sub-routes accurately
@@ -267,7 +268,7 @@ export default function Footer() {
   return (
     <>
       {/* The open room is seated above the bar and closes from it, so the bar stays while it is open */}
-      <footer ref={chromeRef} className={clsx(styles.footer, isFolded && styles['footer--expanded'])}>
+      <footer ref={chromeRef} className={clsx(styles.footer, isFolded && styles['footer--expanded'], isPostRoute(pathname) && styles['footer--hidden'])}>
         <nav className={styles['footer__bar']} aria-label="Mobile Navigation">
           <ul
             className={styles['footer__list']}

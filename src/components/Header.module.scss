@@ -39,6 +39,13 @@
     }
   }
 
+  // A post page on a phone reads full screen: its title row's back arrow is the way out
+  &--hidden-on-phone {
+    @include md-down() {
+      display: none;
+    }
+  }
+
   // Centred brand mark on phones when no page title claims the middle
   &__logo {
     position: absolute;

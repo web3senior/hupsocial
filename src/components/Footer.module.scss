@@ -86,6 +86,12 @@ $fold: 0.42s cubic-bezier(0.32, 0.72, 0, 1);
     display: none;
   }
 
+  // A post page reads full screen; ReplyBar takes the bottom edge instead (ClientLayout zeroes
+  // the nav spacing for it)
+  &--hidden {
+    display: none;
+  }
+
   &__bar {
     @extend %glass;
     position: relative;

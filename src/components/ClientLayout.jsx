@@ -25,6 +25,7 @@ import PostOverlayHost from './PostOverlayHost'
 import { WalletConnectDialog } from './ConnectWallet'
 import OfflineBanner from './ui/OfflineBanner'
 import { Providers } from '@/app/providers'
+import { isPostRoute } from '@/lib/postRoute'
 import styles from './ClientLayout.module.scss'
 
 // Hold + fade of the splash-out animation in SplashScreen.module.scss. Only governs when the
@@ -61,7 +62,7 @@ export default function ClientLayout({ children }) {
 
       <WagmiContext>
         <Header />
-        <div className={clsx(styles.shell, pathname === '/' && styles['shell--home'])}>
+        <div className={clsx(styles.shell, pathname === '/' && styles['shell--home'], isPostRoute(pathname) && styles['shell--no-bottom-nav'])}>
           <Aside inLayoutGrid hideFloatingActions={isTokenTradePage} />
           <main className={clsx(styles.main, styles['main--grid'], pathname === '/' && styles['main--home'])}>
             {/* Lets a feed open a post in place, X-style, with no server roundtrip */}

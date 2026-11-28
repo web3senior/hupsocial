@@ -13,13 +13,12 @@ import { useScrollChrome } from '@/hooks/useScrollChrome'
 import logo from '@/../public/logo.svg'
 import { usePageTitleStore } from '@/stores/usePageTitleStore'
 import { useSidebarStore } from '@/stores/useSidebarStore'
+import { isPostRoute } from '@/lib/postRoute'
 import { Menu } from './Icons'
 import clsx from 'clsx'
 import styles from './Header.module.scss'
 
 const DESKTOP_QUERY = '(min-width: 768px)'
-// /networks/{networkId}/{postId}, the post page — not the network list or a network's own page
-const POST_ROUTE = /^\/networks\/[^/]+\/[^/]+\/?$/
 const COIN_ROUTE = /^\/launchpad\/0x[a-fA-F0-9]{40}\/?$/
 
 // The page's bordered shell: the first wide container in <main> that draws a side border
@@ -103,7 +102,8 @@ export default function Header() {
   // it. A post page is the same: its title row (PostTitleRow) sits in the header's strip on a
   // desktop and needs the clicks. Matched by path so a post opened in place gets it too. Activity
   // titles itself the same way (ActivityHeader).
-  const isBare = pathname === '/' || pathname === '/activity' || POST_ROUTE.test(pathname ?? '')
+  const isPost = isPostRoute(pathname)
+  const isBare = pathname === '/' || pathname === '/activity' || isPost
   const hasTitle = Boolean(title || back)
   const controlsRef = useRef(null)
   const cell = useTitleCell(hasTitle, pathname, controlsRef)
@@ -149,7 +149,7 @@ export default function Header() {
   )
 
   return (
-    <header ref={chromeRef} className={clsx(styles.header, isBare && styles['header--bare'])}>
+    <header ref={chromeRef} className={clsx(styles.header, isBare && styles['header--bare'], isPost && styles['header--hidden-on-phone'])}>
       <button
         type="button"
         className={styles.menuButton}

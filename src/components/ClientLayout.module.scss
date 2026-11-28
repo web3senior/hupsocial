@@ -16,6 +16,16 @@
   }
 }
 
+// Post pages hide the footer nav on phones (Footer --hidden). --bottom-nav-space resolves on
+// :root, so it is restated here too, not just the height it is built from.
+.shell--no-bottom-nav {
+  @media (max-width: 767px) {
+    --bottom-nav-height: 0px;
+    --bottom-nav-inset: 0px;
+    --bottom-nav-space: env(safe-area-inset-bottom, 0px);
+  }
+}
+
 // The outer page container (or its loading fallback) controls the track size.
 // Ignore nested containers, such as a dialog or a narrower section inside a page.
 @each $name, $width in containers.$widths {
