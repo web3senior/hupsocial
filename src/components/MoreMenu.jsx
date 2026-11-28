@@ -9,6 +9,7 @@ import { useDisconnect } from 'wagmi'
 import clsx from 'clsx'
 import { ArrowLeftIcon, ArticleIcon, BookIcon, BridgeIcon, CalendarDotsIcon, CaretRightIcon, ChatCenteredDotsIcon, DownloadSimpleIcon, FadersHorizontalIcon, GasPumpIcon, HardDrivesIcon, HeadCircuitIcon, HeartIcon, MoonIcon, QuestionIcon, RobotIcon, ScrollIcon, SealCheckIcon, ShieldCheckIcon, StackIcon, SunIcon, TerminalWindowIcon } from '@phosphor-icons/react'
 import { useActiveWallet } from '@/hooks/useActiveWallet'
+import { useUiLanguage } from '@/hooks/useUiLanguage'
 import { MORE_NAV_ITEMS_SCHEMA } from '@/stores/useSidebarStore'
 import { useSolanaWalletStore } from '@/stores/useSolanaWalletStore'
 import NativePopover from './ui/NativePopover'
@@ -23,17 +24,19 @@ const THEME_OPTIONS = [
 ]
 
 // Sub-pages reachable from the root menu. Link lists render as rows; Appearance is custom.
+// Names here are the English fallback; rows render `labelKey` (or `more.<id>`) through the
+// reader's interface language, and a row with no translation at all (a brand) keeps its name.
 const SUBMENUS = {
   explore: {
-    title: 'Explore',
+    title: 'more.explore',
     items: [
-      ...MORE_NAV_ITEMS_SCHEMA,
+      ...MORE_NAV_ITEMS_SCHEMA.map((item) => ({ ...item, labelKey: `nav.${item.id}` })),
       { id: 'networks', name: 'Networks', path: '/networks', icon: StackIcon },
       { id: 'bridge', name: 'LUKSO Bridge', path: '/bridge', icon: BridgeIcon },
     ],
   },
   activity: {
-    title: 'Your activity',
+    title: 'more.activity',
     items: [
       { id: 'liked', name: 'Liked', path: '/liked', icon: HeartIcon },
       { id: 'scheduled', name: 'Scheduled posts', path: '/scheduled', icon: CalendarDotsIcon },
@@ -42,9 +45,9 @@ const SUBMENUS = {
       { id: 'premium', name: 'Premium', path: '/premium', icon: SealCheckIcon },
     ],
   },
-  appearance: { title: 'Appearance' },
+  appearance: { title: 'more.appearance' },
   resources: {
-    title: 'Resources',
+    title: 'more.resources',
     items: [
       { id: 'help', name: 'Help', path: '/help', icon: QuestionIcon },
       { id: 'feedback', name: 'Send feedback', path: '/help', icon: ChatCenteredDotsIcon },
@@ -53,7 +56,7 @@ const SUBMENUS = {
       { id: 'llms', name: 'llms.txt', href: '/llms.txt', icon: RobotIcon },
       { id: 'github', name: 'GitHub', href: 'https://github.com/web3senior/hupsocial', icon: GitHub },
       { id: 'status', name: 'System status', path: '/status', icon: HardDrivesIcon },
-      { id: 'install', name: `Install ${process.env.NEXT_PUBLIC_NAME}`, path: '/install', icon: DownloadSimpleIcon },
+      { id: 'install', name: `Install ${process.env.NEXT_PUBLIC_NAME}`, labelVars: { name: process.env.NEXT_PUBLIC_NAME }, path: '/install', icon: DownloadSimpleIcon },
       { id: 'terms', name: 'Terms of use', path: '/terms', icon: ScrollIcon },
       { id: 'privacy', name: 'Privacy Policy', path: '/privacy-policy', icon: ShieldCheckIcon },
     ],
@@ -77,6 +80,7 @@ export default function MoreMenu({ trigger, placement }) {
   const panelRef = useRef(null)
   const lastSubmenu = useRef(null)
   const [view, setView] = useState('root')
+  const { language, t } = useUiLanguage()
 
   // A level change resizes the panel, so re-anchor it, and keep keyboard focus inside:
   // the back button on a sub-page, the row that opened it on the way back
@@ -121,11 +125,11 @@ export default function MoreMenu({ trigger, placement }) {
       }}
     >
       {({ close }) => (
-        <div ref={panelRef} className={styles['more-menu']}>
+        <div ref={panelRef} className={styles['more-menu']} lang={language}>
           {view === 'root' && (
             <>
               <div className={styles['more-menu__group']}>
-                <Link href="/settings" onClick={close} className={styles['more-menu__row']}>Settings</Link>
+                <Link href="/settings" onClick={close} className={styles['more-menu__row']}>{t('more.settings')}</Link>
                 {/* The ambassador program, one tap from the top rather than inside Explore: it is
                     how strangers are recruited, so it should not take a drill-down to find */}
                 <Link
@@ -136,14 +140,14 @@ export default function MoreMenu({ trigger, placement }) {
                 >
                   Hupsters
                 </Link>
-                <SubmenuRow id="explore" label="Explore" onOpen={openSubmenu} />
-                <SubmenuRow id="activity" label="Your activity" onOpen={openSubmenu} />
-                <SubmenuRow id="appearance" label="Appearance" onOpen={openSubmenu} />
+                <SubmenuRow id="explore" label={t('more.explore')} onOpen={openSubmenu} />
+                <SubmenuRow id="activity" label={t('more.activity')} onOpen={openSubmenu} />
+                <SubmenuRow id="appearance" label={t('more.appearance')} onOpen={openSubmenu} />
               </div>
 
               <div className={styles['more-menu__group']}>
-                <SubmenuRow id="resources" label="Resources" onOpen={openSubmenu} />
-                <Link href="/help" onClick={close} className={styles['more-menu__row']}>Report a problem</Link>
+                <SubmenuRow id="resources" label={t('more.resources')} onOpen={openSubmenu} />
+                <Link href="/help" onClick={close} className={styles['more-menu__row']}>{t('more.report')}</Link>
               </div>
 
               {isConnected && (
@@ -153,7 +157,7 @@ export default function MoreMenu({ trigger, placement }) {
                     className={clsx(styles['more-menu__row'], styles['more-menu__row--danger'])}
                     onClick={() => handleDisconnect(close)}
                   >
-                    Disconnect
+                    {t('more.disconnect')}
                   </button>
                 </div>
               )}
@@ -163,14 +167,14 @@ export default function MoreMenu({ trigger, placement }) {
           {submenu && (
             <>
               <header className={styles['more-menu__header']}>
-                <button type="button" data-back className={styles['more-menu__back']} onClick={() => setView('root')} aria-label="Back">
+                <button type="button" data-back className={styles['more-menu__back']} onClick={() => setView('root')} aria-label={t('more.back')}>
                   <ArrowLeftIcon size={20} />
                 </button>
-                <p className={styles['more-menu__title']}>{submenu.title}</p>
+                <p className={styles['more-menu__title']}>{t(submenu.title)}</p>
               </header>
 
               {view === 'appearance' ? (
-                <div className={styles['more-menu__themes']} role="group" aria-label="Theme">
+                <div className={styles['more-menu__themes']} role="group" aria-label={t('more.theme')}>
                   {THEME_OPTIONS.map(({ id, label, icon: Icon }) => (
                     <button
                       key={id}
@@ -180,18 +184,18 @@ export default function MoreMenu({ trigger, placement }) {
                       onClick={() => setTheme(id)}
                     >
                       <Icon size={18} />
-                      <span>{label}</span>
+                      <span>{t(`theme.${id}`, null, label)}</span>
                     </button>
                   ))}
                 </div>
               ) : (
                 <ul className={styles['more-menu__list']}>
-                  {submenu.items.map(({ id, name, path, href, icon: Icon }) => {
+                  {submenu.items.map(({ id, name, labelKey, labelVars, path, href, icon: Icon }) => {
                     const isActive = isActivePath(pathname, path)
                     const content = (
                       <>
                         <Icon size={18} weight={isActive ? 'fill' : 'regular'} />
-                        <span>{name}</span>
+                        <span>{t(labelKey ?? `more.${id}`, labelVars, name)}</span>
                       </>
                     )
                     return (

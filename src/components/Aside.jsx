@@ -15,6 +15,7 @@ import { useClientMounted } from '@/hooks/useClientMount'
 import { useFaviconBadge } from '@/hooks/useFaviconBadge'
 import { useTitleBadge } from '@/hooks/useTitleBadge'
 import { useProfile } from '@/hooks/useProfile'
+import { useUiLanguage } from '@/hooks/useUiLanguage'
 import { profilePath } from '@/lib/username'
 import { MORE_NAV_ITEMS_SCHEMA, useSidebarStore } from '@/stores/useSidebarStore'
 import { usePostStore } from '@/stores/usePostStore'
@@ -98,7 +99,9 @@ const normalizeNavItem = (item) => {
   }
 }
 
-const NavLink = ({ item, isActive, isCompact, showTooltip, unreadCount, onNavigate, onLinkClick }) => {
+// `item.name` stays English — it is the row's identity (data-icon, notification match) — while
+// `label` is what the reader sees in their interface language
+const NavLink = ({ item, label, unreadText, isActive, isCompact, showTooltip, unreadCount, onNavigate, onLinkClick }) => {
   const setIsComponentOpen = useSidebarStore((state) => state.setIsComponentOpen)
   // The wallet for the active network: a Solana wallet on a Solana cluster, EVM elsewhere
   const { isConnected: canCompose } = useActiveWallet()
@@ -116,8 +119,8 @@ const NavLink = ({ item, isActive, isCompact, showTooltip, unreadCount, onNaviga
   // The visible label already names an expanded item, so it only needs aria-label when compact
   // (icon only). Overriding the text in every state hid the unread count from screen readers,
   // and the compact dot is aria-hidden, so the count rides in the label instead.
-  const unreadLabel = isNotificationItem && unreadCount > 0 ? `, ${unreadCount > 99 ? '99+' : unreadCount} unread` : ''
-  const accessibleName = isCompact ? `${item.name}${unreadLabel}` : undefined
+  const unreadLabel = isNotificationItem && unreadCount > 0 ? `, ${unreadText}` : ''
+  const accessibleName = isCompact ? `${label}${unreadLabel}` : undefined
 
   const content = (
     <>
@@ -135,15 +138,15 @@ const NavLink = ({ item, isActive, isCompact, showTooltip, unreadCount, onNaviga
         {/* Render a tiny alert badge overlay over icon when sidebar is tightly compact */}
         {isNotificationItem && isCompact && unreadCount > 0 && <span className={styles.notificationBadgeDot} aria-hidden="true" />}
       </div>
-      {!isCompact && <span className={styles.linkText}>{item.name}</span>}
+      {!isCompact && <span className={styles.linkText}>{label}</span>}
 
       {badge && !isCompact && <NavBadge label={badge.label} background={badge.background} color={badge.color} />}
 
       {/* Render full numeric indicator tag layout when sidebar is wide/expanded */}
       {isNotificationItem && !isCompact && unreadCount > 0 && (
         <span className={styles.notificationBadgeCounter}>
-          {unreadCount > 99 ? '99+' : unreadCount}
-          <span className={styles.visuallyHidden}> unread</span>
+          <span aria-hidden="true">{unreadCount > 99 ? '99+' : unreadCount}</span>
+          <span className={styles.visuallyHidden}>{unreadText}</span>
         </span>
       )}
     </>
@@ -152,7 +155,7 @@ const NavLink = ({ item, isActive, isCompact, showTooltip, unreadCount, onNaviga
   if (Component) {
     return (
       <>
-        <Tooltip content={showTooltip ? item.name : null} placement="right" size="compact" hoverOnly>
+        <Tooltip content={showTooltip ? label : null} placement="right" size="compact" hoverOnly>
           <button
             type="button"
             className={clsx(styles.link, styles.moreButton)}
@@ -176,7 +179,7 @@ const NavLink = ({ item, isActive, isCompact, showTooltip, unreadCount, onNaviga
   }
 
   return (
-    <Tooltip content={showTooltip ? item.name : null} placement="right" size="compact" hoverOnly>
+    <Tooltip content={showTooltip ? label : null} placement="right" size="compact" hoverOnly>
       <Link
         href={item.path}
         prefetch={item.prefetch}
@@ -201,6 +204,7 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
   // the notification badge all belong to the wallet that signs on this network
   const { address, isConnected } = useActiveWallet()
   const mounted = useClientMounted()
+  const { language, t } = useUiLanguage()
 
   const getNavItems = useSidebarStore((state) => state.getNavItems)
   const claimLegacyBatch = useSidebarStore((state) => state.claimLegacyBatch)
@@ -358,6 +362,9 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
     return <aside className={clsx(styles.aside, styles['aside--placeholder'], inLayoutGrid && styles['aside--grid'])} aria-hidden="true" />
   }
 
+  const unreadText = t('aside.unread', { count: unreadCount > 99 ? '99+' : unreadCount })
+  const moreLabel = t('nav.more')
+
   const isMoreActive = MORE_NAV_ITEMS_SCHEMA.some((item) => isActiveItem(pathname, item))
 
   const renderMoreMenu = (trigger, placement) => <MoreMenu trigger={trigger} placement={placement} />
@@ -378,13 +385,14 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
       <SidebarSurface
         {...surfaceProps}
         id="main-sidebar"
-        aria-label="Main menu"
+        aria-label={t('aside.mainMenu')}
+        lang={language}
         className={clsx(styles.aside, inLayoutGrid && styles['aside--grid'], isMobileLayout ? styles.aside__drawer : (isExpanded ? styles.expanded : styles.compact))}
       >
         <div className={styles.navContainer}>
           <header className={styles.header}>
             <div className={styles.logoWrapper}>
-              <Link href="/" className="flex align-items-center gap-025" aria-label="Home">
+              <Link href="/" className="flex align-items-center gap-025" aria-label={t('nav.foryou')}>
                 {/* No `priority`: a 24px mark is never the LCP element, and preloading it at high
                     priority on every route competed with the image that is */}
                 <Image src={logo} alt={`${process.env.NEXT_PUBLIC_NAME || 'Hup'} logo`} width={24} height={24} />
@@ -394,7 +402,7 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
 
             {isMobileLayout && (
               <div className={styles.header__actions}>
-                <button type="button" className={styles.header__button} onClick={closeMobileMenu} aria-label="Close menu">
+                <button type="button" className={styles.header__button} onClick={closeMobileMenu} aria-label={t('aside.closeMenu')}>
                   <XIcon size={20} aria-hidden="true" />
                 </button>
               </div>
@@ -402,7 +410,7 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
           </header>
 
           {/* The site navigation landmark; the drawer/aside around it is only its container */}
-          <nav className={styles.navList} ref={navListRef} onScroll={handleNavListScroll} aria-label="Primary">
+          <nav className={styles.navList} ref={navListRef} onScroll={handleNavListScroll} aria-label={t('aside.primary')}>
             {navGroups.map((group, groupIndex) => (
               <section key={group.id} className={styles.navSection}>
                 {groupIndex > 0 && <hr className={styles.divider} aria-hidden="true" />}
@@ -412,6 +420,8 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
                     <li key={item.id}>
                       <NavLink
                         item={item}
+                        label={t(`nav.${item.id}`, null, item.name)}
+                        unreadText={unreadText}
                         isActive={isActiveItem(pathname, item)}
                         isCompact={isCompact}
                         showTooltip={tooltipReady}
@@ -426,12 +436,12 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
                   {groupIndex === navGroups.length - 1 && (
                     <li>
                       {renderMoreMenu(
-                        <Tooltip content={tooltipReady ? 'More' : null} placement="right" size="compact" hoverOnly>
-                          <button type="button" className={clsx(styles.link, styles.moreButton, isMoreActive && styles.linkActive)} aria-label={isCompact ? 'More' : undefined}>
+                        <Tooltip content={tooltipReady ? moreLabel : null} placement="right" size="compact" hoverOnly>
+                          <button type="button" className={clsx(styles.link, styles.moreButton, isMoreActive && styles.linkActive)} aria-label={isCompact ? moreLabel : undefined}>
                             <div className={styles.iconWrapper}>
                               <EqualsIcon size={20} aria-hidden="true" />
                             </div>
-                            <span className={styles.linkText}>More</span>
+                            <span className={styles.linkText}>{moreLabel}</span>
                           </button>
                         </Tooltip>,
                         isCompact ? 'right-end' : 'top-start'
@@ -449,12 +459,12 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
           same spot in both widths and never displaces the header's More button */}
       {canToggleRail && (
         <div className={styles.railToggle}>
-          <Tooltip content={isExpanded ? 'Collapse menu' : 'Expand menu'} placement="right" size="compact" hoverOnly>
+          <Tooltip content={isExpanded ? t('aside.collapse') : t('aside.expand')} placement="right" size="compact" hoverOnly>
             <button
               type="button"
               className={styles.railToggle__button}
               onClick={toggleMenu}
-              aria-label={isExpanded ? 'Collapse menu' : 'Expand menu'}
+              aria-label={isExpanded ? t('aside.collapse') : t('aside.expand')}
               aria-expanded={isExpanded}
               aria-controls="main-sidebar"
             >

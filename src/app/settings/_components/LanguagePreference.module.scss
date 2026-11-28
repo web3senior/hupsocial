@@ -114,6 +114,12 @@
   position: relative;
 }
 
+// The display language list is a handful of rows, so it shows them all instead of scrolling
+.language__list--short {
+  max-height: none;
+  overflow-y: visible;
+}
+
 .language__option {
   display: flex;
   align-items: center;
