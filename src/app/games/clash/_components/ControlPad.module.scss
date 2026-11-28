@@ -1,0 +1,269 @@
+.pad {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'move extras attack'
+    'tips tips tips';
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  padding: 0.75rem 0 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+
+  // Phones: the two thumbs' clusters side by side, the specials row under them
+  @media (max-width: 640px) {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      'move attack'
+      'extras extras'
+      'tips tips';
+    gap: 0.6rem;
+  }
+
+  &--idle {
+    opacity: 0.75;
+  }
+
+  &__move {
+    display: grid;
+    grid-area: move;
+    justify-items: center;
+    gap: 0.4rem;
+  }
+
+  &__extras {
+    display: grid;
+    grid-area: extras;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-self: center;
+    gap: 0.4rem;
+    width: 100%;
+    max-width: 20rem;
+
+    @media (max-width: 640px) {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      max-width: none;
+    }
+  }
+
+  &__attack {
+    display: grid;
+    grid-area: attack;
+    grid-template-columns: repeat(2, minmax(4.75rem, 1fr));
+    gap: 0.4rem;
+
+    @media (max-width: 640px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  &__tips {
+    display: flex;
+    flex-wrap: wrap;
+    grid-area: tips;
+    justify-content: center;
+    gap: 0.25rem 1rem;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+
+    &--keys {
+      @media (any-pointer: coarse) {
+        display: none;
+      }
+    }
+  }
+}
+
+.dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 2.9rem);
+  grid-template-rows: repeat(2, 2.9rem);
+  grid-template-areas:
+    '. up .'
+    'left down right';
+  gap: 0.3rem;
+
+  &__up {
+    grid-area: up;
+  }
+
+  &__left {
+    grid-area: left;
+  }
+
+  &__down {
+    grid-area: down;
+  }
+
+  &__right {
+    grid-area: right;
+  }
+
+  @media (max-width: 420px) {
+    grid-template-columns: repeat(3, 2.6rem);
+    grid-template-rows: repeat(2, 2.6rem);
+  }
+}
+
+.button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 0.05rem;
+  min-width: 0;
+  padding: 0.3rem;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.1;
+  background-color: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 0.8rem;
+  cursor: pointer;
+  touch-action: none;
+  transition: transform 90ms ease, background-color 90ms ease, border-color 90ms ease;
+
+  &:disabled {
+    cursor: default;
+  }
+
+  // Pressed by thumb, mouse, or the matching key (data-on, set by ControlPad)
+  &:not(:disabled):active,
+  &[data-on] {
+    transform: translateY(1px) scale(0.96);
+    border-bottom-width: 1px;
+  }
+
+  &:not(&--special, &--super, &--finisher):not(:disabled):active,
+  &:not(&--special, &--super, &--finisher)[data-on] {
+    color: var(--surface);
+    background-color: var(--text);
+    border-color: var(--text);
+
+    .button__hint,
+    .button__key {
+      color: inherit;
+      opacity: 0.7;
+    }
+  }
+
+  // Out of the tab order (tabIndex -1) and pressed by pointer or key; a ring here is only noise
+  &:focus,
+  &:focus-visible {
+    outline: none;
+  }
+
+  &__label {
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  &__hint {
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: 0.62rem;
+    font-weight: 600;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  // The keyboard key, in the corner; touch screens have no use for it
+  &__key {
+    position: absolute;
+    top: 0.2rem;
+    right: 0.3rem;
+    color: var(--text-muted);
+    font: 700 0.58rem/1 ui-monospace, monospace;
+    text-transform: uppercase;
+
+    @media (any-pointer: coarse) {
+      display: none;
+    }
+  }
+
+  &--dpad {
+    padding: 0;
+    border-radius: 0.7rem;
+
+    .button__key {
+      top: 0.15rem;
+      right: 0.25rem;
+    }
+  }
+
+  &--block {
+    display: flex;
+    justify-content: center;
+    gap: 0.35rem;
+    width: 100%;
+    height: 2.4rem;
+  }
+
+  &--attack {
+    height: 3.25rem;
+
+    @media (max-width: 420px) {
+      height: 3rem;
+    }
+  }
+
+  &--throw {
+    grid-column: 1 / -1;
+    height: 2.6rem;
+  }
+
+  &--extra {
+    height: 2.9rem;
+  }
+
+  &--special,
+  &--super,
+  &--finisher {
+    border-color: transparent;
+
+    .button__hint,
+    .button__key {
+      color: inherit;
+      opacity: 0.75;
+    }
+  }
+
+  &--special {
+    color: #fff;
+    background-color: hsl(275 70% 52%);
+  }
+
+  &--super {
+    color: #3a1600;
+    background-color: #ffc940;
+  }
+
+  &--finisher {
+    color: #fff;
+    background-color: hsl(352 82% 54%);
+  }
+
+  &--special,
+  &--super,
+  &--finisher {
+    &:not(:disabled):active,
+    &[data-on] {
+      filter: brightness(0.85);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    transition: none;
+  }
+}

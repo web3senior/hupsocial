@@ -107,7 +107,7 @@ export default function AgentCredits({ token, agent, onBalance }) {
             {billing.usage.map((row, index) => (
               <li key={index} className={styles.credits__row}>
                 <span>
-                  {row.kind === 'task' ? 'Task' : 'Chat'} · {agentModelLabel(row.model)}
+                  {row.kind === 'task' ? 'Task' : row.kind === 'clash' ? 'Clash' : 'Chat'} · {agentModelLabel(row.model)}
                 </span>
                 <span className={styles.credits__muted}>{dateTime.format(new Date(row.createdAt))}</span>
                 <span>{usd.format(creditsToUsd(row.credits))}</span>

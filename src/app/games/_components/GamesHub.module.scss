@@ -1,0 +1,146 @@
+.hub {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  padding: 1.25rem;
+  background-color: var(--surface);
+  border-radius: var(--page-border-radius);
+
+  @media (max-width: 600px) {
+    padding: 1rem;
+    border-radius: 0;
+  }
+
+  // The app shell (ClientLayout) outlines whichever container Header marks data-page-shell; the
+  // games hub runs borderless. Doubled class to outrank the shell's two-part selector.
+  --page-shell-side-border: none;
+
+  &#{&}:global([data-page-shell]) {
+    border: none;
+  }
+}
+
+// --- Games ---
+
+.minis {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mini {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  height: 100%;
+  padding: 0.75rem;
+  color: var(--text);
+  text-decoration: none;
+  border: 1px solid var(--border);
+  border-radius: var(--global-border-radius);
+  transition: border-color 160ms ease;
+
+  &:hover {
+    border-color: var(--text-muted);
+  }
+
+  &__body {
+    display: grid;
+    flex: 1;
+    gap: 0.2rem;
+    min-width: 0;
+  }
+
+  &__name {
+    font-size: 1rem;
+  }
+
+  &__tagline {
+    color: var(--text-muted);
+    font-size: 0.82rem;
+    line-height: 1.4;
+  }
+
+  &__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.75rem;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+  }
+
+  &__top {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    color: var(--text);
+    font-weight: 700;
+  }
+
+  &__caret {
+    flex-shrink: 0;
+    color: var(--text-muted);
+  }
+}
+
+.cover {
+  display: grid;
+  flex-shrink: 0;
+  width: 4.5rem;
+  height: 4.5rem;
+  padding: 0.4rem;
+  background-color: var(--surface-muted);
+  border-radius: calc(var(--global-border-radius) - 0.15rem);
+
+  &--sum {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.25rem;
+  }
+
+  &--odd {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.2rem;
+  }
+
+  &--clash {
+    place-items: center;
+    padding: 0.15rem;
+    overflow: hidden;
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+  }
+
+  &__tile {
+    display: grid;
+    place-items: center;
+    font-size: 0.85rem;
+    font-weight: 800;
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 0.3rem;
+
+    &--on {
+      color: var(--surface);
+      background-color: var(--text);
+      border-color: var(--text);
+    }
+  }
+
+  &__shade {
+    background-color: var(--text-muted);
+    border-radius: 0.2rem;
+    opacity: 0.55;
+
+    &--odd {
+      opacity: 0.8;
+    }
+  }
+}

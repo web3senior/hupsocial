@@ -19,6 +19,11 @@ export async function register() {
     const { startAgentScheduler } = await import('@/lib/agentScheduler')
     startAgentScheduler()
   }
+  // Hup Clash fights (lib/clash/runner.js); CLASH_RUNNER=off turns them off
+  if (process.env.CLASH_RUNNER !== 'off') {
+    const { startClashRunner } = await import('@/lib/clash/runner')
+    startClashRunner()
+  }
   if (process.env.ACHIEVEMENTS_SCHEDULER !== 'off') {
     const { startAchievementScheduler } = await import('@/lib/achievementScheduler')
     startAchievementScheduler()

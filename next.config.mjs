@@ -132,6 +132,12 @@ const nextConfig = {
   },
   async redirects() {
     return [
+      // Hup Clash moved under the games hub
+      {
+        source: '/agents/clash/:path*',
+        destination: '/games/clash/:path*',
+        permanent: true,
+      },
       // Legacy misspelled route — the page moved to /bazaar
       {
         source: '/bazzar',

@@ -45,7 +45,7 @@ const isActivePath = (pathname, path) => {
 
 // The sections a phone can't reach without the sidebar, as tiles in the network menu. Names and icons
 // come from the sidebar's own schema so both lists stay in step; reorder or trim the ids here.
-const APP_IDS = ['radio', 'communities', 'stocks', 'predict', 'bazaar', 'launchpad', 'polls', 'articles']
+const APP_IDS = ['radio', 'games', 'communities', 'stocks', 'predict', 'bazaar', 'launchpad', 'polls', 'articles']
 const APPS = APP_IDS.map((id) => [...NAV_ITEMS_SCHEMA, ...MORE_NAV_ITEMS_SCHEMA].find((item) => item.id === id)).filter(Boolean)
 
 // Which footer menu is open after one popover toggles

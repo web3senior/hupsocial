@@ -32,6 +32,10 @@ const STATIC_ROUTES = [
   /* Above the other section indexes: it is the doorway to the pages here written to be found */
   { path: '/articles', priority: 0.9, changeFrequency: 'daily' },
   { path: '/apps', priority: 0.7, changeFrequency: 'daily' },
+  { path: '/games', priority: 0.7, changeFrequency: 'daily' },
+  { path: '/games/clash', priority: 0.6, changeFrequency: 'daily' },
+  { path: '/games/sum-rush', priority: 0.6, changeFrequency: 'daily' },
+  { path: '/games/odd-one', priority: 0.6, changeFrequency: 'daily' },
   { path: '/bazaar', priority: 0.7, changeFrequency: 'daily' },
   { path: '/launchpad', priority: 0.7, changeFrequency: 'hourly' },
   { path: '/communities', priority: 0.7, changeFrequency: 'daily' },

@@ -1,0 +1,261 @@
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
+  align-items: start;
+  gap: 1.25rem;
+  padding: 1.25rem;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--page-border-radius);
+
+  @media (max-width: 860px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  @media (max-width: 600px) {
+    padding: 1rem;
+    border: none;
+    border-radius: 0;
+  }
+}
+
+// --- Stage ---
+
+.stage {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 30rem;
+  padding: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--global-border-radius);
+
+  @media (max-width: 600px) {
+    min-height: 26rem;
+    padding: 1rem 0.75rem;
+  }
+
+  &__game {
+    width: 100%;
+    max-width: 30rem;
+  }
+}
+
+.card {
+  display: grid;
+  justify-items: center;
+  gap: 0.6rem;
+  max-width: 26rem;
+  text-align: center;
+
+  &__eyebrow {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: clamp(2rem, 6vw, 2.75rem);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.03em;
+  }
+
+  &__lead {
+    margin: 0;
+    color: var(--text-muted);
+    line-height: 1.5;
+  }
+
+  &__rules {
+    display: grid;
+    gap: 0.35rem;
+    margin: 0.25rem 0;
+    padding: 0.85rem 1rem;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    line-height: 1.45;
+    text-align: start;
+    background-color: var(--surface-muted);
+    border-radius: var(--global-border-radius);
+
+    p {
+      margin: 0;
+    }
+
+    strong {
+      color: var(--text);
+    }
+  }
+
+  &__best {
+    margin: 0;
+    font-size: 0.85rem;
+    font-weight: 700;
+  }
+
+  &__score {
+    margin: 0;
+    font-size: clamp(3.5rem, 14vw, 5rem);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    letter-spacing: -0.04em;
+  }
+
+  &__unit {
+    margin: -0.25rem 0 0.25rem;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+  }
+
+  &__note {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+  }
+
+  &__save,
+  &__play {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    min-height: 2.75rem;
+    padding: 0 1.4rem;
+    font: inherit;
+    font-weight: 700;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: scale 320ms cubic-bezier(0.2, 0, 0, 1);
+
+    &:active {
+      scale: 0.97;
+      transition-duration: 120ms;
+    }
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: progress;
+    }
+  }
+
+  &__save {
+    color: var(--text);
+    font-size: 0.85rem;
+    background: transparent;
+    border: 1px solid var(--border);
+
+    &:hover {
+      background-color: var(--surface-muted);
+    }
+  }
+
+  &__play {
+    margin-top: 0.5rem;
+    min-width: 10rem;
+    color: var(--surface);
+    background-color: var(--text);
+    border: none;
+  }
+}
+
+// --- Time bar ---
+
+.timebar {
+  height: 0.5rem;
+  overflow: hidden;
+  background-color: var(--surface-muted);
+  border-radius: 999px;
+
+  &__fill {
+    display: block;
+    height: 100%;
+    background-color: var(--text);
+    border-radius: inherit;
+    transform: scaleX(var(--fill, 1));
+    transform-origin: left center;
+  }
+
+  &--warn &__fill {
+    background-color: hsl(350 80% 55%);
+  }
+}
+
+// --- Leaderboard ---
+
+.board {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+  min-width: 0;
+
+  &__title {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 800;
+  }
+
+  &__count {
+    margin-left: auto;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  &__empty,
+  &__me {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+  }
+
+  &__list {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-width: 0;
+    padding: 0.4rem 0.5rem;
+    border-radius: var(--global-border-radius);
+
+    &--me {
+      background-color: var(--surface-muted);
+    }
+  }
+
+  &__rank {
+    width: 1.4rem;
+    flex-shrink: 0;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+
+  &__profile {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__score {
+    flex-shrink: 0;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+}

@@ -1,0 +1,392 @@
+.play {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  padding: 1.25rem;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--page-border-radius);
+
+  @media (max-width: 600px) {
+    padding: 0.75rem;
+    border: none;
+    border-radius: 0;
+  }
+}
+
+// --- Setup ---
+
+.setup {
+  display: grid;
+  gap: 1.25rem;
+
+  &__head {
+    display: grid;
+    justify-items: center;
+    gap: 0.4rem;
+    text-align: center;
+  }
+
+  &__eyebrow {
+    padding: 0.2rem 0.7rem;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    background-color: var(--surface-muted);
+    border-radius: 999px;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: clamp(1.8rem, 5vw, 2.6rem);
+    font-weight: 900;
+    line-height: 1.05;
+
+    span {
+      background: linear-gradient(90deg, hsl(275 80% 62%), hsl(330 85% 60%));
+      background-clip: text;
+      color: transparent;
+    }
+  }
+
+  &__lead {
+    max-width: 38rem;
+    margin: 0;
+    color: var(--text-muted);
+  }
+
+  &__matchup {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    width: 100%;
+    margin-top: 0.6rem;
+    padding: 0.75rem;
+    color: #fff;
+    background: linear-gradient(115deg, #173642, #161527 48%, #38203e);
+    border-radius: var(--global-border-radius);
+
+    figure {
+      display: grid;
+      justify-items: center;
+      margin: 0;
+      font-weight: 750;
+    }
+
+    canvas {
+      width: min(100%, 13rem);
+      height: auto;
+    }
+
+    > span {
+      color: #f6c964;
+      font: italic 900 clamp(1.4rem, 4vw, 3rem) / 1 system-ui;
+    }
+  }
+
+  &__row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+    gap: 1.25rem;
+  }
+}
+
+.picker {
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+
+  &__legend {
+    margin-bottom: 0.6rem;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    gap: 0.6rem;
+  }
+}
+
+.option {
+  position: relative;
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.8rem 0.9rem;
+  cursor: pointer;
+  background-color: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--global-border-radius);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+
+  strong {
+    font-size: 0.95rem;
+  }
+
+  span {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    line-height: 1.35;
+  }
+
+  &:hover {
+    border-color: var(--text-muted);
+  }
+
+  &:has(:focus-visible) {
+    outline: 2px solid var(--app-accent);
+    outline-offset: 2px;
+  }
+
+  &--on {
+    border-color: var(--app-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-accent) 22%, transparent);
+  }
+
+  &__input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.swatch {
+  position: relative;
+  width: 2.1rem;
+  height: 2.1rem;
+  cursor: pointer;
+  background-color: var(--swatch);
+  border: 3px solid var(--surface);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--border);
+
+  &:has(:focus-visible) {
+    outline: 2px solid var(--app-accent);
+    outline-offset: 2px;
+  }
+
+  &--on {
+    box-shadow: 0 0 0 2px var(--text);
+  }
+
+  &__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.chip {
+  position: relative;
+  padding: 0.45rem 0.85rem;
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 600;
+  background-color: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+
+  &:has(:focus-visible) {
+    outline: 2px solid var(--app-accent);
+    outline-offset: 2px;
+  }
+
+  &--on {
+    color: #fff;
+    background-color: var(--app-accent);
+    border-color: transparent;
+  }
+}
+
+.fight {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: center;
+  gap: 0.5rem;
+  min-width: 12rem;
+  padding: 0.85rem 1.6rem;
+  color: #fff;
+  font-size: 1.05rem;
+  font-weight: 800;
+  cursor: pointer;
+  background: linear-gradient(90deg, hsl(275 75% 55%), hsl(330 80% 56%));
+  border: none;
+  border-radius: 999px;
+  box-shadow: 0 10px 26px hsl(300 70% 50% / 35%);
+  transition: transform 0.12s ease;
+
+  &:hover {
+    transform: translateY(-1px);
+  }
+
+  &:disabled {
+    opacity: 0.65;
+    cursor: default;
+  }
+
+  &:active {
+    transform: scale(0.97);
+  }
+}
+
+.ghost {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.75rem 1.2rem;
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  background: rgb(255 255 255 / 12%);
+  border: 1px solid rgb(255 255 255 / 25%);
+  border-radius: 999px;
+
+  &:hover {
+    background: rgb(255 255 255 / 20%);
+  }
+}
+
+// --- Arena ---
+
+.arena {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  min-width: 0;
+
+  // The arena takes focus by script (tabIndex -1) so the fight keys reach it. Chrome then counts the
+  // next key press as keyboard focus and draws the ring around the whole game; it is a play
+  // surface, not a control, so it never shows one. Its buttons keep their own focus rings.
+  &:focus,
+  &:focus-visible {
+    outline: none;
+  }
+
+  &__toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+
+    span {
+      color: var(--text-muted);
+      font-size: 0.85rem;
+    }
+
+    button {
+      order: -1;
+      padding: 0.5rem 1rem;
+      color: var(--text);
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 2rem;
+      cursor: pointer;
+    }
+  }
+
+  &__stage {
+    position: relative;
+  }
+}
+
+.sound {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  display: grid;
+  place-items: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  color: #fff;
+  cursor: pointer;
+  background: rgb(0 0 0 / 45%);
+  border: 1px solid rgb(255 255 255 / 25%);
+  border-radius: 50%;
+}
+
+.result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 1rem;
+  color: #fff;
+  text-align: center;
+  background: rgb(8 4 18 / 72%);
+  border-radius: var(--page-border-radius, 16px);
+  backdrop-filter: blur(4px);
+
+  &__icon {
+    color: #ffc940;
+
+    &--lost {
+      color: #8b95a3;
+    }
+  }
+
+  &__title {
+    font-size: clamp(1.6rem, 5vw, 2.6rem);
+    font-weight: 900;
+  }
+
+  &__stats {
+    display: flex;
+    gap: clamp(1rem, 4vw, 3rem);
+    margin: 0.6rem 0;
+
+    dt {
+      color: #c4bfd2;
+      font-size: 0.8rem;
+    }
+
+    dd {
+      margin: 0;
+      font-size: 1.4rem;
+      font-weight: 800;
+    }
+  }
+
+  &__score {
+    font-size: 1.2rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.85;
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.6rem;
+    margin-top: 0.6rem;
+  }
+}
+
