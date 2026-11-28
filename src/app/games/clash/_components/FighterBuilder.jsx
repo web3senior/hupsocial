@@ -8,7 +8,7 @@ import { useConnection } from 'wagmi'
 import { BoxingGloveIcon, FloppyDiskIcon, GameControllerIcon, MagicWandIcon, RobotIcon } from '@phosphor-icons/react'
 import PageTitle from '@/components/PageTitle'
 import EmptyState from '@/components/ui/EmptyState'
-import { AgentContentSpinner, AgentSpinner } from '@/components/Loading'
+import { ContentSpinner, AgentSpinner } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
 import { useChatToken } from '@/hooks/useChatToken'
 import { fetchAgents } from '@/lib/agentWallet'
@@ -293,7 +293,7 @@ export default function FighterBuilder({ address }) {
         {error.message}
       </EmptyState>
     )
-  if (!fighter || (token && !agents)) return shell(<AgentContentSpinner />)
+  if (!fighter || (token && !agents)) return shell(<ContentSpinner />)
   if (!wallet || !token || !owns) {
     return shell(
       <EmptyState

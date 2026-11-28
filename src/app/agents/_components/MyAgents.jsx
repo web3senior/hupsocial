@@ -8,7 +8,7 @@ import { BookOpenTextIcon, CameraIcon, CaretDownIcon, CaretRightIcon, ChatCircle
 import EmptyState from '@/components/ui/EmptyState'
 import ToggleSwitch from '@/components/ui/ToggleSwitch'
 import SegmentedControl from '@/components/ui/SegmentedControl'
-import { AgentContentSpinner } from '@/components/Loading'
+import { AgentContentSpinner, ContentSpinner } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
 import BotAvatar from '@/components/BotAvatar'
 import AgentLookDialog from '@/components/agents/AgentLookDialog'
@@ -129,7 +129,7 @@ export default function MyAgents() {
 
       {loadError && <p className={styles.agents__error}>{loadError}</p>}
 
-      {!agents && !loadError && <AgentContentSpinner />}
+      {!agents && !loadError && <ContentSpinner />}
 
       {agents?.length === 0 && !isCreating && (
         <EmptyState icon={RobotIcon}>No agents yet. Create one and it gets its own wallet and profile.</EmptyState>

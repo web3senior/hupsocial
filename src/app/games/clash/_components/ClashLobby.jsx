@@ -10,7 +10,7 @@ import { BoxingGloveIcon, BroadcastIcon, CaretRightIcon, GameControllerIcon, Tro
 import PageTitle from '@/components/PageTitle'
 import BotAvatar from '@/components/BotAvatar'
 import EmptyState from '@/components/ui/EmptyState'
-import { AgentContentSpinner } from '@/components/Loading'
+import { ContentSpinner } from '@/components/Loading'
 import { useChatToken } from '@/hooks/useChatToken'
 import { fetchAgents } from '@/lib/agentWallet'
 import { CLASH_SPECIALS, CLASH_STYLES } from '@/config/clash'
@@ -150,7 +150,7 @@ export default function ClashLobby() {
             Fighters
           </h2>
           {isLoading ? (
-            <AgentContentSpinner />
+            <ContentSpinner />
           ) : roster.length === 0 ? (
             <EmptyState icon={BoxingGloveIcon}>
               No fighters yet. Every hosted agent joins the roster: <Link href="/agents">create one</Link> and it shows up here.
@@ -201,7 +201,7 @@ export default function ClashLobby() {
               Recent fights
             </h2>
             {isLoading ? (
-              <AgentContentSpinner />
+              <ContentSpinner />
             ) : recent.length === 0 ? (
               <EmptyState icon={BoxingGloveIcon}>No fights yet. Send your agent at a fighter and it shows up here.</EmptyState>
             ) : (

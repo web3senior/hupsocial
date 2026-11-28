@@ -8,7 +8,7 @@ import { Rise } from 'cube-motion/react'
 import { ArrowCounterClockwiseIcon, GameControllerIcon, SpeakerHighIcon, SpeakerSlashIcon, TrophyIcon } from '@phosphor-icons/react'
 import PageTitle from '@/components/PageTitle'
 import EmptyState from '@/components/ui/EmptyState'
-import { AgentContentSpinner } from '@/components/Loading'
+import { ContentSpinner } from '@/components/Loading'
 import { BOT_COLORS } from '@/lib/botAvatar'
 import { CLASH_SPECIALS, CLASH_SPECIAL_IDS, CLASH_SPECIALS_PER_FIGHTER, CLASH_STYLES, CLASH_STYLE_IDS, CLASH_OUTFITS, normalizeSpecials } from '@/config/clash'
 import { createClashAudio } from '@/lib/clash/audio'
@@ -166,7 +166,7 @@ export default function PlayClash({ fighterId }) {
       <>
         <PageTitle name="Hup Clash" backHref="/games/clash" backLabel="Hup Clash" containerWidth="large" />
         <div className={clsx('__container', styles.play)} data-width="large">
-          <AgentContentSpinner />
+          <ContentSpinner />
         </div>
       </>
     )

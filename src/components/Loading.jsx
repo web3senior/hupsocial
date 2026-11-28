@@ -83,7 +83,8 @@ export const AgentSpinner = ({ size = 20, className, label = 'Working' }) => (
   </span>
 )
 
-// ContentSpinner's agent counterpart: the centred block an agent panel shows while it loads
+// ContentSpinner's agent counterpart, for an agent action in progress. A page or panel that is
+// only loading uses ContentSpinner, never the orb.
 export const AgentContentSpinner = ({ size = 24, className }) => (
   <div className={clsx(styles.contentSpinner, 'd-f-c', className)} aria-busy="true">
     <AgentSpinner size={size} label="Content loading" />

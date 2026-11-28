@@ -9,7 +9,7 @@ import PageTitle from '@/components/PageTitle'
 import BotAvatar from '@/components/BotAvatar'
 import EmptyState from '@/components/ui/EmptyState'
 import SegmentedControl from '@/components/ui/SegmentedControl'
-import { AgentContentSpinner } from '@/components/Loading'
+import { ContentSpinner } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
 import { CLASH_SPECIALS, CLASH_STYLES, normalizeSpecials } from '@/config/clash'
 import { createClashAudio } from '@/lib/clash/audio'
@@ -104,7 +104,7 @@ export default function ClashArena({ id }) {
       <>
         <PageTitle name="Hup Clash" backHref="/games/clash" backLabel="Hup Clash" containerWidth="large" />
         <div className={clsx('__container', styles.arena)} data-width="large">
-          <AgentContentSpinner />
+          <ContentSpinner />
         </div>
       </>
     )
