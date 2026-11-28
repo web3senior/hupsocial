@@ -37,7 +37,11 @@ import {
   SparkleIcon,
   TagIcon,
   TrashSimpleIcon,
+  UserMinusIcon,
+  UserPlusIcon,
 } from '@phosphor-icons/react'
+import { useFollowState } from '@/hooks/useFollowState'
+import { isEvmAddress } from '@/lib/address'
 import { CONTRACTS, config } from '@/config/wagmi'
 import { isSessionActive } from '@/lib/burnerSession'
 import { gaslessCooldown, isGaslessEnabled, relayHupAction } from '@/lib/relayGasless'
@@ -716,6 +720,30 @@ const PostDocumentActions = ({ item, close }) => {
   )
 }
 
+/**
+ * Follow / Unfollow for the post's author, as a post menu row. Mounted only once the menu has
+ * been opened: every post in a feed carries a menu, and each mount reads the follow relation.
+ * @param {{ author: string, close: () => void }} props
+ */
+const FollowMenuItem = ({ author, close }) => {
+  const { isSelf, isFollowing, isLoading, isBusy, toggle } = useFollowState(author)
+  if (isSelf) return null
+
+  return (
+    <MenuItem
+      icon={isFollowing ? <UserMinusIcon size={20} /> : <UserPlusIcon size={20} />}
+      label={isBusy ? 'Saving…' : isFollowing ? 'Unfollow' : 'Follow'}
+      description={isFollowing ? 'Stop following this creator' : 'Follow this creator'}
+      disabled={isLoading || isBusy}
+      onClick={(event) => {
+        event.stopPropagation()
+        close()
+        toggle()
+      }}
+    />
+  )
+}
+
 const Nav = ({ item, setShowEditModal, setShowReportModal, tipPost, onTip, onRemovedChange, canBookmark }) => {
   const { address: blockViewer, isBlocked, toggleBlock, isSaving: isSavingBlock, isLoading: isLoadingBlocks, error: blockError } = useBlockedUsers()
   const postIsArticle = (() => {
@@ -740,6 +768,8 @@ const Nav = ({ item, setShowEditModal, setShowReportModal, tipPost, onTip, onRem
   const { signTypedDataAsync } = useSignTypedData()
   const menuSheetRef = useRef(null)
   const closeMenu = () => menuSheetRef.current?.close()
+  // Flips on the first open and stays: the follow row reads nothing until someone opens the menu
+  const [hasOpenedMenu, setHasOpenedMenu] = useState(false)
   const sellPopoverRef = useRef(null)
   const deleteDialogRef = useRef(null)
   // One loading toast follows the delete from confirm to receipt, then morphs into the outcome
@@ -906,6 +936,7 @@ const Nav = ({ item, setShowEditModal, setShowReportModal, tipPost, onTip, onRem
           type="button"
           onClick={(event) => {
             event.stopPropagation()
+            setHasOpenedMenu(true)
             menuSheetRef.current?.open()
           }}
           onMouseEnter={() => router.prefetch(`/networks/${item.network_id}/${item.id}`)}
@@ -1017,6 +1048,9 @@ const Nav = ({ item, setShowEditModal, setShowReportModal, tipPost, onTip, onRem
                       onTip(tipPost)
                     }}
                   />
+                )}
+                {hasOpenedMenu && !isOwner && isEvmAddress(item.wallet_address) && (
+                  <FollowMenuItem author={item.wallet_address} close={closeMenu} />
                 )}
                 <PostDocumentActions item={item} close={closeMenu} />
                 {/* Sealed community content would embed as nothing but the lock placeholder */}
