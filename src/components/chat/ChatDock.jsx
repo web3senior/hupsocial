@@ -82,7 +82,7 @@ import VoiceRecorder from '@/components/voice/VoiceRecorder'
 import ImageViewer from './ImageViewer'
 import { useChatAttachments } from './useChatAttachments'
 import DmPanel from './DmPanel'
-import { getOpenDmKey } from '@/lib/dm/dmIdentity'
+import { getOpenDmKey, restoreDmKey } from '@/lib/dm/dmIdentity'
 import { useEmbedBridge } from './useEmbedBridge'
 import styles from './ChatDock.module.scss'
 
@@ -332,6 +332,18 @@ export default function ChatDock({ embedded = false }) {
   // Whether this tab already holds the wallet's messages key: the Messages tab reports it once
   // mounted, sessionStorage answers before that. Locked, no private message can be counted
   const dmKeyState = useChatDockStore((state) => state.dmKeyState)
+  const setDmKeyState = useChatDockStore((state) => state.setDmKeyState)
+  // A new tab reopens messages from this device's copy of an earlier unlock, so badges count at once
+  useEffect(() => {
+    if (!me || getOpenDmKey(me)) return undefined
+    let cancelled = false
+    restoreDmKey(me).then((key) => {
+      if (!cancelled && key) setDmKeyState({ wallet: me, open: true })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [me, setDmKeyState])
   const isDmOpen = Boolean(me) && !hidden && (dmKeyState?.wallet === me ? dmKeyState.open : Boolean(getOpenDmKey(me)))
   const isDmLocked = Boolean(me) && !hidden && !isDmOpen
   // Private messages mount on first visit, or at once when their key is already open, so new ones

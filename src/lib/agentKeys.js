@@ -8,71 +8,17 @@
  * (another device, cleared site data) loses nothing but the LYX left on it: the agent is restored
  * by making a new key and swapping it in on the profile (agentWallet restoreControllerAgent).
  *
- * At rest it is encrypted with an AES-GCM key this browser made for itself and holds in IndexedDB
- * as a non-extractable CryptoKey: no script can read its bytes, only ask the browser to use it. So
- * the ciphertext in localStorage is worthless anywhere else — a storage dump, a synced or copied
- * profile — though code running on this origin can still use the key, as it could any key here.
+ * At rest it is sealed to this browser (lib/deviceSeal.js), so the ciphertext in localStorage is
+ * worthless anywhere else.
  *
  * Stored per owner and key address, so two profiles on one browser never share a key.
  */
 
 import { ethers } from 'ethers'
+import { sealToDevice as seal, unsealFromDevice as unseal } from './deviceSeal'
 
 const prefix = process.env.NEXT_PUBLIC_LOCALSTORAGE_PREFIX || ''
 const storageKey = (owner, key) => `${prefix}agent_controller_key_${String(owner).toLowerCase()}_${String(key).toLowerCase()}`
-
-// --- Device key ---
-
-const DB_NAME = `${prefix}hup-agent-keys`
-const STORE = 'keys'
-const DEVICE_KEY_ID = 'device'
-
-const request = (req) =>
-  new Promise((resolve, reject) => {
-    req.onsuccess = () => resolve(req.result)
-    req.onerror = () => reject(req.error)
-  })
-
-const openDb = () => {
-  const open = indexedDB.open(DB_NAME, 1)
-  open.onupgradeneeded = () => open.result.createObjectStore(STORE)
-  return request(open)
-}
-
-let deviceKeyPromise = null
-
-/** This browser's own AES-GCM key, made on first use. Non-extractable, so it never leaves IndexedDB. */
-const deviceKey = () => {
-  deviceKeyPromise ??= (async () => {
-    const db = await openDb()
-    const existing = await request(db.transaction(STORE).objectStore(STORE).get(DEVICE_KEY_ID))
-    if (existing) return existing
-    const created = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'])
-    await request(db.transaction(STORE, 'readwrite').objectStore(STORE).put(created, DEVICE_KEY_ID))
-    return created
-  })().catch((error) => {
-    deviceKeyPromise = null
-    throw error
-  })
-  return deviceKeyPromise
-}
-
-// --- Sealing ---
-
-const toBase64 = (bytes) => btoa(String.fromCharCode(...bytes))
-const fromBase64 = (text) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0))
-
-const seal = async (privateKey) => {
-  const iv = crypto.getRandomValues(new Uint8Array(12))
-  const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await deviceKey(), ethers.getBytes(privateKey)))
-  return JSON.stringify({ v: 1, iv: toBase64(iv), data: toBase64(data) })
-}
-
-const unseal = async (stored) => {
-  const { iv, data } = JSON.parse(stored)
-  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromBase64(iv) }, await deviceKey(), fromBase64(data))
-  return ethers.hexlify(new Uint8Array(plain))
-}
 
 // --- Keys ---
 

@@ -30,7 +30,7 @@ import {
 } from '@/lib/dm/dmApi'
 import { EMPTY_BOOK, MAX_PINNED, loadBook, roomsFor, updateBook, withContact, withPinned, withoutContact } from '@/lib/dm/dmBook'
 import { dropReplays, openRequest, sealBytes, sealPayload, sealRequest } from '@/lib/dm/dmEnvelope'
-import { confirmPublished, getOpenDmKey, lookupDmKey, lookupDmKeys, unlockDmKey } from '@/lib/dm/dmIdentity'
+import { confirmPublished, getOpenDmKey, lookupDmKey, lookupDmKeys, restoreDmKey, unlockDmKey } from '@/lib/dm/dmIdentity'
 import { buildPayload, buildReactionPayload, foldReactions, lineSummary, openDmMedia, openRow, openRows, rememberDmMedia, saveDmFile, toLine, toReactionLine } from '@/lib/dm/dmLines'
 import { DM_ATTACHMENT_MAX_BYTES } from '@/lib/dm/dmSignature'
 import { useChatDockStore } from '@/stores/useChatDockStore'
@@ -86,6 +86,17 @@ export default function DmPanel({ active, me, parts, onConnect }) {
   // --- The messages key ---
 
   const [dmKey, setDmKey] = useState(() => getOpenDmKey(me))
+  // A new tab reopens messages from this device's copy of an earlier unlock, without the passphrase
+  useEffect(() => {
+    if (!me || dmKey) return undefined
+    let cancelled = false
+    restoreDmKey(me).then((key) => {
+      if (!cancelled && key) setDmKey(key)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [me, dmKey])
   // A key kept from an earlier unlock is used only while the directory still holds it; otherwise
   // the gate comes back, and opening messages publishes it again with one signature
   useEffect(() => {

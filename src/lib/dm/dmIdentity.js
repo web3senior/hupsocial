@@ -6,12 +6,17 @@
  * It is kept for the tab the way the in-app wallet's key is (lib/burnerStorage.js): one slot per
  * wallet in sessionStorage, so a vault unlocked once keeps messages open after the master has
  * lapsed, and a wallet switch in the same tab cannot read the previous wallet's conversations.
+ *
+ * A copy is also kept on the device for REMEMBER_MS, sealed to this browser (lib/deviceSeal.js),
+ * so a new tab reopens messages without the passphrase. It lapses on its own, goes when messages
+ * are locked, and goes when the directory no longer holds the key.
  */
 
 import { ethers } from 'ethers'
 import { getPublicClient } from 'wagmi/actions'
 import { config } from '@/config/wagmi'
 import { sameAddress } from '@/lib/address'
+import { sealToDevice, unsealFromDevice } from '@/lib/deviceSeal'
 import { KEY_LABELS } from '@/lib/keyDerivationV2.mjs'
 import { deriveKeyFromMasterV2, ensureMasterV2, getCachedMasterV2 } from '@/lib/keyVaultV2'
 import { fetchDmKey, fetchDmKeys, publishDmKey } from '@/lib/dm/dmApi'
@@ -20,6 +25,11 @@ import { cleanPublicKey, isSamePublicKey, keyBindingMessage, publicKeyOf, signPo
 const prefix = process.env.NEXT_PUBLIC_LOCALSTORAGE_PREFIX || ''
 const SLOT = `${prefix}dm_key_`
 const slotFor = (address) => `${SLOT}${String(address).toLowerCase()}`
+const DEVICE_SLOT = `${prefix}dm_key_device_`
+const deviceSlotFor = (address) => `${DEVICE_SLOT}${String(address).toLowerCase()}`
+
+// How long a new tab may reopen messages without the passphrase, counted from the unlock
+const REMEMBER_MS = 7 * 24 * 60 * 60 * 1000
 
 // Where Universal Profiles live, and so where a smart account's signature is asked about last
 const LUKSO_CHAIN_ID = 42
@@ -44,10 +54,69 @@ const readSlot = (address) => {
  */
 export const getOpenDmKey = (address) => (address && typeof window !== 'undefined' ? readSlot(address) : null)
 
-/** Locks messages in this tab, for every wallet. */
+// --- Device copy ---
+
+const forgetDeviceDmKey = (address) => {
+  try {
+    localStorage.removeItem(deviceSlotFor(address))
+  } catch {
+    // Nothing kept to forget
+  }
+}
+
+const rememberDmKey = async (address, key) => {
+  try {
+    const sealed = await sealToDevice(key)
+    localStorage.setItem(deviceSlotFor(address), JSON.stringify({ sealed, expiresAt: Date.now() + REMEMBER_MS }))
+  } catch {
+    // No IndexedDB or storage (private mode): messages still open, for this tab only
+  }
+}
+
+const restoring = new Map()
+
+/**
+ * Reopens messages in a new tab from the device copy. Never opens a prompt.
+ * @returns {Promise<string|null>} The key, now kept for this tab too, or null when there is none.
+ */
+export const restoreDmKey = (address) => {
+  if (!address || typeof window === 'undefined') return Promise.resolve(null)
+  const wallet = String(address).toLowerCase()
+  const kept = readSlot(wallet)
+  if (kept) return Promise.resolve(kept)
+  if (!restoring.has(wallet)) {
+    const pending = (async () => {
+      try {
+        const stored = JSON.parse(localStorage.getItem(deviceSlotFor(wallet)) || 'null')
+        if (!stored?.sealed) return null
+        if (!(stored.expiresAt > Date.now())) {
+          forgetDeviceDmKey(wallet)
+          return null
+        }
+        const key = await unsealFromDevice(stored.sealed)
+        sessionStorage.setItem(slotFor(wallet), key)
+        return key
+      } catch {
+        // Sealed by a device key that is gone, or storage blocked: the gate asks as before
+        return null
+      } finally {
+        restoring.delete(wallet)
+      }
+    })()
+    restoring.set(wallet, pending)
+  }
+  return restoring.get(wallet)
+}
+
+/** Locks messages in this tab and on this device, for every wallet. */
 export const clearDmKeys = () => {
   try {
     for (const key of Object.keys(sessionStorage)) if (key.startsWith(SLOT)) sessionStorage.removeItem(key)
+  } catch {
+    // Nothing kept to clear
+  }
+  try {
+    for (const key of Object.keys(localStorage)) if (key.startsWith(DEVICE_SLOT)) localStorage.removeItem(key)
   } catch {
     // Nothing kept to clear
   }
@@ -134,6 +203,7 @@ export async function confirmPublished(address, key) {
   } catch {
     // Nothing kept to drop
   }
+  forgetDeviceDmKey(wallet)
   return false
 }
 
@@ -165,5 +235,6 @@ export async function unlockDmKey({ address, signMessageAsync, chainId }) {
   } catch {
     throw codedError('This browser is blocking storage, so messages cannot stay open', 'STORAGE_BLOCKED')
   }
+  await rememberDmKey(wallet, key)
   return key
 }
