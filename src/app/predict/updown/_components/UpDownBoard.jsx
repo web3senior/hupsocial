@@ -13,6 +13,7 @@ import { CONTRACTS, config } from '@/config/wagmi'
 import { coinInfo } from '@/config/updownCoins'
 import updownAbi from '@/abis/HupUpDown.json'
 import SegmentedControl from '@/components/ui/SegmentedControl'
+import Share from '@/components/ui/Share'
 import EmptyState from '@/components/ui/EmptyState'
 import { Spinner } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
@@ -477,6 +478,17 @@ export default function UpDownBoard({ initialMarketId = null, initialSide = null
           <button type="button" className={styles.updown__rulesLink} onClick={() => document.getElementById('updown-rules')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
             How it works
           </button>
+          <Share
+            url={`/predict/updown/${market.id}`}
+            title={`${coin.name} Up or Down ${lengthLabel(duration)}`}
+            copyLabel="Copy market link"
+            copiedToast="Market link copied"
+            trigger={
+              <button type="button" className={styles.updown__rulesLink}>
+                Share
+              </button>
+            }
+          />
         </div>
       </header>
 

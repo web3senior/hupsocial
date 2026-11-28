@@ -3,9 +3,20 @@ import PageTitle from '@/components/PageTitle'
 import UpDownBoard from '../_components/UpDownBoard'
 import styles from '../page.module.scss'
 
-export const metadata = {
-  title: 'Up or Down',
-  description: 'Call the next round, staked in LYX on LUKSO.',
+const description = 'Call the next round, staked in LYX on LUKSO.'
+
+/* The root layout pins canonical to '/', which X follows — each market states its own URL so a
+   shared link resolves to the market rather than the home page */
+export async function generateMetadata({ params }) {
+  const { marketId } = await params
+  const url = `/predict/updown/${marketId}`
+
+  return {
+    title: 'Up or Down',
+    description,
+    alternates: { canonical: url },
+    openGraph: { type: 'website', url, siteName: process.env.NEXT_PUBLIC_NAME, locale: 'en_US', title: 'Up or Down', description },
+  }
 }
 
 /** /predict/updown/<marketId>[?side=up|down]: one market's live round, trade card and history. */

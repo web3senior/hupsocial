@@ -18,7 +18,7 @@ import styles from './ShareDialog.module.scss'
  * `url`/`title` plus a custom `trigger` — the target menu stays identical.
  * @param {Object} props
  * @param {Object} [props.item] Core content model with network metadata (post sharing).
- * @param {string} [props.url] Absolute URL to share instead of the post permalink.
+ * @param {string} [props.url] URL or app path ("/predict/…") to share instead of the post permalink.
  * @param {string} [props.title] Share title instead of the post text.
  * @param {import('react').ReactNode} [props.trigger] Custom share trigger element.
  * @param {import('react').RefObject<HTMLElement>} [props.captureRef] The post's own element, so
@@ -59,7 +59,9 @@ export const Share = ({
   // React never patches an attribute that merely mismatched at hydration.
   const mounted = useClientMounted()
   const origin = mounted ? window.location.origin : ''
-  const shareUrl = url ?? `${origin}/networks/${item.network_id}/${item.id}`
+  // A path ("/predict/…") is joined to the origin here, so server-rendered callers never have to
+  // reach for window themselves
+  const shareUrl = url ? (url.startsWith('/') ? `${origin}${url}` : url) : `${origin}/networks/${item.network_id}/${item.id}`
   // Encrypted posts carry an envelope object as content — share the lock placeholder, never
   // the object (or its ciphertext)
   const rawTitle =

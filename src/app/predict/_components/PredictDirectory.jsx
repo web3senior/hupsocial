@@ -9,11 +9,12 @@ import clsx from 'clsx'
 import { useConnection } from 'wagmi'
 import { CONTRACTS, appChains } from '@/config/contracts'
 import Profile from '@/components/Profile'
+import Share from '@/components/ui/Share'
 import HowPredictWorks from './HowPredictWorks'
 import useStakeToken, { formatStake } from '@/hooks/useStakeToken'
 import { marketStatus, parseJsonArray, toRelative } from '@/lib/predict'
 import { resolveStorageImageUrl } from '@/lib/storageHelper'
-import { ChartLineUpIcon, MagnifyingGlassIcon, ScalesIcon, StarIcon, UsersIcon } from '@phosphor-icons/react'
+import { ChartLineUpIcon, MagnifyingGlassIcon, ScalesIcon, ShareNetworkIcon, StarIcon, UsersIcon } from '@phosphor-icons/react'
 import styles from './PredictDirectory.module.scss'
 
 const PAGE_SIZE = 25
@@ -175,6 +176,18 @@ export default function PredictDirectory({ ref }) {
             </div>
           </div>
         </Link>
+        {/* Outside the link (a button can't nest in an anchor); same menu the market page and posts open */}
+        <Share
+          url={marketHref}
+          title={market.title || 'Prediction market'}
+          copyLabel="Copy market link"
+          copiedToast="Market link copied"
+          trigger={
+            <button type="button" className={styles.directory__share} aria-label={`Share ${market.title || 'market'}`}>
+              <ShareNetworkIcon size={15} />
+            </button>
+          }
+        />
         {judges.length > 0 && (
           <div className={styles.directory__judges} role="group" aria-label="Market judges">
             {judges.slice(0, 3).map((judge) => (

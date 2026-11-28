@@ -524,7 +524,7 @@ export default function MarketDetail({ networkId, marketId }) {
 
           {/* Same target menu a post's share action offers (copy link, X, Telegram, ...) */}
           <Share
-            url={`${window.location.origin}/predict/${chainId}/${marketId}`}
+            url={`/predict/${chainId}/${marketId}`}
             title={market.title || 'Prediction market'}
             creator={market.wallet_address}
             copyLabel="Copy market link"
