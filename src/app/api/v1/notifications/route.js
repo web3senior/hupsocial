@@ -34,6 +34,8 @@ const MENTION_TYPES = [
   'post_mentioned',
   'post_mention_received_comment',
 ]
+// Likes on your posts and on posts you reposted; your own likes are self rows and stay out
+const LIKE_TYPES = ['post_received_like', 'content_liked', 'repost_received_like']
 const MONEY_TYPES = [
   'post_received_tip',
   'post_sent_tip',
@@ -69,6 +71,7 @@ const FILTER_CLAUSES = {
   you: SELF_ROW,
   mentions: `action_type IN (${MENTION_TYPES.map(() => '?').join(', ')})`,
   money: `action_type IN (${MONEY_TYPES.map(() => '?').join(', ')})`,
+  likes: `action_type IN (${LIKE_TYPES.map(() => '?').join(', ')}) AND ${OTHERS_ROW}`,
 }
 
 const FILTER_PARAMS = {
@@ -76,6 +79,7 @@ const FILTER_PARAMS = {
   you: [],
   mentions: MENTION_TYPES,
   money: MONEY_TYPES,
+  likes: LIKE_TYPES,
 }
 
 export async function GET(request) {
@@ -147,11 +151,12 @@ export async function GET(request) {
           SUM(CASE WHEN ${FILTER_CLAUSES.inbox} THEN 1 ELSE 0 END) AS inbox,
           SUM(CASE WHEN ${FILTER_CLAUSES.mentions} THEN 1 ELSE 0 END) AS mentions,
           SUM(CASE WHEN ${FILTER_CLAUSES.money} THEN 1 ELSE 0 END) AS money,
-          SUM(CASE WHEN ${FILTER_CLAUSES.you} THEN 1 ELSE 0 END) AS you
+          SUM(CASE WHEN ${FILTER_CLAUSES.you} THEN 1 ELSE 0 END) AS you,
+          SUM(CASE WHEN ${FILTER_CLAUSES.likes} THEN 1 ELSE 0 END) AS likes
         FROM notifications
         WHERE recipient_wallet_address = ? AND is_read = 0
       `,
-      [...FILTER_PARAMS.mentions, ...FILTER_PARAMS.money, walletAddress],
+      [...FILTER_PARAMS.mentions, ...FILTER_PARAMS.money, ...FILTER_PARAMS.likes, walletAddress],
     )
 
     const unreadByFilter = {
@@ -159,6 +164,7 @@ export async function GET(request) {
       mentions: Number(unreadRows[0]?.mentions || 0),
       money: Number(unreadRows[0]?.money || 0),
       you: Number(unreadRows[0]?.you || 0),
+      likes: Number(unreadRows[0]?.likes || 0),
     }
 
     const hasMore = rows.length > limit

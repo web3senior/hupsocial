@@ -28,6 +28,7 @@ export const FILTERS = [
   { id: 'inbox', label: 'All', empty: 'Nothing from anyone yet.' },
   { id: 'priority', label: 'Priority', empty: 'You are all caught up. No unread notifications.' },
   { id: 'mentions', label: 'Mentions', empty: 'No replies, quotes or mentions yet.' },
+  { id: 'likes', label: 'Likes', empty: 'No likes yet.' },
 ]
 
 const DEFAULT_META = { icon: BellIcon, tone: 'neutral', group: 'none' }
@@ -38,9 +39,12 @@ const DEFAULT_META = { icon: BellIcon, tone: 'neutral', group: 'none' }
 //   verb       — completes "<Actor> and 2 others <verb>"; without one the stored title is used.
 //   previewFrom— 'entity' previews the post the notification points at, 'child' previews the reply
 //                or quote that caused it.
+//   bubble     — the preview is someone else's words (a reply, a quote, a mention), so it sits in a
+//                speech bubble with Reply and Like under it; without it the preview is the row's
+//                bold subject line (your own post that was liked, the market that was bet on).
 export const ACTION_META = {
   achievement_earned: { icon: TrophyIcon, tone: 'neutral', weight: 'fill', group: 'none' },
-  launchpad_creator_update: { icon: PencilSimpleIcon, tone: 'reply', group: 'none' },
+  launchpad_creator_update: { icon: PencilSimpleIcon, tone: 'reply', group: 'none', bubble: true },
   launchpad_milestone: { icon: ChartLineUpIcon, tone: 'neutral', group: 'none' },
   post_received_like: { icon: HeartIcon, tone: 'like', weight: 'fill', group: 'entity', verb: 'liked your post', previewFrom: 'entity' },
   content_liked: { icon: HeartIcon, tone: 'like', weight: 'fill', group: 'entity', verb: 'liked your post', previewFrom: 'entity' },
@@ -48,11 +52,11 @@ export const ACTION_META = {
   // by that post — entity grouping still collapses a burst into one line.
   repost_received_like: { icon: HeartIcon, tone: 'like', weight: 'fill', group: 'entity', verb: 'liked a post you reposted', previewFrom: 'entity' },
   post_received_repost: { icon: RepeatIcon, tone: 'repost', weight: 'bold', group: 'entity', verb: 'reposted your post', previewFrom: 'entity' },
-  post_received_comment: { icon: ChatCircleIcon, tone: 'reply', weight: 'fill', group: 'none', verb: 'replied to your post', previewFrom: 'child' },
-  post_received_quote: { icon: QuotesIcon, tone: 'reply', weight: 'fill', group: 'none', verb: 'quoted your post', previewFrom: 'child' },
-  post_mentioned: { icon: AtIcon, tone: 'reply', weight: 'bold', group: 'none', verb: 'mentioned you', previewFrom: 'entity' },
+  post_received_comment: { icon: ChatCircleIcon, tone: 'reply', weight: 'fill', group: 'none', verb: 'replied to your post', previewFrom: 'child', bubble: true },
+  post_received_quote: { icon: QuotesIcon, tone: 'reply', weight: 'fill', group: 'none', verb: 'quoted your post', previewFrom: 'child', bubble: true },
+  post_mentioned: { icon: AtIcon, tone: 'reply', weight: 'bold', group: 'none', verb: 'mentioned you', previewFrom: 'entity', bubble: true },
   // A reply under a post that mentioned you: the entity is that post, the preview is the reply
-  post_mention_received_comment: { icon: ChatCircleIcon, tone: 'reply', weight: 'fill', group: 'none', verb: 'replied to a post you were mentioned in', previewFrom: 'child' },
+  post_mention_received_comment: { icon: ChatCircleIcon, tone: 'reply', weight: 'fill', group: 'none', verb: 'replied to a post you were mentioned in', previewFrom: 'child', bubble: true },
   user_received_follow: { icon: UserPlusIcon, tone: 'follow', weight: 'fill', group: 'action', verb: 'followed you' },
   post_received_tip: { icon: HandCoinsIcon, tone: 'money', weight: 'fill', group: 'none', verb: 'tipped your post', previewFrom: 'entity' },
   nft_sold: { icon: StorefrontIcon, tone: 'money', weight: 'fill', group: 'none', verb: 'bought your NFT' },

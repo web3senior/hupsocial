@@ -1,6 +1,6 @@
 import React from 'react'
 import clsx from 'clsx'
-import { Classic, Clock, Ring } from 'loading-dev'
+import { Classic, Clock, Ring, Snake } from 'loading-dev'
 import { Orb } from '@yogesharc/thinking-orbs'
 import styles from './Loading.module.scss'
 
@@ -27,6 +27,14 @@ export const Spinner = ({ size = 32, className, label = 'Loading', ...rest }) =>
 export const FeedSpinner = ({ size = 24, className, label = 'Loading' }) => (
   <span className={clsx(styles.spinner, className)} role="status" aria-label={label}>
     <Classic color={DEFAULT_COLOR} size={toPixels(size, 24)} />
+  </span>
+)
+
+// Pull to refresh (components/ui/PullToRefresh): the snake crawls while its slot is open; `playing`
+// rests it while the slot is shut.
+export const RefreshSpinner = ({ size = 32, playing = true, className, label = 'Refreshing' }) => (
+  <span className={clsx(styles.spinner, className)} role="status" aria-label={label}>
+    <Snake color={DEFAULT_COLOR} size={toPixels(size, 32)} playState={playing ? 'running' : 'paused'} />
   </span>
 )
 

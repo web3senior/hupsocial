@@ -1,0 +1,27 @@
+.pull {
+  display: grid;
+  place-items: center;
+  height: var(--pull, 0);
+  overflow: hidden;
+  transition: height 0.3s var(--transition-soft);
+
+  // Mid-drag the slot follows the finger exactly; easing it would make the pull feel laggy
+  &--dragging {
+    transition: none;
+  }
+
+  // Grows from small and faint to full as the threshold nears, turning with the pull so the drag
+  // visibly winds it up before it is let go
+  &__indicator {
+    display: grid;
+    place-items: center;
+    opacity: var(--progress, 0);
+    transform: scale(calc(0.6 + 0.4 * var(--progress, 0))) rotate(calc(var(--progress, 0) * 270deg));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pull__indicator {
+    transform: none;
+  }
+}

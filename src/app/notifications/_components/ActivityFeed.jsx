@@ -7,15 +7,17 @@ import { Rise } from 'cube-motion/react'
 import { BellIcon, ChecksIcon, UserIcon, WarningCircleIcon } from '@phosphor-icons/react'
 import { useConnection, useSignMessage } from 'wagmi'
 import { Spinner } from '@/components/Loading'
+import PullToRefresh from '@/components/ui/PullToRefresh'
+import { usePullToRefresh } from '@/hooks/usePullToRefresh'
 import { openConnect } from '@/lib/connectDialog'
 import NotificationRow from './NotificationRow'
-import { FILTERS, buildGroups } from './notificationModel'
+import { FILTERS, buildGroups, buildSections } from './notificationModel'
 import styles from './ActivityFeed.module.scss'
 
 // Rows collapse into groups, so a page of raw notifications yields far fewer visible rows — 40 keeps
 // a first screen full without pushing past the endpoint's 50-row ceiling.
 const PAGE_SIZE = 40
-const EMPTY_COUNTS = { inbox: 0, mentions: 0, money: 0, you: 0 }
+const EMPTY_COUNTS = { inbox: 0, mentions: 0, money: 0, you: 0, likes: 0 }
 const compactNumber = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
 
 // Rows past the first screen skip layout and paint while offscreen (content-visibility)
@@ -195,6 +197,12 @@ export default function ActivityFeed() {
     return () => observer.disconnect()
   }, [canAutoPage, nextPage, loadNotifications])
 
+  // Pulling the top of the list down reloads page one in place: the rows stay put under the loader
+  // and swap when the fresh ones land. Any deeper pages collapse back to the first, which is fine —
+  // the reader is at the top, asking for what is new.
+  const refreshFromPull = useCallback(() => loadNotifications({ silent: true }), [loadNotifications])
+  const pullState = usePullToRefresh({ onRefresh: refreshFromPull, enabled: isConnected && Boolean(address) })
+
   // The previous tab's rows stay on screen, dimmed, until the new ones land — clearing first made
   // the feed collapse to skeletons and snap back on every tab press. A cached tab swaps in its
   // rows immediately instead (event handler, so direct setState is fine) and revalidates silently.
@@ -298,6 +306,11 @@ export default function ActivityFeed() {
     return buildGroups(owned)
   }, [address, isConnected, notifications])
 
+  // Today / Yesterday / This week / Earlier, in the order the groups already arrive
+  const sections = useMemo(() => buildSections(groups), [groups])
+  // Position in the whole list, not within a section — the first-screen thresholds count rows
+  const rowIndexByKey = useMemo(() => new Map(groups.map((group, index) => [group.key, index])), [groups])
+
   const activeFilter = FILTERS.find((entry) => entry.id === filter) || FILTERS[0]
   const hasGroups = groups.length > 0
   const showBulk = isConnected && totalUnread > 0
@@ -308,6 +321,8 @@ export default function ActivityFeed() {
 
   return (
     <div className={styles.feed}>
+      <PullToRefresh {...pullState} />
+
       <header className={styles.feed__header}>
         {/* Filters over one list, not page navigation: a group of pressed-state toggles, so a
             screen reader announces which filter is on (aria-current="page" claimed a page change) */}
@@ -375,15 +390,25 @@ export default function ActivityFeed() {
             <button type="button" className={styles.feed__more} onClick={() => openConnect()}>Connect wallet</button>
           </div>
         )}
-        {groups.map((group, index) => (
-          <NotificationRow
-            key={group.key}
-            group={group}
-            viewerAddress={address}
-            onRead={markAsRead}
-            deferRender={index >= DEFERRED_RENDER_FROM_INDEX}
-            mediaPriority={index < PRIORITY_MEDIA_ROWS}
-          />
+        {sections.map((section) => (
+          <section key={section.id} className={styles.feed__section} aria-labelledby={`notifications-${section.id}`}>
+            <h2 id={`notifications-${section.id}`} className={styles.feed__sectionTitle}>
+              {section.label}
+            </h2>
+            {section.groups.map((group) => {
+              const index = rowIndexByKey.get(group.key) ?? 0
+              return (
+                <NotificationRow
+                  key={group.key}
+                  group={group}
+                  viewerAddress={address}
+                  onRead={markAsRead}
+                  deferRender={index >= DEFERRED_RENDER_FROM_INDEX}
+                  mediaPriority={index < PRIORITY_MEDIA_ROWS}
+                />
+              )
+            })}
+          </section>
         ))}
       </div>
 
@@ -419,45 +444,60 @@ export default function ActivityFeed() {
   )
 }
 
-// Each variant mirrors a real row: how many actor avatars it shows, the sentence width, an optional
-// quoted preview (one or two lines) and an optional thumbnail. Mixing them keeps the list from
-// reading as one shape stamped down the page, the way the home feed's skeleton does.
+// Each variant mirrors a real row: the lead avatar, the sentence, then an optional bold subject,
+// stacked faces, or a quoted bubble with its Reply and Like pills. Mixing them keeps the list from
+// reading as one shape stamped down the page.
 const SKELETON_VARIANTS = [
-  { avatars: 3, sentence: '62%', preview: ['88%', '54%'], thumb: false },
-  { avatars: 1, sentence: '48%', preview: [], thumb: false },
-  { avatars: 1, sentence: '56%', preview: ['72%'], thumb: true },
-  { avatars: 2, sentence: '44%', preview: [], thumb: false },
-  { avatars: 1, sentence: '66%', preview: ['80%'], thumb: false },
-  { avatars: 4, sentence: '52%', preview: [], thumb: false },
-  { avatars: 1, sentence: '40%', preview: ['92%', '38%'], thumb: true },
+  { sentence: '58%', subject: '40%', bubble: ['86%', '52%'], actions: true },
+  { sentence: '64%', subject: '34%', stack: 3 },
+  { sentence: '52%', subject: '46%' },
+  { sentence: '60%', subject: '30%', bubble: ['74%'], actions: true },
+  { sentence: '44%' },
+  { sentence: '56%', subject: '38%', stack: 2 },
 ]
 
 // Enough rows to overfill a tall screen: a short stack left the bottom of the page bare while the
 // first page loaded
-const SKELETON_ROW_COUNT = 14
+const SKELETON_ROW_COUNT = 10
 
 /** Placeholder rows shown while the first page of notifications is in flight. */
 export function SkeletonRows({ count = SKELETON_ROW_COUNT }) {
   return (
     // The list around it already carries aria-busy; the placeholder itself is decoration
     <div className={styles.feed__skeletonList} aria-hidden="true">
+      <span className={styles.feed__skeletonSection} />
       {Array.from({ length: count }).map((_, index) => {
-        const { avatars, sentence, preview, thumb } = SKELETON_VARIANTS[index % SKELETON_VARIANTS.length]
+        const { sentence, subject, stack = 0, bubble, actions } = SKELETON_VARIANTS[index % SKELETON_VARIANTS.length]
         return (
           <div key={index} className={styles.feed__skeleton}>
-            <span className={styles.feed__skeletonIcon} />
+            <span className={styles.feed__skeletonAvatar} />
             <div className={styles.feed__skeletonBody}>
-              <div className={styles.feed__skeletonActors}>
-                {Array.from({ length: avatars }).map((_, avatar) => (
-                  <span key={avatar} className={styles.feed__skeletonAvatar} />
-                ))}
+              <div className={styles.feed__skeletonHead}>
+                <span className={styles.feed__skeletonLine} style={{ width: sentence }} />
+                <span className={clsx(styles.feed__skeletonLine, styles['feed__skeletonLine--time'])} />
               </div>
-              <span className={styles.feed__skeletonLine} style={{ width: sentence }} />
-              {preview.map((width, line) => (
-                <span key={line} className={clsx(styles.feed__skeletonLine, styles['feed__skeletonLine--muted'])} style={{ width }} />
-              ))}
+              {subject && <span className={clsx(styles.feed__skeletonLine, styles['feed__skeletonLine--subject'])} style={{ width: subject }} />}
+              {stack > 0 && (
+                <div className={styles.feed__skeletonStack}>
+                  {Array.from({ length: stack }).map((_, face) => (
+                    <span key={face} className={styles.feed__skeletonFace} />
+                  ))}
+                </div>
+              )}
+              {bubble && (
+                <div className={styles.feed__skeletonBubble}>
+                  {bubble.map((width, line) => (
+                    <span key={line} className={styles.feed__skeletonBubbleLine} style={{ width }} />
+                  ))}
+                </div>
+              )}
+              {actions && (
+                <div className={styles.feed__skeletonActions}>
+                  <span className={styles.feed__skeletonPill} />
+                  <span className={clsx(styles.feed__skeletonPill, styles['feed__skeletonPill--short'])} />
+                </div>
+              )}
             </div>
-            {thumb && <span className={styles.feed__skeletonThumb} />}
           </div>
         )
       })}
