@@ -17,6 +17,7 @@ import {
   CurrencyCircleDollarIcon,
   CurrencyDollarIcon,
   GameControllerIcon,
+  GlobeHemisphereWestIcon,
   HandshakeIcon,
   HouseIcon,
   ImageIcon,
@@ -83,6 +84,8 @@ export const NAV_ITEMS_SCHEMA = [
   { id: 'apps', name: 'Apps', path: '/apps', icon: SquaresFourIcon },
   // Hup Clash and the mini games, each with its own leaderboard (config/games.js)
   { id: 'games', name: 'Games', path: '/games', icon: GameControllerIcon },
+  // Hup Globes: 4,000 snow globes to mint, plus limited-edition decor for them (config/globes.js)
+  { id: 'globes', name: 'Globes', path: '/globes', icon: GlobeHemisphereWestIcon },
   { id: 'hupi', name: 'Hupi', path: '/hupi', icon: SparkleIcon },
   // The owner's own hosted agents; sending an outside agent is documented on /docs#agents
   { id: 'agents', name: 'Agents', path: '/agents', icon: RobotIcon },
