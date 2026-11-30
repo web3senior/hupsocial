@@ -46,8 +46,7 @@
     color: var(--foreground);
     font: inherit;
     font-size: 0.9375rem;
-    // Weight never changes with state: a bolder active label is wider, and the row would jostle
-    font-weight: 600;
+    font-weight: 400;
     white-space: nowrap;
     cursor: pointer;
     transition:
@@ -123,7 +122,7 @@
     color: var(--foreground);
     font: inherit;
     font-size: 0.875rem;
-    font-weight: 600;
+    font-weight: 400;
     cursor: pointer;
     transition: background-color 0.15s var(--transition-soft);
 
@@ -144,7 +143,7 @@
     background: var(--app-accent);
     color: var(--app-accent-text);
     font-size: 0.75rem;
-    font-weight: 700;
+    font-weight: 400;
     font-variant-numeric: tabular-nums;
   }
 
@@ -177,7 +176,7 @@
     padding: 1.25rem 1.25rem 0.375rem;
     color: var(--text-muted);
     font-size: 0.75rem;
-    font-weight: 700;
+    font-weight: 400;
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }
@@ -216,7 +215,7 @@
     background: transparent;
     color: var(--foreground);
     font-size: 0.875rem;
-    font-weight: 600;
+    font-weight: 400;
     cursor: pointer;
     transition: background-color 0.15s var(--transition-soft);
 
@@ -265,7 +264,7 @@
     background: transparent;
     color: inherit;
     font-size: 0.8125rem;
-    font-weight: 600;
+    font-weight: 400;
     cursor: pointer;
 
     &:hover {
