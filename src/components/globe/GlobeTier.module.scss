@@ -1,0 +1,34 @@
+.tier {
+  display: inline-block;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+
+  &--common {
+    background: #eef0f3;
+    color: #5b6270;
+  }
+
+  &--uncommon {
+    background: #dff5e8;
+    color: #1f7a45;
+  }
+
+  &--rare {
+    background: #dcebff;
+    color: #1f5fb8;
+  }
+
+  &--epic {
+    background: #ece0ff;
+    color: #6a35c2;
+  }
+
+  &--legendary {
+    background: linear-gradient(90deg, #ffe58a, #ffc2d9);
+    color: #7a4a00;
+  }
+}

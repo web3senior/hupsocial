@@ -195,6 +195,10 @@ export const CONTRACTS = {
     drops: '0xB1E03B5d2fb35f5414fd209e34E7500DFD6782DC',
     splits: '0x0e12F47E8EE3488343A68bb792C89c934c428349',
     nativeGate: '0xB30ca74c9Aa86bb56AecEB694Cf7127AD0F60890',
+    // Hup Globes (/globes): HupGlobes 2.0.0, 4,000 tradable globes rolled by commit-reveal, and
+    // HupGlobeDecor 1.3.0, the capped decor sold for them. Catalog and metadata via /admin/globes
+    globes: '0xF80D951fD77D95d81b162B0db67e9B269c8E43bE',
+    globeDecor: '0xadb58b70F2b95b270a55bdcecbaE97C070DCAFa9',
     // No Uniswap on LUKSO
     univ3Router: '',
     univ3Quoter: '',

@@ -10,6 +10,7 @@ interface Vm {
   function deal(address who, uint256 amount) external;
   function warp(uint256 timestamp) external;
   function roll(uint256 blockNumber) external;
+  function setBlockhash(uint256 blockNumber, bytes32 blockHash) external;
   function addr(uint256 privateKey) external pure returns (address);
   function sign(uint256 privateKey, bytes32 digest) external pure returns (uint8 v, bytes32 r, bytes32 s);
   function expectRevert() external;

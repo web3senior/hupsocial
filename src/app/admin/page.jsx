@@ -2731,6 +2731,11 @@ export default function Page() {
                 <span className={styles['admin-contracts__tool-hint']}>Give frequencies to wallets, extend, take down or revoke stations, and settle payments</span>
               </Link>
 
+              <Link href="/admin/globes" className={styles['admin-contracts__tool-link']}>
+                <span className={styles['admin-contracts__tool-name']}>🔮 Hup Globes</span>
+                <span className={styles['admin-contracts__tool-hint']}>Create the decor catalog in one go, write token metadata, and withdraw mint and decor sales</span>
+              </Link>
+
               <Link href="/admin/deploy-lsp7" className={styles['admin-contracts__tool-link']}>
                 <span className={styles['admin-contracts__tool-name']}>🧪 Deploy HupTestLSP7</span>
                 <span className={styles['admin-contracts__tool-hint']}>
