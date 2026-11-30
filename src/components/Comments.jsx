@@ -65,7 +65,7 @@ export default function Comments({ networkId, postId, viewerAddress, sort = DEFA
     }
   }, [networkId, postId, viewer, sort, savedAt, requestKey])
 
-  if (savedAt == null && failedKey !== requestKey) return <CommentSkeletonList count={3} />
+  if (savedAt == null && failedKey !== requestKey) return <CommentSkeletonList />
 
   // Filtered at render, not in the store: the stored thread stays whole for every other reader
   const hidden = hiddenIds?.length ? new Set(hiddenIds.map(String)) : null

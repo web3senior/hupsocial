@@ -14,12 +14,15 @@ import { profileFallbackFromRow } from '@/hooks/useProfile'
 import { useFollowState } from '@/hooks/useFollowState'
 import { toRelativeTime } from '@/lib/dateHelper'
 import { getEmbedBodyText } from '@/lib/postEmbed'
-import { formatTokenAmount } from './PostTippers'
 import styles from './PostActivityDialog.module.scss'
 
 const PAGE_SIZE = 20
 const TIPS_LIMIT = 50
 const MENTION_LINK = /\[@([^\]\n]{1,48})\]\(\/0x[0-9a-fA-F]{40}\)/g
+// Compact ("1.2K") for large amounts, but sub-1 amounts keep their significant digits —
+// compact's 2-fraction-digit rounding would collapse e.g. 0.00005 ETH to "0 ETH".
+const formatTokenAmount = (n) =>
+  new Intl.NumberFormat(undefined, n > 0 && n < 1 ? { maximumSignificantDigits: 4 } : { notation: 'compact', maximumFractionDigits: 2 }).format(n)
 const compactCount = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
 
 const fetcher = async (url) => {

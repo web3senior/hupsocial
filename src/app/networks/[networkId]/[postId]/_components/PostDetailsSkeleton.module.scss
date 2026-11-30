@@ -1,0 +1,107 @@
+// Mirrors the open post (Post.module.scss), ThreadBar and ReplyBar gutters so nothing shifts
+// when the real page replaces it
+.post-skeleton {
+  display: flex;
+  flex-direction: column;
+
+  &__post {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px 24px 12px;
+
+    @media (max-width: 640px) {
+      padding: 12px 16px;
+    }
+  }
+
+  &__byline {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+
+  &__avatar {
+    flex-shrink: 0;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+  }
+
+  &__name {
+    width: 28%;
+    height: 14px;
+    border-radius: 999px;
+  }
+
+  &__chip {
+    flex-shrink: 0;
+    width: 26px;
+    height: 14px;
+    border-radius: 999px;
+  }
+
+  &__options {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    margin-left: auto;
+    border-radius: 50%;
+  }
+
+  &__line {
+    height: 14px;
+    border-radius: 999px;
+  }
+
+  &__actions {
+    display: flex;
+    gap: 16px;
+    margin-top: 6px;
+  }
+
+  &__action {
+    height: 22px;
+    border-radius: 999px;
+  }
+
+  &__bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 56px;
+    padding: 10px 20px;
+    border-top: 1px solid var(--border);
+
+    @media (max-width: 640px) {
+      padding-inline: 10px;
+    }
+  }
+
+  &__sort {
+    width: 64px;
+    height: 16px;
+    border-radius: 999px;
+  }
+
+  &__activity {
+    width: 96px;
+    height: 16px;
+    border-radius: 999px;
+  }
+
+  &__reply {
+    padding: 4px 20px 16px;
+    border-bottom: 1px solid var(--border);
+
+    @media (max-width: 640px) {
+      padding: 4px 10px 12px;
+    }
+  }
+
+  &__capsule {
+    height: 52px;
+    border-radius: 999px;
+  }
+}

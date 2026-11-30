@@ -8,7 +8,7 @@ import { recordPostView } from '@/lib/api'
 import { useClientMounted } from '@/hooks/useClientMount'
 import Post from '@/components/Post'
 import Comments from '@/components/Comments'
-import PostTippers from './PostTippers'
+import PostDetailsSkeleton from './PostDetailsSkeleton'
 import ThreadBar from './ThreadBar'
 import { DEFAULT_COMMENTS_SORT } from '@/lib/commentsRequest'
 import { THREAD_PROGRESS_EVENT } from '@/lib/postPublication'
@@ -191,7 +191,7 @@ export default function PostDetails({ networkId, postId, initialPost = null }) {
       </div>
 
       <div className={`__container ${styles.page__container}`} data-width={`small`}>
-        {!post &&<div className={`shimmer ${styles.pollShimmer}`} />}
+        {!post && <PostDetailsSkeleton />}
 
         {post && (
           <div className={`${styles.grid} flex flex-column`}>
@@ -238,11 +238,6 @@ export default function PostDetails({ networkId, postId, initialPost = null }) {
             ))}
           </div>
         )}
-
-        {/* Mounts with the post rather than after a request for it, so on a cold open the
-            supporters strip and the thread are already loading while the post is on screen.
-            Likes live in View activity (ThreadBar), not under the post. */}
-        {post && <PostTippers networkId={resolvedNetworkId} postId={threadId} />}
 
         {/* A repost row carries none of its original's content or counts, so its activity sheet
             would describe the wrong post — that row keeps only the sort */}

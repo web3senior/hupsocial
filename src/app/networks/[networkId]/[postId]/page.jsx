@@ -81,15 +81,14 @@ export default async function Page({ params }) {
   const { networkId, postId } = await params
   const post = await fetchPost(networkId, postId)
 
-  // The thread and the supporters strip are the first things the client asks for once it
-  // hydrates. Naming them in the document lets the browser start both while it is still parsing
-  // the HTML, which lands them about a hydration earlier. PreloadFetch itself keeps this to
+  // The thread is the first thing the client asks for once it hydrates. Naming it in the
+  // document lets the browser start it while it is still parsing the HTML, which lands it
+  // about a hydration earlier. PreloadFetch itself keeps this to
   // document loads; a client navigation has the thread cached or already in flight.
   const preloads = []
   if (post) {
     const threadId = Number(post.is_repost) > 0 ? post.is_repost : postId
     preloads.push(commentsPageUrl(networkId, threadId))
-    if (Number(post.total_tips) > 0) preloads.push(`/api/v1/networks/${networkId}/${threadId}/tips`)
   }
 
   return (

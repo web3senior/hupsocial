@@ -5,11 +5,11 @@ import { useParams } from 'next/navigation'
 import { useConnection } from 'wagmi'
 import Post from '@/components/Post'
 import Comments from '@/components/Comments'
-import CommentSkeletonList from '@/components/ui/CommentSkeleton'
 import { usePost } from '@/db/posts'
 import pageStyles from './page.module.scss'
 import detailStyles from './_components/PostDetails.module.scss'
 import PostTitleRow from './_components/PostTitleRow'
+import PostDetailsSkeleton from './_components/PostDetailsSkeleton'
 
 // Every navigation into this dynamic route pays a server roundtrip, and this
 // boundary is what the user sees during it. Any post this session has already
@@ -70,38 +70,12 @@ export default function Loading() {
 // Fallback for entries without a cached post (direct URL, refresh, expired cache)
 function Skeleton({ networkId }) {
   return (
-    <div className={`__container`} data-width={`small`}>
-      <PostTitleRow post={null} networkId={networkId} />
-      <div style={{ padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-        <section
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '0.75rem',
-            padding: '1rem',
-            borderBottom: '1px solid var(--border)',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <div className="shimmer" style={{ width: 36, height: 36, borderRadius: '50%', flexShrink: 0 }} />
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', flex: 1 }}>
-              <div className="shimmer" style={{ width: '35%', height: 12, borderRadius: 6 }} />
-              <div className="shimmer" style={{ width: '20%', height: 10, borderRadius: 6 }} />
-            </div>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', paddingLeft: '3rem' }}>
-            <div className="shimmer" style={{ width: '90%', height: 12, borderRadius: 6 }} />
-            <div className="shimmer" style={{ width: '80%', height: 12, borderRadius: 6 }} />
-            <div className="shimmer" style={{ width: '60%', height: 12, borderRadius: 6 }} />
-          </div>
-          <div style={{ display: 'flex', gap: '0.75rem', paddingLeft: '3rem', marginTop: '0.25rem' }}>
-            {[48, 40, 40, 36].map((w, i) => (
-              <div key={i} className="shimmer" style={{ width: w, height: 28, borderRadius: 999 }} />
-            ))}
-          </div>
-        </section>
-
-        <CommentSkeletonList count={3} />
+    <div className={detailStyles.post}>
+      <div className={`__container`} data-width={`small`}>
+        <PostTitleRow post={null} networkId={networkId} />
+      </div>
+      <div className={clsx('__container', detailStyles.page__container)} data-width={`small`}>
+        <PostDetailsSkeleton />
       </div>
     </div>
   )
