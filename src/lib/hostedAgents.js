@@ -482,8 +482,9 @@ export const resolveProposal = async (owner, address, id, input) => {
     if (result.affectedRows === 0) throw new AgentError(409, 'This draft was already handled')
     return
   }
-  // A profile change is a signed save, not a transaction; everything else published has a hash
-  if (parsed.data.status === 'published' && draft.kind !== 'profile' && !parsed.data.txHash) throw new AgentError(400, 'Invalid change')
+  // A profile change and a Hup Island layout are signed saves, not transactions; everything else
+  // published has a hash
+  if (parsed.data.status === 'published' && draft.kind !== 'profile' && draft.kind !== 'island' && !parsed.data.txHash) throw new AgentError(400, 'Invalid change')
 
   const { status, txHash = null, networkId = null } = parsed.data
   const text = status === 'published' && EDITABLE_KINDS.has(draft.kind) && parsed.data.text ? parsed.data.text : draft.text

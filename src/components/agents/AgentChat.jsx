@@ -1,5 +1,7 @@
 'use client'
 
+import Link from 'next/link'
+
 import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { useConnection } from 'wagmi'
@@ -11,6 +13,8 @@ import { config } from '@/config/wagmi'
 import { onboardingChainId } from '@/config/gasless'
 import { renderMarkdown } from '@/lib/markdown'
 import { carryOutProposal, deleteAgentSession, fetchAgent, resolveAgentProposal, streamAgentChat } from '@/lib/agentWallet'
+import { findStarter } from '@/config/islandDecor'
+import { PLOT_RADIUS } from '@/config/islandPlots'
 import { AGENT_POST_MAX } from '@/lib/hostedAgentMessages'
 import useSWR from 'swr'
 import { formatEther, parseEther } from 'viem'
@@ -71,6 +75,7 @@ const CARD_COPY = {
   trade: { label: 'Trade from its wallet', approve: 'Approve trade', done: 'Traded', success: 'made the trade' },
   bridge: { label: 'Bridge between its wallets', approve: 'Approve bridge', done: 'Sent over CCIP', success: 'sent the coins over CCIP' },
   launch: { label: 'Launch a coin from its wallet', approve: 'Approve launch', done: 'Launched', success: 'launched the coin' },
+  island: { label: 'Decorate your mini island on Hup Island', approve: 'Approve and sign', done: 'Saved', success: 'decorated your island' },
 }
 
 const tradeAmount = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 6 })
@@ -784,6 +789,7 @@ function ProposalCard({ proposal, onApprove, onDiscard, onSave, onImage, uploadA
       {kind === 'bridge' && <BridgeDetails proposal={proposal} live={proposal.status === 'pending'} />}
       {kind === 'launch' && <LaunchDetails proposal={proposal} onImage={onImage} />}
       {kind === 'profile' && <ProfileChange before={readProfile(proposal.originalText)} after={readProfile(proposal.text)} />}
+      {kind === 'island' && <IslandLayoutCard proposal={proposal} />}
       {isEditing ? (
         <div className={styles.proposal__editor}>
           <textarea
@@ -805,7 +811,8 @@ function ProposalCard({ proposal, onApprove, onDiscard, onSave, onImage, uploadA
         kind !== 'trade' &&
         kind !== 'bridge' &&
         kind !== 'launch' &&
-        kind !== 'profile' && (
+        kind !== 'profile' &&
+        kind !== 'island' && (
           <p className={clsx(styles.proposal__text, kind === 'delete' && styles['proposal__text--removed'])}>
             {kind === 'delete' || kind === 'like' || kind === 'tip' ? proposal.originalText : proposal.text}
           </p>
@@ -885,6 +892,39 @@ function ProposalCard({ proposal, onApprove, onDiscard, onSave, onImage, uploadA
 }
 
 /** A profile card's body: each field that changes, its current value struck through above the new one. */
+/** A drafted plot layout: the plot seen from above with each object where it would stand. */
+function IslandLayoutCard({ proposal }) {
+  let layout = null
+  try {
+    layout = JSON.parse(proposal.text)
+  } catch {
+    return <p className={styles.proposal__text}>This layout could not be read.</p>
+  }
+  const radius = PLOT_RADIUS
+  return (
+    <div className={styles.proposal__island}>
+      <svg viewBox={`${-radius - 0.4} ${-radius - 0.4} ${radius * 2 + 0.8} ${radius * 2 + 0.8}`} className={styles['proposal__island-map']} role="img" aria-label={`Island ${layout.plot} from above`}>
+        <circle r={radius} className={styles['proposal__island-plot']} />
+        {layout.objects.map((object, index) => (
+          <text key={index} x={object.x} y={object.z} fontSize={0.9} textAnchor="middle" dominantBaseline="central">
+            {findStarter(object.item)?.emoji ?? '✨'}
+          </text>
+        ))}
+      </svg>
+      <div className={styles['proposal__island-info']}>
+        <strong>
+          Island #{layout.plot}
+          {layout.name ? ` · ${layout.name}` : ''}
+        </strong>
+        <span>
+          {layout.objects.length} object{layout.objects.length === 1 ? '' : 's'}: {proposal.originalText}
+        </span>
+        <Link href={`/islands?island=${layout.plot}`} className={styles['proposal__island-link']}>Visit the island</Link>
+      </div>
+    </div>
+  )
+}
+
 function ProfileChange({ before, after }) {
   return (
     <dl className={styles.proposal__profile}>

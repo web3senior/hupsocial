@@ -701,6 +701,43 @@
 }
 
 // A profile card: each changed field, before then after
+.proposal__island {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  margin: 0.25rem 0;
+}
+
+.proposal__island-map {
+  flex-shrink: 0;
+  width: 6.5rem;
+  height: 6.5rem;
+}
+
+.proposal__island-plot {
+  fill: #f6dfa8;
+  stroke: #ff9cc2;
+  stroke-width: 0.18;
+}
+
+.proposal__island-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  font-size: 0.85rem;
+  line-height: 1.4;
+
+  span {
+    color: var(--text-secondary);
+  }
+}
+
+.proposal__island-link {
+  color: var(--text);
+  font-weight: 600;
+}
+
 .proposal__profile {
   display: flex;
   flex-direction: column;

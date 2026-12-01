@@ -1,0 +1,105 @@
+/**
+ * @file components/island/useIslandDig.js
+ * @description Treasure digging, browser side: today's dig spots (refreshed every few seconds, so a
+ * spot someone else digs goes dark for everyone), your digs, shovel, coins, finds, private spots
+ * and hidden chest, the dig itself (started, then finished once your shovel's time is up; the
+ * server times it), trades at the trading post, and the weekly leaderboard. Signed in with the chat
+ * sign-in token (the same one-time signature that shows your name on the island); `signIn()` asks.
+ */
+
+import { useCallback, useSyncExternalStore } from 'react'
+import useSWR from 'swr'
+import { ensureChatSession, readChatToken, subscribeChatToken } from '@/lib/chatApi'
+
+const STATE_URL = '/api/v1/islands/dig'
+const BOARD_URL = '/api/v1/islands/leaderboard'
+const REFRESH_MS = 8000
+
+const getJson = async ([url, token]) => {
+  const response = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store' })
+  const result = await response.json()
+  if (!result.success) throw new Error(result.error || 'Could not load that')
+  return result.data
+}
+
+/**
+ * @param {string|undefined} address the connected wallet, if any
+ */
+export default function useIslandDig(address, signMessageAsync, chainId) {
+  const token = useSyncExternalStore(
+    subscribeChatToken,
+    () => (address ? readChatToken(address) : null),
+    () => null,
+  )
+  const { data, mutate } = useSWR([STATE_URL, token], getJson, { refreshInterval: REFRESH_MS, revalidateOnFocus: true, keepPreviousData: true })
+  const { data: board, mutate: refreshBoard } = useSWR([BOARD_URL, token], getJson, { refreshInterval: 60_000, keepPreviousData: true })
+
+  /** One signature, so digs (and your name on the island) are yours. */
+  const signIn = useCallback(async () => {
+    if (!address) throw new Error('Connect a wallet to dig')
+    return ensureChatSession(address, signMessageAsync, chainId)
+  }, [address, signMessageAsync, chainId])
+
+  const post = useCallback(
+    async (url, body) => {
+      const auth = token || (await signIn())
+      const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth}` }, body: JSON.stringify(body) })
+      const result = await response.json()
+      if (!result.success) {
+        const error = new Error(result.error || 'That did not work')
+        error.status = response.status
+        throw error
+      }
+      return result.data
+    },
+    [token, signIn],
+  )
+
+  /** Starts digging `spot`; resolves with how long the dig takes (ms). */
+  const startDig = useCallback(
+    async (spot) => {
+      try {
+        return await post(STATE_URL, { spot, action: 'start' })
+      } catch (error) {
+        // Someone beat you to it (or the day rolled over): show the island as it is now
+        mutate()
+        throw error
+      }
+    },
+    [post, mutate],
+  )
+
+  /** Finishes the dig at `spot`; resolves with the haul and your new counts. */
+  const finishDig = useCallback(
+    async (spot) => {
+      try {
+        const result = await post(STATE_URL, { spot, action: 'finish' })
+        mutate((current) => ({ ...(current || {}), spots: result.spots, me: result.me, season: result.season }), { revalidate: false })
+        refreshBoard()
+        return result
+      } catch (error) {
+        mutate()
+        throw error
+      }
+    },
+    [post, mutate, refreshBoard],
+  )
+
+  /** Makes a trade at the trading post; resolves with your new counts. */
+  const trade = useCallback(
+    async (tradeId, item) => {
+      const me = await post('/api/v1/islands/trade', { trade: tradeId, item })
+      mutate((current) => ({ ...(current || {}), me }), { revalidate: false })
+      refreshBoard()
+      return me
+    },
+    [post, mutate, refreshBoard],
+  )
+
+  const refresh = useCallback(() => {
+    mutate()
+    refreshBoard()
+  }, [mutate, refreshBoard])
+
+  return { spots: data?.spots ?? [], me: data?.me ?? null, season: data?.season ?? null, board: board ?? null, signedIn: Boolean(token), signIn, startDig, finishDig, trade, refresh }
+}

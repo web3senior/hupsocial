@@ -367,12 +367,6 @@
       // Built by deploy-artifacts/build-radio.cjs (also writes its verification inputs and src/abis).
       // Prices are in wei and changeable later with setPrices; LUKSO only.
       { id: "HupRadioFrequencies", group: "Hup Radio", label: "Hup Radio frequencies · LSP8 (LUKSO; prices in wei, metadata args may be 0x)", file: "HupRadioFrequencies.json", signerArgs: ["owner_"] },
-      // Hup Globes: 4,000 tradable globes rolled by commit-reveal, plus the limited-edition decor
-      // sold for them. Built by deploy-artifacts/build-globes.cjs (also writes their verification
-      // inputs). LUKSO only. After deploying, put both addresses in config/contracts.js (chain42
-      // globes / globeDecor), then create the catalog and set metadata from /admin/globes.
-      { id: "HupGlobes", group: "Hup Globes", label: "1 · HupGlobes · 4,000 LSP8 (LUKSO; mintPrice_ in wei, generatorVersion_ 1, royaltyBps_ 500 = 5%, metadata args may be 0x)", file: "HupGlobes.json", signerArgs: ["owner_", "royaltyReceiver_"] },
-      { id: "HupGlobeDecor", group: "Hup Globes", label: "2 · HupGlobeDecor · decor LSP8 (LUKSO; royaltyBps_ 500 = 5%, metadata args may be 0x)", file: "HupGlobeDecor.json", signerArgs: ["owner_", "royaltyReceiver_"] },
       // Up or Down: 5 minute rounds on top coins, staked in LYX, priced by the cidex updown-keeper.
       // Built by deploy-artifacts/build-updown.cjs (also writes its verification inputs and src/abis).
       // _admin takes ADMIN_ROLE; after deploying, grant KEEPER_ROLE to the keeper wallet and add the

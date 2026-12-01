@@ -990,6 +990,19 @@ export const carryOutProposal = async ({ agent, proposal, chain, owner = null })
   if (proposal.kind === 'trade') return tradeFromAgent({ agent, proposal })
   if (proposal.kind === 'bridge') return bridgeFromAgent({ agent, proposal })
   if (proposal.kind === 'launch') return launchFromAgent({ agent, proposal })
+  // A plot layout is the owner's: their own wallet signs it and Hup saves it, no transaction
+  if (proposal.kind === 'island') {
+    if (!owner) throw new Error('Connect the wallet that owns this plot to save it')
+    let layout
+    try {
+      layout = JSON.parse(proposal.text)
+    } catch {
+      throw new Error('This layout could not be read')
+    }
+    const { saveLayout } = await import('@/lib/islandClient')
+    await saveLayout({ config, address: owner, chainId: getAccount(config)?.chainId, plot: layout.plot, objects: layout.objects, name: layout.name })
+    return { txHash: null, networkId: null }
+  }
 
   if (isController && !asProfile && proposal.kind !== 'transfer') {
     throw new Error(`${agent.name} can post, reply and send its own coin, but cannot ${proposal.kind} as your Universal Profile`)

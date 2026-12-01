@@ -2731,9 +2731,9 @@ export default function Page() {
                 <span className={styles['admin-contracts__tool-hint']}>Give frequencies to wallets, extend, take down or revoke stations, and settle payments</span>
               </Link>
 
-              <Link href="/admin/globes" className={styles['admin-contracts__tool-link']}>
-                <span className={styles['admin-contracts__tool-name']}>🔮 Hup Globes</span>
-                <span className={styles['admin-contracts__tool-hint']}>Create the decor catalog in one go, write token metadata, and withdraw mint and decor sales</span>
+              <Link href="/admin/island-seasons" className={styles['admin-contracts__tool-link']}>
+                <span className={styles['admin-contracts__tool-name']}>🏴‍☠️ Hup Island seasons</span>
+                <span className={styles['admin-contracts__tool-hint']}>Start a LYX jackpot season, follow the hunt, and pay the winner from your wallet</span>
               </Link>
 
               <Link href="/admin/deploy-lsp7" className={styles['admin-contracts__tool-link']}>

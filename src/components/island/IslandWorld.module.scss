@@ -1,0 +1,222 @@
+// Hup Island: the canvas fills the window edge to edge (beside the sidebar, like Shorts); the view
+// switch, help line and touch controls float on it
+$accent: #d9487a;
+
+
+.world {
+  // How far the floating controls sit below the top: the phone layout's fixed header floats over
+  // the world there (the world runs under it, edge to edge), so they clear it. Panels read it too.
+  --island-top: 0px;
+
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  min-height: 420px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #a8dcff 0%, #ffe8ee 100%);
+  touch-action: none;
+  user-select: none;
+
+  @media (max-width: 767px) {
+    --island-top: 4.5rem;
+  }
+
+  &__canvas {
+    position: absolute;
+    inset: 0;
+
+    canvas {
+      outline: none;
+    }
+  }
+
+  &__bar {
+    position: absolute;
+    top: calc(var(--island-top) + 0.75rem);
+    left: 0.75rem;
+    display: flex;
+    gap: 0.5rem;
+  }
+
+  &__modes {
+    display: flex;
+    padding: 0.2rem;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 82%);
+    backdrop-filter: blur(8px);
+  }
+
+  &__mode {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.4rem 0.85rem;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: #1b1b24;
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    &--on {
+      background: #1b1b24;
+      color: #ffffff;
+    }
+  }
+
+  &__icon {
+    display: grid;
+    width: 2.3rem;
+    height: 2.3rem;
+    place-items: center;
+    border: 0;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 82%);
+    color: #1b1b24;
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+  }
+
+  &__link {
+    display: inline-flex;
+    border: 0;
+    cursor: pointer;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0 0.9rem;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 82%);
+    color: #1b1b24;
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-decoration: none;
+    backdrop-filter: blur(8px);
+  }
+
+  // Who's here, bottom left
+  &__people {
+    position: absolute;
+    bottom: 2.4rem;
+    left: 0.75rem;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.3rem 0.4rem 0.3rem 0.8rem;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 82%);
+    color: #1b1b24;
+    font-size: 0.78rem;
+    font-weight: 600;
+    backdrop-filter: blur(8px);
+
+    button {
+      padding: 0.25rem 0.65rem;
+      border: 0;
+      border-radius: 999px;
+      background: $accent;
+      color: #fff;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    &:not(:has(button)) {
+      padding-right: 0.8rem;
+    }
+
+    @media (max-width: 600px) {
+      bottom: auto;
+      top: calc(var(--island-top) + 3.4rem);
+    }
+  }
+
+  &__help {
+    position: absolute;
+    right: 0;
+    bottom: 0.75rem;
+    left: 0;
+    margin: 0;
+    color: rgb(255 255 255 / 92%);
+    font-size: 0.78rem;
+    text-align: center;
+    text-shadow: 0 1px 3px rgb(0 0 0 / 35%);
+    pointer-events: none;
+
+    @media (pointer: coarse) {
+      display: none;
+    }
+  }
+}
+
+// Touch controls: a direction pad bottom-left, run and jump bottom-right (touch screens only)
+.pad,
+.actions {
+  position: absolute;
+  bottom: 1rem;
+  display: none;
+
+  @media (pointer: coarse) {
+    display: grid;
+  }
+}
+
+.pad {
+  left: 1rem;
+  grid-template-areas: '. up .' 'left . right' '. down .';
+  grid-template-columns: repeat(3, 3rem);
+  grid-template-rows: repeat(3, 3rem);
+
+  &__key {
+    border: 0;
+    border-radius: 0.9rem;
+    background: rgb(255 255 255 / 70%);
+    color: #1b1b24;
+    font-size: 1.1rem;
+    touch-action: none;
+
+    &:active {
+      background: rgb(255 255 255 / 95%);
+    }
+
+    &--up {
+      grid-area: up;
+    }
+
+    &--left {
+      grid-area: left;
+    }
+
+    &--down {
+      grid-area: down;
+    }
+
+    &--right {
+      grid-area: right;
+    }
+  }
+}
+
+.actions {
+  right: 1rem;
+  gap: 0.6rem;
+
+  &__key {
+    width: 4rem;
+    height: 3rem;
+    border: 0;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 70%);
+    color: #1b1b24;
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 700;
+    touch-action: none;
+
+    &:active {
+      background: $accent;
+      color: #ffffff;
+    }
+  }
+}

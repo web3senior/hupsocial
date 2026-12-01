@@ -9,3 +9,6 @@ export const POST_ROUTE = /^\/networks\/[^/]+\/[^/]+\/?$/
  * @returns {boolean} Whether the path is a post details page.
  */
 export const isPostRoute = (pathname) => POST_ROUTE.test(pathname ?? '')
+
+/** Pages that hide the phone's bottom tab bar: post pages, and Hup Island's full-screen world. */
+export const hidesBottomNav = (pathname) => isPostRoute(pathname) || pathname === '/islands'

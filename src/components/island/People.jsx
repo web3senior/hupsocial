@@ -1,0 +1,54 @@
+'use client'
+
+/**
+ * @file components/island/People.jsx
+ * @description Everyone else on the island, from live presence (useIslandPresence): each one a
+ * beach-goer like you, gliding toward the last position the server sent so ten updates a second
+ * still look like smooth walking, legs swinging while they move. Names come from their profile; an
+ * islander who hasn't signed in shows as "Islander".
+ */
+
+import { useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
+import { useProfile } from '@/hooks/useProfile'
+import { Person } from './Walker'
+
+// Further than this in one update is a jump (a "My island" or map trip): snap instead of gliding
+const SNAP = 12
+
+/** The shortest turn from angle a to angle b. */
+const turnBetween = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
+
+function OtherPerson({ id, wallet, peopleRef, crown }) {
+  const { profile } = useProfile(wallet || undefined)
+  const name = wallet ? profile?.username || profile?.name || `${wallet.slice(0, 6)}…${wallet.slice(-4)}` : 'Islander'
+  const body = useRef(null)
+  const stride = useRef({ phase: 0, amount: 0 })
+  const pose = useRef(null)
+
+  useFrame((_, delta) => {
+    const person = peopleRef.current.get(id)
+    if (!person || !body.current) return
+    const target = person.target
+    if (!pose.current) pose.current = { x: target.x, y: target.y, z: target.z, f: target.f }
+    const p = pose.current
+    const gap = Math.hypot(target.x - p.x, target.z - p.z)
+    const k = gap > SNAP ? 1 : Math.min(1, delta * 9)
+    p.x += (target.x - p.x) * k
+    p.y += (target.y - p.y) * k
+    p.z += (target.z - p.z) * k
+    p.f += turnBetween(p.f, target.f) * Math.min(1, delta * 10)
+    const s = stride.current
+    s.amount = target.m || gap > 0.08 ? Math.min(1, s.amount + delta * 6) : Math.max(0, s.amount - delta * 4)
+    s.phase += delta * 9 * s.amount
+    body.current.position.set(p.x, p.y, p.z)
+    body.current.rotation.set(0, p.f, 0)
+  })
+
+  return <Person name={name} seed={wallet ?? id} body={body} stride={stride} objectName={`person:${id}`} crown={crown} />
+}
+
+/** @param {{ roster: Array<{ id: string, wallet: string|null }>, peopleRef: object, champion: string|null }} props */
+export default function People({ roster, peopleRef, champion = null }) {
+  return roster.map((person) => <OtherPerson key={person.id} id={person.id} wallet={person.wallet} peopleRef={peopleRef} crown={Boolean(champion && person.wallet === champion)} />)
+}

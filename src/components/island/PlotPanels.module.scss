@@ -1,0 +1,350 @@
+// Plot panels floating over the island: frosted cards in the island's pastel look
+$accent: #d9487a;
+$ink: #2b2230;
+
+.panel,
+.editor {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid rgb(255 255 255 / 70%);
+  border-radius: 1.1rem;
+  background: rgb(255 255 255 / 88%);
+  color: $ink;
+  box-shadow: 0 10px 30px rgb(60 30 50 / 14%);
+  backdrop-filter: blur(10px);
+}
+
+.panel {
+  bottom: 2.4rem;
+  left: 50%;
+  width: min(20rem, calc(100% - 2rem));
+  transform: translateX(-50%);
+
+  @media (pointer: coarse) {
+    top: calc(var(--island-top, 0px) + 3.75rem);
+    bottom: auto;
+  }
+
+  &__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.5rem;
+  }
+
+  &__tier {
+    width: 100%;
+    color: #9a6a7c;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 1.1rem;
+  }
+
+  &__meta,
+  &__label {
+    color: #8a7a84;
+    font-size: 0.8rem;
+    font-weight: 600;
+  }
+
+  &__text {
+    margin: 0;
+    color: #5a4a54;
+    font-size: 0.85rem;
+    line-height: 1.45;
+  }
+
+  &__owner {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+  }
+
+  &__primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 0.6rem 1rem;
+    border: 0;
+    border-radius: 999px;
+    background: $accent;
+    color: #ffffff;
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 700;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.65;
+      cursor: default;
+    }
+  }
+}
+
+// Down the left, under the Walk/Map bar: the world runs to the window's edges, and the right side
+// is where the site's Chat dock and radio float, which covered Save
+.editor {
+  top: calc(var(--island-top, 0px) + 3.75rem);
+  left: 0.75rem;
+  bottom: 0.75rem;
+  width: min(19rem, calc(100% - 1.5rem));
+  overflow-y: auto;
+
+  @media (max-width: 640px) {
+    top: auto;
+    right: 0.75rem;
+    left: 0.75rem;
+    width: auto;
+    max-height: 55%;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  &__left {
+    color: #b8860b;
+    font-size: 0.65rem;
+    font-weight: 700;
+  }
+
+  &__sound {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.45rem 0.55rem;
+    border-radius: 0.75rem;
+    background: rgb(0 0 0 / 4%);
+    font-size: 0.8rem;
+  }
+
+  &__sound-name {
+    flex: 1;
+    min-width: 0;
+    color: rgb(27 27 36 / 70%);
+  }
+
+  &__sound-button {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem 0.6rem;
+    border: 0;
+    border-radius: 999px;
+    background: #fff;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 1rem;
+  }
+
+  &__close {
+    display: grid;
+    width: 2rem;
+    height: 2rem;
+    place-items: center;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: $ink;
+    cursor: pointer;
+  }
+
+  &__field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  &__label {
+    color: #8a7a84;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+  }
+
+  &__input {
+    padding: 0.5rem 0.7rem;
+    border: 1px solid #ead9e1;
+    border-radius: 0.7rem;
+    background: #ffffff;
+    color: $ink;
+    font: inherit;
+    font-size: 0.9rem;
+
+    &:focus-visible {
+      outline: none;
+      border-color: $accent;
+    }
+  }
+
+  &__hint {
+    margin: 0;
+    color: #7a6a74;
+    font-size: 0.8rem;
+    line-height: 1.4;
+  }
+
+  &__tools {
+    display: flex;
+    gap: 0.35rem;
+
+    button {
+      display: grid;
+      flex: 1;
+      height: 2.2rem;
+      place-items: center;
+      border: 1px solid #ead9e1;
+      border-radius: 0.7rem;
+      background: #ffffff;
+      color: $ink;
+      cursor: pointer;
+    }
+  }
+
+  // Out-ranks the plain tool button colour above
+  &__tools &__tool--danger {
+    color: #c23a4e;
+  }
+
+  &__shelf {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  &__items {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.35rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.15rem;
+    width: 100%;
+    padding: 0.45rem 0.25rem;
+    border: 1px solid #f0e2e8;
+    border-radius: 0.75rem;
+    background: #ffffff;
+    color: $ink;
+    font: inherit;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      border-color: $accent;
+    }
+
+    &:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+  }
+
+  &__emoji {
+    font-size: 1.35rem;
+    line-height: 1;
+  }
+
+  &__thumb {
+    width: 2rem;
+    height: 2rem;
+    object-fit: contain;
+  }
+
+  &__name {
+    overflow: hidden;
+    width: 100%;
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__count {
+    position: absolute;
+    top: 0.2rem;
+    right: 0.3rem;
+    color: $accent;
+    font-size: 0.65rem;
+    font-weight: 700;
+  }
+
+  &__actions {
+    position: sticky;
+    bottom: -0.9rem;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: auto -1rem -0.9rem;
+    padding: 0.7rem 1rem;
+    background: rgb(255 255 255 / 96%);
+  }
+
+  &__meta {
+    margin-right: auto;
+    color: #8a7a84;
+    font-size: 0.75rem;
+
+    &--full {
+      color: #c23a4e;
+    }
+  }
+
+  &__primary,
+  &__secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.5rem 0.95rem;
+    border-radius: 999px;
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+  }
+
+  &__primary {
+    border: 0;
+    background: $accent;
+    color: #ffffff;
+  }
+
+  &__secondary {
+    border: 1px solid #ead9e1;
+    background: #ffffff;
+    color: $ink;
+  }
+}

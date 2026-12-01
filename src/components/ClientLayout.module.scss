@@ -82,6 +82,19 @@
   }
 }
 
+// Edge-to-edge pages (Hup Island's 3D world): the content runs past the feed track to the window's
+// right edge instead of leaving the empty right column showing
+.main--bleed {
+  @media (min-width: 768px) {
+    grid-column: feed-start / -1;
+
+    // The page sits under a display: contents wrapper, so the container is the grid item
+    div[class*='__container'][data-width] {
+      grid-column: 1 / -1;
+    }
+  }
+}
+
 .page {
   --gray-rgb: 0, 0, 0;
   --gray-alpha-200: rgba(var(--gray-rgb), 0.08);

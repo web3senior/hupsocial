@@ -1,0 +1,358 @@
+'use client'
+
+/**
+ * @file components/island/IslandWorld.jsx
+ * @description Hup Island as one place to walk: a summer island ringed by mini islands on bridges,
+ * a pier, a lighthouse and boats in an open sea. Walk mode follows your beach-goer from behind; Map
+ * mode shows the whole island to orbit and zoom (double-click to walk somewhere). Everyone on the
+ * island sees everyone else walking (useIslandPresence). Mini islands are bought offchain
+ * (lib/islandClient.js); standing on one shows its panel, and an owner decorates theirs with the
+ * free starter kit and an uploaded sound, saving with a signature. The page stops drawing while it's
+ * hidden.
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import clsx from 'clsx'
+import { Canvas, useFrame } from '@react-three/fiber'
+import * as THREE from 'three'
+import { lukso } from 'wagmi/chains'
+import { useConfig, useConnection, useSignMessage } from 'wagmi'
+import { ArrowCounterClockwiseIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpIcon, ClockIcon, HouseLineIcon, MapTrifoldIcon, MoonIcon, PersonSimpleWalkIcon, SunIcon } from '@phosphor-icons/react'
+import { findPlot } from '@/config/islandPlots'
+import { findStarter } from '@/config/islandDecor'
+import { TREASURE_KIT, findTreasure } from '@/config/islandDig'
+import { sameAddress } from '@/lib/address'
+import { openConnect } from '@/lib/connectDialog'
+import { buyIsland, confirmPendingIslandOrders, declined, saveLayout } from '@/lib/islandClient'
+import { useIslandInventory, useIslandWorld } from '@/hooks/useHupIsland'
+import { useProfile } from '@/hooks/useProfile'
+import { toast } from '@/components/NextToast'
+import PlotEditor, { reachFor } from './PlotEditor'
+import { PlotEditorPanel, PlotPanel } from './PlotPanels'
+import Plots, { PlotWatch, SoundWatch } from './Plots'
+import Scenery from './Scenery'
+import DayNight from './DayNight'
+import useIslandSound from './useIslandSound'
+import useIslandPresence from './useIslandPresence'
+import People from './People'
+import useIslandDig from './useIslandDig'
+import DigSpots, { DigWatch } from './DigSpots'
+import DigHud from './DigHud'
+import { TIME_SETTINGS } from './daylight'
+import { Walker } from './Walker'
+import styles from './IslandWorld.module.scss'
+
+const TIME_KEY = 'hup:island-time'
+const TIME_LABEL = { auto: 'your clock', day: 'Day', night: 'Night' }
+const clockFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+
+// The touch pad's keys; drawn as icons, since phones turn ◀ ▶ into colour emoji
+const PAD = [
+  { code: 'KeyW', Icon: CaretUpIcon, label: 'Forward', area: 'up' },
+  { code: 'KeyA', Icon: CaretLeftIcon, label: 'Left', area: 'left' },
+  { code: 'KeyS', Icon: CaretDownIcon, label: 'Back', area: 'down' },
+  { code: 'KeyD', Icon: CaretRightIcon, label: 'Right', area: 'right' },
+]
+
+/** A touch control that holds a key down while pressed, the same as the keyboard. */
+function HoldKey({ code, inputRef, className, children }) {
+  const release = () => inputRef.current.keys.delete(code)
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      className={className}
+      onPointerDown={(event) => {
+        event.preventDefault()
+        event.currentTarget.setPointerCapture(event.pointerId)
+        inputRef.current.keys.add(code)
+        if (code === 'Space') inputRef.current.jump = true
+      }}
+      onPointerUp={release}
+      onPointerCancel={release}
+      onContextMenu={(event) => event.preventDefault()}
+    >
+      {children}
+    </button>
+  )
+}
+
+export default function IslandWorld() {
+  const config = useConfig()
+  const { address, chain } = useConnection()
+  const { profile } = useProfile(address)
+  const { signMessageAsync } = useSignMessage()
+  // Live presence: everyone else walking, and where you are sent to them
+  const presence = useIslandPresence(address, signMessageAsync, chain?.id)
+  // Treasure digging: today's spots, your digs, and the spot you're standing at
+  const digging = useIslandDig(address, signMessageAsync, chain?.id)
+  const [digNear, setDigNear] = useState(null)
+  const [atTrader, setAtTrader] = useState(false)
+  // Last week's treasure champion wears the crown
+  const champion = digging.board?.champion ?? null
+  const name = address ? profile?.username || profile?.name || 'You' : 'You'
+  const [mode, setMode] = useState('walk')
+  const [reset, setReset] = useState({ n: 0, to: null })
+  // Island time: the visitor's own clock (auto), or held at day or night; remembered per browser
+  const [timeSetting, setTimeSetting] = useState(() => {
+    try {
+      const saved = window.localStorage.getItem(TIME_KEY)
+      return TIME_SETTINGS.includes(saved) ? saved : 'auto'
+    } catch {
+      return 'auto'
+    }
+  })
+  const [clockLabel, setClockLabel] = useState(() => clockFormat.format(new Date()))
+  const [visible, setVisible] = useState(true)
+  const inputRef = useRef({ keys: new Set(), jump: false })
+  const dragRef = useRef({ dragging: false })
+  const { world, refresh: refreshWorld } = useIslandWorld()
+  const { inventory, refresh: refreshInventory } = useIslandInventory(address)
+  const [plotHere, setPlotHere] = useState(null)
+  const [draft, setDraft] = useState(null)
+  const [busy, setBusy] = useState(null)
+  // A shared link straight to a mini island: /islands?island=12 lands you on it
+  const [startPlot] = useState(() => (typeof window === 'undefined' ? null : findPlot(new URLSearchParams(window.location.search).get('island'))))
+
+  // The clock on the time button, kept to the minute
+  useEffect(() => {
+    const tick = window.setInterval(() => setClockLabel(clockFormat.format(new Date())), 15000)
+    return () => window.clearInterval(tick)
+  }, [])
+
+  const cycleTime = () => {
+    const next = TIME_SETTINGS[(TIME_SETTINGS.indexOf(timeSetting) + 1) % TIME_SETTINGS.length]
+    setTimeSetting(next)
+    try {
+      window.localStorage.setItem(TIME_KEY, next)
+    } catch {}
+  }
+
+  useEffect(() => {
+    const onVisibility = () => setVisible(document.visibilityState === 'visible')
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [])
+
+  // A purchase an earlier visit paid for but never saw confirmed lands now
+  useEffect(() => {
+    confirmPendingIslandOrders()
+      .then((landed) => {
+        if (!landed) return
+        toast('Your earlier island purchase came through', 'success')
+        refreshWorld()
+        refreshInventory()
+      })
+      .catch(() => {})
+  }, [refreshWorld, refreshInventory])
+
+  const sold = useMemo(() => new Map(world.plots.map((plot) => [plot.id, plot])), [world.plots])
+
+  const onPlot = useCallback((plot) => setPlotHere(plot), [])
+  // A double-click on the map puts the walker there; this drops back into walking
+  const walkHere = useCallback(() => setMode('walk'), [])
+
+  const buyPlot = async (plotId) => {
+    try {
+      const paidChain = config.chains.find((item) => item.id === chain?.id && !item.testnet) ? chain.id : lukso.id
+      const result = await buyIsland({ config, address, walletChainId: chain?.id, chainId: paidChain, kind: 'plot', items: [String(plotId)], onStep: setBusy })
+      if (!result) toast('Payment sent. Your island will be confirmed shortly.', 'info')
+      else toast(`Island #${plotId} is yours! Press Decorate to make it your own.`, 'success')
+      await Promise.all([refreshWorld(), refreshInventory()])
+    } catch (error) {
+      toast(declined(error) ? 'You declined in the wallet' : error.shortMessage || error.message, 'error')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const startEditing = (plotId) => {
+    const held = sold.get(plotId)
+    setDraft({ plot: plotId, objects: (held?.objects ?? []).map((object) => ({ ...object })), name: held?.name ?? '', sound: held?.sound ?? '', selected: null })
+    setMode('edit')
+  }
+
+  const stopEditing = () => {
+    setDraft(null)
+    dragRef.current.dragging = false
+    setMode('walk')
+  }
+
+  const addObject = (item) => {
+    setDraft((current) => {
+      if (!current) return current
+      // A free spot near the middle: try a few rings out from the centre
+      const object = { item, x: 0, z: 0, rotation: 0, scale: 1 }
+      const reach = reachFor(object)
+      const footprint = findStarter(item)?.footprint ?? findTreasure(item)?.footprint ?? 1
+      for (let ring = 0; ring < 5; ring++) {
+        const spots = ring ? 6 * ring : 1
+        const found = Array.from({ length: spots }, (_, i) => {
+          const angle = (i / spots) * Math.PI * 2
+          const r = Math.min(reach, ring * 1.1)
+          return { x: Math.cos(angle) * r, z: Math.sin(angle) * r }
+        }).find((spot) => current.objects.every((other) => Math.hypot(other.x - spot.x, other.z - spot.z) > footprint + 0.4))
+        if (found) {
+          Object.assign(object, found)
+          break
+        }
+      }
+      return { ...current, objects: [...current.objects, object], selected: current.objects.length }
+    })
+  }
+
+  const savePlot = async () => {
+    setBusy('Sign to save…')
+    try {
+      await saveLayout({ config, address, chainId: chain?.id, plot: draft.plot, objects: draft.objects, name: draft.name, sound: draft.sound })
+      toast('Your island is saved', 'success')
+      await Promise.all([refreshWorld(), refreshInventory()])
+      stopEditing()
+    } catch (error) {
+      toast(declined(error) ? 'You declined in the wallet' : error.shortMessage || error.message, 'error')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const editingPlot = draft ? findPlot(draft.plot) : null
+  // Legendary finds still free to place: found, less what stands on your other islands and in this draft
+  const treasures = useMemo(() => {
+    const found = digging.me?.finds ?? {}
+    const placed = new Map()
+    const layouts = [...world.plots.filter((plot) => sameAddress(plot.owner, address) && plot.id !== draft?.plot).map((plot) => plot.objects), draft?.objects ?? []]
+    for (const object of layouts.flat()) if (findTreasure(object.item)) placed.set(object.item, (placed.get(object.item) || 0) + 1)
+    return TREASURE_KIT.filter((item) => found[item.id]).map((item) => ({ ...item, left: found[item.id] - (placed.get(item.id) || 0) }))
+  }, [digging.me, world.plots, address, draft])
+  // My island: walk straight onto your own; with several, each tap goes on to the next
+  const goHome = () => {
+    const mine = inventory.plots.map((held) => held.id)
+    if (!mine.length) return
+    const next = mine[(mine.indexOf(plotHere) + 1) % mine.length]
+    setDraft(null)
+    setMode('walk')
+    setReset((current) => ({ n: current.n + 1, to: findPlot(next) }))
+  }
+  const here = mode === 'walk' && plotHere ? sold.get(plotHere) : null
+  // Owners' sounds by island (while decorating, your draft's sound stands in for your saved one)
+  const sounds = useMemo(() => {
+    const map = new Map(world.plots.filter((plot) => plot.sound).map((plot) => [plot.id, plot.sound]))
+    if (draft) {
+      if (draft.sound) map.set(draft.plot, draft.sound)
+      else map.delete(draft.plot)
+    }
+    return map
+  }, [world.plots, draft])
+  const [earshot, setEarshot] = useState({ url: null, level: 0 })
+  const sound = useIslandSound(earshot.url, earshot.level)
+
+  return (
+    <div className={styles.world}>
+      <Canvas
+        className={styles.world__canvas}
+        shadows={{ type: THREE.PCFSoftShadowMap }}
+        dpr={[1, 1.5]}
+        camera={{ position: [72, 165, 190], fov: 62, near: 0.1, far: 2600 }}
+        frameloop={visible ? 'always' : 'never'}
+        gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: THREE.NoToneMapping }}
+        onCreated={({ gl }) => gl.domElement.setAttribute('aria-label', 'Hup Island')}
+      >
+        <DayNight mode={mode} setting={timeSetting} />
+        <Scenery />
+        <Plots sold={sold} wallet={address} editing={draft?.plot ?? null} />
+        {draft && editingPlot && <PlotEditor plot={editingPlot} draft={draft} onChange={setDraft} dragRef={dragRef} />}
+        <PlotWatch onPlot={onPlot} />
+        <SoundWatch sounds={sounds} onSound={setEarshot} />
+        <Walker mode={mode} reset={reset} inputRef={inputRef} active={visible && !draft} name={name} seed={presence.me?.wallet ?? presence.me?.id} crown={Boolean(champion) && sameAddress(champion, address)} onMove={presence.move} focus={editingPlot} dragRef={dragRef} start={startPlot} onTravel={walkHere} />
+        <People roster={presence.roster} peopleRef={presence.peopleRef} champion={champion} />
+        <DigSpots spots={digging.spots} privateSpots={digging.me?.privateSpots} chest={digging.me?.chest} jackpot={digging.season?.chest} />
+        <DigWatch spots={digging.spots} privateSpots={digging.me?.privateSpots} chest={digging.me?.chest} jackpot={digging.season?.chest} onNear={setDigNear} onTrader={setAtTrader} />
+      </Canvas>
+
+      <div className={styles.world__bar}>
+        <div className={styles.world__modes} role="group" aria-label="View">
+          <button type="button" className={clsx(styles.world__mode, mode === 'walk' && styles['world__mode--on'])} aria-pressed={mode === 'walk'} onClick={() => (draft ? stopEditing() : setMode('walk'))}>
+            <PersonSimpleWalkIcon size={16} weight="bold" aria-hidden="true" />
+            Walk
+          </button>
+          <button type="button" className={clsx(styles.world__mode, mode === 'map' && styles['world__mode--on'])} aria-pressed={mode === 'map'} onClick={() => { setDraft(null); setMode('map') }}>
+            <MapTrifoldIcon size={16} weight="bold" aria-hidden="true" />
+            Map
+          </button>
+        </div>
+        <button type="button" className={styles.world__icon} onClick={() => setReset((current) => ({ n: current.n + 1, to: null }))} aria-label="Back to the pier" title="Back to the pier">
+          <ArrowCounterClockwiseIcon size={16} weight="bold" aria-hidden="true" />
+        </button>
+        <button type="button" className={styles.world__icon} onClick={sound.toggle} aria-pressed={sound.on} aria-label={sound.on ? 'Turn island sound off' : 'Turn island sound on'} title={sound.on ? 'Sound on' : 'Sound off'}>
+          <sound.Icon size={16} weight="bold" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className={styles.world__link}
+          onClick={cycleTime}
+          aria-label={`Island time: ${TIME_LABEL[timeSetting]}. Tap to change`}
+          title="Island time: your clock, day or night"
+        >
+          {timeSetting === 'day' ? <SunIcon size={16} weight="bold" aria-hidden="true" /> : timeSetting === 'night' ? <MoonIcon size={16} weight="bold" aria-hidden="true" /> : <ClockIcon size={16} weight="bold" aria-hidden="true" />}
+          {timeSetting === 'auto' ? clockLabel : TIME_LABEL[timeSetting]}
+        </button>
+        {inventory.plots.length > 0 && (
+          <button type="button" className={styles.world__link} onClick={goHome}>
+            <HouseLineIcon size={16} weight="bold" aria-hidden="true" />
+            {inventory.plots.length > 1 ? 'My islands' : 'My island'}
+          </button>
+        )}
+      </div>
+
+      {mode === 'walk' && plotHere && (
+        <PlotPanel
+          plotId={plotHere}
+          held={here}
+          mine={Boolean(here) && sameAddress(here.owner, address)}
+          wallet={address}
+          busy={busy}
+          onBuy={() => buyPlot(plotHere)}
+          onConnect={() => openConnect()}
+          onDecorate={() => startEditing(plotHere)}
+        />
+      )}
+
+      {draft && (
+        <PlotEditorPanel draft={draft} treasures={treasures} busy={busy} onAdd={addObject} onChange={setDraft} onSave={savePlot} onCancel={stopEditing} />
+      )}
+
+      <DigHud digging={digging} near={digNear} atTrader={atTrader} active={mode === 'walk' && !draft} />
+
+      {/* Live presence: how many are here, and a one-time sign-in so others see your name */}
+      {presence.online && (
+        <div className={styles.world__people}>
+          <span>{presence.roster.length ? `${presence.roster.length + 1} on the island` : 'Just you here'}</span>
+          {address && presence.me && !presence.me.wallet && (
+            <button type="button" onClick={() => presence.showName().catch((error) => !declined(error) && toast(error.message, 'error'))}>
+              Show my name
+            </button>
+          )}
+        </div>
+      )}
+
+      {mode === 'map' && <p className={styles.world__help}>Double-click anywhere on land to walk there · drag to turn · scroll to zoom</p>}
+
+      {mode === 'walk' && (
+        <>
+          <p className={styles.world__help}>WASD or arrows to walk · Shift to run · Space to jump · drag to look around</p>
+          <div className={styles.pad} aria-hidden="true">
+            {PAD.map((key) => (
+              <HoldKey key={key.code} code={key.code} inputRef={inputRef} className={clsx(styles.pad__key, styles[`pad__key--${key.area}`])}>
+                <key.Icon size={22} weight="fill" aria-hidden="true" />
+              </HoldKey>
+            ))}
+          </div>
+          <div className={styles.actions} aria-hidden="true">
+            <HoldKey code="ShiftLeft" inputRef={inputRef} className={styles.actions__key}>Run</HoldKey>
+            <HoldKey code="Space" inputRef={inputRef} className={styles.actions__key}>Jump</HoldKey>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
