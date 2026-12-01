@@ -37,8 +37,32 @@ export const GLOBE_METADATA_URLS = {
 
 /** HupGlobes.MAX_SUPPLY: there will only ever be this many. */
 export const GLOBE_MAX_SUPPLY = 4000
+/**
+ * Minting and re-rolls switched off in the app while the next version of Hup Globes is prepared
+ * (2026-12-01: rolls left unrevealed for ~50 minutes expired, and re-rolling costs a full mint).
+ * Revealing still works. The contract itself has no pause, so this only closes the app's buttons.
+ */
+export const GLOBES_MINT_PAUSED = true
+export const GLOBES_PAUSED_NOTICE = 'A new version of Hup Globes is on its way. Minting is paused until it’s ready. Globes already minted are safe, and you can still reveal yours.'
+
 /** HupGlobes.MAX_PER_MINT. */
 export const GLOBE_MAX_PER_MINT = 10
+/** HupGlobes.REVEAL_WINDOW: blocks after the commit's target block that its hash stays readable. */
+export const GLOBE_REVEAL_WINDOW = 256
+/** LUKSO's slot time, to turn blocks into minutes. */
+const LUKSO_BLOCK_SECONDS = 12
+/** About how many minutes a mint (or re-roll) has to be revealed in, from the moment it lands. */
+export const GLOBE_REVEAL_MINUTES = Math.floor(((GLOBE_REVEAL_WINDOW + 1) * LUKSO_BLOCK_SECONDS) / 60)
+
+/**
+ * Whole minutes left to reveal a globe committed at `commitBlock`, given the latest block, or
+ * null while either is unknown. Its target is commitBlock + 1, readable for REVEAL_WINDOW blocks.
+ */
+export const revealMinutesLeft = (commitBlock, blockNumber) => {
+  if (commitBlock === undefined || commitBlock === null || blockNumber === undefined || blockNumber === null) return null
+  const blocks = Number(commitBlock) + 1 + GLOBE_REVEAL_WINDOW - Number(blockNumber)
+  return Math.max(0, Math.floor((blocks * LUKSO_BLOCK_SECONDS) / 60))
+}
 
 /** A globe's token number as the bytes32 LSP8 token id. */
 export const globeTokenId = (number) => `0x${BigInt(number).toString(16).padStart(64, '0')}`

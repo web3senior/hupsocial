@@ -11,9 +11,9 @@ export const metadata = {
 export default function GlobesPage() {
   return (
     <>
-      <PageTitle name="Globes" containerWidth="medium" />
+      <PageTitle name="Globes" containerWidth="large" />
       <div className={clsx(styles.page, 'animate', 'fade')}>
-        <div className={clsx('__container', styles.page__container)} data-width="medium">
+        <div className={clsx('__container', styles.page__container)} data-width="large">
           <GlobeHome />
         </div>
       </div>

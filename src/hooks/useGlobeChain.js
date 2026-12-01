@@ -2,10 +2,11 @@
 
 /**
  * @file hooks/useGlobeChain.js
- * @description What the Globes pages read from LUKSO, in three parts:
+ * @description What the Globes pages read from LUKSO, in four parts:
  *   useGlobeToken(number)     one globe: where it stands, its seed once revealed, who holds it
  *   useGlobeDecor(owner)      the decor a wallet holds (what its globes wear) and the shop's terms
  *   useGlobeCollection(wallet) mint price, how many are minted, and the wallet's own globes
+ *   useMintedGlobes(total, n)  the newest n globes minted by anyone, for the home page list
  * Each switches itself off while its contract address is empty, so the pages work as previews
  * before deployment.
  */
@@ -58,6 +59,7 @@ export function useGlobeToken(number) {
     loading: configured && read.isLoading,
     status: configured ? status : undefined,
     seed: status === GLOBE_STATUS.REVEALED && record ? record[2] : null,
+    commitBlock: record ? record[0] : null,
     // tokenOwnerOf reverts for a globe not minted yet
     owner: owner && owner !== zeroAddress ? owner : null,
     mintPrice: resultOf(priceEntry),
@@ -196,7 +198,7 @@ export function useGlobeCollection(wallet) {
         .map((tokenId, i) => {
           const status = resultOf(detailsRead.data?.[i * 2])
           const record = resultOf(detailsRead.data?.[i * 2 + 1])
-          return { number: Number(BigInt(tokenId)), tokenId, status, seed: status === GLOBE_STATUS.REVEALED && record ? record[2] : null }
+          return { number: Number(BigInt(tokenId)), tokenId, status, seed: status === GLOBE_STATUS.REVEALED && record ? record[2] : null, commitBlock: record ? record[0] : null }
         })
         .sort((a, b) => a.number - b.number),
     [tokenIds, detailsRead.data],
@@ -214,4 +216,47 @@ export function useGlobeCollection(wallet) {
     globes,
     refetch,
   }
+}
+
+// --- Every minted globe, newest first ---
+
+/**
+ * The newest `shown` globes of the `totalMinted` so far. Token ids count up from 1, so the list
+ * is just the numbers totalMinted, totalMinted - 1, … with each one's state, seed and holder.
+ */
+export function useMintedGlobes(totalMinted, shown) {
+  const configured = Boolean(GLOBES_ADDRESS)
+  const numbers = useMemo(() => {
+    if (!totalMinted) return []
+    const last = Math.max(1, totalMinted - shown + 1)
+    return Array.from({ length: totalMinted - last + 1 }, (_, i) => totalMinted - i)
+  }, [totalMinted, shown])
+  const read = useReadContracts({
+    contracts: numbers.flatMap((number) => {
+      const tokenId = globeTokenId(number)
+      return [
+        { ...globeContract, functionName: 'statusOf', args: [tokenId] },
+        { ...globeContract, functionName: 'globes', args: [tokenId] },
+        { ...globeContract, functionName: 'tokenOwnerOf', args: [tokenId] },
+      ]
+    }),
+    query: {
+      enabled: configured && numbers.length > 0,
+      // Keep the cards already shown while "Show more" reads a longer list. Only while it still
+      // starts at the same globe: then the earlier results line up by index (a new mint shifts them)
+      placeholderData: (previous, previousQuery) =>
+        previousQuery?.queryKey?.[1]?.contracts?.[0]?.args?.[0] === (numbers.length ? globeTokenId(numbers[0]) : null) ? previous : undefined,
+      refetchInterval: (query) => pollWhileRolling((query.state.data || []).filter((_, i) => i % 3 === 0).map(resultOf)),
+    },
+  })
+  const globes = useMemo(
+    () =>
+      numbers.map((number, i) => {
+        const status = resultOf(read.data?.[i * 3])
+        const record = resultOf(read.data?.[i * 3 + 1])
+        return { number, tokenId: globeTokenId(number), status, seed: status === GLOBE_STATUS.REVEALED && record ? record[2] : null, owner: resultOf(read.data?.[i * 3 + 2]) || null }
+      }),
+    [numbers, read.data],
+  )
+  return { globes, loading: configured && numbers.length > 0 && (read.isLoading || read.isPlaceholderData), refetch: read.refetch }
 }

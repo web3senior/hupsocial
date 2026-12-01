@@ -105,6 +105,13 @@ $accent: #d9487a;
     line-height: 1.5;
   }
 
+  &__note {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 0.78rem;
+    line-height: 1.45;
+  }
+
   &__row {
     display: flex;
     flex-wrap: wrap;
@@ -183,7 +190,84 @@ $accent: #d9487a;
   }
 }
 
-.mine {
+// Globes minted but not revealed: what to do and how long is left, before the roll expires
+.alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid color-mix(in srgb, #f0a020 45%, var(--border));
+  border-radius: 1rem;
+  background: color-mix(in srgb, #f0a020 12%, var(--background));
+
+  &__icon {
+    flex-shrink: 0;
+    color: #c77d00;
+  }
+
+  // Calm news rather than a warning: the pause notice
+  &--info {
+    border-color: color-mix(in srgb, #{$accent} 35%, var(--border));
+    background: color-mix(in srgb, #{$accent} 8%, var(--background));
+
+    .alert__icon {
+      color: $accent;
+    }
+  }
+
+  &__body {
+    display: flex;
+    flex: 1 1 16rem;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
+
+  &__text {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    line-height: 1.45;
+  }
+
+  &__button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.55rem 1.1rem;
+    border: 0;
+    border-radius: 999px;
+    background: $accent;
+    color: #ffffff;
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+  }
+
+  &__wait {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+  }
+}
+
+// A titled grid of globe cards: the viewer's own, and every globe minted
+.shelf {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -229,29 +313,69 @@ $accent: #d9487a;
     list-style: none;
   }
 
+  &__count {
+    margin-left: 0.4rem;
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+
   &__empty {
     margin: 0;
     color: var(--text-secondary);
     font-size: 0.875rem;
   }
-}
 
-.card {
-  &__link {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-    padding: 0.5rem;
+  &__more {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    align-self: center;
+    padding: 0.5rem 1.1rem;
     border: 1px solid var(--border);
-    border-radius: 1rem;
+    border-radius: 999px;
     background: var(--background);
     color: var(--text);
-    text-decoration: none;
-    transition: border-color 0.15s ease;
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
 
     &:hover {
       border-color: color-mix(in srgb, #{$accent} 45%, var(--border));
     }
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+  }
+}
+
+// The frame is the card, so the holder's profile (outside the link) sits inside it too
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--background);
+  transition: border-color 0.15s ease;
+
+  &:has(.card__link:hover) {
+    border-color: color-mix(in srgb, #{$accent} 45%, var(--border));
+  }
+
+  &__link {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    border-radius: 0.75rem;
+    color: var(--text);
+    text-decoration: none;
 
     &:focus-visible {
       outline: 2px solid $accent;
@@ -298,6 +422,13 @@ $accent: #d9487a;
     color: var(--text-secondary);
     font-size: 0.75rem;
     font-variant-numeric: tabular-nums;
+  }
+
+  &__owner {
+    min-width: 0;
+    padding: 0.35rem 0.15rem 0;
+    border-top: 1px solid var(--border);
+    font-size: 0.75rem;
   }
 }
 

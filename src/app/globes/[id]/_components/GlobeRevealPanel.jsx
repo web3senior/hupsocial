@@ -10,8 +10,8 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { useConnection } from 'wagmi'
-import { GLOBES_ADDRESS } from '@/config/globes'
+import { useBlockNumber, useConnection } from 'wagmi'
+import { GLOBE_REVEAL_MINUTES, GLOBES_ADDRESS, GLOBES_CHAIN_ID, GLOBES_MINT_PAUSED, revealMinutesLeft } from '@/config/globes'
 import { GLOBE_STATUS, GLOBES_ABI } from '@/lib/globeContracts'
 import { shortTxError } from '@/lib/utils'
 import { toast } from '@/components/NextToast'
@@ -28,6 +28,13 @@ import styles from './GlobeView.module.scss'
 export default function GlobeRevealPanel({ number, isOwner, chain, onShowOdds }) {
   const { address, chain: walletChain } = useConnection()
   const [busy, setBusy] = useState(null)
+  // While the roll waits, count down the minutes left before it expires
+  const waiting = chain.status === GLOBE_STATUS.COMMITTED || chain.status === GLOBE_STATUS.REVEALABLE
+  const { data: blockNumber } = useBlockNumber({ chainId: GLOBES_CHAIN_ID, watch: waiting, query: { enabled: waiting } })
+  const minutesLeft = revealMinutesLeft(chain.commitBlock, blockNumber)
+  const deadline = minutesLeft === null
+    ? `Reveal within about ${GLOBE_REVEAL_MINUTES} minutes of minting, or the roll expires and rolling again costs another mint.`
+    : `About ${minutesLeft < 1 ? 'a minute' : `${minutesLeft} minute${minutesLeft === 1 ? '' : 's'}`} left to reveal. After that the roll expires, and rolling again costs another mint.`
 
   const send = async (functionName, { args, value, label, done }) => {
     setBusy(label)
@@ -94,6 +101,7 @@ export default function GlobeRevealPanel({ number, isOwner, chain, onShowOdds })
       return (
         <div className={styles.mint}>
           <p className={styles.mint__text}>The block is in. Reveal the globe to see what it rolled.</p>
+          <p className={styles.mint__text} role="alert">{deadline}</p>
           {address
             ? button('Reveal', () => send('reveal', { args: [chain.tokenId], label: 'Revealing…', done: 'Revealed!' }))
             : <p className={styles.mint__text}>Connect a wallet to reveal it.</p>}
@@ -107,7 +115,10 @@ export default function GlobeRevealPanel({ number, isOwner, chain, onShowOdds })
               ? 'Nobody revealed this roll within 256 blocks, so its block hash is gone. Roll again to finish your globe.'
               : 'This roll expired before anyone revealed it. Its owner can roll again.'}
           </p>
-          {isOwner && button(`Roll again for ${formatLyx(chain.mintPrice)}`, () =>
+          {isOwner && GLOBES_MINT_PAUSED && (
+            <p className={styles.mint__text}>Rolling again opens with the next version of Hup Globes. Your globe is safe until then.</p>
+          )}
+          {isOwner && !GLOBES_MINT_PAUSED && button(`Roll again for ${formatLyx(chain.mintPrice)}`, () =>
             send('recommit', { args: [chain.tokenId], value: chain.mintPrice, label: 'Rolling…', done: 'Rolled again. Reveal it in a moment.' }), chain.mintPrice === undefined)}
         </div>
       )
