@@ -5,6 +5,8 @@
  * times a second; they go into a ref the 3D scene reads every frame, so React only re-renders when
  * someone arrives or leaves. A chat sign-in token, if you hold one, shows you under your wallet;
  * `showName()` signs one in for a visitor who wants their name over their head.
+ * Several tabs (or devices) of one person are one walker: the server keys it by wallet, or by this
+ * browser's own id for a visitor without one, and each tab hides that walker as itself.
  *
  * NEXT_PUBLIC_ISLAND_WS_URL points at the server; by default it's the site's own /island-ws (the
  * proxy forwards it), or port 3012 on this machine in development.
@@ -15,6 +17,21 @@ import { ensureChatSession, readChatToken, subscribeChatToken } from '@/lib/chat
 
 const HEARTBEAT_MS = 5000
 const SEND_MS = 100
+const GUEST_KEY = 'hup:island-guest'
+
+/** The id this browser walks under when no wallet is signed in, so its tabs are one islander. */
+const guestId = () => {
+  try {
+    let id = window.localStorage.getItem(GUEST_KEY)
+    if (!/^[a-z0-9]{8,32}$/.test(id || '')) {
+      id = Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) => byte.toString(16).padStart(2, '0')).join('')
+      window.localStorage.setItem(GUEST_KEY, id)
+    }
+    return id
+  } catch {
+    return undefined
+  }
+}
 
 const socketUrl = () => {
   if (process.env.NEXT_PUBLIC_ISLAND_WS_URL) return process.env.NEXT_PUBLIC_ISLAND_WS_URL
@@ -64,7 +81,7 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
       socket.current = ws
       ws.onopen = () => {
         wait = 1000
-        ws.send(JSON.stringify({ t: 'hello', token: token || undefined }))
+        ws.send(JSON.stringify({ t: 'hello', token: token || undefined, guest: guestId() }))
       }
       ws.onmessage = (event) => {
         let message
@@ -116,10 +133,12 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
     }
   }, [token, syncRoster])
 
-  // A heartbeat keeps you on the island while you stand still or look at the map
+  // A heartbeat keeps you on the island while you stand still or look at the map. Only from a tab
+  // you're looking at: a background tab mustn't pull your walker back to where it last stood there
   useEffect(() => {
     const beat = window.setInterval(() => {
       const ws = socket.current
+      if (document.visibilityState !== 'visible') return
       if (ws?.readyState === 1 && last.current.pose) ws.send(JSON.stringify({ t: 'move', ...last.current.pose, m: false }))
     }, HEARTBEAT_MS)
     return () => window.clearInterval(beat)

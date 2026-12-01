@@ -6,7 +6,11 @@
 // checks it with the site (GET /api/v1/chat/me) and shows them under their wallet, so nobody can
 // walk around as someone else. Without a token they still walk, as a nameless islander.
 //
-// Protocol (JSON): client → { t: 'hello', token? }, { t: 'move', x, y, z, f, m }
+// One person is one walker, however many tabs or devices they have open: a signed-in wallet is
+// w:<wallet>, a visitor without one is g:<their browser's id> (sent as `guest`). Any of their tabs
+// moves it (the one being walked in), and it leaves when their last connection closes.
+//
+// Protocol (JSON): client → { t: 'hello', token?, guest? }, { t: 'move', x, y, z, f, m }
 //                  server → { t: 'welcome', you, people }, { t: 'people', list }, { t: 'gone', id }
 // Run: node server/islandPresence.mjs (pnpm island-presence)
 
@@ -46,7 +50,7 @@ const http = createServer((request, response) => {
 const wss = new WebSocketServer({ server: http, path: '/island-ws', maxPayload: 2048 })
 
 const clients = new Set()
-/** Everyone walking, by connection id (w:<wallet>:<random>, or g:<random> for an islander without one). */
+/** Everyone walking, by person: w:<wallet>, or g:<browser id> for an islander without a wallet. */
 const people = new Map()
 let dirty = false
 
@@ -81,9 +85,9 @@ async function handle(client, message) {
     client.greeted = true
     const wallet = await walletFor(message.token)
     client.wallet = wallet
-    // Every connection walks as itself (the wallet only names it), so one wallet open in two tabs or
-    // devices shows as two walkers instead of two tabs fighting over one position
-    client.id = `${wallet ? `w:${wallet}` : 'g'}:${randomBytes(5).toString('hex')}`
+    // One walker per person: their wallet, or the id their browser keeps (a fresh one if it sent none)
+    const guest = typeof message.guest === 'string' && /^[a-z0-9]{8,32}$/.test(message.guest) ? message.guest : randomBytes(6).toString('hex')
+    client.id = wallet ? `w:${wallet}` : `g:${guest}`
     send(client, { t: 'welcome', you: { id: client.id, wallet }, people: listOf().filter((person) => person.id !== client.id) })
     return
   }
@@ -122,7 +126,8 @@ wss.on('connection', (socket, request) => {
   })
   socket.on('close', () => {
     clients.delete(client)
-    if (client.id) remove(client.id)
+    // Someone with two tabs open stays until their last one closes
+    if (client.id && ![...clients].some((other) => other.id === client.id)) remove(client.id)
   })
 })
 
