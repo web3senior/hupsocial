@@ -3,8 +3,16 @@ $accent: #d9487a;
 .home {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   gap: 1.5rem;
   width: 100%;
+
+  // WebKit (iOS in-app browsers) can underestimate this column's height around the globe's
+  // aspect-ratio canvas, then squeeze the sections to fit, so the mint card's stepper and
+  // button spill over the next section. Sections always keep their content height.
+  > * {
+    flex-shrink: 0;
+  }
 
   &__header {
     display: flex;
@@ -41,8 +49,11 @@ $accent: #d9487a;
     gap: 1.5rem;
   }
 
+  // The stage owns its square, so its height never waits on the canvas inside it
   &__stage {
-    width: min(100%, 15rem);
+    width: 100%;
+    max-width: 15rem;
+    aspect-ratio: 1;
     justify-self: center;
     border-radius: 1rem;
     background: radial-gradient(120% 90% at 50% 20%, #ffeef4 0%, #ffd3e1 70%, #ffc4d6 100%);
@@ -51,12 +62,14 @@ $accent: #d9487a;
 
   &__globe {
     width: 100%;
+    height: 100%;
   }
 
   &__body {
     display: flex;
     flex-direction: column;
     gap: 0.6rem;
+    min-width: 0;
   }
 
   &__title {
@@ -94,9 +107,10 @@ $accent: #d9487a;
 
   &__row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 1rem;
+    gap: 0.5rem 1rem;
   }
 
   &__price {
