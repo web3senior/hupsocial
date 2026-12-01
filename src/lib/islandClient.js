@@ -2,18 +2,33 @@
 
 /**
  * @file lib/islandClient.js
- * @description The browser's side of Hup Island's offchain shop and plot saves:
- *   buyIsland     price plots or decor (quote), pay the treasury in one transfer, confirm it
- *   saveLayout    sign a plot's layout and name with the owner's wallet and save it
+ * @description The browser's side of Hup Island's offchain shop and island saves:
+ *   buyIsland     price islands, dig packs or shovels (quote), pay the treasury in one transfer, confirm it
+ *   saveLayout    sign an island's layout, name and sound with the owner's wallet and save it
+ * Both act for the account the wallet has connected right now (never an address remembered from
+ * earlier), the way the rest of the app does: a wallet refuses to act for any other account
+ * ("the requested account has not been authorized"), say after switching profiles.
  * A payment that goes through but isn't confirmed yet (closed tab, slow RPC) is remembered in this
  * browser and confirmed on the next visit, so nobody pays without getting what they bought.
  */
 
-import { sendTransaction, signMessage, switchChain, waitForTransactionReceipt } from 'wagmi/actions'
-import { normalizeAddress } from '@/lib/address'
+import { getAccount, sendTransaction, signMessage, switchChain, waitForTransactionReceipt } from 'wagmi/actions'
+import { normalizeAddress, sameAddress } from '@/lib/address'
 import { islandLayoutMessage, normalizePlotName, normalizeSound } from '@/lib/islandLayout'
 
 const PENDING_KEY = 'hup:island-orders'
+
+/**
+ * The account the wallet has connected right now. When the page expected another one (it switched
+ * profiles, or a card was drafted for a different wallet), say so plainly instead of letting the
+ * wallet refuse.
+ */
+function connectedAccount(config, expected) {
+  const account = getAccount(config).address
+  if (!account) throw new Error('Connect your wallet first')
+  if (expected && !sameAddress(account, expected)) throw new Error('Your wallet is connected to a different account. Switch back to it, or reload the page.')
+  return account
+}
 const CONFIRM_ATTEMPTS = 4
 const CONFIRM_RETRY_MS = 3000
 
@@ -75,14 +90,16 @@ export async function confirmPendingIslandOrders() {
  *   not confirmed yet (it will be on a later visit)
  */
 export async function buyIsland({ config, address, walletChainId, chainId, kind, items, onStep = () => {} }) {
+  // The buyer is whoever the wallet has connected now: the transfer comes from them
+  const buyer = connectedAccount(config, address)
   onStep('Pricing…')
-  const quote = await postJson('/api/v1/islands/quote', { buyer: normalizeAddress(address), kind, items, chainId })
+  const quote = await postJson('/api/v1/islands/quote', { buyer: normalizeAddress(buyer), kind, items, chainId })
   if (!quote.ok) throw new Error(quote.error || 'Could not price that')
   const { orderId, to, amountWei, chainId: payChainId } = quote.data
 
   onStep('Confirm in wallet…')
   if (walletChainId !== payChainId) await switchChain(config, { chainId: payChainId })
-  const txHash = await sendTransaction(config, { account: address, to, value: BigInt(amountWei), chainId: payChainId })
+  const txHash = await sendTransaction(config, { to, value: BigInt(amountWei), chainId: payChainId })
 
   // Paid from here on: remember the order before anything else can fail
   const order = { orderId, txHash }
@@ -113,9 +130,11 @@ export async function saveLayout({ config, address, chainId, plot, objects, name
   }))
   // undefined keeps the saved sound (an agent's layout), '' clears it
   const cleanSound = normalizeSound(sound)
-  const message = islandLayoutMessage({ address, plot, objects: tidy, name: cleanName, sound: cleanSound, signedAt })
-  const signature = await signMessage(config, { account: address, message })
-  const saved = await postJson('/api/v1/islands/layout', { address, plot, objects: tidy, name: cleanName, sound: cleanSound, signedAt, signature, chainId })
+  // The owner signs with the account their wallet has connected, which must be the island's owner
+  const signer = connectedAccount(config, address)
+  const message = islandLayoutMessage({ address: signer, plot, objects: tidy, name: cleanName, sound: cleanSound, signedAt })
+  const signature = await signMessage(config, { message })
+  const saved = await postJson('/api/v1/islands/layout', { address: signer, plot, objects: tidy, name: cleanName, sound: cleanSound, signedAt, signature, chainId })
   if (!saved.ok) throw new Error(saved.error || 'Could not save your island')
   return saved.data
 }

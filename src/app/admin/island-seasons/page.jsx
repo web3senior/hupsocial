@@ -110,7 +110,7 @@ export default function IslandSeasonsAdminPage() {
     setBusy(`pay${season.id}`)
     try {
       if (chain?.id !== lukso.id) await switchChain(config, { chainId: lukso.id })
-      const hash = await sendTransaction(config, { account: address, to: season.winner, value: parseEther(String(season.jackpotLyx)), chainId: lukso.id })
+      const hash = await sendTransaction(config, { to: season.winner, value: parseEther(String(season.jackpotLyx)), chainId: lukso.id })
       await waitForTransactionReceipt(config, { chainId: lukso.id, hash })
       await post({ action: 'paid', id: season.id, txHash: hash }, `${lyx.format(season.jackpotLyx)} LYX sent to the winner`)
     } catch (error) {
