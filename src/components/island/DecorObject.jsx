@@ -10,6 +10,8 @@
 import { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { findTreasure } from '@/config/islandDig'
+import { makePalmFrond } from './palmFrond'
 import { findStarter } from '@/config/islandDecor'
 import { buildGlobeProp, disposeGlobeProp } from './propKit'
 import { PALETTE, outline, toon } from './toon'
@@ -20,11 +22,8 @@ let shapes = null
 const shape = () => {
   shapes ??= {
     trunk: new THREE.CylinderGeometry(0.2, 0.26, 0.95, 10),
-    frond: (() => {
-      const frond = new THREE.SphereGeometry(1, 14, 8)
-      frond.scale(0.42, 0.11, 1.45)
-      return frond
-    })(),
+    frond: makePalmFrond(),
+    amber: new THREE.IcosahedronGeometry(1, 0),
     ball: new THREE.SphereGeometry(1, 18, 12),
     rock: new THREE.SphereGeometry(1, 10, 8),
     pole: new THREE.CylinderGeometry(0.05, 0.05, 2.6, 8),
@@ -68,6 +67,50 @@ export function GlobeProp({ type, variant = 0, umbrella = false, seed = 1 }) {
   return <primitive object={built.object} />
 }
 
+// A shared radial fade under placed objects also grounds them in diffuse evening light.
+const contact = new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2)
+const fade = new Float32Array(contact.attributes.position.count * 4).fill(1)
+for (let i = 0; i < contact.attributes.position.count; i++) fade[i * 4 + 3] = i === 0 ? 0.26 : 0
+contact.setAttribute('color', new THREE.BufferAttribute(fade, 4))
+const shadow = new THREE.MeshBasicMaterial({ color: '#453735', vertexColors: true, transparent: true, depthWrite: false })
+const skipPicking = () => {}
+
+function DecorPalm({ golden }) {
+  const s = shape()
+  const leaves = golden ? ['#ca8726', '#f4bf42', '#ffe48a'] : [PALETTE.foliageDark, PALETTE.foliage, '#a3df79']
+  return (
+    <>
+      {Array.from({ length: 6 }, (_, i) => {
+        const radius = 1 - i * 0.045
+        const bark = i % 2 ? PALETTE.trunkDark : PALETTE.trunk
+        return (
+          <group key={i} position={[0.012 * i * i, 0.45 + i * 0.89, 0]} rotation-z={-0.027 * i}>
+            <Bit geometry={s.trunk} color={golden ? '#c48932' : bark} scale={[radius, 1, radius]} />
+            {golden && <Bit geometry={s.cylinder} color="#ffe496" position={[0, 0.31, 0]} scale={[0.23 * radius, 0.068, 0.23 * radius]} line={false} />}
+          </group>
+        )
+      })}
+      <group position={[0.37, 5.34, 0]}>
+        {Array.from({ length: 11 }, (_, i) => {
+          const upper = i >= 7
+          const turn = upper ? (i - 7) * Math.PI / 2 + 0.4 : i * Math.PI * 2 / 7
+          return (
+            <group key={i} rotation-y={turn}>
+              <Bit geometry={s.frond} color={leaves[upper ? 2 : i % 2]} rotation={[upper ? -0.5 : 0.08, 0, 0]} scale={upper ? 0.66 : 0.9} emissive={golden ? '#533606' : null} />
+            </group>
+          )
+        })}
+        {[0, 2.1, 4.2].map((turn) => (
+          <group key={turn} rotation-y={turn}>
+            <Bit geometry={golden ? s.amber : s.rock} color={golden ? '#ffae33' : '#855535'} position={[0, -0.22, 0.28]} scale={[0.18, 0.26, 0.18]} emissive={golden ? '#864008' : null} />
+          </group>
+        ))}
+        {golden && <pointLight color="#ffe08a" intensity={2} distance={6} />}
+      </group>
+    </>
+  )
+}
+
 /** The starter kit, drawn from shapes (or propBuilders). Each is built standing on y = 0. */
 function Starter({ id }) {
   const s = shape()
@@ -75,20 +118,12 @@ function Starter({ id }) {
   if (globe) return <GlobeProp type={globe.type} variant={globe.variant} umbrella={globe.umbrella} />
   switch (id) {
     case 'palm':
-      return (
-        <>
-          {Array.from({ length: 6 }, (_, i) => (
-            <Bit key={i} geometry={s.trunk} color={i % 2 ? PALETTE.trunkDark : PALETTE.trunk} position={[i * 0.06, 0.47 + i * 0.9, 0]} rotation={[0, 0, -0.06 * i]} scale={1 - i * 0.04} />
-          ))}
-          {Array.from({ length: 7 }, (_, i) => {
-            const around = (i / 7) * Math.PI * 2
-            return <Bit key={`f${i}`} geometry={s.frond} color={PALETTE.foliage} position={[0.36 + Math.sin(around) * 1.2, 5.3, Math.cos(around) * 1.2]} rotation={[0.5, around, 0]} />
-          })}
-        </>
-      )
+    case 'golden-palm':
+      return <DecorPalm golden={id === 'golden-palm'} />
     case 'bush':
       return (
         <>
+          {[-0.38, 0, 0.35].map((x, i) => <Bit key={x} geometry={s.ball} color="#dc778a" position={[x, 1.05 + i % 2 * 0.2, 0.85]} scale={0.095} line={false} />)}
           <Bit geometry={s.ball} color={PALETTE.meadow} position={[0, 0.8, 0]} scale={0.95} />
           <Bit geometry={s.ball} color={PALETTE.foliageDark} position={[0.6, 0.55, 0.2]} scale={0.6} />
           <Bit geometry={s.ball} color={PALETTE.meadow} position={[-0.5, 0.5, -0.2]} scale={0.55} />
@@ -97,6 +132,7 @@ function Starter({ id }) {
     case 'flowers':
       return (
         <>
+          <Bit geometry={s.cylinder} color="#cc9769" position={[0, 0.27, 0]} scale={[0.82, 0.075, 0.82]} />
           <Bit geometry={s.cylinder} color={PALETTE.woodDark} position={[0, 0.15, 0]} scale={[0.8, 0.3, 0.8]} />
           <Bit geometry={s.ball} color={PALETTE.foliageDark} position={[0, 0.35, 0]} scale={[0.7, 0.25, 0.7]} line={false} />
           {['#ff7b9b', '#ffd166', '#ffffff', '#a98bff', '#ff9c6b'].map((color, i) => {
@@ -106,10 +142,16 @@ function Starter({ id }) {
         </>
       )
     case 'rock':
-      return <Bit geometry={s.rock} color={PALETTE.rock} position={[0, 0.3, 0]} scale={[0.8, 0.5, 0.65]} />
+      return (
+        <>
+          <Bit geometry={s.rock} color={PALETTE.rock} position={[0, 0.3, 0]} scale={[0.8, 0.5, 0.65]} />
+          <Bit geometry={s.rock} color="#9694aa" position={[0.51, 0.13, 0.27]} scale={[0.28, 0.19, 0.23]} />
+        </>
+      )
     case 'umbrella':
       return (
         <>
+          <Bit geometry={s.cone} color="#fff0bc" position={[0, 2.76, 0]} scale={[1.18, 0.52, 1.18]} line={false} />
           <Bit geometry={s.pole} color="#f6f2ea" position={[0, 1.3, 0]} />
           <Bit geometry={s.canopy} color="#ff7b8b" position={[0, 2.6, 0]} />
           <Bit geometry={s.ball} color="#ffffff" position={[0, 3, 0]} scale={0.12} />
@@ -118,6 +160,7 @@ function Starter({ id }) {
     case 'lounger':
       return (
         <>
+          <Bit geometry={s.board} color="#ffdb9c" position={[0, 0.89, -0.89]} scale={[0.95, 1.4, 0.14]} />
           <Bit geometry={s.box} color="#ffffff" position={[0, 0.35, 0.2]} scale={[0.8, 0.1, 1.6]} />
           <Bit geometry={s.box} color="#ffffff" position={[0, 0.65, -0.75]} rotation={[0.6, 0, 0]} scale={[0.8, 0.1, 0.7]} />
           <Bit geometry={s.box} color="#5fc8ff" position={[0, 0.42, 0.2]} scale={[0.7, 0.05, 1.5]} line={false} />
@@ -127,6 +170,7 @@ function Starter({ id }) {
     case 'towel':
       return (
         <>
+          {[-0.79, 0.79].map((z) => <Bit key={z} geometry={s.box} color="#fff2cf" position={[0, 0.068, z]} scale={[0.95, 0.014, 0.065]} line={false} />)}
           <Bit geometry={s.box} color="#ffb347" position={[0, 0.03, 0]} scale={[0.95, 0.05, 1.9]} />
           <Bit geometry={s.box} color="#ffffff" position={[0, 0.06, 0]} scale={[0.95, 0.01, 0.3]} line={false} />
         </>
@@ -134,6 +178,7 @@ function Starter({ id }) {
     case 'campfire':
       return (
         <>
+          <Bit geometry={s.rock} color="#bc4727" position={[0, 0.14, 0]} scale={[0.44, 0.13, 0.44]} emissive="#9e3414" line={false} />
           {[0, 1, 2, 3, 4, 5].map((i) => {
             const around = (i / 6) * Math.PI * 2
             return <Bit key={i} geometry={s.rock} color={PALETTE.rock} position={[Math.cos(around) * 0.6, 0.1, Math.sin(around) * 0.6]} scale={0.18} />
@@ -147,18 +192,30 @@ function Starter({ id }) {
     case 'torch':
       return (
         <>
+          {[1.46, 1.57, 1.68].map((y) => <Bit key={y} geometry={s.cylinder} color="#d39254" position={[0, y, 0]} scale={[0.105, 0.065, 0.105]} line={false} />)}
           <Bit geometry={s.log} color={PALETTE.trunk} position={[0, 0.9, 0]} scale={[0.8, 1.8, 0.8]} />
           <Bit geometry={s.cylinder} color="#eab25c" position={[0, 1.85, 0]} scale={[0.14, 0.25, 0.14]} />
           <Bit geometry={s.flame} color="#ffb347" position={[0, 2.2, 0]} scale={0.6} emissive="#ff8a3a" line={false} />
         </>
       )
     case 'surfboard':
-      return <Bit geometry={s.board} color="#5fc8ff" position={[0, 1.05, 0]} rotation={[Math.PI / 2 - 0.15, 0, 0]} />
+      return (
+        <>
+          <Bit geometry={s.board} color="#5fc8ff" position={[0, 1.05, 0]} rotation={[Math.PI / 2 - 0.15, 0, 0]} />
+          <Bit geometry={s.board} color="#fff0ad" position={[0, 1.06, 0.045]} rotation={[Math.PI / 2 - 0.15, 0, 0]} scale={[0.19, 1, 0.92]} line={false} />
+        </>
+      )
     case 'ball':
-      return <Bit geometry={s.ball} color="#ff6b8b" position={[0, 0.42, 0]} scale={0.42} />
+      return (
+        <>
+          <Bit geometry={s.ball} color="#ff6b8b" position={[0, 0.42, 0]} scale={0.42} />
+          <Bit geometry={s.ball} color="#fff3ba" position={[0, 0.42, 0]} scale={[0.426, 0.426, 0.22]} line={false} />
+        </>
+      )
     case 'sandcastle':
       return (
         <>
+          <Bit geometry={s.log} color="#9b663b" position={[0, 1.18, 0]} scale={[0.19, 0.49, 0.19]} line={false} />
           <Bit geometry={s.cylinder} color={PALETTE.sandDark} position={[0, 0.3, 0]} scale={[0.7, 0.6, 0.7]} />
           {[0, 1, 2, 3].map((i) => {
             const around = (i / 4) * Math.PI * 2 + Math.PI / 4
@@ -171,6 +228,7 @@ function Starter({ id }) {
     case 'fence':
       return (
         <>
+          {[-1, -0.33, 0.33, 1].map((x) => <Bit key={x} geometry={s.cone} color="#e1ae77" position={[x, 0.94, 0]} scale={[0.11, 0.10, 0.11]} line={false} />)}
           {[-1, -0.33, 0.33, 1].map((x) => <Bit key={x} geometry={s.box} color={PALETTE.wood} position={[x, 0.45, 0]} scale={[0.14, 0.9, 0.14]} />)}
           {[0.3, 0.65].map((y) => <Bit key={y} geometry={s.box} color={PALETTE.woodDark} position={[0, y, 0]} scale={[2.2, 0.1, 0.08]} />)}
         </>
@@ -178,6 +236,7 @@ function Starter({ id }) {
     case 'table':
       return (
         <>
+          {[-0.75, 0.75].map((x) => <Bit key={x} geometry={s.box} color={PALETTE.woodDark} position={[x, 0.35, 0]} scale={[0.12, 0.1, 1.65]} />)}
           <Bit geometry={s.box} color={PALETTE.wood} position={[0, 0.75, 0]} scale={[1.8, 0.1, 0.9]} />
           {[-0.75, 0.75].map((x) => <Bit key={x} geometry={s.box} color={PALETTE.woodDark} position={[x, 0.37, 0]} scale={[0.1, 0.75, 0.7]} />)}
           {[-0.75, 0.75].map((z) => <Bit key={`b${z}`} geometry={s.box} color={PALETTE.wood} position={[0, 0.42, z]} scale={[1.8, 0.08, 0.3]} />)}
@@ -186,6 +245,7 @@ function Starter({ id }) {
     case 'lamp':
       return (
         <>
+          <Bit geometry={s.cylinder} color="#ae7945" position={[0, 2.16, 0]} scale={[0.23, 0.085, 0.23]} />
           <Bit geometry={s.log} color={PALETTE.woodDark} position={[0, 1.1, 0]} scale={[0.7, 2.2, 0.7]} />
           <Bit geometry={s.box} color="#fff3b0" position={[0, 2.35, 0]} scale={0.35} emissive="#ffd84a" />
           <Bit geometry={s.cone} color="#ff7b8b" position={[0, 2.7, 0]} scale={[0.32, 0.3, 0.32]} />
@@ -195,6 +255,7 @@ function Starter({ id }) {
     case 'hut':
       return (
         <>
+          {[-0.91, 0.91].map((x) => <Bit key={x} geometry={s.box} color="#528a93" position={[x, 1.43, 1.26]} scale={[0.52, 0.57, 0.065]} />)}
           <Bit geometry={s.box} color={PALETTE.woodDark} position={[0, 0.15, 0]} scale={[3.2, 0.3, 2.8]} />
           <Bit geometry={s.box} color="#f3d9ae" position={[0, 1.3, 0]} scale={[2.9, 2, 2.5]} />
           <Bit geometry={s.cone} color="#eab25c" position={[0, 3, 0]} rotation={[0, Math.PI / 4, 0]} scale={[2.7, 1.5, 2.7]} />
@@ -202,22 +263,10 @@ function Starter({ id }) {
         </>
       )
     // Legendary finds from digging (config/islandDig): nobody can buy these
-    case 'golden-palm':
-      return (
-        <>
-          {Array.from({ length: 6 }, (_, i) => (
-            <Bit key={i} geometry={s.trunk} color={i % 2 ? '#c9932e' : '#e6b84a'} position={[i * 0.06, 0.47 + i * 0.9, 0]} rotation={[0, 0, -0.06 * i]} scale={1 - i * 0.04} emissive="#5a3a08" />
-          ))}
-          {Array.from({ length: 7 }, (_, i) => {
-            const around = (i / 7) * Math.PI * 2
-            return <Bit key={`f${i}`} geometry={s.frond} color="#ffd84a" position={[0.36 + Math.sin(around) * 1.2, 5.3, Math.cos(around) * 1.2]} rotation={[0.5, around, 0]} emissive="#8a6a10" />
-          })}
-          <pointLight position={[0.3, 5, 0]} color="#ffe08a" intensity={2} distance={6} />
-        </>
-      )
     case 'treasure-pile':
       return (
         <>
+          {[-0.39, 0.39].map((x) => <Bit key={x} geometry={s.box} color="#daae61" position={[x, 0.35, 0.204]} scale={[0.085, 0.69, 0.036]} line={false} />)}
           {/* An open chest spilling gold, with gems on the heap */}
           <Bit geometry={s.box} color="#8a5a33" position={[0, 0.35, -0.15]} scale={[1.1, 0.7, 0.7]} />
           <Bit geometry={s.box} color="#e6b84a" position={[0, 0.36, 0.21]} scale={[1.12, 0.12, 0.05]} line={false} />
@@ -233,6 +282,7 @@ function Starter({ id }) {
     case 'crystal-cluster':
       return (
         <>
+          <Bit geometry={s.amber} color="#efe0ff" position={[0.34, 0.34, 0.32]} scale={[0.19, 0.16, 0.12]} />
           <Bit geometry={s.rock} color="#b8adc8" position={[0, 0.2, 0]} scale={[0.75, 0.3, 0.6]} />
           {[[0, 0.9, 0, 0, 0.22, 1.2, '#b98bff'], [0.32, 0.65, 0.1, -0.35, 0.15, 0.8, '#62d2f2'], [-0.3, 0.6, -0.05, 0.4, 0.16, 0.75, '#ff9cc2'], [0.1, 0.55, 0.32, 0.3, 0.13, 0.6, '#b98bff'], [-0.12, 0.5, -0.3, -0.3, 0.12, 0.55, '#62d2f2']].map(([x, y, z, tilt, r, h, color], i) => (
             <Bit key={i} geometry={s.crystal} color={color} position={[x, y, z]} rotation={[tilt * 0.6, i, tilt]} scale={[r, h, r]} emissive={color} />
@@ -251,6 +301,7 @@ function Starter({ id }) {
 export default function DecorObject({ object, selected = false, onPointerDown }) {
   return (
     <group position={[object.x, object.y, object.z]} rotation-y={object.rotation} scale={object.scale} onPointerDown={onPointerDown}>
+      <mesh geometry={contact} material={shadow} position-y={0.018} scale={findStarter(object.item)?.footprint ?? findTreasure(object.item)?.footprint ?? 0.6} raycast={skipPicking} />
       <Starter id={object.item} />
       {selected && (
         <mesh rotation-x={-Math.PI / 2} position-y={0.05}>

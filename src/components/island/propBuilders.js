@@ -385,6 +385,9 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
       const trunk = mesh(new THREE.CylinderGeometry(0.014, 0.022, 0.2, 7), toon(P.trunk, { flat: true }))
       trunk.position.y = 0.1
       g.add(trunk)
+      for (const side of [-1, 1]) {
+        rod(g, [0, 0.105, 0], [side * 0.052, 0.215, side * 0.023], 0.009, toon(P.trunk))
+      }
       for (let i = 0; i < 5; i++) {
         const blob = mesh(new THREE.IcosahedronGeometry(0.065 + random().range(0, 0.025), 1), toon(i % 2 ? P.foliage : P.foliageDark, { flat: true }))
         const a = (i / 5) * Math.PI * 2
@@ -401,6 +404,7 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
       g.add(trunk)
       ;[[0.095, 0.12, 0.11], [0.075, 0.1, 0.18], [0.052, 0.085, 0.245]].forEach(([r, h, y]) => {
         const tier = mesh(new THREE.ConeGeometry(r, h, 8), toon(P.foliage, { flat: true }))
+        tier.rotation.y = y * 8
         tier.position.y = y
         g.add(tier)
         const cap = mesh(new THREE.ConeGeometry(r * 0.62, h * 0.42, 8), toon('#ffffff', { flat: true }))
@@ -685,6 +689,11 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
       hull.scale.set(1.9, 0.5, 0.6)
       hull.position.y = 0.022
       g.add(hull)
+      for (const x of [-0.039, 0.039]) {
+        const seat = mesh(new THREE.BoxGeometry(0.017, 0.005, 0.054), toon('#cfa476'))
+        seat.position.set(x, 0.021, 0)
+        g.add(seat)
+      }
       return g
     },
     mushrooms: () => {
@@ -697,6 +706,14 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
         const cap = mesh(new THREE.SphereGeometry(0.019 * s, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), toon('#ff5b5b'))
         cap.position.set(stem.position.x, 0.03 * s, stem.position.z)
         g.add(cap)
+        for (const side of [-1, 1]) {
+          const spot = mesh(new THREE.SphereGeometry(0.0045 * s, 8, 5), toon('#fff1cf'), { outline: false })
+          spot.scale.y = 0.5
+          spot.position.copy(cap.position)
+          spot.position.x += side * 0.009 * s
+          spot.position.y += 0.016 * s
+          g.add(spot)
+        }
       }
       return g
     },
@@ -721,6 +738,13 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
       body.scale.y = 0.75
       body.position.y = 0.022
       g.add(body)
+      for (let i = 0; i < 7; i++) {
+        const angle = i * Math.PI * 2 / 7
+        const rib = mesh(new THREE.SphereGeometry(0.019, 8, 6), toon('#e78228'), { outline: false })
+        rib.scale.set(0.73, 1.15, 0.73)
+        rib.position.set(Math.cos(angle) * 0.019, 0.022, Math.sin(angle) * 0.019)
+        g.add(rib)
+      }
       const stem = mesh(new THREE.CylinderGeometry(0.004, 0.005, 0.014, 5), toon('#5d8a3a'))
       stem.position.y = 0.05
       g.add(stem)
@@ -807,6 +831,10 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
       const points = [[0, 0], [0.021, 0], [0.03, 0.021], [0.026, 0.043], [0.014, 0.053], [0.016, 0.062]].map(([x, y]) => new THREE.Vector2(x, y))
       const g = new THREE.Group()
       g.add(mesh(new THREE.LatheGeometry(points, 12), toon('#d98a5a', { side: THREE.DoubleSide })))
+      const lip = mesh(new THREE.TorusGeometry(0.016, 0.0025, 6, 14), toon('#efb37f'))
+      lip.rotation.x = Math.PI / 2
+      lip.position.y = 0.062
+      g.add(lip)
       return g
     },
     cupcake: () => {

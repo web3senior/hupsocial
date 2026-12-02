@@ -19,6 +19,7 @@ import { BRIDGES, PIER, SPAWN, heightAt, islandProps, volcanoRadius } from './te
 import { PALETTE, gradientMap, outline, toon } from './toon'
 import { GlobeProp } from './DecorObject'
 import Boats from './Boats'
+import { makePalmFrond } from './palmFrond'
 import Gorilla from './Gorilla'
 import { SEA_UNIFORMS, SKY_UNIFORMS, SUN_DIRECTION } from './daylight'
 
@@ -392,16 +393,7 @@ export function Palms({ palms }) {
     return { light, dark, fronds, nuts }
   }, [palms])
   const geometry = useMemo(() => {
-    const frond = new THREE.SphereGeometry(1, 10, 14).rotateX(Math.PI / 2)
-    const vertices = frond.attributes.position
-    for (let i = 0; i < vertices.count; i++) {
-      const along = (vertices.getZ(i) + 1) / 2
-      const width = Math.sin(Math.PI * along) * (0.64 - 0.24 * along)
-      const arch = Math.sin(Math.PI * along) * 0.75 - along * along * 0.72
-      const x = vertices.getX(i) * width
-      vertices.setXYZ(i, x, arch + vertices.getY(i) * 0.075 - Math.abs(x) * 0.28, along * 2.85)
-    }
-    frond.computeVertexNormals()
+    const frond = makePalmFrond()
     return { ring: new THREE.CylinderGeometry(0.2, 0.25, 0.94, 10), ring2: new THREE.CylinderGeometry(0.2, 0.25, 0.94, 10), frond, nut: new THREE.SphereGeometry(0.16, 10, 8) }
   }, [])
   return (
