@@ -20,7 +20,7 @@ import Profile from '@/components/Profile'
 import { Spinner } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
 import { openConnect } from '@/lib/connectDialog'
-import { buyIsland, declined } from '@/lib/islandClient'
+import { buyIsland, declined, islandError } from '@/lib/islandClient'
 import { sameAddress } from '@/lib/address'
 import { BURIED_GUIDE, CHEST_SPOT, FINDS, FREE_DIGS, GOLDEN_PIECE_CHANCE, GOLDEN_PIECES, JACKPOT_SPOT, SHOVELS, SHOVEL_PACKS, TRADES, TREASURE_KIT, WEEKLY_PRIZES, weekEndsAt } from '@/config/islandDig'
 import { PLOT_TIERS } from '@/config/islandPlots'
@@ -109,7 +109,7 @@ export default function DigHud({ digging, near, atTrader, active }) {
       const result = await finishDig(spot)
       setFound({ ...result.loot, at: Date.now() })
     } catch (error) {
-      if (!declined(error)) toast(error.message, 'error')
+      if (!declined(error)) toast(islandError(error), 'error')
     } finally {
       setDig(null)
     }
@@ -128,7 +128,7 @@ export default function DigHud({ digging, near, atTrader, active }) {
     } catch (error) {
       setDig(null)
       if (error.status === 402) treasure.current?.open()
-      else if (!declined(error)) toast(error.message, 'error')
+      else if (!declined(error)) toast(islandError(error), 'error')
     }
   }
 
@@ -180,7 +180,7 @@ export default function DigHud({ digging, near, atTrader, active }) {
       toast(result ? `${label}: yours. Happy digging!` : 'Payment sent. It will arrive shortly.', result ? 'success' : 'info')
       refresh()
     } catch (error) {
-      toast(declined(error) ? 'You declined in the wallet' : error.shortMessage || error.message, 'error')
+      toast(declined(error) ? 'You declined in the wallet' : islandError(error), 'error')
     } finally {
       setBusy(null)
     }
@@ -192,7 +192,7 @@ export default function DigHud({ digging, near, atTrader, active }) {
       await trade(entry.id, item)
       toast(entry.id === 'chest-map' ? 'A treasure map! Look for the red beam on a mini island.' : 'Done! Pleasure doing business.', 'success')
     } catch (error) {
-      if (!declined(error)) toast(error.message, 'error')
+      if (!declined(error)) toast(islandError(error), 'error')
     } finally {
       setBusy(null)
     }
@@ -214,7 +214,7 @@ export default function DigHud({ digging, near, atTrader, active }) {
     if (signedIn) return trading.current?.open()
     signIn()
       .then(() => trading.current?.open())
-      .catch((error) => !declined(error) && toast(error.message, 'error'))
+      .catch((error) => !declined(error) && toast(islandError(error), 'error'))
   }
   const legendaryFound = Boolean(found?.jackpot || found?.goldenPiece) || found?.finds.some((id) => FINDS[id].rarity === 'legendary')
   const rareFound = found?.finds.some((id) => FINDS[id].rarity === 'rare')
@@ -251,7 +251,7 @@ export default function DigHud({ digging, near, atTrader, active }) {
               <ShovelIcon size={15} weight="bold" aria-hidden="true" /> Connect to dig for treasure
             </button>
           ) : !signedIn ? (
-            <button type="button" className={styles.status__cta} onClick={() => signIn().catch((error) => !declined(error) && toast(error.message, 'error'))}>
+            <button type="button" className={styles.status__cta} onClick={() => signIn().catch((error) => !declined(error) && toast(islandError(error), 'error'))}>
               <ShovelIcon size={15} weight="bold" aria-hidden="true" /> Sign in to dig for treasure
             </button>
           ) : (

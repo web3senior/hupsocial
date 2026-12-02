@@ -15,6 +15,7 @@
 import { getAccount, sendTransaction, signMessage, switchChain, waitForTransactionReceipt } from 'wagmi/actions'
 import { normalizeAddress, sameAddress } from '@/lib/address'
 import { islandLayoutMessage, normalizePlotName, normalizeSound } from '@/lib/islandLayout'
+import { describeWalletError, isUnauthorizedAccount } from '@/lib/walletErrors'
 
 const PENDING_KEY = 'hup:island-orders'
 
@@ -141,3 +142,10 @@ export async function saveLayout({ config, address, chainId, plot, objects, name
 
 /** Whether an error is the person declining in their wallet. */
 export const declined = (error) => /reject|denied|cancel/i.test(`${error?.shortMessage || ''} ${error?.message || ''}`)
+
+/**
+ * What to tell the user when an island action fails: a wallet that won’t sign for this account
+ * (locked, or switched to another account or profile) gets the plain explanation; anything else
+ * (the server’s own messages, like being out of digs) shows as it is.
+ */
+export const islandError = (error) => (isUnauthorizedAccount(error) ? describeWalletError(error) : error?.shortMessage || error?.message || 'Something went wrong')

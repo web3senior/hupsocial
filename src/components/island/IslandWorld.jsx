@@ -23,7 +23,7 @@ import { findStarter } from '@/config/islandDecor'
 import { TREASURE_KIT, findTreasure } from '@/config/islandDig'
 import { sameAddress } from '@/lib/address'
 import { openConnect } from '@/lib/connectDialog'
-import { buyIsland, confirmPendingIslandOrders, declined, saveLayout } from '@/lib/islandClient'
+import { buyIsland, confirmPendingIslandOrders, declined, islandError, saveLayout } from '@/lib/islandClient'
 import { useIslandInventory, useIslandWorld } from '@/hooks/useHupIsland'
 import { useProfile } from '@/hooks/useProfile'
 import { toast } from '@/components/NextToast'
@@ -160,7 +160,7 @@ export default function IslandWorld() {
       else toast(`Island #${plotId} is yours! Press Decorate to make it your own.`, 'success')
       await Promise.all([refreshWorld(), refreshInventory()])
     } catch (error) {
-      toast(declined(error) ? 'You declined in the wallet' : error.shortMessage || error.message, 'error')
+      toast(declined(error) ? 'You declined in the wallet' : islandError(error), 'error')
     } finally {
       setBusy(null)
     }
@@ -209,7 +209,7 @@ export default function IslandWorld() {
       await Promise.all([refreshWorld(), refreshInventory()])
       stopEditing()
     } catch (error) {
-      toast(declined(error) ? 'You declined in the wallet' : error.shortMessage || error.message, 'error')
+      toast(declined(error) ? 'You declined in the wallet' : islandError(error), 'error')
     } finally {
       setBusy(null)
     }
@@ -353,7 +353,7 @@ export default function IslandWorld() {
             👥 {presence.roster.length + 1}
           </span>
           {address && presence.me && !presence.me.wallet && (
-            <button type="button" onClick={() => presence.showName().catch((error) => !declined(error) && toast(error.message, 'error'))} title="Show my name to others">
+            <button type="button" onClick={() => presence.showName().catch((error) => !declined(error) && toast(islandError(error), 'error'))} title="Show my name to others">
               <span className={styles['world__people-long']}>Show my name</span>
               <span className={styles['world__people-short']}>Name</span>
             </button>
