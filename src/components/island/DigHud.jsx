@@ -240,7 +240,7 @@ export default function DigHud({ digging, near, atTrader, active }) {
                 {GOLDEN_PIECES.map((piece) => (
                   <span key={piece.id} className={clsx(styles.season__piece, season.pieces.includes(piece.id) && styles['season__piece--found'])} title={piece.name} />
                 ))}
-                <span className={styles.season__left}>{season.chest ? 'Follow the golden beam!' : `ends ${until(season.endsAt)}`}</span>
+                <span className={styles.season__left}>{season.chest ? 'Follow the golden beam!' : `ends ${until(season.endsAt)}${season.progress ? ` · ${count.format(season.progress.found)} found` : ''}`}</span>
               </span>
             )}
           </button>
@@ -496,6 +496,28 @@ export default function DigHud({ digging, near, atTrader, active }) {
                     ? `You hold all four! A golden beam marks the jackpot chest on island #${season.chest.plot}. First to dig it up wins.`
                     : `Every dig has a ${Math.round(GOLDEN_PIECE_CHANCE * 100)}% chance of a golden jackpot piece, one a day at most (${season.pieces.length}/4 so far). Collect all four and a golden beam shows you where the jackpot chest is buried. First to dig it up wins.${season.potShare > 0 ? ` The pot grows with every dig and shovel sold.` : ''} Ends ${until(season.endsAt)}.`}
               </p>
+              {/* Everyone's progress, so the pieces can be seen turning up */}
+              {season.progress && (
+                <section className={styles.progress} aria-label="Season progress">
+                  <h4 className={styles.progress__title}>Season so far</h4>
+                  <p className={styles.progress__total}>
+                    <strong>{count.format(season.progress.found)}</strong> golden {season.progress.found === 1 ? 'piece' : 'pieces'} found by <strong>{count.format(season.progress.hunters)}</strong> {season.progress.hunters === 1 ? 'hunter' : 'hunters'}
+                  </p>
+                  <ul className={styles.progress__levels}>
+                    {season.progress.holding.map((hunters, i) => (
+                      <li key={i} className={clsx(styles.progress__level, i === 3 && styles['progress__level--all'])}>
+                        <span className={styles.progress__dots} aria-hidden="true">
+                          {GOLDEN_PIECES.map((piece, n) => (
+                            <span key={piece.id} className={clsx(styles.progress__dot, n <= i && styles['progress__dot--on'])} />
+                          ))}
+                        </span>
+                        <span>{i === 3 ? 'Hold the map' : `Hold ${i + 1} of 4`}</span>
+                        <strong>{count.format(hunters)}</strong>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
             </>
           )}
         </div>

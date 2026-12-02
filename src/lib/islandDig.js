@@ -135,6 +135,33 @@ function jackpotSpot(plotId) {
   return { i: JACKPOT_SPOT, plot: plotId, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, y: heightAt(x, z) }
 }
 
+// Every open island polls its dig state every few seconds: the season's totals are counted at most
+// this often per season, not on every poll
+const PROGRESS_TTL_MS = 15_000
+const progressCache = new Map()
+
+/**
+ * A season's public progress, the same for everyone, so players can see golden pieces really
+ * turning up: `{ found, hunters, holding: [one, two, three, four] }`, where `holding[n - 1]` is how
+ * many hunters hold exactly n pieces.
+ */
+async function seasonProgress(db, seasonId) {
+  const cached = progressCache.get(seasonId)
+  if (cached && Date.now() - cached.at < PROGRESS_TTL_MS) return cached.progress
+  const [rows] = await db.execute('SELECT COUNT(*) AS n FROM island_season_pieces WHERE season_id = ? GROUP BY wallet_address', [seasonId])
+  const holding = [0, 0, 0, 0]
+  let found = 0
+  for (const row of rows) {
+    const n = Math.min(GOLDEN_PIECES.length, Number(row.n))
+    found += n
+    if (n > 0) holding[n - 1] += 1
+  }
+  const progress = { found, hunters: rows.length, holding }
+  if (progressCache.size > 8) progressCache.clear()
+  progressCache.set(seasonId, { at: Date.now(), progress })
+  return progress
+}
+
 /** A season as the browser sees it: the chest only for someone holding all four golden pieces. */
 async function shapeSeason(db, season, wallet) {
   if (!season) return null
@@ -154,6 +181,7 @@ async function shapeSeason(db, season, wallet) {
     winner: season.winner ?? null,
     pieces,
     chest: active && pieces.length === GOLDEN_PIECES.length ? jackpotSpot(Number(season.chest_plot)) : null,
+    progress: await seasonProgress(db, season.id),
   }
 }
 
@@ -287,6 +315,7 @@ export async function finishDig(db, wallet, spot) {
             useFree ? 'free' : 'bought',
           ])
           loot.goldenPiece = piece.id
+          progressCache.delete(season.id)
           loot.goldenCount = held.length + 1
         }
       }

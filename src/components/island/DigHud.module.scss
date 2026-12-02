@@ -748,6 +748,75 @@ $gold: #e6b84a;
   }
 }
 
+// Treasure → Jackpot: everyone's progress this season, how many hold 1, 2, 3 or all 4 pieces
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 0.75rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 0.8rem;
+  background: rgb(128 128 128 / 9%);
+
+  &__title {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  &__total {
+    margin: 0;
+    font-size: 0.85rem;
+    line-height: 1.45;
+  }
+
+  &__levels {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__level {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.8rem;
+
+    strong {
+      font-variant-numeric: tabular-nums;
+    }
+
+    &--all {
+      font-weight: 700;
+    }
+  }
+
+  &__dots {
+    display: inline-flex;
+    gap: 0.2rem;
+  }
+
+  &__dot {
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 0.15rem;
+    background: rgb(128 128 128 / 30%);
+    transform: rotate(45deg);
+
+    &--on {
+      background: #e6b84a;
+      box-shadow: 0 0 4px rgb(255 216 74 / 60%);
+    }
+  }
+}
+
 // How to play: the four kinds of X, a coloured mark and what it means
 .marks {
   display: flex;
