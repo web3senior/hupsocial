@@ -147,6 +147,23 @@ const profile = (inland, peak) => {
 /** Rolling hills inland on the main island, highest a little north of the middle. */
 const hills = (x, z) => 4.2 * Math.exp(-((x + 6) ** 2 + (z + 14) ** 2) / 900) + 0.8 * Math.sin(x * 0.09 + 1.3) * Math.cos(z * 0.08 - 0.7) + 0.4 * Math.sin(x * 0.21 + z * 0.17)
 
+/** Distance from the crater axis in units of the local foothill radius. */
+export function volcanoRadius(x, z) {
+  const dx = x + 7
+  const dz = z + 14
+  if (Math.abs(dx) > 30 || Math.abs(dz) > 30) return 1
+  const angle = Math.atan2(dz, dx)
+  const ridge = 1 + 0.075 * Math.cos(angle * 7) + 0.045 * Math.sin(angle * 11)
+  return Math.min(1, Math.hypot(dx, dz * 1.08) / (25 * ridge))
+}
+
+function volcanoRise(x, z) {
+  const radius = volcanoRadius(x, z)
+  if (radius >= 1) return 0
+  if (radius < 0.26) return 9 + 9 * smooth(0.10, 0.26, radius)
+  return 18 * (1 - smooth(0.26, 1, radius)) ** 1.5
+}
+
 /** How high a mini island's flat green top stands. */
 export const MINI_TOP = 1.25
 
@@ -160,7 +177,7 @@ const miniProfile = (inland) => {
 /** The land or sea floor under (x, z). */
 export function heightAt(x, z) {
   const inland = mainInland(x, z)
-  let height = profile(inland, 1.4 + Math.max(0, hills(x, z)))
+  let height = profile(inland, 1.4 + Math.max(0, hills(x, z))) + volcanoRise(x, z)
   for (const islet of ISLETS) {
     const d = islet.radius + 1.6 * Math.sin(Math.atan2(z - islet.z, x - islet.x) * 4 + islet.x) - Math.hypot(x - islet.x, z - islet.z)
     height = Math.max(height, profile(d * 1.3, islet.peak))

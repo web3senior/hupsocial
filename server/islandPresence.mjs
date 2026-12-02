@@ -100,7 +100,7 @@ async function handle(client, message) {
     }
     if (++client.moves > MOVES_PER_SECOND) return
     if (!finite(message.x, FAR) || !finite(message.z, FAR) || !finite(message.y, 60) || !finite(message.f, 100)) return
-    people.set(client.id, { id: client.id, wallet: client.wallet, x: round(message.x), y: round(message.y), z: round(message.z), f: round(message.f), m: Boolean(message.m), at: now })
+    people.set(client.id, { id: client.id, wallet: client.wallet, x: round(message.x), y: round(message.y), z: round(message.z), f: round(message.f), m: Boolean(message.m), s: message.s === 1 || message.s === 2 ? message.s : 0, at: now })
     dirty = true
   }
 }

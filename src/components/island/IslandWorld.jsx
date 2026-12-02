@@ -104,7 +104,7 @@ export default function IslandWorld() {
   })
   const [clockLabel, setClockLabel] = useState(() => clockFormat.format(new Date()))
   const [visible, setVisible] = useState(true)
-  const inputRef = useRef({ keys: new Set(), jump: false })
+  const inputRef = useRef({ keys: new Set(), jump: false, stance: 0 })
   const dragRef = useRef({ dragging: false })
   const { world, refresh: refreshWorld } = useIslandWorld()
   const { inventory, refresh: refreshInventory } = useIslandInventory(address)
@@ -243,8 +243,29 @@ export default function IslandWorld() {
     }
     return map
   }, [world.plots, draft])
-  const [earshot, setEarshot] = useState({ url: null, level: 0 })
-  const sound = useIslandSound(earshot.url, earshot.level)
+  const [earshot, setEarshot] = useState({ url: null, level: 0, plot: null })
+  // Islands whose sound you paused by tapping their speaker (for you only, until you leave the page)
+  const [paused, setPaused] = useState(() => new Set())
+  const hushed = earshot.plot != null && paused.has(earshot.plot)
+  const sound = useIslandSound(hushed ? null : earshot.url, hushed ? 0 : earshot.level)
+  const tapSpeaker = (plotId) => {
+    // With island sound switched off, a tap turns it on and plays this island
+    if (!sound.on) {
+      sound.toggle()
+      setPaused((current) => {
+        const next = new Set(current)
+        next.delete(plotId)
+        return next
+      })
+      return
+    }
+    setPaused((current) => {
+      const next = new Set(current)
+      if (next.has(plotId)) next.delete(plotId)
+      else next.add(plotId)
+      return next
+    })
+  }
 
   return (
     <div className={styles.world}>
@@ -259,7 +280,7 @@ export default function IslandWorld() {
       >
         <DayNight mode={mode} setting={timeSetting} />
         <Scenery />
-        <Plots sold={sold} wallet={address} editing={draft?.plot ?? null} />
+        <Plots sold={sold} wallet={address} editing={draft?.plot ?? null} sounds={sounds} playing={sound.live && !hushed && earshot.level > 0 ? earshot.plot : null} paused={paused} onSpeaker={tapSpeaker} />
         {draft && editingPlot && <PlotEditor plot={editingPlot} draft={draft} onChange={setDraft} dragRef={dragRef} />}
         <PlotWatch onPlot={onPlot} />
         <SoundWatch sounds={sounds} onSound={setEarshot} />
@@ -344,7 +365,7 @@ export default function IslandWorld() {
 
       {mode === 'walk' && (
         <>
-          <p className={styles.world__help}>WASD or arrows to walk · Shift to run · Space to jump · drag to look around</p>
+          <p className={styles.world__help}>WASD or arrows to walk · Shift to run · Space to jump · C to sit · Z to lie down · drag to look around</p>
           <div className={styles.pad} aria-hidden="true">
             {PAD.map((key) => (
               <HoldKey key={key.code} code={key.code} inputRef={inputRef} className={clsx(styles.pad__key, styles[`pad__key--${key.area}`])}>
@@ -355,6 +376,24 @@ export default function IslandWorld() {
           <div className={styles.actions} aria-hidden="true">
             <HoldKey code="ShiftLeft" inputRef={inputRef} className={styles.actions__key}>Run</HoldKey>
             <HoldKey code="Space" inputRef={inputRef} className={styles.actions__key}>Jump</HoldKey>
+            {[
+              [1, 'Sit'],
+              [2, 'Lie'],
+            ].map(([stance, label]) => (
+              <button
+                key={stance}
+                type="button"
+                tabIndex={-1}
+                className={styles.actions__key}
+                onPointerDown={(event) => {
+                  event.preventDefault()
+                  inputRef.current.stance = inputRef.current.stance === stance ? 0 : stance
+                }}
+                onContextMenu={(event) => event.preventDefault()}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         </>
       )}

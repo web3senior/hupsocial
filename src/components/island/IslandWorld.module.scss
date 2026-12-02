@@ -218,6 +218,7 @@ $accent: #d9487a;
 
 .actions {
   right: 1rem;
+  grid-template-columns: repeat(2, 4rem);
   gap: 0.6rem;
 
   &__key {

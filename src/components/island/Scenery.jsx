@@ -5,7 +5,7 @@
  * @description Everything that stays put on Hup Island, drawn in the Hup Globes look: toon
  * shading in soft bands, an ink outline round every solid thing, the globes' pastel beach palette,
  * and the globes' sea (flat turquoise deepening to blue, a white lap of foam at the shore and
- * bands of wave lines rolling in). Props: ringed palms with puffy fronds, round trees, striped
+ * bands of wave lines rolling in). Props: ringed palms with arching fronds, round trees, striped
  * umbrellas and towels, straw huts, rocks, starfish, beach balls, wooden bridges and a pier, the
  * lighthouse, and "hup.social" written in the sand where visitors arrive. Repeated props are
  * instanced, outlines included, so the island draws in a handful of calls.
@@ -15,10 +15,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { loadIslandFont } from './islandFont'
-import { BRIDGES, PIER, SPAWN, heightAt, islandProps } from './terrain'
+import { BRIDGES, PIER, SPAWN, heightAt, islandProps, volcanoRadius } from './terrain'
 import { PALETTE, gradientMap, outline, toon } from './toon'
 import { GlobeProp } from './DecorObject'
 import Boats from './Boats'
+import Gorilla from './Gorilla'
 import { SEA_UNIFORMS, SKY_UNIFORMS, SUN_DIRECTION } from './daylight'
 
 // --- Building blocks ---
@@ -98,6 +99,10 @@ const colorFor = (height, out) => {
   return out.copy(LAND.meadow).lerp(LAND.hill, Math.min(1, (height - 3.2) / 2))
 }
 
+const craterRock = new THREE.Color('#413733')
+const summitRock = new THREE.Color('#b86842')
+const forestGreen = new THREE.Color('#467d4b')
+
 function Land() {
   const geometry = useMemo(() => {
     const plane = new THREE.PlaneGeometry(TILE, TILE, 300, 300)
@@ -108,7 +113,14 @@ function Land() {
     for (let i = 0; i < position.count; i++) {
       const height = heightAt(position.getX(i), position.getZ(i))
       position.setY(i, height)
-      colorFor(height, color).toArray(colors, i * 3)
+      colorFor(height, color)
+      const radius = volcanoRadius(position.getX(i), position.getZ(i))
+      if (radius < 1) {
+        color.lerp(forestGreen, 1 - THREE.MathUtils.smoothstep(radius, 0.65, 1))
+        color.lerp(summitRock, 1 - THREE.MathUtils.smoothstep(radius, 0.33, 0.55))
+        color.lerp(craterRock, 1 - THREE.MathUtils.smoothstep(radius, 0.18, 0.26))
+      }
+      color.toArray(colors, i * 3)
     }
     plane.setAttribute('color', new THREE.BufferAttribute(colors, 3))
     plane.computeVertexNormals()
@@ -169,20 +181,64 @@ const WATER_FRAGMENT = /* glsl */ `
     float d = inside ? texture2D(uDepth, uv).r * uMaxDepth : uMaxDepth;
     vec3 color = mix(uShallow, uDeep, smoothstep(0.3, 4.5, d));
     // A lap of foam at the shore that breathes in and out
-    float aa = max(fwidth(d) * 1.2, 0.002);
-    float lap = 0.16 + 0.07 * sin(uTime * 1.6 + vWorld.x * 0.21 + vWorld.z * 0.17);
-    float foam = 1.0 - smoothstep(lap - aa, lap + aa, d);
-    // Wave lines rolling in toward the beach, fading out to sea
-    float band = fract(d * 1.1 - uTime * 0.28);
-    float bandAa = max(fwidth(d * 1.1) * 1.2, 0.002);
-    float wave = smoothstep(0.9 - bandAa, 0.9 + bandAa, band) * (1.0 - smoothstep(0.96, 0.96 + bandAa, band));
-    wave *= smoothstep(0.35, 0.7, d) * (1.0 - smoothstep(2.2, 3.6, d));
-    color = mix(color, uFoam, clamp(foam + wave * 0.75, 0.0, 1.0));
+    float edge = max(fwidth(d), 0.12);
+    float lap = 0.10 + 0.035 * sin(uTime * 0.75 + vWorld.x * 0.16 + vWorld.z * 0.13);
+    float foam = 1.0 - smoothstep(lap - edge, lap + edge, d);
+    float crest = cos(d * 3.2 - uTime * 0.64 + 0.4 * sin(vWorld.z * 0.15));
+    float wave = smoothstep(0.50, 1.0, crest) * smoothstep(0.18, 0.5, d);
+    wave *= 1.0 - smoothstep(0.75, 1.9, d);
+    color = mix(color, uFoam, foam * 0.45 + wave * 0.12);
     gl_FragColor = vec4(color, 1.0);
     #include <colorspace_fragment>
     #include <fog_fragment>
   }
 `
+
+const swimShape = new THREE.SphereGeometry(1, 14, 10)
+
+function Swimmer({ x, z, phase, suit, skin, hair, floating = false }) {
+  const swimmer = useRef(null)
+  const arms = useRef([])
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime
+    const lap = t * (floating ? 0.045 : 0.19) + phase
+    const stroke = t * 2.8 + phase
+    const bob = floating ? Math.sin(t * 0.9 + phase) : Math.cos(stroke * 2)
+    swimmer.current.position.set(x + 4 * Math.cos(lap), 0.05 + 0.025 * bob, z + 2.5 * Math.sin(lap))
+    swimmer.current.rotation.y = Math.atan2(-4 * Math.sin(lap), 2.5 * Math.cos(lap))
+    swimmer.current.rotation.z = floating ? bob * 0.055 : 0
+    arms.current.forEach((arm, i) => {
+      arm.rotation.x = floating ? bob * 0.08 : stroke + i * Math.PI
+    })
+  })
+  return (
+    <group ref={swimmer}>
+      <mesh geometry={swimShape} material={toon(skin)} scale={[0.165, 0.115, 0.37]} />
+      <mesh geometry={swimShape} material={toon(suit)} position={[0, 0, -0.23]} scale={[0.205, 0.135, 0.19]} />
+      <mesh geometry={swimShape} material={toon(suit)} position={[0, 0.005, 0.17]} scale={[0.216, 0.143, 0.134]} />
+      <group position={[0, floating ? 0.09 : 0.15, 0.4]} rotation-x={floating ? -1.32 : 0}>
+        <mesh geometry={swimShape} material={toon(skin)} scale={[0.15, 0.17, 0.16]} />
+        <mesh geometry={swimShape} material={toon(hair)} position={[0, 0.08, -0.04]} scale={[0.16, 0.12, 0.16]} />
+        <mesh geometry={swimShape} material={toon(hair)} position={[0, 0.15, -0.17]} scale={[0.095, 0.09, 0.10]} />
+        <mesh geometry={swimShape} material={toon('#f5c480')} position={[0, 0.02, 0.15]} scale={[0.06, 0.014, 0.014]} />
+        {[-1, 1].map((side) => (
+          <group key={side} position={[side * 0.065, 0.029, 0.14]} rotation={[0, side * 0.35, side * 0.22]}>
+            <mesh geometry={swimShape} material={toon('#ffe2bb')} scale={[0.073, 0.048, 0.018]} />
+            <mesh geometry={swimShape} material={toon('#382738')} position-z={0.01} scale={[0.061, 0.036, 0.015]} />
+          </group>
+        ))}
+      </group>
+      {[-1, 1].map((side, i) => (
+        <group key={side}>
+          <mesh geometry={swimShape} material={toon(skin)} position={[side * 0.12, -0.036, -0.57]} rotation-y={-side * 0.1} scale={[0.084, 0.08, 0.33]} />
+          <group ref={(arm) => { arms.current[i] = arm }} position={[side * 0.18, 0.035, 0.17]} rotation-y={floating ? side * 1.4 : 0}>
+            <mesh geometry={swimShape} material={toon(skin)} position={[side * 0.07, 0, 0.17]} rotation-y={side * 0.32} scale={[0.058, 0.06, 0.23]} />
+          </group>
+        </group>
+      ))}
+    </group>
+  )
+}
 
 function Sea() {
   const sea = useRef(null)
@@ -295,7 +351,7 @@ function Sky() {
 
 // --- Props ---
 
-/** Palms as on the globes: a ringed trunk that bends out to sea, puffy drooping fronds, coconuts. */
+/** Palms as on the globes: a ringed trunk that bends out to sea, layered arching fronds, coconuts. */
 export function Palms({ palms }) {
   const parts = useMemo(() => {
     const light = []
@@ -322,8 +378,11 @@ export function Palms({ palms }) {
       }
       for (let i = 0; i < 7; i++) {
         const around = palm.turn + (i / 7) * Math.PI * 2
-        const reach = 1.25 * palm.size
-        fronds.push(compose(x + Math.sin(around) * reach, y - 0.35 * palm.size, z + Math.cos(around) * reach, { turn: around, tiltX: 0.45 + (i % 2) * 0.18, scale: palm.size }))
+        const lift = -0.12 + 0.19 * Math.sin(around * 3)
+        fronds.push(compose(x, y, z, { turn: around, tiltX: lift, scale: palm.size }))
+        if (i % 2 === 0) {
+          fronds.push(compose(x, y, z, { turn: around + 0.38, tiltX: -0.57, scale: palm.size * 0.72 }))
+        }
       }
       for (let i = 0; i < 3; i++) {
         const around = palm.turn + i * 2.1
@@ -333,8 +392,16 @@ export function Palms({ palms }) {
     return { light, dark, fronds, nuts }
   }, [palms])
   const geometry = useMemo(() => {
-    const frond = new THREE.SphereGeometry(1, 14, 8)
-    frond.scale(0.42, 0.11, 1.45)
+    const frond = new THREE.SphereGeometry(1, 10, 14).rotateX(Math.PI / 2)
+    const vertices = frond.attributes.position
+    for (let i = 0; i < vertices.count; i++) {
+      const along = (vertices.getZ(i) + 1) / 2
+      const width = Math.sin(Math.PI * along) * (0.64 - 0.24 * along)
+      const arch = Math.sin(Math.PI * along) * 0.75 - along * along * 0.72
+      const x = vertices.getX(i) * width
+      vertices.setXYZ(i, x, arch + vertices.getY(i) * 0.075 - Math.abs(x) * 0.28, along * 2.85)
+    }
+    frond.computeVertexNormals()
     return { ring: new THREE.CylinderGeometry(0.2, 0.25, 0.94, 10), ring2: new THREE.CylinderGeometry(0.2, 0.25, 0.94, 10), frond, nut: new THREE.SphereGeometry(0.16, 10, 8) }
   }, [])
   return (
@@ -347,7 +414,7 @@ export function Palms({ palms }) {
   )
 }
 
-/** Round puffy trees inland: three overlapping balls of leaves on a short trunk. */
+/** Forked inland trees with low spreading boughs and a lighter upper crown. */
 function Trees({ trees }) {
   const geometry = useMemo(() => ({ trunk: new THREE.CylinderGeometry(0.22, 0.32, 2, 8), puff: new THREE.SphereGeometry(1, 16, 12), puff2: new THREE.SphereGeometry(1, 16, 12) }), [])
   const parts = useMemo(() => {
@@ -356,9 +423,20 @@ function Trees({ trees }) {
     const dark = []
     trees.forEach((t) => {
       trunk.push(compose(t.x, t.y + 1 * t.size, t.z, { scale: t.size }))
-      light.push(compose(t.x, t.y + 2.9 * t.size, t.z, { scale: 1.55 * t.size }))
-      dark.push(compose(t.x + Math.cos(t.turn) * 0.9 * t.size, t.y + 2.4 * t.size, t.z + Math.sin(t.turn) * 0.9 * t.size, { scale: 1.05 * t.size }))
-      light.push(compose(t.x - Math.cos(t.turn) * 0.8 * t.size, t.y + 3.6 * t.size, t.z - Math.sin(t.turn) * 0.7 * t.size, { scale: 0.95 * t.size }))
+      for (let i = 0; i < 3; i++) {
+        const turn = t.turn + i * Math.PI * 2 / 3
+        const reach = (0.85 + 0.16 * Math.cos(turn)) * t.size
+        const dx = Math.sin(turn) * reach
+        const dz = Math.cos(turn) * reach
+        const branchHeight = (1.86 + i * 0.18) * t.size
+        trunk.push(compose(t.x + dx * 0.45, t.y + branchHeight, t.z + dz * 0.45, {
+          turn, tiltX: 0.64, sx: t.size * 0.52, sy: t.size * 0.77, sz: t.size * 0.52,
+        }))
+        dark.push(compose(t.x + dx, t.y + branchHeight + 0.8 * t.size, t.z + dz, {
+          turn, sx: 1.14 * t.size, sy: 0.86 * t.size, sz: t.size,
+        }))
+      }
+      light.push(compose(t.x, t.y + 3.42 * t.size, t.z, { turn: t.turn, sx: 1.33 * t.size, sy: 1.1 * t.size, sz: 1.19 * t.size }))
     })
     return { trunk, light, dark }
   }, [trees])
@@ -584,14 +662,26 @@ function SandWriting({ text = 'hup.social' }) {
 
 export default function Scenery() {
   const props = useMemo(() => islandProps(), [])
+  const climbingTree = useMemo(() => {
+    const distance = (tree) => Math.hypot(tree.x - SPAWN.x, tree.z - SPAWN.z)
+    return props.trees.reduce((nearest, tree) => (
+      !nearest || distance(tree) < distance(nearest) ? tree : nearest
+    ), null)
+  }, [props.trees])
   return (
     <>
       <Sky />
       <Land />
       <Sea />
+      <Swimmer x={-30} z={70} phase={0} suit="#e87985" skin="#c98f68" hair="#55392f" />
+      <Swimmer floating x={-10} z={75} phase={2} suit="#51bcb1" skin="#f1bf96" hair="#584435" />
+      <Swimmer x={-35} z={80} phase={4} suit="#a087d2" skin="#94664a" hair="#322934" />
       <SandWriting />
       <Palms palms={props.palms} />
       <Trees trees={props.trees} />
+      {climbingTree && (
+        <Gorilla tree={climbingTree} facing={Math.atan2(climbingTree.x - SPAWN.x, climbingTree.z - SPAWN.z)} />
+      )}
       {props.umbrellas.map((spot, i) => <Umbrella key={i} spot={spot} color={UMBRELLA_COLORS[i % UMBRELLA_COLORS.length]} />)}
       <Rocks rocks={props.rocks} />
       <Starfish spots={props.starfish} />

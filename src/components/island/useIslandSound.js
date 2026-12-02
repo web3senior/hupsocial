@@ -60,7 +60,7 @@ function startSea(context) {
 /**
  * @param {string|null} url the nearest owner's sound, if any is in earshot
  * @param {number} level 0 (out of earshot) to 1 (standing on the island)
- * @returns {{ on: boolean, toggle: () => void, Icon: Function }} for the on/off button
+ * @returns {{ on: boolean, live: boolean, toggle: () => void, Icon: Function }} for the on/off button and the speakers
  */
 export default function useIslandSound(url, level) {
   const [on, setOn] = useState(() => {
@@ -136,5 +136,6 @@ export default function useIslandSound(url, level) {
     } catch {}
   }
 
-  return { on, toggle, Icon: on ? SpeakerHighIcon : SpeakerSlashIcon }
+  // `live`: sound is on and the browser has let audio start
+  return { on, live: on && started, toggle, Icon: on ? SpeakerHighIcon : SpeakerSlashIcon }
 }

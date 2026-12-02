@@ -14,7 +14,7 @@ export { PLOTS, PLOT_RADIUS }
 /** Mini island tiers: name, USD price and the line the island panel shows. */
 export const PLOT_TIERS = {
   lagoon: { name: 'Lagoon island', priceUsd: 25, blurb: 'A mini island of your own in the inner ring, one bridge from the main beach.' },
-  reef: { name: 'Reef island', priceUsd: 25, blurb: 'A mini island of your own in the outer ring, out past the Lagoon.' },
+  reef: { name: 'Reef island', priceUsd: 15, blurb: 'A mini island of your own in the outer ring, out past the Lagoon.' },
 }
 
 /** One plot by number, or null. */

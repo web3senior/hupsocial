@@ -9,7 +9,7 @@
  */
 
 import { useEffect, useMemo, useRef } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { PLOT_RADIUS } from '@/config/islandPlots'
 import { sameAddress } from '@/lib/address'
@@ -126,12 +126,131 @@ function Sign({ lines, lift }) {
   )
 }
 
+const speakerShapes = {
+  cabinet: new THREE.BoxGeometry(0.62, 0.9, 0.46),
+  face: new THREE.BoxGeometry(0.52, 0.8, 0.02),
+  woofer: new THREE.CylinderGeometry(0.19, 0.19, 0.05, 24).rotateX(Math.PI / 2),
+  ring: new THREE.TorusGeometry(0.21, 0.03, 8, 32),
+  tweeter: new THREE.CylinderGeometry(0.08, 0.08, 0.05, 16).rotateX(Math.PI / 2),
+  cap: new THREE.SphereGeometry(0.065, 12, 8),
+  bar: new THREE.BoxGeometry(0.09, 1, 0.09).translate(0, 0.5, 0),
+  foot: new THREE.BoxGeometry(0.1, 0.06, 0.1),
+  head: new THREE.SphereGeometry(0.09, 10, 8).scale(1.25, 1, 1),
+  stem: new THREE.BoxGeometry(0.03, 0.32, 0.03),
+  hit: new THREE.BoxGeometry(1, 2.2, 1),
+}
+// Equalizer bars on top and the notes that float up, one bright colour each
+const BAR_COLORS = ['#ff5c8a', '#ffc94a', '#5ce1a6', '#5cc8ff', '#b27bff']
+const NOTE_COLORS = ['#ff5c8a', '#5cc8ff', '#ffc94a']
+const barGlow = BAR_COLORS.map((color) => new THREE.MeshBasicMaterial({ color }))
+const noteGlow = NOTE_COLORS.map((color) => new THREE.MeshBasicMaterial({ color }))
+const hitMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+
+/** One music note: a tilted head and its stem. */
+function Note({ material }) {
+  return (
+    <>
+      <mesh geometry={speakerShapes.head} material={material} rotation-z={0.4} />
+      <mesh geometry={speakerShapes.stem} material={material} position={[0.09, 0.15, 0]} />
+    </>
+  )
+}
+
+/**
+ * A colourful speaker beside the sign of an island with a sound. While its sound plays for you the
+ * woofer thumps, the ring round it cycles through the rainbow, the equalizer bars on top bounce and
+ * notes float up; paused, it sits dark and still. A tap on it pauses or plays that island's sound,
+ * for you only (a drag to look around doesn't count).
+ */
+function Speaker({ playing, paused, onToggle }) {
+  const woofer = useRef(null)
+  const bars = useRef(null)
+  const notes = useRef(null)
+  const body = useRef(null)
+  const ring = useMemo(() => new THREE.MeshBasicMaterial({ color: '#ff5c8a' }), [])
+  useEffect(() => () => ring.dispose(), [ring])
+  const gl = useThree((state) => state.gl)
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime
+    notes.current.visible = playing
+    if (!playing) {
+      woofer.current.scale.setScalar(1)
+      body.current.scale.setScalar(1)
+      bars.current.children.forEach((bar) => bar.scale.set(1, 0.05, 1))
+      ring.color.set(paused ? '#6b6478' : '#ff5c8a')
+      return
+    }
+    const beat = Math.max(0, Math.sin(t * 9)) ** 2
+    woofer.current.scale.setScalar(1 + beat * 0.16)
+    body.current.scale.set(1 + beat * 0.025, 1 - beat * 0.02, 1 + beat * 0.025)
+    ring.color.setHSL(THREE.MathUtils.euclideanModulo(t * 0.25, 1), 0.85, 0.62)
+    bars.current.children.forEach((bar, i) => {
+      bar.scale.set(1, 0.08 + Math.abs(Math.sin(t * (5 + i * 1.7) + i * 1.3)) * 0.32, 1)
+    })
+    notes.current.children.forEach((note, i) => {
+      const rise = THREE.MathUtils.euclideanModulo(t * 0.42 + i / 3, 1)
+      note.position.set((i - 1) * 0.2 + Math.sin(t * 2 + i * 3) * 0.1, 1.25 + rise * 1.2, 0.05)
+      note.rotation.z = Math.sin(t * 3 + i) * 0.3
+      note.scale.setScalar(Math.sin(Math.PI * rise) * 1.1)
+    })
+  })
+  const pointer = (cursor) => (event) => {
+    event.stopPropagation()
+    gl.domElement.style.cursor = cursor
+  }
+  return (
+    <group
+      onClick={(event) => {
+        event.stopPropagation()
+        if (event.delta > 8) return
+        onToggle()
+      }}
+      onPointerOver={pointer('pointer')}
+      onPointerOut={pointer('')}
+    >
+      <mesh geometry={speakerShapes.hit} material={hitMaterial} position-y={1.1} />
+      <group ref={body}>
+        {[-1, 1].map((x) =>
+          [-1, 1].map((z) => <mesh key={`${x}${z}`} geometry={speakerShapes.foot} material={toon('#2a2433')} position={[x * 0.24, 0.03, z * 0.16]} />),
+        )}
+        <mesh geometry={speakerShapes.cabinet} material={toon(paused ? '#8a7f99' : '#ff7bab')} position-y={0.51} castShadow />
+        <mesh geometry={speakerShapes.cabinet} material={outline(paused ? '#8a7f99' : '#ff7bab')} position-y={0.51} />
+        <mesh geometry={speakerShapes.face} material={toon(paused ? '#4a4356' : '#5b3d8f')} position={[0, 0.51, 0.23]} />
+        <mesh ref={woofer} geometry={speakerShapes.woofer} material={toon('#1d1924')} position={[0, 0.36, 0.25]} />
+        <mesh geometry={speakerShapes.ring} material={ring} position={[0, 0.36, 0.27]} />
+        <mesh geometry={speakerShapes.cap} material={toon(paused ? '#8a7f99' : '#ffd84a')} position={[0, 0.36, 0.28]} />
+        <mesh geometry={speakerShapes.tweeter} material={toon('#1d1924')} position={[0, 0.74, 0.25]} />
+        <mesh geometry={speakerShapes.cap} material={toon(paused ? '#8a7f99' : '#5cc8ff')} position={[0, 0.74, 0.27]} scale={0.6} />
+        <group ref={bars} position-y={0.96}>
+          {barGlow.map((material, i) => (
+            <mesh key={i} geometry={speakerShapes.bar} material={material} position-x={(i - 2) * 0.11} scale={[1, 0.05, 1]} />
+          ))}
+        </group>
+      </group>
+      <group ref={notes} visible={false}>
+        {noteGlow.map((material, i) => (
+          <group key={i}>
+            <Note material={material} />
+          </group>
+        ))}
+      </group>
+    </group>
+  )
+}
+
+// The speaker stands beside the sign, on the side away from the bridge
+const SPEAKER_SIDE = 1.35
+
 /**
  * @param {Map<number, { owner: string, name: string, objects: object[] }>} props.sold sold plots by id
  * @param {string|undefined} props.wallet
  * @param {number|null} props.editing the plot open in the editor, drawn by the editor instead
+ * @param {Map<number, string>} [props.sounds] owners' sound URLs by plot id: those islands get a speaker
+ * @param {number|null} [props.playing] the island whose sound you're hearing now
+ * @param {Set<number>} [props.paused] islands whose sound you paused by tapping their speaker
+ * @param {(plotId: number) => void} [props.onSpeaker] a tap on an island's speaker
  */
-export default function Plots({ sold, wallet, editing }) {
+export default function Plots({ sold, wallet, editing, sounds, playing = null, paused, onSpeaker }) {
   // The rim palms of the islands still for sale; a sold island is its owner's to plant
   const rimPalms = useMemo(() => RIM_PALMS.filter((palm) => !sold.has(palm.plot)), [sold])
   return (
@@ -148,6 +267,17 @@ export default function Plots({ sold, wallet, editing }) {
             <Ring plot={plot} color={mine ? '#d9487a' : held ? '#ff9cc2' : '#ffffff'} dashed={!held} />
             <group rotation-y={facing}>
               <Sign lines={lines} lift={lift} />
+              {sounds?.has(plot.id) && (
+                <group
+                  position={[
+                    SPEAKER_SIDE,
+                    heightAt(plot.x + Math.cos(facing) * SPEAKER_SIDE + Math.sin(facing) * SIGN_RADIUS, plot.z - Math.sin(facing) * SPEAKER_SIDE + Math.cos(facing) * SIGN_RADIUS) - plot.y,
+                    SIGN_RADIUS,
+                  ]}
+                >
+                  <Speaker playing={playing === plot.id} paused={Boolean(paused?.has(plot.id))} onToggle={() => onSpeaker?.(plot.id)} />
+                </group>
+              )}
             </group>
             {held &&
               editing !== plot.id &&
@@ -170,7 +300,7 @@ const HEAR_FALLOFF = 22
  * @param {Map<number, string>} props.sounds sound URLs by plot id
  */
 export function SoundWatch({ sounds, onSound }) {
-  const last = useRef({ at: 0, url: null, level: 0 })
+  const last = useRef({ at: 0, url: null, level: 0, plot: null })
   useFrame(({ scene, clock }) => {
     // The clock restarts at 0 when the frame loop pauses (a hidden tab, a wallet popup): check then too
     const since = clock.elapsedTime - last.current.at
@@ -183,14 +313,16 @@ export function SoundWatch({ sounds, onSound }) {
       const plot = PLOTS[id - 1]
       if (!plot || !url) continue
       const distance = Math.hypot(plot.x - visitor.position.x, plot.z - visitor.position.z)
-      if (!best || distance < best.distance) best = { url, distance }
+      if (!best || distance < best.distance) best = { id, url, distance }
     }
     const level = best ? Math.max(0, Math.min(1, 1 - (best.distance - PLOT_RADIUS) / HEAR_FALLOFF)) : 0
     const url = level > 0 ? best.url : null
-    if (url !== last.current.url || Math.abs(level - last.current.level) > 0.04 || (level === 0) !== (last.current.level === 0)) {
+    const plot = level > 0 ? best.id : null
+    if (url !== last.current.url || plot !== last.current.plot || Math.abs(level - last.current.level) > 0.04 || (level === 0) !== (last.current.level === 0)) {
       last.current.url = url
       last.current.level = level
-      onSound({ url, level })
+      last.current.plot = plot
+      onSound({ url, level, plot })
     }
   })
   return null

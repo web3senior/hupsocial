@@ -275,7 +275,7 @@ export default function DigHud({ digging, near, atTrader, active }) {
         {me && (outOfDigs || allDug) && (
           <div className={styles.status__next} role="status">
             <span>
-              {outOfDigs ? '⛏️ Out of digs' : '✨ All of today’s treasure is dug'} · {outOfDigs ? `${me.daily} free digs` : 'new spots'} in <strong>{nextIn}</strong>
+              {outOfDigs ? '⛏️ Out of digs' : '✨ All of today’s treasure is dug'} · {outOfDigs ? `${me.daily} free digs and new X spots` : 'new X spots'} in <strong>{nextIn}</strong>
             </span>
             {outOfDigs && (
               <button type="button" onClick={() => { setTab('digs'); treasure.current?.open() }}>
@@ -650,7 +650,7 @@ export default function DigHud({ digging, near, atTrader, active }) {
               <div>
                 <strong>Own a mini island</strong>
                 <p>
-                  {usd.format(PLOT_TIERS.reef.priceUsd)} buys one of the islands round the main one. Decorate it, name it, give it a sound, and dig better: more free digs a day, a free iron shovel, and two private spots on your island every day with double legendary luck.
+                  The islands round the main one start at {usd.format(Math.min(...Object.values(PLOT_TIERS).map((tier) => tier.priceUsd)))} (the far Reef islands cost less than the inner Lagoon ones). Buy one, then decorate it, name it, give it a sound, and dig better: more free digs a day, a free iron shovel, and two private spots on your island every day with double legendary luck.
                 </p>
               </div>
             </li>

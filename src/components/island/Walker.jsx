@@ -24,6 +24,8 @@ const GRAVITY = 18
 const JUMP = 6.5
 const FOLLOW = 6
 const MAP_VIEW = new THREE.Vector3(72, 165, 190)
+// Keys that sit you down (1) or lay you down (2); see STANCES
+const STANCE_KEYS = { KeyC: 1, KeyZ: 2 }
 // What a walker holds while a panel has the keyboard
 const NO_KEYS = new Set()
 
@@ -31,6 +33,17 @@ const NO_KEYS = new Set()
 
 const SKIN = ['#ffd9bf', '#f1bf96', '#c98f68', '#94664a']
 const SHIRTS = ['#ff7b9b', '#62d2f2', '#ffc46b', '#a98bff', '#6fdca6', '#fff6ea']
+/**
+ * Standing (0), sitting (1) and lying on your back (2): how far the body drops, slides and tips
+ * back, and the legs' and arms' rest angles. Lying pivots at the feet, so it slides forward to stay
+ * centred where you were.
+ */
+export const STANCES = [
+  { y: 0, z: 0, tilt: 0, legs: 0, arms: 0 },
+  { y: -0.6, z: 0, tilt: 0, legs: -1.45, arms: -0.35 },
+  { y: 0.24, z: 0.9, tilt: -Math.PI / 2, legs: 0, arms: 0.15 },
+]
+
 const hash = (text) => [...String(text)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
 
 /** A name tag drawn once to a canvas, as a sprite that always faces the camera. */
@@ -66,9 +79,9 @@ function NameTag({ name }) {
 }
 
 /** One body part with its ink outline, like everything on the globes. */
-function Part({ geometry, color, position, line = true }) {
+function Part({ geometry, color, position, scale, line = true }) {
   return (
-    <group position={position}>
+    <group position={position} scale={scale}>
       <mesh geometry={geometry} material={toon(color)} castShadow />
       {line && <mesh geometry={geometry} material={outline(color)} />}
     </group>
@@ -84,7 +97,8 @@ const personShapes = () => {
     body: new THREE.CapsuleGeometry(0.24, 0.36, 6, 14),
     arm: new THREE.CapsuleGeometry(0.07, 0.38, 4, 10),
     head: new THREE.SphereGeometry(0.22, 22, 16),
-    glasses: new THREE.BoxGeometry(0.3, 0.07, 0.05),
+    detail: new THREE.SphereGeometry(1, 14, 10),
+    bridge: new THREE.BoxGeometry(0.1, 0.025, 0.026),
     brim: new THREE.CylinderGeometry(0.42, 0.42, 0.035, 24),
     crown: new THREE.CylinderGeometry(0.17, 0.2, 0.17, 18),
     band: new THREE.CylinderGeometry(0.205, 0.205, 0.05, 18),
@@ -106,50 +120,75 @@ export function Person({ name, seed = name, body, stride, objectName = 'visitor'
   const g = personShapes()
   const look = useMemo(() => {
     const h = hash(seed)
-    return { skin: SKIN[h % SKIN.length], shirt: SHIRTS[(h >> 3) % SHIRTS.length], shorts: ['#5f7fd9', '#4fb3a3', '#ff9c6b', '#b07fd9'][(h >> 6) % 4], band: SHIRTS[(h >> 9) % SHIRTS.length] }
+    return { skin: SKIN[h % SKIN.length], shirt: SHIRTS[(h >>> 3) % SHIRTS.length], shorts: ['#5f7fd9', '#4fb3a3', '#ff9c6b', '#b07fd9'][(h >>> 6) % 4], band: SHIRTS[(h >>> 9) % SHIRTS.length] }
   }, [seed])
-  useFrame(() => {
-    const { phase, amount } = stride.current
+  const frame = useRef(null)
+  const held = useRef({ ...STANCES[0] })
+  useFrame((_, delta) => {
+    const { phase, amount, stance = 0 } = stride.current
+    // Ease into sitting or lying down (and back up) instead of snapping
+    const want = STANCES[stance] ?? STANCES[0]
+    const h = held.current
+    const k = Math.min(1, delta * 8)
+    for (const key of Object.keys(h)) h[key] += (want[key] - h[key]) * k
+    if (frame.current) {
+      frame.current.position.set(0, h.y, h.z)
+      frame.current.rotation.x = h.tilt
+    }
     const swing = Math.sin(phase) * 0.7 * amount
     legs.current.forEach((leg, i) => {
-      if (leg) leg.rotation.x = i ? -swing : swing
+      if (leg) leg.rotation.x = h.legs + (i ? -swing : swing)
     })
     arms.current.forEach((arm, i) => {
-      if (arm) arm.rotation.x = i ? swing * 0.8 : -swing * 0.8
+      if (arm) arm.rotation.x = h.arms + (i ? swing * 0.8 : -swing * 0.8)
     })
   })
   return (
     <group ref={body} name={objectName}>
-      {[-1, 1].map((side, i) => (
-        <group key={side} ref={(group) => { legs.current[i] = group }} position={[side * 0.12, 0.78, 0]}>
-          <Part geometry={g.thigh} color={look.shorts} position={[0, -0.2, 0]} />
-          <Part geometry={g.shin} color={look.skin} position={[0, -0.55, 0]} />
-        </group>
-      ))}
-      <Part geometry={g.body} color={look.shirt} position={[0, 1.12, 0]} />
-      {[-1, 1].map((side, i) => (
-        <group key={side} ref={(group) => { arms.current[i] = group }} position={[side * 0.33, 1.36, 0]}>
-          <Part geometry={g.arm} color={look.skin} position={[0, -0.26, 0]} />
-        </group>
-      ))}
-      <Part geometry={g.head} color={look.skin} position={[0, 1.66, 0]} />
-      <Part geometry={g.glasses} color="#2b2b36" position={[0, 1.69, 0.19]} line={false} />
-      {[-1, 1].map((side) => (
-        <Part key={side} geometry={g.cheek} color="#ff9cb0" position={[side * 0.12, 1.6, 0.17]} line={false} />
-      ))}
-      <Part geometry={g.brim} color="#f2d58c" position={[0, 1.83, 0]} />
-      <Part geometry={g.crown} color="#f2d58c" position={[0, 1.92, 0]} />
-      <Part geometry={g.band} color={look.band} position={[0, 1.87, 0]} line={false} />
-      {/* Last week's treasure champion: a gold crown on the hat */}
-      {crown && (
-        <group position={[0, 2.06, 0]}>
-          <Part geometry={g.crownBand} color="#ffd84a" position={[0, 0, 0]} />
-          {[0, 1, 2, 3, 4].map((i) => {
-            const angle = (i / 5) * Math.PI * 2
-            return <Part key={i} geometry={g.crownPoint} color="#ffd84a" position={[Math.cos(angle) * 0.15, 0.1, Math.sin(angle) * 0.15]} />
-          })}
-        </group>
-      )}
+      <group ref={frame}>
+        {[-1, 1].map((side, i) => (
+          <group key={side} ref={(group) => { legs.current[i] = group }} position={[side * 0.12, 0.78, 0]}>
+            <Part geometry={g.thigh} color={look.shorts} position={[0, -0.2, 0]} />
+            <Part geometry={g.shin} color={look.skin} position={[0, -0.55, 0]} />
+            <Part geometry={g.detail} color="#35465c" position={[0, -0.70, 0.045]} scale={[0.10, 0.075, 0.15]} />
+          </group>
+        ))}
+        <Part geometry={g.body} color={look.shirt} position={[0, 1.12, 0]} />
+        <Part geometry={g.detail} color="#398c89" position={[0, 1.14, -0.21]} scale={[0.20, 0.245, 0.115]} />
+        <Part geometry={g.detail} color="#efba74" position={[0, 1.23, -0.285]} scale={[0.18, 0.10, 0.055]} line={false} />
+        {[-1, 1].map((side, i) => (
+          <group key={side} ref={(group) => { arms.current[i] = group }} position={[side * 0.33, 1.36, 0]}>
+            <Part geometry={g.arm} color={look.skin} position={[0, -0.26, 0]} />
+            <Part geometry={g.detail} color={look.shirt} position={[-side * 0.04, -0.09, 0]} scale={[0.116, 0.148, 0.115]} />
+          </group>
+        ))}
+        <Part geometry={g.head} color={look.skin} position={[0, 1.66, 0]} />
+        <Part geometry={g.detail} color="#53382e" position={[0, 1.72, -0.046]} scale={[0.22, 0.17, 0.205]} line={false} />
+        <Part geometry={g.detail} color={look.skin} position={[0, 1.65, 0.215]} scale={[0.042, 0.045, 0.04]} line={false} />
+        <Part geometry={g.bridge} color="#bc9259" position={[0, 1.69, 0.223]} line={false} />
+        {[-1, 1].map((side) => (
+          <group key={side} position={[side * 0.089, 1.69, 0.201]} rotation-y={side * 0.4}>
+            <Part geometry={g.detail} color="#deb476" scale={[0.087, 0.063, 0.025]} line={false} />
+            <Part geometry={g.detail} color="#27394a" position={[0, 0, 0.013]} scale={[0.076, 0.052, 0.018]} line={false} />
+          </group>
+        ))}
+        {[-1, 1].map((side) => (
+          <Part key={side} geometry={g.cheek} color="#ff9cb0" position={[side * 0.12, 1.6, 0.17]} line={false} />
+        ))}
+        <Part geometry={g.brim} color="#f2d58c" position={[0, 1.83, 0]} />
+        <Part geometry={g.crown} color="#f2d58c" position={[0, 1.92, 0]} />
+        <Part geometry={g.band} color={look.band} position={[0, 1.87, 0]} line={false} />
+        {/* Last week's treasure champion: a gold crown on the hat */}
+        {crown && (
+          <group position={[0, 2.06, 0]}>
+            <Part geometry={g.crownBand} color="#ffd84a" position={[0, 0, 0]} />
+            {[0, 1, 2, 3, 4].map((i) => {
+              const angle = (i / 5) * Math.PI * 2
+              return <Part key={i} geometry={g.crownPoint} color="#ffd84a" position={[Math.cos(angle) * 0.15, 0.1, Math.sin(angle) * 0.15]} />
+            })}
+          </group>
+        )}
+      </group>
       <NameTag name={name} />
     </group>
   )
@@ -281,6 +320,13 @@ export function Walker({ mode, reset, inputRef, active, name, seed, crown = fals
       pose.current.drag = null
     }
     const keyDown = (event) => {
+      // C sits down, Z lies down; the same key again gets you back up
+      const stance = STANCE_KEYS[event.code]
+      if (stance && !event.repeat) {
+        event.preventDefault()
+        input.stance = input.stance === stance ? 0 : stance
+        return
+      }
       if (!MOVEMENT.has(event.code)) return
       event.preventDefault()
       input.keys.add(event.code)
@@ -387,6 +433,9 @@ export function Walker({ mode, reset, inputRef, active, name, seed, crown = fals
       s.amount = 1
       moving = true
     }
+    // Walking or jumping gets you up off the sand
+    if (moving || keys.has('Space') || inputRef.current.jump) inputRef.current.stance = 0
+    s.stance = inputRef.current.stance ?? 0
     if ((keys.has('Space') || inputRef.current.jump) && p.air <= 0 && p.rise <= 0) p.rise = JUMP
     inputRef.current.jump = false
     if (p.rise > 0 || p.air > 0) {
@@ -402,7 +451,7 @@ export function Walker({ mode, reset, inputRef, active, name, seed, crown = fals
     const since = clock.elapsedTime - lastSent.current
     if (onMove && (since < 0 || since > 0.1)) {
       lastSent.current = clock.elapsedTime
-      onMove({ x: p.x, y: p.y + p.air, z: p.z, f: p.facing, m: moving })
+      onMove({ x: p.x, y: p.y + p.air, z: p.z, f: p.facing, m: moving, s: s.stance })
     }
   })
 
