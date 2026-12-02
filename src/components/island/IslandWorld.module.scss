@@ -126,9 +126,27 @@ $accent: #d9487a;
       padding-right: 0.8rem;
     }
 
-    @media (max-width: 600px) {
-      bottom: auto;
+    // Compact screens (and touch): top right, clear of the arrow pad and the digs column on the left,
+    // as a short count so it fits beside the digs row on a phone
+    @media (max-width: 767px), (pointer: coarse) {
       top: calc(var(--island-top) + 3.4rem);
+      right: 0.75rem;
+      bottom: auto;
+      left: auto;
+    }
+  }
+
+  &__people-short {
+    display: none;
+  }
+
+  @media (max-width: 767px), (pointer: coarse) {
+    &__people-long {
+      display: none;
+    }
+
+    &__people-short {
+      display: inline;
     }
   }
 

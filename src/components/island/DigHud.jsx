@@ -50,6 +50,14 @@ const until = (ms) => {
 
 const lyx = new Intl.NumberFormat('en', { maximumFractionDigits: 4 })
 
+/** "5h 12m" until the next UTC midnight, when free digs and the day's dig spots refresh. */
+const untilMidnightUtc = (now) => {
+  if (!now) return '…'
+  const d = new Date(now)
+  const minutes = Math.max(1, Math.ceil((Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1) - now) / 60000))
+  return minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`
+}
+
 const prizeText = (prize) => `${prize.digs} digs${prize.shovel ? ` + ${SHOVELS[prize.shovel].name}` : ''}`
 
 /**
@@ -66,6 +74,17 @@ export default function DigHud({ digging, near, atTrader, active }) {
   const [found, setFound] = useState(null)
   const [busy, setBusy] = useState(null)
   const [tab, setTab] = useState('guide')
+  // A clock for "new digs in 5h 12m", ticking every half minute
+  const [clock, setClock] = useState(0)
+  useEffect(() => {
+    const tick = () => setClock(Date.now())
+    const first = window.setTimeout(tick, 0)
+    const timer = window.setInterval(tick, 30_000)
+    return () => {
+      window.clearTimeout(first)
+      window.clearInterval(timer)
+    }
+  }, [])
   const treasure = useRef(null)
   const trading = useRef(null)
   const leaderboard = useRef(null)
@@ -173,6 +192,9 @@ export default function DigHud({ digging, near, atTrader, active }) {
 
   const finds = me?.finds ?? {}
   const digsLeft = me ? me.free + me.shovels : null
+  const outOfDigs = digsLeft === 0
+  const allDug = digging.spots.length > 0 && digging.spots.every((spot) => spot.dug)
+  const nextIn = untilMidnightUtc(clock)
   const canAfford = (entry) => {
     if (!me) return false
     if (entry.give.coins) return me.coins >= entry.give.coins
@@ -191,55 +213,70 @@ export default function DigHud({ digging, near, atTrader, active }) {
 
   return (
     <>
-      {/* Your digs, shovel and coins, the leaderboard, or what to do to start */}
+      {/* The season's jackpot, your digs, shovel and coins, the guide and leaderboard, and when more
+          digs come; or what to do to start */}
       <div className={styles.status}>
-        {!address ? (
-          <button type="button" className={styles.status__cta} onClick={openConnect}>
-            <ShovelIcon size={15} weight="bold" aria-hidden="true" /> Connect to dig for treasure
-          </button>
-        ) : !signedIn ? (
-          <button type="button" className={styles.status__cta} onClick={() => signIn().catch((error) => !declined(error) && toast(error.message, 'error'))}>
-            <ShovelIcon size={15} weight="bold" aria-hidden="true" /> Sign in to dig for treasure
-          </button>
-        ) : (
-          <button type="button" className={styles.status__open} onClick={() => treasure.current?.open()} aria-label="Treasure: your shovel, digs and finds">
-            <span title={shovel.name}>{shovel.emoji}</span>
-            <span title="Digs left today">
-              <ShovelIcon size={15} weight="bold" aria-hidden="true" /> {digsLeft ?? '…'}
+        {/* The season's LYX jackpot: your golden jackpot pieces, and who found it */}
+        {season && (season.active || season.winner) && (
+          <button type="button" className={clsx(styles.season, season.winner && styles['season--won'])} onClick={() => treasure.current?.open()} title="Season jackpot">
+            <span className={styles.season__pot}>
+              🏴‍☠️ {lyx.format(season.jackpotLyx)} LYX
+              {season.active && season.potShare > 0 ? ' ↑' : ''}
             </span>
-            <span title="Coins">🪙 {me ? count.format(me.coins) : '…'}</span>
+            {season.winner ? (
+              <span className={styles.season__winner}>
+                Found by <Profile creator={season.winner} variant="compact" size={14} fingerprint={false} minimal badgeSize="xs" />
+              </span>
+            ) : (
+              <span className={styles.season__pieces} aria-label={`${season.pieces.length} of 4 golden jackpot pieces`}>
+                {GOLDEN_PIECES.map((piece) => (
+                  <span key={piece.id} className={clsx(styles.season__piece, season.pieces.includes(piece.id) && styles['season__piece--found'])} title={piece.name} />
+                ))}
+                <span className={styles.season__left}>{season.chest ? 'Follow the golden beam!' : `ends ${until(season.endsAt)}`}</span>
+              </span>
+            )}
           </button>
         )}
-        <button type="button" className={styles.status__board} onClick={() => howto.current?.open()} aria-label="How to play" title="How to play">
-          <QuestionIcon size={16} weight="bold" aria-hidden="true" />
-        </button>
-        <button type="button" className={styles.status__board} onClick={() => leaderboard.current?.open()} aria-label="Weekly treasure leaderboard" title="Leaderboard">
-          <TrophyIcon size={16} weight="fill" aria-hidden="true" />
-          {board?.me?.rank ? <span>#{board.me.rank}</span> : null}
-        </button>
-      </div>
-
-      {/* The season's LYX jackpot: your golden jackpot pieces, and who found it */}
-      {season && (season.active || season.winner) && (
-        <button type="button" className={clsx(styles.season, season.winner && styles['season--won'])} onClick={() => treasure.current?.open()} title="Season jackpot">
-          <span className={styles.season__pot}>
-            🏴‍☠️ {lyx.format(season.jackpotLyx)} LYX
-            {season.active && season.potShare > 0 ? ' ↑' : ''}
-          </span>
-          {season.winner ? (
-            <span className={styles.season__winner}>
-              Found by <Profile creator={season.winner} variant="compact" size={14} fingerprint={false} minimal badgeSize="xs" />
-            </span>
+        <div className={styles.status__row}>
+          {!address ? (
+            <button type="button" className={styles.status__cta} onClick={openConnect}>
+              <ShovelIcon size={15} weight="bold" aria-hidden="true" /> Connect to dig for treasure
+            </button>
+          ) : !signedIn ? (
+            <button type="button" className={styles.status__cta} onClick={() => signIn().catch((error) => !declined(error) && toast(error.message, 'error'))}>
+              <ShovelIcon size={15} weight="bold" aria-hidden="true" /> Sign in to dig for treasure
+            </button>
           ) : (
-            <span className={styles.season__pieces} aria-label={`${season.pieces.length} of 4 golden jackpot pieces`}>
-              {GOLDEN_PIECES.map((piece) => (
-                <span key={piece.id} className={clsx(styles.season__piece, season.pieces.includes(piece.id) && styles['season__piece--found'])} title={piece.name} />
-              ))}
-              <span className={styles.season__left}>{season.chest ? 'Follow the golden beam!' : `ends ${until(season.endsAt)}`}</span>
-            </span>
+            <button type="button" className={styles.status__open} onClick={() => treasure.current?.open()} aria-label="Treasure: your shovel, digs and finds">
+              <span title={shovel.name}>{shovel.emoji}</span>
+              <span title="Digs left today">
+                <ShovelIcon size={15} weight="bold" aria-hidden="true" /> {digsLeft ?? '…'}
+              </span>
+              <span title="Coins">🪙 {me ? count.format(me.coins) : '…'}</span>
+            </button>
           )}
-        </button>
-      )}
+          <button type="button" className={styles.status__board} onClick={() => howto.current?.open()} aria-label="How to play" title="How to play">
+            <QuestionIcon size={16} weight="bold" aria-hidden="true" />
+          </button>
+          <button type="button" className={styles.status__board} onClick={() => leaderboard.current?.open()} aria-label="Weekly treasure leaderboard" title="Leaderboard">
+            <TrophyIcon size={16} weight="fill" aria-hidden="true" />
+            {board?.me?.rank ? <span>#{board.me.rank}</span> : null}
+          </button>
+        </div>
+        {/* Out of digs, or every spot dug: when the next come (both refill at midnight UTC) */}
+        {me && (outOfDigs || allDug) && (
+          <div className={styles.status__next} role="status">
+            <span>
+              {outOfDigs ? '⛏️ Out of digs' : '✨ All of today’s treasure is dug'} · {outOfDigs ? `${me.daily} free digs` : 'new spots'} in <strong>{nextIn}</strong>
+            </span>
+            {outOfDigs && (
+              <button type="button" onClick={() => { setTab('digs'); treasure.current?.open() }}>
+                Get more
+              </button>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* At Trader Pete's stall */}
       {active && atTrader && !canDig && !running && (
