@@ -78,7 +78,8 @@ const PostActivityDialog = forwardRef(function PostActivityDialog({ post, networ
   const tipsTotal = tipsBody?.meta?.total ?? (Number(post.total_tips) || 0)
   const repostsTotal = Number(post.total_reposts) || 0
 
-  // One timeline of who did what, newest first. Likes carry unix seconds, tips a datetime.
+  // One timeline of who did what, newest first. Likes and tips both carry unix seconds
+  // (cidex stores tips.tipped_at as a bigint, not a datetime).
   const people = useMemo(() => {
     const likes = (likePages ?? []).flatMap((page) => page?.data ?? []).map((row) => ({
       kind: 'like',
@@ -90,7 +91,7 @@ const PostActivityDialog = forwardRef(function PostActivityDialog({ post, networ
       kind: 'tip',
       key: `tip-${row.tx_hash}-${row.wallet_address}`,
       row,
-      at: Math.floor(new Date(String(row.tipped_at).replace(' ', 'T')).getTime() / 1000) || 0,
+      at: Number(row.tipped_at) || 0,
     }))
 
     // Offset pages shift when a like lands between two fetches, repeating a row across the seam
