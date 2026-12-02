@@ -19,6 +19,7 @@ import { BRIDGES, PIER, SPAWN, heightAt, islandProps, volcanoRadius } from './te
 import { PALETTE, gradientMap, outline, toon } from './toon'
 import { GlobeProp } from './DecorObject'
 import Boats from './Boats'
+import BeachPriceBoards from './BeachPriceBoards'
 import { makePalmFrond } from './palmFrond'
 import Gorilla from './Gorilla'
 import { SEA_UNIFORMS, SKY_UNIFORMS, SUN_DIRECTION } from './daylight'
@@ -669,6 +670,7 @@ export default function Scenery() {
       <Swimmer floating x={-10} z={75} phase={2} suit="#51bcb1" skin="#f1bf96" hair="#584435" />
       <Swimmer x={-35} z={80} phase={4} suit="#a087d2" skin="#94664a" hair="#322934" />
       <SandWriting />
+      <BeachPriceBoards />
       <Palms palms={props.palms} />
       <Trees trees={props.trees} />
       {climbingTree && (
