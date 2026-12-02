@@ -172,7 +172,9 @@ const HEAR_FALLOFF = 22
 export function SoundWatch({ sounds, onSound }) {
   const last = useRef({ at: 0, url: null, level: 0 })
   useFrame(({ scene, clock }) => {
-    if (clock.elapsedTime - last.current.at < 0.2) return
+    // The clock restarts at 0 when the frame loop pauses (a hidden tab, a wallet popup): check then too
+    const since = clock.elapsedTime - last.current.at
+    if (since >= 0 && since < 0.2) return
     last.current.at = clock.elapsedTime
     const visitor = scene.getObjectByName('visitor')
     if (!visitor) return
@@ -198,7 +200,9 @@ export function SoundWatch({ sounds, onSound }) {
 export function PlotWatch({ onPlot }) {
   const last = useRef({ at: 0, plot: undefined })
   useFrame(({ scene, clock }) => {
-    if (clock.elapsedTime - last.current.at < 0.25) return
+    // The clock restarts at 0 when the frame loop pauses (a hidden tab, a wallet popup): check then too
+    const since = clock.elapsedTime - last.current.at
+    if (since >= 0 && since < 0.25) return
     last.current.at = clock.elapsedTime
     const visitor = scene.getObjectByName('visitor')
     if (!visitor) return

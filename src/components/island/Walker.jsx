@@ -398,7 +398,9 @@ export function Walker({ mode, reset, inputRef, active, name, seed, crown = fals
     placeBody()
     follow(camera)
     // Ten times a second at most, for live presence
-    if (onMove && clock.elapsedTime - lastSent.current > 0.1) {
+    // The clock restarts at 0 when the frame loop pauses (a hidden tab, a wallet popup): send then too
+    const since = clock.elapsedTime - lastSent.current
+    if (onMove && (since < 0 || since > 0.1)) {
       lastSent.current = clock.elapsedTime
       onMove({ x: p.x, y: p.y + p.air, z: p.z, f: p.facing, m: moving })
     }

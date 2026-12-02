@@ -58,6 +58,14 @@ const untilMidnightUtc = (now) => {
   return minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`
 }
 
+/** The four kinds of X in the sand, for How to play; colours match DigSpots' marks. */
+const X_MARKS = [
+  { kind: 'public', name: 'Gold', text: 'New spots every day, seen by everyone. Each is dug once, by whoever gets there first.' },
+  { kind: 'private', name: 'Pink', text: 'Your private spots: two a day on each island you own. Only you see and dig them, with double legendary luck.' },
+  { kind: 'chest', name: 'Big red', text: 'The hidden chest your treasure map leads to: 500 coins and a legendary, and it costs no dig.' },
+  { kind: 'jackpot', name: 'Giant golden', text: 'The season’s LYX jackpot chest, shown once you hold all four golden pieces. First to dig it up wins.' },
+]
+
 const prizeText = (prize) => `${prize.digs} digs${prize.shovel ? ` + ${SHOVELS[prize.shovel].name}` : ''}`
 
 /**
@@ -587,8 +595,19 @@ export default function DigHud({ digging, near, atTrader, active }) {
             <li>
               <span aria-hidden="true">✨</span>
               <div>
-                <strong>Find the gold X marks</strong>
-                <p>Beams of light mark buried treasure. New spots appear every day, and each can be dug once, by whoever gets there first. Stand on one and press Dig (or E).</p>
+                <strong>Find the X marks</strong>
+                <p>Beams of light mark buried treasure. Stand on an X and press Dig (or E). The colour tells you whose it is:</p>
+                <dl className={styles.marks}>
+                  {X_MARKS.map((mark) => (
+                    <div key={mark.kind} className={styles.marks__row}>
+                      <dt>
+                        <span className={clsx(styles.marks__x, styles[`marks__x--${mark.kind}`])} aria-hidden="true">✕</span>
+                        {mark.name}
+                      </dt>
+                      <dd>{mark.text}</dd>
+                    </div>
+                  ))}
+                </dl>
               </div>
             </li>
             <li>

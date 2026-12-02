@@ -748,6 +748,60 @@ $gold: #e6b84a;
   }
 }
 
+// How to play: the four kinds of X, a coloured mark and what it means
+.marks {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0.45rem 0 0;
+
+  &__row {
+    padding: 0.45rem 0.6rem;
+    border-radius: 0.6rem;
+    background: rgb(128 128 128 / 9%);
+  }
+
+  dt {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.82rem;
+    font-weight: 700;
+  }
+
+  dd {
+    margin: 0.1rem 0 0;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    line-height: 1.45;
+  }
+
+  &__x {
+    font-size: 1rem;
+    font-weight: 900;
+    line-height: 1;
+
+    &--public {
+      color: #e6b84a;
+    }
+
+    &--private {
+      color: #ff7bab;
+    }
+
+    &--chest {
+      color: #e0443a;
+      font-size: 1.15rem;
+    }
+
+    &--jackpot {
+      color: #ffd84a;
+      font-size: 1.3rem;
+      text-shadow: 0 0 6px rgb(255 216 74 / 70%);
+    }
+  }
+}
+
 // How to play: numbered steps with a picture each
 .howto {
   display: flex;
