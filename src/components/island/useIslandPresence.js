@@ -150,7 +150,7 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
     const ws = socket.current
     if (ws?.readyState !== 1) return
     const now = Date.now()
-    const key = `${pose.x.toFixed(2)},${pose.y.toFixed(2)},${pose.z.toFixed(2)},${pose.f.toFixed(2)},${pose.m},${pose.s ?? 0}`
+    const key = `${pose.x.toFixed(2)},${pose.y.toFixed(2)},${pose.z.toFixed(2)},${pose.f.toFixed(2)},${pose.m}`
     if (key === last.current.sent || now - last.current.sentAt < SEND_MS) return
     last.current.sent = key
     last.current.sentAt = now

@@ -26,6 +26,7 @@ import {
   GOLDEN_PIECES,
   GOLDEN_PIECE_CHANCE,
   GOLDEN_PIECES_PER_DAY,
+  DAILY_DIG_CAP,
   DEFAULT_POT_SHARE,
   JACKPOT_DIG_MS,
   JACKPOT_POINTS,
@@ -38,9 +39,11 @@ import {
   TRADES,
   TREASURE_KIT,
   WEEKLY_PRIZES,
+  calendarDay,
   chestSpot,
   digDay,
   digSpots,
+  nextDigPeriodAt,
   findTreasure,
   privateSpotPlot,
   privateSpots,
@@ -57,6 +60,18 @@ const CLOCK_SLACK_MS = 250
 const DIG_STALE_MS = 5 * 60 * 1000
 
 const now = () => Math.floor(Date.now() / 1000)
+
+/**
+ * How many public and private spots a wallet has dug on the UTC calendar day of dig period `day`,
+ * across both of its 12-hour periods (chests don't count toward the cap). Kept in its own counter
+ * (island_dig_counts), so an admin resetting a round's spots hands no one extra digs.
+ */
+async function dugToday(db, wallet, day) {
+  const [[row]] = await db.execute('SELECT digs FROM island_dig_counts WHERE dig_date = ? AND wallet_address = ?', [calendarDay(day), wallet])
+  return Number(row?.digs) || 0
+}
+
+const CAP_MESSAGE = `You've dug ${DAILY_DIG_CAP} times today, the most anyone can. More at midnight UTC, and any digs you bought keep.`
 
 // --- Who's digging ---
 
@@ -205,6 +220,8 @@ export async function readDigState(db, wallet) {
   ])
   state.me = {
     ...shapeDigger(digger, day, plots),
+    dugToday: await dugToday(db, wallet, day),
+    cap: DAILY_DIG_CAP,
     finds: Object.fromEntries(finds.map((row) => [row.find_id, Number(row.quantity)])),
     privateSpots: plots.flatMap((plot) => privateSpots(plot.id, day)).map((spot) => ({ ...spot, dug: taken.has(spot.i) })),
     chest: digger?.chest_plot ? chestSpot(Number(digger.chest_plot)) : null,
@@ -253,6 +270,7 @@ export async function startDig(db, wallet, spot) {
   const [[row]] = await db.execute('SELECT * FROM island_diggers WHERE wallet_address = ?', [wallet])
   const counts = shapeDigger(row, day, await ownedPlots(db, wallet))
   if (kind !== 'chest' && kind !== 'jackpot' && counts.free < 1 && counts.shovels < 1) throw new LayoutError('You are out of digs for today. Get more to keep digging.', 402)
+  if (kind !== 'chest' && kind !== 'jackpot' && (await dugToday(db, wallet, day)) >= DAILY_DIG_CAP) throw new LayoutError(CAP_MESSAGE, 429)
   await db.execute('UPDATE island_diggers SET dig_spot = ?, dig_started_ms = ? WHERE wallet_address = ?', [spot, Date.now(), wallet])
   // The jackpot takes everyone the same time: a faster shovel can't buy the race
   return { ms: kind === 'jackpot' ? JACKPOT_DIG_MS : SHOVELS[counts.level].digMs }
@@ -298,10 +316,13 @@ export async function finishDig(db, wallet, spot) {
     } else {
       const useFree = counts.free > 0
       if (!useFree && counts.shovels < 1) throw new LayoutError('You are out of digs for today. Get more to keep digging.', 402)
+      // Checked again inside the transaction, so digs racing from two tabs can't pass the cap
+      if ((await dugToday(connection, wallet, day)) >= DAILY_DIG_CAP) throw new LayoutError(CAP_MESSAGE, 429)
       // A golden jackpot piece: any dig can turn one up, at most one a player a day
       if (seasonActive(season) && randomInt(10000) < GOLDEN_PIECE_CHANCE * 10000) {
         const [held] = await connection.execute('SELECT piece, dig_day FROM island_season_pieces WHERE season_id = ? AND wallet_address = ?', [season.id, wallet])
-        const today = held.filter((entry) => entry.dig_day === day).length
+        // One a calendar day, across both 12-hour dig periods
+        const today = held.filter((entry) => calendarDay(entry.dig_day ?? '') === calendarDay(day)).length
         const missing = GOLDEN_PIECES.filter((piece) => !held.some((entry) => entry.piece === piece.id))
         if (missing.length && today < GOLDEN_PIECES_PER_DAY) {
           const piece = missing[randomInt(missing.length)]
@@ -331,6 +352,8 @@ export async function finishDig(db, wallet, spot) {
         if (error?.code === 'ER_DUP_ENTRY') throw new LayoutError('Someone just dug here first. Find another sparkle!', 409)
         throw error
       }
+      // Toward today's cap
+      await connection.execute('INSERT INTO island_dig_counts (dig_date, wallet_address, digs) VALUES (?, ?, 1) ON DUPLICATE KEY UPDATE digs = digs + 1', [calendarDay(day), wallet])
       await connection.execute(
         `UPDATE island_diggers SET
           coins = coins + ?,
@@ -518,6 +541,36 @@ export async function readLeaderboard(db, wallet) {
     me = { rank, points }
   }
   return { week, top: top.map((row) => ({ wallet: row.wallet_address, points: Number(row.points) })), me, champion: champion?.champion ?? null }
+}
+
+// --- Digging: the admin's side ---
+
+/** The round now, for the admin page: its period, when it ends, and how many of its spots are dug. */
+export async function digRound(db) {
+  const day = digDay()
+  const [[row]] = await db.execute('SELECT COUNT(*) AS n FROM island_dug WHERE dig_day = ?', [day])
+  return { period: day, endsAt: nextDigPeriodAt(), dug: Number(row?.n) || 0, spots: digSpots(day).length }
+}
+
+/**
+ * Brings back every spot dug this round (public and private), in the same places. The daily cap
+ * counts on its own counter, so nobody gets extra digs from it; what was found stays found.
+ */
+export async function resetDigRound(db) {
+  const day = digDay()
+  const [result] = await db.execute('DELETE FROM island_dug WHERE dig_day = ?', [day])
+  return { period: day, restored: result.affectedRows }
+}
+
+/** Refills one player's free digs for this round and clears their count toward today's cap. */
+export async function resetDigger(db, address) {
+  const wallet = String(address || '').trim().toLowerCase()
+  if (!/^0x[0-9a-f]{40}$/.test(wallet)) throw new LayoutError('Enter a wallet address (0x…)')
+  const day = digDay()
+  const [found] = await db.execute('UPDATE island_diggers SET free_day = ?, free_used = 0 WHERE wallet_address = ?', [day, wallet])
+  const [cleared] = await db.execute('DELETE FROM island_dig_counts WHERE dig_date = ? AND wallet_address = ?', [calendarDay(day), wallet])
+  if (!found.affectedRows && !cleared.affectedRows) throw new LayoutError('That wallet hasn’t dug yet', 404)
+  return { wallet, period: day }
 }
 
 // --- Seasons: the admin's side ---

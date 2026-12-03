@@ -17,7 +17,7 @@ import { Canvas, useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { lukso } from 'wagmi/chains'
 import { useConfig, useConnection, useSignMessage } from 'wagmi'
-import { ArrowCounterClockwiseIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpIcon, ClockIcon, HouseLineIcon, MapTrifoldIcon, MoonIcon, PersonSimpleWalkIcon, SunIcon } from '@phosphor-icons/react'
+import { ArrowCounterClockwiseIcon, ArrowFatUpIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpIcon, ClockIcon, DotsThreeIcon, HouseLineIcon, MapTrifoldIcon, MoonIcon, PersonSimpleRunIcon, PersonSimpleWalkIcon, SunIcon } from '@phosphor-icons/react'
 import { findPlot } from '@/config/islandPlots'
 import { findStarter } from '@/config/islandDecor'
 import { TREASURE_KIT, findTreasure } from '@/config/islandDig'
@@ -27,6 +27,7 @@ import { buyIsland, confirmPendingIslandOrders, declined, islandError, saveLayou
 import { useIslandInventory, useIslandWorld } from '@/hooks/useHupIsland'
 import { useProfile } from '@/hooks/useProfile'
 import { toast } from '@/components/NextToast'
+import NativePopover from '@/components/ui/NativePopover'
 import PlotEditor, { reachFor } from './PlotEditor'
 import { PlotEditorPanel, PlotPanel } from './PlotPanels'
 import Plots, { PlotWatch, SoundWatch } from './Plots'
@@ -54,22 +55,38 @@ const PAD = [
   { code: 'KeyD', Icon: CaretRightIcon, label: 'Right', area: 'right' },
 ]
 
-/** A touch control that holds a key down while pressed, the same as the keyboard. */
-function HoldKey({ code, inputRef, className, children }) {
-  const release = () => inputRef.current.keys.delete(code)
+/**
+ * A touch control that holds a key down while pressed, the same as the keyboard. It lets go when
+ * that finger lifts anywhere (watched on the window), not on pointer capture: some in-app wallet
+ * browsers drop a button's capture the moment it's taken, which let go of the key at once and left
+ * the walker standing still.
+ */
+function HoldKey({ code, inputRef, className, label, children }) {
+  const finger = useRef(null)
+  useEffect(() => () => finger.current?.(), [])
   return (
     <button
       type="button"
       tabIndex={-1}
       className={className}
+      aria-label={label}
       onPointerDown={(event) => {
         event.preventDefault()
-        event.currentTarget.setPointerCapture(event.pointerId)
+        finger.current?.()
+        const id = event.pointerId
         inputRef.current.keys.add(code)
         if (code === 'Space') inputRef.current.jump = true
+        const lift = (up) => {
+          if (up && up.pointerId !== id) return
+          inputRef.current.keys.delete(code)
+          window.removeEventListener('pointerup', lift)
+          window.removeEventListener('pointercancel', lift)
+          finger.current = null
+        }
+        window.addEventListener('pointerup', lift)
+        window.addEventListener('pointercancel', lift)
+        finger.current = () => lift()
       }}
-      onPointerUp={release}
-      onPointerCancel={release}
       onContextMenu={(event) => event.preventDefault()}
     >
       {children}
@@ -104,7 +121,9 @@ export default function IslandWorld() {
   })
   const [clockLabel, setClockLabel] = useState(() => clockFormat.format(new Date()))
   const [visible, setVisible] = useState(true)
-  const inputRef = useRef({ keys: new Set(), jump: false, stance: 0 })
+  const inputRef = useRef({ keys: new Set(), jump: false })
+  // Where DigHud puts its digs and jackpot pills: in the top row, beside the view bar
+  const [hudSlot, setHudSlot] = useState(null)
   const dragRef = useRef({ dragging: false })
   const { world, refresh: refreshWorld } = useIslandWorld()
   const { inventory, refresh: refreshInventory } = useIslandInventory(address)
@@ -224,6 +243,7 @@ export default function IslandWorld() {
     for (const object of layouts.flat()) if (findTreasure(object.item)) placed.set(object.item, (placed.get(object.item) || 0) + 1)
     return TREASURE_KIT.filter((item) => found[item.id]).map((item) => ({ ...item, left: found[item.id] - (placed.get(item.id) || 0) }))
   }, [digging.me, world.plots, address, draft])
+  const backToPier = () => setReset((current) => ({ n: current.n + 1, to: null }))
   // My island: walk straight onto your own; with several, each tap goes on to the next
   const goHome = () => {
     const mine = inventory.plots.map((held) => held.id)
@@ -290,38 +310,87 @@ export default function IslandWorld() {
         <DigWatch spots={digging.spots} privateSpots={digging.me?.privateSpots} chest={digging.me?.chest} jackpot={digging.season?.chest} onNear={setDigNear} onTrader={setAtTrader} />
       </Canvas>
 
-      <div className={styles.world__bar}>
-        <div className={styles.world__modes} role="group" aria-label="View">
-          <button type="button" className={clsx(styles.world__mode, mode === 'walk' && styles['world__mode--on'])} aria-pressed={mode === 'walk'} onClick={() => (draft ? stopEditing() : setMode('walk'))}>
-            <PersonSimpleWalkIcon size={16} weight="bold" aria-hidden="true" />
-            Walk
+      {/* The top row: the view bar, then your digs and the jackpot (DigHud portals them into the
+          slot), then who is here, wrapping onto a second row only when the screen runs out */}
+      <div className={styles.world__top}>
+        <div className={styles.world__bar}>
+          <div className={styles.world__modes} role="group" aria-label="View">
+            <button type="button" className={clsx(styles.world__mode, mode === 'walk' && styles['world__mode--on'])} aria-pressed={mode === 'walk'} onClick={() => (draft ? stopEditing() : setMode('walk'))}>
+              <PersonSimpleWalkIcon size={16} weight="bold" aria-hidden="true" />
+              <span className={styles.world__label}>Walk</span>
+            </button>
+            <button type="button" className={clsx(styles.world__mode, mode === 'map' && styles['world__mode--on'])} aria-pressed={mode === 'map'} onClick={() => { setDraft(null); setMode('map') }}>
+              <MapTrifoldIcon size={16} weight="bold" aria-hidden="true" />
+              <span className={styles.world__label}>Map</span>
+            </button>
+          </div>
+          <button type="button" className={clsx(styles.world__icon, styles.world__wide)} onClick={backToPier} aria-label="Back to the pier" title="Back to the pier">
+            <ArrowCounterClockwiseIcon size={16} weight="bold" aria-hidden="true" />
           </button>
-          <button type="button" className={clsx(styles.world__mode, mode === 'map' && styles['world__mode--on'])} aria-pressed={mode === 'map'} onClick={() => { setDraft(null); setMode('map') }}>
-            <MapTrifoldIcon size={16} weight="bold" aria-hidden="true" />
-            Map
+          <button type="button" className={styles.world__icon} onClick={sound.toggle} aria-pressed={sound.on} aria-label={sound.on ? 'Turn island sound off' : 'Turn island sound on'} title={sound.on ? 'Sound on' : 'Sound off'}>
+            <sound.Icon size={16} weight="bold" aria-hidden="true" />
           </button>
+          <button
+            type="button"
+            className={clsx(styles.world__link, styles.world__wide)}
+            onClick={cycleTime}
+            aria-label={`Island time: ${TIME_LABEL[timeSetting]}. Tap to change`}
+            title="Island time: your clock, day or night"
+          >
+            {timeSetting === 'day' ? <SunIcon size={16} weight="bold" aria-hidden="true" /> : timeSetting === 'night' ? <MoonIcon size={16} weight="bold" aria-hidden="true" /> : <ClockIcon size={16} weight="bold" aria-hidden="true" />}
+            {timeSetting === 'auto' ? clockLabel : TIME_LABEL[timeSetting]}
+          </button>
+          {inventory.plots.length > 0 && (
+            <button type="button" className={clsx(styles.world__link, styles.world__wide)} onClick={goHome}>
+              <HouseLineIcon size={16} weight="bold" aria-hidden="true" />
+              {inventory.plots.length > 1 ? 'My islands' : 'My island'}
+            </button>
+          )}
+          {/* Phones: the rest in one menu, so the bar stays a single short row of icons */}
+          <NativePopover
+            placement="bottom-start"
+            trigger={
+              <button type="button" className={clsx(styles.world__icon, styles.world__narrow)} aria-label="More" title="More">
+                <DotsThreeIcon size={18} weight="bold" aria-hidden="true" />
+              </button>
+            }
+          >
+            {({ close }) => (
+              <div className={styles.menu}>
+                <button type="button" className={styles.menu__row} onClick={() => { backToPier(); close() }}>
+                  <ArrowCounterClockwiseIcon size={16} weight="bold" aria-hidden="true" />
+                  Back to the pier
+                </button>
+                <button type="button" className={styles.menu__row} onClick={cycleTime}>
+                  {timeSetting === 'day' ? <SunIcon size={16} weight="bold" aria-hidden="true" /> : timeSetting === 'night' ? <MoonIcon size={16} weight="bold" aria-hidden="true" /> : <ClockIcon size={16} weight="bold" aria-hidden="true" />}
+                  Island time: {timeSetting === 'auto' ? `${clockLabel} (yours)` : TIME_LABEL[timeSetting]}
+                </button>
+                {inventory.plots.length > 0 && (
+                  <button type="button" className={styles.menu__row} onClick={() => { goHome(); close() }}>
+                    <HouseLineIcon size={16} weight="bold" aria-hidden="true" />
+                    {inventory.plots.length > 1 ? 'Next of my islands' : 'My island'}
+                  </button>
+                )}
+              </div>
+            )}
+          </NativePopover>
         </div>
-        <button type="button" className={styles.world__icon} onClick={() => setReset((current) => ({ n: current.n + 1, to: null }))} aria-label="Back to the pier" title="Back to the pier">
-          <ArrowCounterClockwiseIcon size={16} weight="bold" aria-hidden="true" />
-        </button>
-        <button type="button" className={styles.world__icon} onClick={sound.toggle} aria-pressed={sound.on} aria-label={sound.on ? 'Turn island sound off' : 'Turn island sound on'} title={sound.on ? 'Sound on' : 'Sound off'}>
-          <sound.Icon size={16} weight="bold" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          className={styles.world__link}
-          onClick={cycleTime}
-          aria-label={`Island time: ${TIME_LABEL[timeSetting]}. Tap to change`}
-          title="Island time: your clock, day or night"
-        >
-          {timeSetting === 'day' ? <SunIcon size={16} weight="bold" aria-hidden="true" /> : timeSetting === 'night' ? <MoonIcon size={16} weight="bold" aria-hidden="true" /> : <ClockIcon size={16} weight="bold" aria-hidden="true" />}
-          {timeSetting === 'auto' ? clockLabel : TIME_LABEL[timeSetting]}
-        </button>
-        {inventory.plots.length > 0 && (
-          <button type="button" className={styles.world__link} onClick={goHome}>
-            <HouseLineIcon size={16} weight="bold" aria-hidden="true" />
-            {inventory.plots.length > 1 ? 'My islands' : 'My island'}
-          </button>
+        <div ref={setHudSlot} className={styles.world__hud} />
+        {/* Live presence: how many are here, and a one-time sign-in so others see your name */}
+        {presence.online && (
+          <div className={styles.world__people} aria-label={`${presence.roster.length + 1} on the island`}>
+            {/* The full line on wide screens; just the count on compact ones, beside the digs row */}
+            <span className={styles['world__people-long']}>{presence.roster.length ? `${presence.roster.length + 1} on the island` : 'Just you here'}</span>
+            <span className={styles['world__people-short']} aria-hidden="true">
+              👥 {presence.roster.length + 1}
+            </span>
+            {address && presence.me && !presence.me.wallet && (
+              <button type="button" onClick={() => presence.showName().catch((error) => !declined(error) && toast(islandError(error), 'error'))} title="Show my name to others">
+                <span className={styles['world__people-long']}>Show my name</span>
+                <span className={styles['world__people-short']}>Name</span>
+              </button>
+            )}
+          </div>
         )}
       </div>
 
@@ -342,58 +411,28 @@ export default function IslandWorld() {
         <PlotEditorPanel draft={draft} treasures={treasures} busy={busy} onAdd={addObject} onChange={setDraft} onSave={savePlot} onCancel={stopEditing} />
       )}
 
-      <DigHud digging={digging} near={digNear} atTrader={atTrader} active={mode === 'walk' && !draft} />
+      <DigHud digging={digging} near={digNear} atTrader={atTrader} active={mode === 'walk' && !draft} statusSlot={hudSlot} />
 
-      {/* Live presence: how many are here, and a one-time sign-in so others see your name */}
-      {presence.online && (
-        <div className={styles.world__people} aria-label={`${presence.roster.length + 1} on the island`}>
-          {/* The full line on wide screens; just the count on compact ones, beside the digs row */}
-          <span className={styles['world__people-long']}>{presence.roster.length ? `${presence.roster.length + 1} on the island` : 'Just you here'}</span>
-          <span className={styles['world__people-short']} aria-hidden="true">
-            👥 {presence.roster.length + 1}
-          </span>
-          {address && presence.me && !presence.me.wallet && (
-            <button type="button" onClick={() => presence.showName().catch((error) => !declined(error) && toast(islandError(error), 'error'))} title="Show my name to others">
-              <span className={styles['world__people-long']}>Show my name</span>
-              <span className={styles['world__people-short']}>Name</span>
-            </button>
-          )}
-        </div>
-      )}
 
       {mode === 'map' && <p className={styles.world__help}>Double-click anywhere on land to walk there · drag to turn · scroll to zoom</p>}
 
       {mode === 'walk' && (
         <>
-          <p className={styles.world__help}>WASD or arrows to walk · Shift to run · Space to jump · C to sit · Z to lie down · drag to look around</p>
-          <div className={styles.pad} aria-hidden="true">
+          <p className={styles.world__help}>WASD or arrows to walk · Shift to run · Space to jump · drag to look around</p>
+          <div className={styles.pad} role="group" aria-label="Movement">
             {PAD.map((key) => (
-              <HoldKey key={key.code} code={key.code} inputRef={inputRef} className={clsx(styles.pad__key, styles[`pad__key--${key.area}`])}>
-                <key.Icon size={22} weight="fill" aria-hidden="true" />
+              <HoldKey key={key.code} code={key.code} label={key.label} inputRef={inputRef} className={clsx(styles.pad__key, styles[`pad__key--${key.area}`])}>
+                <key.Icon size={18} weight="fill" aria-hidden="true" />
               </HoldKey>
             ))}
           </div>
-          <div className={styles.actions} aria-hidden="true">
-            <HoldKey code="ShiftLeft" inputRef={inputRef} className={styles.actions__key}>Run</HoldKey>
-            <HoldKey code="Space" inputRef={inputRef} className={styles.actions__key}>Jump</HoldKey>
-            {[
-              [1, 'Sit'],
-              [2, 'Lie'],
-            ].map(([stance, label]) => (
-              <button
-                key={stance}
-                type="button"
-                tabIndex={-1}
-                className={styles.actions__key}
-                onPointerDown={(event) => {
-                  event.preventDefault()
-                  inputRef.current.stance = inputRef.current.stance === stance ? 0 : stance
-                }}
-                onContextMenu={(event) => event.preventDefault()}
-              >
-                {label}
-              </button>
-            ))}
+          <div className={styles.actions} role="group" aria-label="Actions">
+            <HoldKey code="ShiftLeft" label="Run" inputRef={inputRef} className={styles.actions__key}>
+              <PersonSimpleRunIcon size={20} weight="bold" aria-hidden="true" />
+            </HoldKey>
+            <HoldKey code="Space" label="Jump" inputRef={inputRef} className={styles.actions__key}>
+              <ArrowFatUpIcon size={20} weight="bold" aria-hidden="true" />
+            </HoldKey>
           </div>
         </>
       )}

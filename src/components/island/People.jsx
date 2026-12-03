@@ -41,7 +41,6 @@ function OtherPerson({ id, wallet, peopleRef, crown }) {
     const s = stride.current
     s.amount = target.m || gap > 0.08 ? Math.min(1, s.amount + delta * 6) : Math.max(0, s.amount - delta * 4)
     s.phase += delta * 9 * s.amount
-    s.stance = target.s ?? 0
     body.current.position.set(p.x, p.y, p.z)
     body.current.rotation.set(0, p.f, 0)
   })

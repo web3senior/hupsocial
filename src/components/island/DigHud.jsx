@@ -10,6 +10,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import { Rise } from 'cube-motion/react'
 import { lukso } from 'wagmi/chains'
@@ -22,7 +23,7 @@ import { toast } from '@/components/NextToast'
 import { openConnect } from '@/lib/connectDialog'
 import { buyIsland, declined, islandError } from '@/lib/islandClient'
 import { sameAddress } from '@/lib/address'
-import { BURIED_GUIDE, CHEST_SPOT, FINDS, FREE_DIGS, GOLDEN_PIECE_CHANCE, GOLDEN_PIECES, JACKPOT_SPOT, SHOVELS, SHOVEL_PACKS, TRADES, TREASURE_KIT, WEEKLY_PRIZES, weekEndsAt } from '@/config/islandDig'
+import { BURIED_GUIDE, CHEST_SPOT, DAILY_DIG_CAP, DIG_PERIOD_HOURS, FINDS, FREE_DIGS, GOLDEN_PIECE_CHANCE, GOLDEN_PIECES, JACKPOT_SPOT, SHOVELS, SHOVEL_PACKS, TRADES, TREASURE_KIT, WEEKLY_PRIZES, nextDigPeriodAt, weekEndsAt } from '@/config/islandDig'
 import { PLOT_TIERS } from '@/config/islandPlots'
 import styles from './DigHud.module.scss'
 
@@ -50,18 +51,23 @@ const until = (ms) => {
 
 const lyx = new Intl.NumberFormat('en', { maximumFractionDigits: 4 })
 
-/** "5h 12m" until the next UTC midnight, when free digs and the day's dig spots refresh. */
-const untilMidnightUtc = (now) => {
+/** "5h 12m" from `now` until `at` (ms). */
+const timeUntil = (now, at) => {
   if (!now) return '…'
-  const d = new Date(now)
-  const minutes = Math.max(1, Math.ceil((Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1) - now) / 60000))
+  const minutes = Math.max(1, Math.ceil((at - now) / 60000))
   return minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`
+}
+
+/** The next UTC midnight (ms), when the daily dig cap resets. */
+const nextMidnightUtc = (now) => {
+  const d = new Date(now)
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1)
 }
 
 /** The four kinds of X in the sand, for How to play; colours match DigSpots' marks. */
 const X_MARKS = [
-  { kind: 'public', name: 'Gold', text: 'New spots every day, seen by everyone. Each is dug once, by whoever gets there first.' },
-  { kind: 'private', name: 'Pink', text: 'Your private spots: two a day on each island you own. Only you see and dig them, with double legendary luck.' },
+  { kind: 'public', name: 'Gold', text: `New spots every ${DIG_PERIOD_HOURS} hours, seen by everyone. Each is dug once, by whoever gets there first.` },
+  { kind: 'private', name: 'Pink', text: `Your private spots: two every ${DIG_PERIOD_HOURS} hours on each island you own. Only you see and dig them, with double legendary luck.` },
   { kind: 'chest', name: 'Big red', text: 'The hidden chest your treasure map leads to: 500 coins and a legendary, and it costs no dig.' },
   { kind: 'jackpot', name: 'Giant golden', text: 'The season’s LYX jackpot chest, shown once you hold all four golden pieces. First to dig it up wins.' },
 ]
@@ -74,7 +80,7 @@ const prizeText = (prize) => `${prize.digs} digs${prize.shovel ? ` + ${SHOVELS[p
  * @param {boolean} props.atTrader whether you're standing at the trader's stall
  * @param {boolean} props.active false while a panel (or the map) has the screen
  */
-export default function DigHud({ digging, near, atTrader, active }) {
+export default function DigHud({ digging, near, atTrader, active, statusSlot = null }) {
   const config = useConfig()
   const { address, chain } = useConnection()
   const { me, season, board, signedIn, signIn, startDig, finishDig, trade, refresh } = digging
@@ -199,10 +205,15 @@ export default function DigHud({ digging, near, atTrader, active }) {
   }
 
   const finds = me?.finds ?? {}
-  const digsLeft = me ? me.free + me.shovels : null
+  // What you can still dig: your free and bought digs, but never past today's cap
+  const cap = me?.cap ?? DAILY_DIG_CAP
+  const capLeft = me ? Math.max(0, cap - (me.dugToday ?? 0)) : null
+  const capped = capLeft === 0
+  const digsLeft = me ? Math.min(me.free + me.shovels, capLeft) : null
   const outOfDigs = digsLeft === 0
   const allDug = digging.spots.length > 0 && digging.spots.every((spot) => spot.dug)
-  const nextIn = untilMidnightUtc(clock)
+  // Free digs and spots come every DIG_PERIOD_HOURS; the cap resets at midnight UTC
+  const nextIn = timeUntil(clock, capped ? nextMidnightUtc(clock || 0) : nextDigPeriodAt(clock || 0))
   const canAfford = (entry) => {
     if (!me) return false
     if (entry.give.coins) return me.coins >= entry.give.coins
@@ -219,11 +230,15 @@ export default function DigHud({ digging, near, atTrader, active }) {
   const legendaryFound = Boolean(found?.jackpot || found?.goldenPiece) || found?.finds.some((id) => FINDS[id].rarity === 'legendary')
   const rareFound = found?.finds.some((id) => FINDS[id].rarity === 'rare')
 
+  // The status pills go into the page's top row when it offers a slot, beside the view bar
+  const inTopRow = (node) => (statusSlot ? createPortal(node, statusSlot) : node)
+
   return (
     <>
       {/* The season's jackpot, your digs, shovel and coins, the guide and leaderboard, and when more
-          digs come; or what to do to start */}
-      <div className={styles.status}>
+          digs come; or what to do to start. In the page's top row (statusSlot) when it gives one */}
+      {inTopRow(
+      <div className={clsx(styles.status, statusSlot && styles['status--top'])}>
         {/* The season's LYX jackpot: your golden jackpot pieces, and who found it */}
         {season && (season.active || season.winner) && (
           <button type="button" className={clsx(styles.season, season.winner && styles['season--won'])} onClick={() => treasure.current?.open()} title="Season jackpot">
@@ -271,20 +286,29 @@ export default function DigHud({ digging, near, atTrader, active }) {
             {board?.me?.rank ? <span>#{board.me.rank}</span> : null}
           </button>
         </div>
-        {/* Out of digs, or every spot dug: when the next come (both refill at midnight UTC) */}
+        {/* Out of digs, at today's cap, or every spot dug: when the next come (digs and spots every
+            DIG_PERIOD_HOURS, the cap at midnight UTC) */}
         {me && (outOfDigs || allDug) && (
           <div className={styles.status__next} role="status">
             <span>
-              {outOfDigs ? '⛏️ Out of digs' : '✨ All of today’s treasure is dug'} · {outOfDigs ? `${me.daily} free digs and new X spots` : 'new X spots'} in <strong>{nextIn}</strong>
+              <span className={styles['status__next-long']}>
+                {capped ? `⛏️ You’ve dug ${cap} times today, the most anyone can` : outOfDigs ? '⛏️ Out of digs' : '✨ All of this round’s treasure is dug'} · {capped ? 'more' : outOfDigs ? `${me.daily} free digs and new X spots` : 'new X spots'} in{' '}
+              </span>
+              {/* Phones: just an icon and the time, with the full line for screen readers and on hover */}
+              <span className={styles['status__next-short']} aria-hidden="true" title={capped ? 'Daily limit reached. More digs in' : outOfDigs ? 'New digs and X spots in' : 'New X spots in'}>
+                {outOfDigs ? '⛏️' : '✨'} ⏳{' '}
+              </span>
+              <strong>{nextIn}</strong>
             </span>
-            {outOfDigs && (
+            {outOfDigs && !capped && (
               <button type="button" onClick={() => { setTab('digs'); treasure.current?.open() }}>
                 Get more
               </button>
             )}
           </div>
         )}
-      </div>
+      </div>,
+      )}
 
       {/* At Trader Pete's stall */}
       {active && atTrader && !canDig && !running && (
@@ -455,7 +479,7 @@ export default function DigHud({ digging, near, atTrader, active }) {
           )}
           {tab === 'digs' && (
             <>
-              <p className={styles.chest__hint}>Find the gold beams, stand on the X and dig. New spots every day. Island owners get more free digs and private pink spots on their islands. Trader Pete also swaps coins and shells for digs.</p>
+              <p className={styles.chest__hint}>Find the gold beams, stand on the X and dig. Free digs and new spots come every {DIG_PERIOD_HOURS} hours (00:00 and 12:00 UTC), and anyone can dig up to {DAILY_DIG_CAP} spots a day, so the island never empties for long. Island owners get more free digs and private pink spots on their islands. Trader Pete also swaps coins and shells for digs.</p>
               <div className={styles.chest__packs}>
                 {Object.values(SHOVEL_PACKS).map((pack) => (
                   <button key={pack.id} type="button" className={styles.chest__pack} onClick={() => pay('shovels', pack.id, pack.name)} disabled={Boolean(busy)}>
@@ -636,7 +660,7 @@ export default function DigHud({ digging, near, atTrader, active }) {
               <span aria-hidden="true">⛏️</span>
               <div>
                 <strong>Digs and shovels</strong>
-                <p>You get {FREE_DIGS} free digs a day. Get more with dig packs, or trade coins and shells for them. A better shovel digs faster and finds rarer things: wooden takes 8 seconds, iron 4, golden and diamond are instant.</p>
+                <p>You get {FREE_DIGS} free digs every {DIG_PERIOD_HOURS} hours (at 00:00 and 12:00 UTC), and new X spots come at the same times. Anyone can dig up to {DAILY_DIG_CAP} spots a day, free and bought digs together, so no one can empty the island; bought digs past that keep for the next day. Get more with dig packs, or trade coins and shells for them. A better shovel digs faster and finds rarer things: wooden takes 8 seconds, iron 4, golden and diamond are instant.</p>
               </div>
             </li>
             <li>
@@ -672,7 +696,7 @@ export default function DigHud({ digging, near, atTrader, active }) {
               <div>
                 <strong>Own a mini island</strong>
                 <p>
-                  The islands round the main one start at {usd.format(Math.min(...Object.values(PLOT_TIERS).map((tier) => tier.priceUsd)))} (the far Reef islands cost less than the inner Lagoon ones). Buy one, then decorate it, name it, give it a sound, and dig better: more free digs a day, a free iron shovel, and two private spots on your island every day with double legendary luck.
+                  The islands round the main one start at {usd.format(Math.min(...Object.values(PLOT_TIERS).map((tier) => tier.priceUsd)))} (the far Reef islands cost less than the inner Lagoon ones). Buy one, then decorate it, name it, give it a sound, and dig better: more free digs every {DIG_PERIOD_HOURS} hours, a free iron shovel, and two private spots on your island every {DIG_PERIOD_HOURS} hours with double legendary luck.
                 </p>
               </div>
             </li>

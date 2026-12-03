@@ -128,7 +128,7 @@ export default function IslandSeasonsAdminPage() {
         <form className={styles.admin__card} onSubmit={submit}>
           <h2 className={styles.admin__heading}>{editing ? `Edit ${form.name}` : 'Start a season'}</h2>
           <p className={styles.admin__lead}>
-            A LYX jackpot chest is hidden on a random mini island. Any dig can turn up a golden jackpot piece (8%), at most one per player a day, so nobody finishes the map in under four days. The pot starts at the jackpot below and grows by the share you set of every dig pack and shovel sold during the season. The first with all four pieces to dig the chest wins; you pay them from this wallet below.
+            A LYX jackpot chest is hidden on a random mini island. Any dig can turn up a golden jackpot piece (8%), at most one per player a UTC day, so nobody finishes the map in under four days. Free digs and spots refresh every 12 hours, and each player digs at most 20 spots a day. The pot starts at the jackpot below and grows by the share you set of every dig pack and shovel sold during the season. The first with all four pieces to dig the chest wins; you pay them from this wallet below.
           </p>
           <div className={styles.admin__grid}>
             <label className={styles.admin__field}>
@@ -171,6 +171,8 @@ export default function IslandSeasonsAdminPage() {
             )}
           </div>
         </form>
+
+        <DiggingCard adminPass={adminPass} />
 
         <section className={styles.admin__card}>
           <h2 className={styles.admin__heading}>Seasons</h2>
@@ -314,6 +316,82 @@ export default function IslandSeasonsAdminPage() {
 }
 
 /** Saves a season's proof as a CSV: one row per golden piece found, with UTC times. */
+/**
+ * Digging: this 12-hour round's spots and one player's digs. "Reset spots" brings back every spot dug
+ * this round in the same places (asking a second click first); "Refill" gives one wallet its free
+ * digs for the round back and clears its count toward today's cap. Neither touches finds, coins or
+ * points, and the cap keeps its own count, so a round reset hands no one extra digs.
+ */
+function DiggingCard({ adminPass }) {
+  const roundKey = `${ADMIN_KEY}?round=1`
+  const { data: round, mutate } = useSWR(roundKey, adminPass.adminFetch, { refreshInterval: 15_000 })
+  const [busy, setBusy] = useState(null)
+  const [confirming, setConfirming] = useState(false)
+  const [wallet, setWallet] = useState('')
+
+  const send = async (body, done) => {
+    setBusy(body.action)
+    try {
+      const response = await fetch(ADMIN_KEY, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', [ADMIN_PASS_HEADER]: encodeAdminPass(adminPass.pass) },
+        body: JSON.stringify(body),
+      })
+      const result = await response.json()
+      if (!result.success) throw new Error(result.error || 'Could not do that')
+      toast(done(result.data), 'success')
+      await mutate()
+      return true
+    } catch (error) {
+      toast(error.message, 'error')
+      return false
+    } finally {
+      setBusy(null)
+      setConfirming(false)
+    }
+  }
+
+  return (
+    <section className={styles.admin__card}>
+      <h2 className={styles.admin__heading}>Digging</h2>
+      <p className={styles.admin__lead}>
+        {round
+          ? `This round (${round.period}) ends ${dateTime.format(round.endsAt)}. ${round.dug} spots dug so far, of ${round.spots} public spots plus owners' private ones.`
+          : 'Loading this round…'}
+      </p>
+      <div className={styles.admin__actions} style={{ justifyContent: 'flex-start' }}>
+        {confirming ? (
+          <>
+            <button type="button" className={styles.admin__primary} disabled={Boolean(busy)} onClick={() => send({ action: 'reset-round' }, (data) => `${data.restored} spots are back`)}>
+              {busy === 'reset-round' ? <><Spinner size={14} label="Resetting" /> Resetting…</> : 'Yes, bring every spot back'}
+            </button>
+            <button type="button" className={styles.admin__secondary} onClick={() => setConfirming(false)} disabled={Boolean(busy)}>
+              Cancel
+            </button>
+          </>
+        ) : (
+          <button type="button" className={styles.admin__secondary} onClick={() => setConfirming(true)} disabled={Boolean(busy) || !round?.dug}>
+            Reset this round&apos;s spots
+          </button>
+        )}
+      </div>
+      <form
+        className={styles.admin__actions}
+        style={{ justifyContent: 'flex-start' }}
+        onSubmit={async (event) => {
+          event.preventDefault()
+          if (await send({ action: 'reset-digger', wallet }, (data) => `Refilled ${data.wallet.slice(0, 6)}…${data.wallet.slice(-4)}`)) setWallet('')
+        }}
+      >
+        <input className={styles.admin__input} value={wallet} onChange={(event) => setWallet(event.target.value)} placeholder="Wallet address (0x…)" aria-label="Wallet to refill" spellCheck={false} />
+        <button type="submit" className={styles.admin__secondary} disabled={Boolean(busy) || !wallet.trim()}>
+          {busy === 'reset-digger' ? <><Spinner size={14} label="Refilling" /> Refilling…</> : 'Refill free digs and cap'}
+        </button>
+      </form>
+    </section>
+  )
+}
+
 function downloadProof(proof) {
   const iso = (ms) => (ms ? new Date(ms).toISOString() : '')
   const rows = [['season', 'wallet', 'piece', 'found_at_utc', 'dig_day', 'spot', 'dig', 'completed_all_four_utc', 'winner']]

@@ -136,14 +136,15 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
   // still reads from the camera's low angle. The girl is propped up on her elbows with long hair
   // down her back, a two-piece and a sun hat beside her; the boy lies flat on a rolled pillow in
   // trunks, hands folded behind his head. Skin, hair and swimwear colours follow the variant.
-  const sunbatherFigure = (prop, boy) => {
+  const sunbatherFigure = (prop, boy, walking = false) => {
     const g = new THREE.Group()
     const skins = ['#f6d0b1', '#d9a07a', '#a9714f']
     const suits = boy ? ['#3f7be0', '#2fb38a', '#ff7a45'] : [P.accent, '#ff5b8a', '#4f8cff']
     const hairs = boy ? ['#3a2a20', '#d9a54a', '#1f1a1c'] : ['#6b3f26', '#f2c66d', '#2b2024']
     const skin = toon(skins[prop.variant % 3])
-    const suit = toon(suits[(prop.variant + 1) % 3])
-    const hair = toon(hairs[(prop.variant + 2) % 3])
+    const blackSuit = walking && !boy && prop.variant === 1
+    const suit = toon(blackSuit ? '#292329' : suits[(prop.variant + 1) % 3])
+    const hair = toon(blackSuit ? '#382720' : hairs[(prop.variant + 2) % 3])
     // A capsule between two points, for limbs and bodies
     const limb = (from, to, radius, material = skin, widen = 1, outline = true) => {
       const a = new THREE.Vector3(...from)
@@ -165,18 +166,20 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
       return part
     }
 
-    const towel = mesh(new THREE.BoxGeometry(0.2, 0.003, 0.08), toon('#ffffff', { map: stripeTexture([suits[prop.variant % 3], '#ffffff'], 7, true) }), { cast: false, receive: true, outline: false })
-    towel.position.y = 0.0015
-    g.add(towel)
-    if (boy) limb([-0.084, 0.008, -0.024], [-0.084, 0.008, 0.024], 0.0075, toon('#ffffff'))
+    if (!walking) {
+      const towel = mesh(new THREE.BoxGeometry(0.2, 0.003, 0.08), toon('#ffffff', { map: stripeTexture([suits[prop.variant % 3], '#ffffff'], 7, true) }), { cast: false, receive: true, outline: false })
+      towel.position.y = 0.0015
+      g.add(towel)
+      if (boy) limb([-0.084, 0.008, -0.024], [-0.084, 0.008, 0.024], 0.0075, toon('#ffffff'))
 
-    // Legs: one straight, one knee up
-    limb([-0.002, 0.012, -0.0075], [0.038, 0.009, -0.008], 0.0072)
-    limb([0.038, 0.009, -0.008], [0.076, 0.006, -0.009], 0.0056)
-    ball(0.0056, [0.081, 0.009, -0.009], skin, [1.45, 0.75, 0.95])
-    limb([-0.002, 0.012, 0.0075], [0.029, 0.044, 0.009], 0.0072)
-    limb([0.029, 0.044, 0.009], [0.055, 0.0065, 0.01], 0.0056)
-    ball(0.0056, [0.06, 0.007, 0.01], skin, [1.45, 0.75, 0.95])
+      // Legs: one straight, one knee up
+      limb([-0.002, 0.012, -0.0075], [0.038, 0.009, -0.008], 0.0072)
+      limb([0.038, 0.009, -0.008], [0.076, 0.006, -0.009], 0.0056)
+      ball(0.0056, [0.081, 0.009, -0.009], skin, [1.45, 0.75, 0.95])
+      limb([-0.002, 0.012, 0.0075], [0.029, 0.044, 0.009], 0.0072)
+      limb([0.029, 0.044, 0.009], [0.055, 0.0065, 0.01], 0.0056)
+      ball(0.0056, [0.06, 0.007, 0.01], skin, [1.45, 0.75, 0.95])
+    }
 
     if (boy) {
       // Head on the pillow, face up; short hair over the crown and the back
@@ -198,13 +201,15 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
       ball(0.016, [-0.024, 0.015, 0], skin, [1.25, 0.67, 0.88])
       ball(0.016, [-0.006, 0.015, 0], suit, [1, 0.73, 1.04])
       ball(0.015, [-0.015, 0.015, 0], toon('#fff4d9'), [0.22, 0.76, 1.02])
-      limb([-0.005, 0.014, -0.008], [0.013, 0.012, -0.008], 0.0084, suit)
-      limb([-0.005, 0.016, 0.008], [0.01, 0.025, 0.0085], 0.0086, suit)
-      // Hands folded behind his head
-      ;[-1, 1].forEach((side) => {
-        limb([-0.05, 0.017, side * 0.019], [-0.084, 0.021, side * 0.027], 0.005)
-        limb([-0.084, 0.021, side * 0.027], [-0.086, 0.013, side * 0.007], 0.0045)
-      })
+      if (!walking) {
+        limb([-0.005, 0.014, -0.008], [0.013, 0.012, -0.008], 0.0084, suit)
+        limb([-0.005, 0.016, 0.008], [0.01, 0.025, 0.0085], 0.0086, suit)
+        // Hands folded behind his head
+        ;[-1, 1].forEach((side) => {
+          limb([-0.05, 0.017, side * 0.019], [-0.084, 0.021, side * 0.027], 0.005)
+          limb([-0.084, 0.021, side * 0.027], [-0.086, 0.013, side * 0.007], 0.0045)
+        })
+      }
     } else {
       // Propped up on her elbows like a beach poster, head tipped back to the sun: an hourglass
       // body (full hips, narrow waist), long wavy hair falling down her back onto the towel with
@@ -231,7 +236,12 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
         // No outline on the lumps, so the hair reads as one flow rather than beads on a string
         const lock = mesh(new THREE.SphereGeometry(r, 16, 12), hair, { outline: false })
         lock.position.set(x, y, (i % 2 ? 1 : -1) * 0.0012)
-        lock.scale.set(...squash)
+        if (walking) {
+          lock.position.set(-0.078 + i * 0.003, 0.049 - i * 0.007, lock.position.z)
+          lock.scale.set(0.85, 1, 1.25)
+        } else {
+          lock.scale.set(...squash)
+        }
         lock.rotation.z = 0.35
         g.add(lock)
       })
@@ -269,20 +279,73 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
       front.scale.set(0.42, 1, 1.42)
       front.position.set(-0.0005, 0.0222, 0)
       g.add(front)
-      // Arms back, elbows on the towel, forearms flat, hands resting
-      ;[-1, 1].forEach((side) => {
-        limb([-0.047, 0.032, side * 0.0165], [-0.061, 0.007, side * 0.024], 0.0043)
-        limb([-0.061, 0.007, side * 0.024], [-0.042, 0.005, side * 0.027], 0.0038)
-        ball(0.0042, [-0.0395, 0.005, side * 0.0272], skin, [1.35, 0.6, 1])
+      if (!walking) {
+        // Arms back, elbows on the towel, forearms flat, hands resting
+        ;[-1, 1].forEach((side) => {
+          limb([-0.047, 0.032, side * 0.0165], [-0.061, 0.007, side * 0.024], 0.0043)
+          limb([-0.061, 0.007, side * 0.024], [-0.042, 0.005, side * 0.027], 0.0038)
+          ball(0.0042, [-0.0395, 0.005, side * 0.0272], skin, [1.35, 0.6, 1])
+        })
+        // Flip-flops at the foot of the towel
+        ;[-1, 1].forEach((side) => {
+          const sole = mesh(new THREE.CapsuleGeometry(0.0048, 0.01, 3, 8), toon(suits[(prop.variant + 2) % 3]), { outline: false })
+          sole.rotation.set(Math.PI / 2, 0, Math.PI / 2 + side * 0.25)
+          sole.scale.set(1, 1, 0.35)
+          sole.position.set(0.108, 0.0015, side * 0.012)
+          g.add(sole)
+        })
+      }
+
+    }
+
+    if (walking) {
+      if (blackSuit) ball(0.008, [-0.078, 0.061, 0], hair, [0.95, 1, 1.05], false)
+      // Turn the original sculpt upright around the pelvis and face local +Z.
+      const figure = new THREE.Group()
+      const torso = new THREE.Group()
+      torso.add(g)
+      g.position.set(0.005, -0.0145, 0)
+      torso.rotation.order = 'YXZ'
+      torso.rotation.set(0, -Math.PI / 2, boy ? -Math.PI / 2 : -1.05)
+      figure.add(torso)
+      const hips = new THREE.Group()
+      hips.position.y = 0.082
+      hips.add(figure)
+      const walker = new THREE.Group()
+      walker.add(hips)
+      const gait = []
+      for (const side of [-1, 1]) {
+        const thigh = new THREE.Group()
+        thigh.position.x = side * 0.008
+        figure.add(thigh)
+        rod(thigh, [0, 0, 0], [0, -0.038, 0], 0.0072, skin)
+        if (boy) rod(thigh, [0, 0, 0], [0, -0.016, 0], 0.0086, suit)
+        const knee = new THREE.Group()
+        knee.position.y = -0.038
+        thigh.add(knee)
+        rod(knee, [0, 0, 0], [0, -0.037, 0], 0.0056, skin)
+        rod(knee, [0, -0.038, 0], [0, -0.038, 0.009], 0.0048, skin)
+        const arm = new THREE.Group()
+        arm.position.set(side * (boy ? 0.018 : 0.015), boy ? 0.046 : 0.049, 0)
+        figure.add(arm)
+        rod(arm, [0, 0, 0], [side * 0.003, -0.026, -0.002], 0.0048, skin)
+        rod(arm, [side * 0.003, -0.026, -0.002], [side * 0.003, -0.049, 0.006], 0.0041, skin)
+        gait.push({ side, thigh, knee, arm })
+      }
+      const offset = random().range(0, Math.PI * 2)
+      animators.push((time) => {
+        const phase = time * 4.3 + offset
+        hips.position.y = 0.08 + 0.002 * Math.cos(phase * 2)
+        figure.rotation.y = Math.sin(phase) * 0.065
+        gait.forEach(({ side, thigh, knee, arm }) => {
+          const swing = Math.sin(phase) * side
+          thigh.rotation.x = swing * 0.43
+          knee.rotation.x = Math.max(0, -side * Math.cos(phase)) * 0.52
+          arm.rotation.x = -swing * 0.32
+        })
       })
-      // Flip-flops at the foot of the towel
-      ;[-1, 1].forEach((side) => {
-        const sole = mesh(new THREE.CapsuleGeometry(0.0048, 0.01, 3, 8), toon(suits[(prop.variant + 2) % 3]), { outline: false })
-        sole.rotation.set(Math.PI / 2, 0, Math.PI / 2 + side * 0.25)
-        sole.scale.set(1, 1, 0.35)
-        sole.position.set(0.108, 0.0015, side * 0.012)
-        g.add(sole)
-      })
+      walker.scale.setScalar(1.15)
+      return walker
     }
 
     // Her sun hat on the sand beside the towel
@@ -937,6 +1000,8 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
       return g
     },
     // --- Decor only (HupGlobeDecor) ---
+    beachWoman: (prop) => sunbatherFigure(prop, false, true),
+    beachMan: (prop) => sunbatherFigure(prop, true, true),
     sunbather: (prop) => sunbatherFigure(prop, false),
     sunbatherBoy: (prop) => sunbatherFigure(prop, true),
     upLogo: (prop) => plantedMark(prop, upMarkShapes(), 0.0023, '#8296f2', true),

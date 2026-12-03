@@ -19,9 +19,12 @@ import { BRIDGES, PIER, SPAWN, heightAt, islandProps, volcanoRadius } from './te
 import { PALETTE, gradientMap, outline, toon } from './toon'
 import { GlobeProp } from './DecorObject'
 import Boats from './Boats'
+import Gulls from './Gulls'
 import BeachPriceBoards from './BeachPriceBoards'
 import { makePalmFrond } from './palmFrond'
 import Gorilla from './Gorilla'
+import BananaGrove from './BananaGrove'
+import BeachWalkers from './BeachWalkers'
 import { SEA_UNIFORMS, SKY_UNIFORMS, SUN_DIRECTION } from './daylight'
 
 // --- Building blocks ---
@@ -664,6 +667,7 @@ export default function Scenery() {
   return (
     <>
       <Sky />
+      <Gulls />
       <Land />
       <Sea />
       <Swimmer x={-30} z={70} phase={0} suit="#e87985" skin="#c98f68" hair="#55392f" />
@@ -673,6 +677,8 @@ export default function Scenery() {
       <BeachPriceBoards />
       <Palms palms={props.palms} />
       <Trees trees={props.trees} />
+      <BananaGrove />
+      <BeachWalkers />
       {climbingTree && (
         <Gorilla tree={climbingTree} facing={Math.atan2(climbingTree.x - SPAWN.x, climbingTree.z - SPAWN.z)} />
       )}

@@ -15,6 +15,7 @@ const assets = [
 ]
 const symbols = assets.map(({ symbol }) => symbol)
 const plank = new THREE.BoxGeometry(5.4, 3.2, 0.22)
+const cap = new THREE.BoxGeometry(5.58, 0.13, 0.34)
 const panel = new THREE.PlaneGeometry(5.23, 3.03)
 const post = new THREE.BoxGeometry(0.21, 2.9, 0.21)
 // Arrival beach, with the front facing out from the island toward the sea.
@@ -28,43 +29,90 @@ function paintBoard(texture, images, tokens, loading) {
   const ctx = texture.image.getContext('2d')
   const theme = getComputedStyle(document.documentElement)
   const color = (name) => theme.getPropertyValue(name).trim()
-  ctx.fillStyle = '#dca870'
+  const wood = ctx.createLinearGradient(0, 0, 120, texture.image.height)
+  wood.addColorStop(0, '#d9a367')
+  wood.addColorStop(0.38, '#b67b45')
+  wood.addColorStop(1, '#885330')
+  ctx.fillStyle = wood
   ctx.fillRect(0, 0, 1024, texture.image.height)
-  ctx.strokeStyle = '#93603366'
-  for (let y = 8; y < texture.image.height; y += 14) {
+  ctx.strokeStyle = '#72432255'
+  for (let y = 6; y < texture.image.height; y += 9) {
     ctx.beginPath()
     ctx.moveTo(0, y)
-    ctx.bezierCurveTo(270, y + 12, 690, y - 16, 1024, y + 4)
+    ctx.bezierCurveTo(260, y + 14 * Math.sin(y), 730, y - 10, 1024, y + 5)
     ctx.stroke()
   }
   ctx.textAlign = 'center'
-  ctx.fillStyle = '#412817'
-  ctx.font = 'bold 52px system-ui'
-  ctx.fillText('Market', 512, 65)
+  ctx.font = 'bold 68px Georgia, serif'
+  ctx.fillStyle = '#f6d69d'
+  ctx.fillText('Market', 512, 76)
+  ctx.fillStyle = '#452a1e'
+  ctx.fillText('Market', 512, 73)
+  ctx.fillRect(130, 48, 225, 2)
+  ctx.fillRect(669, 48, 225, 2)
+  for (const boltX of [30, 994]) {
+    for (const boltY of [34, 562]) {
+      ctx.fillStyle = '#76502e'
+      ctx.beginPath()
+      ctx.arc(boltX, boltY + 1, 7, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = '#e2bd73'
+      ctx.beginPath()
+      ctx.arc(boltX, boltY - 1, 5, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
+  ctx.fillStyle = '#613d25'
+  ctx.beginPath()
+  ctx.roundRect(45, 93, 934, 474, 14)
+  ctx.fill()
+  ctx.save()
+  ctx.beginPath()
+  ctx.roundRect(50, 99, 924, 462, 10)
+  ctx.clip()
+  const walnut = ctx.createLinearGradient(50, 99, 850, 561)
+  walnut.addColorStop(0, '#372318')
+  walnut.addColorStop(0.5, '#25180f')
+  walnut.addColorStop(1, '#312015')
+  ctx.fillStyle = walnut
+  ctx.fillRect(50, 99, 924, 462)
+  ctx.strokeStyle = '#b37a4423'
+  for (let y = 104; y < 561; y += 11) {
+    const bend = 7 * Math.sin(y * 0.13)
+    ctx.beginPath()
+    ctx.moveTo(50, y)
+    ctx.bezierCurveTo(320, y + bend, 630, y - bend, 974, y + 2)
+    ctx.stroke()
+  }
+  ctx.restore()
   assets.forEach(({ symbol }, index) => {
-    const y = 96 + index * 162
+    const y = 99 + index * 154
     const token = tokens.find((quote) => quote.symbol === symbol)
     const hasPrice = Number.isFinite(token?.price)
     const { change, label } = changeFor(token)
-    const neutral = color('--foreground')
+    const neutral = '#edc78d'
     const ink = hasPrice && change ? color(change > 0 ? '--up' : '--down') : neutral
-    ctx.fillStyle = color('--background')
-    ctx.fillRect(16, y, 992, 156)
+    if (index > 0) {
+      ctx.fillStyle = '#170f0a'
+      ctx.fillRect(50, y, 924, 3)
+      ctx.fillStyle = '#805633'
+      ctx.fillRect(50, y + 3, 924, 1)
+    }
     const image = images[index]
-    if (image.complete && image.naturalWidth) ctx.drawImage(image, 44, y + 34, 88, 88)
+    if (image.complete && image.naturalWidth) ctx.drawImage(image, 80, y + 35, 84, 84)
     ctx.textAlign = 'left'
     ctx.fillStyle = neutral
     ctx.font = 'bold 53px system-ui'
-    ctx.fillText(symbol, 162, y + 76)
+    ctx.fillText(symbol, 192, y + 76)
     ctx.font = '33px system-ui'
-    ctx.fillText(CASHTAGS[symbol].name, 164, y + 121)
+    ctx.fillText(CASHTAGS[symbol].name, 194, y + 121)
     ctx.fillStyle = ink
     ctx.textAlign = 'right'
     ctx.font = 'bold 64px system-ui'
-    ctx.fillText(hasPrice ? priceLabel(token.price) : '—', 972, y + 80, 552)
+    ctx.fillText(hasPrice ? priceLabel(token.price) : '—', 942, y + 80, 488)
     ctx.font = 'bold 34px system-ui'
     const detail = hasPrice && change !== null ? signedPercentLabel(change) + '  ·  ' + label : ''
-    ctx.fillText(hasPrice ? detail : loading ? 'Loading quote…' : 'Quote unavailable', 972, y + 125)
+    ctx.fillText(hasPrice ? detail : loading ? 'Loading quote…' : 'Quote unavailable', 942, y + 125)
   })
   texture.needsUpdate = true
 }
@@ -101,6 +149,7 @@ export default function BeachPriceBoards() {
         <mesh key={offset} geometry={post} material={toon(PALETTE.woodDark)} position={[offset, 1.15, 0]} castShadow />
       ))}
       <mesh geometry={plank} material={toon(PALETTE.wood)} position-y={boardHeight} castShadow />
+      <mesh geometry={cap} material={toon(PALETTE.woodDark)} position-y={boardHeight + 1.64} castShadow />
       {[-1, 1].map((side) => (
         <mesh key={side} geometry={panel} position={[0, boardHeight, side * 0.112]} rotation-y={side === 1 ? 0 : Math.PI}>
           <meshBasicMaterial map={texture} toneMapped={false} />

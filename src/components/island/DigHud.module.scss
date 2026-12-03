@@ -17,7 +17,7 @@ $gold: #e6b84a;
   left: 0.75rem;
   max-width: calc(100% - 1.5rem);
 
-  @media (max-width: 767px), (pointer: coarse) {
+  @media (max-width: 767px), (any-pointer: coarse) {
     top: calc(var(--island-top, 0px) + 3.4rem);
     bottom: auto;
   }
@@ -55,6 +55,26 @@ $gold: #e6b84a;
       font: inherit;
       font-weight: 800;
       cursor: pointer;
+    }
+  }
+
+  // Phones get the short form: an icon and the time
+  &__next-short {
+    display: none;
+  }
+
+  @media (max-width: 767px) {
+    &__next-long {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    &__next-short {
+      display: inline;
     }
   }
 
@@ -170,8 +190,12 @@ $gold: #e6b84a;
   cursor: pointer;
   transform: translateX(-50%);
 
-  @media (pointer: coarse) {
-    bottom: 1.6rem;
+  @media (any-pointer: coarse), (max-width: 767px) {
+    bottom: calc(max(0.5rem, env(safe-area-inset-bottom)) + 96px);
+    left: auto;
+    right: max(0.5rem, env(safe-area-inset-right));
+    transform: none;
+    padding: 0.5rem 0.75rem;
   }
 }
 
@@ -196,8 +220,13 @@ $gold: #e6b84a;
   transform: translateX(-50%);
   user-select: none;
 
-  @media (pointer: coarse) {
-    bottom: 1.2rem;
+  @media (any-pointer: coarse), (max-width: 767px) {
+    bottom: calc(max(0.5rem, env(safe-area-inset-bottom)) + 96px);
+    left: auto;
+    right: max(0.5rem, env(safe-area-inset-right));
+    transform: none;
+    width: 52px;
+    height: 52px;
   }
 
   &__label {
@@ -913,5 +942,96 @@ $gold: #e6b84a;
     font: inherit;
     font-weight: 800;
     cursor: pointer;
+  }
+}
+
+// Every pill in the status column stands as tall as the bar's round buttons, so the top of the
+// screen reads as one set of controls
+.season,
+.status__open,
+.status__cta,
+.status__board {
+  min-height: 2.3rem;
+  padding-block: 0;
+}
+
+.status__board {
+  min-width: 2.3rem;
+  justify-content: center;
+}
+
+// Phones: the jackpot, your digs, How to play and the leaderboard on one row when they fit (each
+// pill wraps on its own on a narrow phone, never a scroll), the jackpot as just its pot and pieces
+// (the countdown and progress are in Treasure → Jackpot), every pill tightened to fit
+@media (max-width: 767px) {
+  .status {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem;
+  }
+
+  // Its pills join the jackpot's row as items of their own, instead of wrapping as one block
+  .status__row {
+    display: contents;
+  }
+
+  .season,
+  .status__open,
+  .status__cta,
+  .status__board {
+    min-height: 2.1rem;
+  }
+
+  .season {
+    gap: 0.35rem;
+    padding-inline: 0.6rem;
+    font-size: 0.74rem;
+    box-shadow: 0 0 0 1.5px $gold, 0 4px 12px rgb(230 184 74 / 25%);
+
+    &__left {
+      display: none;
+    }
+
+    &__pieces {
+      gap: 0.2rem;
+    }
+
+    &__piece {
+      width: 0.5rem;
+      height: 0.5rem;
+    }
+  }
+
+  .status__open {
+    gap: 0.45rem;
+    padding-inline: 0.6rem;
+    font-size: 0.76rem;
+
+    span {
+      gap: 0.2rem;
+    }
+  }
+
+  .status__board {
+    min-width: 2.1rem;
+    padding-inline: 0.5rem;
+    font-size: 0.74rem;
+  }
+}
+
+// In the page's top row: the column dissolves, so the jackpot, your digs, How to play, the
+// leaderboard and the countdown each sit in that row as pills of their own
+.status.status--top {
+  position: static;
+  display: contents;
+
+  .status__row {
+    display: contents;
+  }
+
+  > *,
+  .status__row > * {
+    pointer-events: auto;
   }
 }

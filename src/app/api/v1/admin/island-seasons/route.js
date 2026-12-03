@@ -6,11 +6,14 @@
  * startsAt, endsAt }` starts one (its chest hidden on a random mini island); `{ action: 'update', id,
  * name, jackpotLyx, startsAt, endsAt }` changes one nobody has won yet; `{ action: 'end', id }`
  * ends one early; `{ action: 'paid', id, txHash }` records the transfer that paid its winner.
+ * Digging: GET `?round=1` the round now (its period and how many spots are dug); POST
+ * `{ action: 'reset-round' }` brings back every spot dug this round, `{ action: 'reset-digger', wallet }`
+ * refills one player's free digs for the round and clears their count toward today's cap.
  */
 
 import pool from '@/lib/db'
 import { hasAdminPass } from '@/lib/adminPassServer'
-import { createSeason, endSeason, listSeasons, recordSeasonPayment, seasonProof, updateSeason } from '@/lib/islandDig'
+import { createSeason, digRound, endSeason, listSeasons, recordSeasonPayment, resetDigRound, resetDigger, seasonProof, updateSeason } from '@/lib/islandDig'
 import { IslandError } from '@/lib/islandShop'
 import { fail, ok } from '../../islands/_respond'
 
@@ -20,7 +23,9 @@ export const dynamic = 'force-dynamic'
 export async function GET(request) {
   try {
     if (!(await hasAdminPass(request))) throw new IslandError('Admin pass required', 401)
-    const proof = new URL(request.url).searchParams.get('proof')
+    const params = new URL(request.url).searchParams
+    if (params.get('round')) return ok(await digRound(pool))
+    const proof = params.get('proof')
     if (proof) return ok(await seasonProof(pool, Number(proof)))
     return ok(await listSeasons(pool))
   } catch (error) {
@@ -36,6 +41,8 @@ export async function POST(request) {
     if (body?.action === 'update') return ok(await updateSeason(pool, Number(body.id), body))
     if (body?.action === 'end') return ok(await endSeason(pool, Number(body.id)))
     if (body?.action === 'paid') return ok(await recordSeasonPayment(pool, Number(body.id), body.txHash))
+    if (body?.action === 'reset-round') return ok(await resetDigRound(pool))
+    if (body?.action === 'reset-digger') return ok(await resetDigger(pool, body.wallet))
     throw new IslandError('Unknown action')
   } catch (error) {
     return fail(error, 'ADMIN_ISLAND_SEASONS_ERROR', 'Could not save that')

@@ -3,6 +3,7 @@
 import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { heightAt } from './terrain'
 import { toon } from './toon'
 
 const shape = new THREE.SphereGeometry(1, 12, 9)
@@ -19,13 +20,37 @@ export default function Gorilla({ tree, facing }) {
   const head = useRef(null)
   const arms = useRef([])
   const legs = useRef([])
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime % 12
+  const root = useRef(null)
+  const activity = useRef({ walk: false, elapsed: 0, duration: 12, reach: 2, side: 1 })
+  useFrame((_, delta) => {
+    const state = activity.current
+    state.elapsed += Math.min(delta, 0.1)
+    if (state.elapsed >= state.duration) {
+      state.walk = Math.random() < 0.6
+      state.elapsed = 0
+      state.duration = state.walk ? 9 + Math.random() * 5 : 12
+      state.reach = 1.2 + Math.random() * 1.1
+      state.side = Math.random() < 0.5 ? -1 : 1
+    }
+    const progress = state.elapsed / state.duration
+    const turn = 2 * Math.PI * THREE.MathUtils.smoothstep(progress, 0, 1)
+    const lateral = state.walk ? state.side * state.reach * Math.sin(turn) : 0
+    const outward = 0.57 * tree.size + (state.walk ? state.reach * (1 - Math.cos(turn)) : 0)
+    const x = tree.x + lateral * Math.cos(facing) - outward * Math.sin(facing)
+    const z = tree.z - lateral * Math.sin(facing) - outward * Math.cos(facing)
+    root.current.position.set(x, heightAt(x, z), z)
+    const direction = state.walk && progress < 0.96
+      ? facing + Math.atan2(state.side * Math.cos(turn), -Math.sin(turn))
+      : facing
+    const yaw = direction - root.current.rotation.y
+    root.current.rotation.y += Math.atan2(Math.sin(yaw), Math.cos(yaw)) * (1 - Math.exp(-7 * delta))
+    const t = state.walk ? 0 : state.elapsed
     const ascent = THREE.MathUtils.smoothstep(t, 1, 5)
     const descent = THREE.MathUtils.smoothstep(t, 7, 10)
     const climb = ascent - descent
     const effort = Math.sin(Math.PI * ascent) + Math.sin(Math.PI * descent)
-    const stride = Math.sin(t * 5) * effort
+    const walking = state.walk ? Math.sin(Math.PI * progress) : 0
+    const stride = Math.sin(state.elapsed * 5) * (effort + walking)
     const glance = Math.sin(Math.PI * THREE.MathUtils.smoothstep(t, 5, 7))
     const pull = (1 - Math.cos(t * 10)) * 0.024 * effort
     body.current.position.y = 0.53 + climb * 0.94 + pull
@@ -35,13 +60,13 @@ export default function Gorilla({ tree, facing }) {
     head.current.rotation.z = -0.15 * glance
     head.current.rotation.x = -0.12 * effort
     arms.current.forEach((arm, i) => {
-      arm.rotation.x = (i ? stride : -stride) * 0.45
+      arm.rotation.x = walking * 1.35 + (i ? stride : -stride) * 0.45
       legs.current[i].rotation.x = (i ? -stride : stride) * 0.32
     })
   })
   return (
-    <group position={[tree.x, tree.y, tree.z]} rotation-y={facing} scale={tree.size}>
-      <group ref={body} position={[0, 0.53, -0.57]}>
+    <group ref={root} position={[tree.x, tree.y, tree.z]} rotation-y={facing} scale={tree.size}>
+      <group ref={body} position={[0, 0.53, 0]}>
         <Part color={fur} position={[0, 0.14, 0]} scale={[0.37, 0.46, 0.275]} />
         <Part color={fur} position={[0, 0.39, 0.02]} scale={[0.48, 0.27, 0.28]} />
         <Part color="#727581" position={[0, 0.055, -0.195]} scale={[0.235, 0.26, 0.10]} />

@@ -14,7 +14,14 @@ import { BRIDGES, PIER, PLOTS, PLOT_RADIUS, SPAWN, TRADER, deckAt, groundAt, hei
 /** Free digs every wallet gets each UTC day. */
 export const FREE_DIGS = 3
 
-/** Extra free digs a day for owning an island: the best tier you own counts. */
+/**
+ * The most public and private spots one wallet may dig in a UTC day, free and bought digs together
+ * (hidden chests and the jackpot chest don't count). It keeps a big buyer from emptying the island
+ * for everyone; bought digs past it wait for the next day.
+ */
+export const DAILY_DIG_CAP = 20
+
+/** Extra free digs each 12-hour dig period for owning an island: the best tier you own counts. */
 export const OWNER_FREE_BONUS = { reef: 1, lagoon: 2 }
 
 /** How close (metres) you must stand to a spot to dig it. */
@@ -39,7 +46,7 @@ export const SHOVELS = [
 /** A shovel by id ('iron'…), or null. */
 export const findShovel = (id) => SHOVELS.find((shovel) => shovel.id === id) ?? null
 
-/** Spots a day, spread over the main island's beaches and meadows. */
+/** Spots each 12-hour dig period, spread over the main island's beaches and meadows. */
 const SPOTS_PER_DAY = 48
 
 /** Dig packs: more digs once the free ones are used. Sold like the islands (lib/islandShop). */
@@ -132,8 +139,28 @@ export function weekEndsAt(date = new Date()) {
 
 // --- Today's spots ---
 
-/** Today's dig day, as the UTC date (YYYY-MM-DD). */
-export const digDay = (date = new Date()) => date.toISOString().slice(0, 10)
+/** The dig period now: 'YYYYMMDD-0' (00:00–12:00 UTC) or 'YYYYMMDD-1' (12:00–24:00 UTC). See DIG_PERIOD_HOURS. */
+export const digDay = (date = new Date()) =>
+  `${date.toISOString().slice(0, 10).replaceAll('-', '')}-${Math.floor(date.getUTCHours() / DIG_PERIOD_HOURS)}`
+
+/**
+ * How often digging refreshes: free digs, the public spots and island owners' private spots all
+ * come anew every DIG_PERIOD_HOURS (at 00:00 and 12:00 UTC). `digDay` names the period as
+ * 'YYYYMMDD-n' (n counting the halves of the UTC day), which fits the CHAR(10) dig_day columns.
+ */
+export const DIG_PERIOD_HOURS = 12
+
+/**
+ * The UTC calendar day a dig period falls on ('YYYYMMDD'): the daily cap and golden pieces count per
+ * day. Reads the old whole-day form ('YYYY-MM-DD') too, for rows from before the 12-hour periods.
+ */
+export const calendarDay = (period) => String(period).replaceAll('-', '').slice(0, 8)
+
+/** When the next dig period starts, in ms (periods line up with UTC midnight). */
+export const nextDigPeriodAt = (now = Date.now()) => {
+  const length = DIG_PERIOD_HOURS * 3600 * 1000
+  return Math.floor(now / length) * length + length
+}
 
 /** A small seeded stream (mulberry32 over a string hash): the same day always lays the same spots. */
 const seeded = (text) => {
@@ -193,7 +220,7 @@ export function digSpots(day = digDay()) {
 
 // --- Island owners' private spots, and hidden chests ---
 
-/** Private spots a day on each owned island, dug only by its owner (double legendary odds). */
+/** Private spots each 12-hour dig period on each owned island, dug only by its owner (double legendary odds). */
 export const PRIVATE_SPOTS = 2
 export const PRIVATE_LUCK = 2
 

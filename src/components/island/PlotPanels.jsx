@@ -33,38 +33,27 @@ const usd = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD', ma
 export function PlotPanel({ plotId, held, mine, wallet, busy, onBuy, onConnect, onDecorate }) {
   const plot = findPlot(plotId)
   const tier = PLOT_TIERS[plot.tier]
+  // One small pill: the island's name (and owner), with a little Decorate or Buy button
   return (
-    <section className={styles.panel} aria-label={`Island ${plotId}`}>
-      <div className={styles.panel__head}>
-        <span className={styles.panel__tier}>{tier.name}</span>
-        <h2 className={styles.panel__title}>{held?.name || `Island #${plotId}`}</h2>
-        {held?.name && <span className={styles.panel__meta}>#{plotId}</span>}
-      </div>
-      {held ? (
-        <>
-          <div className={styles.panel__owner}>
-            <span className={styles.panel__label}>{mine ? 'Yours' : 'Owned by'}</span>
-            {!mine && <Profile creator={held.owner} variant="compact" size={18} fingerprint={false} minimal badgeSize="xs" />}
-          </div>
-          {mine && (
-            <button type="button" className={styles.panel__primary} onClick={onDecorate}>
-              <PaintBrushIcon size={16} weight="bold" aria-hidden="true" />
-              Decorate
-            </button>
-          )}
-        </>
-      ) : (
-        <>
-          <p className={styles.panel__text}>{tier.blurb} Yours to decorate, for {usd.format(tier.priceUsd)}.</p>
-          {wallet ? (
-            <button type="button" className={styles.panel__primary} onClick={onBuy} disabled={Boolean(busy)}>
-              {busy ? <><Spinner size={16} label={busy} /> {busy}</> : `Buy for ${usd.format(tier.priceUsd)}`}
-            </button>
-          ) : (
-            <button type="button" className={styles.panel__primary} onClick={onConnect}>Connect wallet to buy</button>
-          )}
-        </>
+    <section className={styles.panel} aria-label={`Island ${plotId}`} title={held ? tier.name : `${tier.name}: ${tier.blurb}`}>
+      <span className={styles.panel__name}>{held?.name || `Island #${plotId}`}</span>
+      {held && !mine && <Profile creator={held.owner} variant="compact" size={14} fingerprint={false} minimal badgeSize="xs" />}
+      {mine && (
+        <button type="button" className={styles.panel__action} onClick={onDecorate}>
+          <PaintBrushIcon size={12} weight="bold" aria-hidden="true" />
+          Decorate
+        </button>
       )}
+      {!held &&
+        (wallet ? (
+          <button type="button" className={styles.panel__action} onClick={onBuy} disabled={Boolean(busy)}>
+            {busy ? <><Spinner size={12} label={busy} /> {busy}</> : `Buy ${usd.format(tier.priceUsd)}`}
+          </button>
+        ) : (
+          <button type="button" className={styles.panel__action} onClick={onConnect}>
+            Buy {usd.format(tier.priceUsd)}
+          </button>
+        ))}
     </section>
   )
 }
