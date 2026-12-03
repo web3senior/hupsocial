@@ -34,7 +34,8 @@ const SIGNAL_STRENGTH = { off: 0, tuning: 1, static: 0, offair: 2, locked: 4 }
  * the handle: drag it anywhere, nudge it with the arrow keys, or tap it to send the radio to the
  * next corner. Wherever it is left it stays inside the viewport, and comes back there next visit.
  *
- * Always on the desktop column, like "+"; on phones, where "+" is hidden, only while playing.
+ * Shown only while the radio is on: turning it off from its power key puts it away, and /radio
+ * (in the sidebar) is where it is switched back on.
  */
 function DockedRadio({ pathname }) {
   const { dial } = useRadioDial(null)
@@ -345,13 +346,16 @@ function DockedRadio({ pathname }) {
 }
 
 /**
- * Absent on /radio, which has the full receiver. The radio itself is a child that unmounts there,
- * so coming back mounts it fresh and its saved spot is applied again: hiding it by returning null
- * from one long-lived component would bring the section back without its `left`/`top`, and a
- * dragged radio would fall to the bottom of the page.
+ * Absent on /radio, which has the full receiver, and whenever the radio is off — a switched-off
+ * set has nothing to show and only covers the page. The radio itself is a child that unmounts in
+ * both cases, so bringing it back mounts it fresh and its saved spot is applied again: hiding it by
+ * returning null from one long-lived component would bring the section back without its
+ * `left`/`top`, and a dragged radio would fall to the bottom of the page.
  */
 export default function RadioDock() {
   const pathname = usePathname()
+  const powered = useRadioStore((state) => state.powered)
+  if (!powered) return null
   if (pathname === '/radio' || pathname?.startsWith('/radio/')) return null
   return <DockedRadio pathname={pathname} />
 }
