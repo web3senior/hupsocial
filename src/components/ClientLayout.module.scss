@@ -3,6 +3,9 @@
 .shell {
   --layout-gap: 2rem;
   --layout-content-width: var(--container-small);
+  // The sidebar's live width, captured here because main--grid zeroes --aside-width for
+  // everything inside main. Resolved at this element, so main still sees the real footprint.
+  --shell-aside-width: var(--aside-width, 0px);
 
   @media (min-width: 768px) {
     display: grid;
@@ -92,6 +95,17 @@
     div[class*='__container'][data-width] {
       grid-column: 1 / -1;
     }
+  }
+}
+
+// Shorts centres its video in the space beside the sidebar, not in the feed track (which sits
+// off-centre whenever the left track grows wider than the rail, as it does with the rail
+// collapsed). main takes every column; the sidebar, sticky in the left track and painted above
+// main, gets its own width back as padding.
+.main--shorts {
+  @media (min-width: 768px) {
+    grid-column: 1 / -1;
+    padding-inline-start: var(--shell-aside-width);
   }
 }
 

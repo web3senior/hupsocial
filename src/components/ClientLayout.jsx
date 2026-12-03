@@ -64,7 +64,7 @@ export default function ClientLayout({ children }) {
         <Header />
         <div className={clsx(styles.shell, pathname === '/' && styles['shell--home'], hidesBottomNav(pathname) && styles['shell--no-bottom-nav'])}>
           <Aside inLayoutGrid hideFloatingActions={isTokenTradePage} />
-          <main className={clsx(styles.main, styles['main--grid'], pathname === '/' && styles['main--home'], pathname === '/islands' && styles['main--bleed'])}>
+          <main className={clsx(styles.main, styles['main--grid'], pathname === '/' && styles['main--home'], pathname === '/islands' && styles['main--bleed'], pathname === '/shorts' && styles['main--shorts'])}>
             {/* Lets a feed open a post in place, X-style, with no server roundtrip */}
             <PostOverlayHost>{children}</PostOverlayHost>
           </main>

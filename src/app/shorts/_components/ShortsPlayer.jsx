@@ -13,8 +13,9 @@ import { resolveStorageStreamUrls, resolveStorageImageUrl } from '@/lib/storageH
 import styles from './ShortsPlayer.module.scss'
 
 /**
- * One slide of the shorts rail: a portrait video frame with the post's author, caption and
- * actions laid over it, so the frame is the only thing in flow and the video stays centred.
+ * One slide of the shorts rail: a portrait video frame centred between two side columns. On a
+ * phone the author, caption and actions are laid over the picture; wider, the actions move to
+ * the column on the right, and on a large screen the author and caption take the left one.
  *
  * Playback is driven from the outside — the rail owns a single IntersectionObserver and tells
  * exactly one slide it is active, rather than every slide running its own observer and racing
@@ -117,47 +118,6 @@ export default function ShortsPlayer({ post, video, caption, isActive, isMuted, 
           {isMuted ? <SpeakerSlashIcon size={20} /> : <SpeakerHighIcon size={20} />}
         </button>
 
-        <div className={styles.shortsPlayer__info}>
-          <Profile creator={post.wallet_address} createdAt={post.created_at} networkId={post.network_id} />
-          {caption && <p className={styles.shortsPlayer__caption}>{caption}</p>}
-        </div>
-
-        {/* Inside the frame, over the picture. Beside it, this column took width from the same
-            row as the video and pushed it off the page's centre line — and because the rail
-            clips its own horizontal overflow, a tall viewport hid the column entirely. */}
-        <div className={styles.shortsPlayer__actions}>
-          <div className={styles.shortsPlayer__action}>
-            <Like post={post} onUpdate={onUpdate} />
-          </div>
-
-          <div className={styles.shortsPlayer__action}>
-            <Link
-              href={`/networks/${post.network_id}/${post.id}`}
-              className={styles.shortsPlayer__actionLink}
-              aria-label="Comments"
-            >
-              <ChatCircleIcon size={24} />
-              {commentCount > 0 && <Counter value={commentCount} />}
-            </Link>
-          </div>
-
-          <div className={clsx(styles.shortsPlayer__action, styles.shortsPlayer__actionLabelled)}>
-            <Share
-              item={post}
-              trigger={
-                <button type="button" aria-label="Share post">
-                  <UploadSimpleIcon size={24} />
-                  <span className={styles.shortsPlayer__actionLabel}>Share</span>
-                </button>
-              }
-            />
-          </div>
-
-          <div className={styles.shortsPlayer__action}>
-            <Bookmark post={post} />
-          </div>
-        </div>
-
         {progress !== null && (
           <progress
             className={styles.shortsPlayer__progress}
@@ -166,6 +126,47 @@ export default function ShortsPlayer({ post, video, caption, isActive, isMuted, 
             max={100}
           />
         )}
+      </div>
+
+      {/* Siblings of the frame in the slide's grid rather than children of it, so CSS alone
+          decides where they sit: over the picture on a phone, the actions beside it on a wider
+          screen, and the author line too once there is room on the left. */}
+      <div className={styles.shortsPlayer__info}>
+        <Profile creator={post.wallet_address} createdAt={post.created_at} networkId={post.network_id} />
+        {caption && <p className={styles.shortsPlayer__caption}>{caption}</p>}
+      </div>
+
+      <div className={styles.shortsPlayer__actions}>
+        <div className={styles.shortsPlayer__action}>
+          <Like post={post} onUpdate={onUpdate} />
+        </div>
+
+        <div className={styles.shortsPlayer__action}>
+          <Link
+            href={`/networks/${post.network_id}/${post.id}`}
+            className={styles.shortsPlayer__actionLink}
+            aria-label="Comments"
+          >
+            <ChatCircleIcon size={24} />
+            {commentCount > 0 && <Counter value={commentCount} />}
+          </Link>
+        </div>
+
+        <div className={clsx(styles.shortsPlayer__action, styles.shortsPlayer__actionLabelled)}>
+          <Share
+            item={post}
+            trigger={
+              <button type="button" aria-label="Share post">
+                <UploadSimpleIcon size={24} />
+                <span className={styles.shortsPlayer__actionLabel}>Share</span>
+              </button>
+            }
+          />
+        </div>
+
+        <div className={styles.shortsPlayer__action}>
+          <Bookmark post={post} />
+        </div>
       </div>
     </div>
   )

@@ -5,11 +5,6 @@ $header-clearance: 4.5rem;
    it as well as the header, or the author line ends up underneath it. */
 $footer-clearance: 4.5rem;
 
-/* The gutter the arrows float in. Reserved on BOTH sides of the frame even though the arrows
-   only occupy the right one, so the video stays centred on the page rather than being pushed
-   left by the chrome beside it. A 48px button plus the gap to the frame. */
-$nav-gutter: 4rem;
-
 .shortsFeed {
   --shorts-rail-height: 100dvh;
 
@@ -31,10 +26,15 @@ $nav-gutter: 4rem;
     position: relative;
     height: var(--shorts-rail-height);
 
-    /* Published as a custom property because the slide's own styles live in ShortsPlayer's
-       module, and a SCSS variable can't cross that boundary. The player sizes its frame
-       against the rail height and the reserved navigation gutter. */
-    --shorts-nav-gutter: #{$nav-gutter};
+    /* The slide lays itself out against the stage's width, not the viewport's: the sidebar
+       takes a different share of the window at every breakpoint, and ShortsPlayer decides
+       where the author line and actions go by how much room is actually left. */
+    container: shorts / inline-size;
+
+    /* /shorts runs edge to edge like Hup Island (main--bleed in ClientLayout), but the page sits
+       under a display: contents wrapper, so the stage is the grid item and has to claim the
+       feed track and the right-hand column itself. */
+    grid-column: 1 / -1;
   }
 
   &__slide {
@@ -44,12 +44,12 @@ $nav-gutter: 4rem;
     scroll-snap-stop: always;
   }
 
-  /* Out of flow, in the gutter the frame already reserves for it. In flow it would take width
-     from the same row as the video and shift the picture off the page's centre line. */
+  /* Out of flow, in the right-hand column the slide keeps free beside its actions. In flow it
+     would take width from the same row as the video and shift the picture off the centre line. */
   &__nav {
     position: absolute;
     top: 50%;
-    right: 0;
+    right: 1rem;
     transform: translateY(-50%);
     z-index: 2;
     display: flex;
@@ -113,10 +113,6 @@ $nav-gutter: 4rem;
      video, and a touch flick replaces the arrows entirely. */
   @media (max-width: 600px) {
     --shorts-rail-height: calc(100dvh - #{$header-clearance} - #{$footer-clearance});
-
-    &__stage {
-      --shorts-nav-gutter: 0px;
-    }
 
     &__nav {
       display: none;
