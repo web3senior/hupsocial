@@ -11,7 +11,7 @@
     border: none;
     border-radius: 0;
     background: none;
-    // Keeps the stream's sticky toolbar in its own stacking context, under the fixed aside.
+    // Keeps the stream's sticky new-activity pill in its own stacking context, under the fixed aside.
     isolation: isolate;
 
     // Phones: the fixed app header is solid, so the stream starts below it

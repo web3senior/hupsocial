@@ -8,19 +8,9 @@ $card-radius: 1.75rem;
   display: flex;
   flex-direction: column;
 
-  // Sticks over the rows it titles. On a desktop it is the page's top strip (the app header goes
-  // bare on /activity); below md the fixed app header is solid, so it sticks under that instead.
+  // Scrolls away with the page: the rows run under nothing, so it needs no backdrop of its own
   &__header {
-    position: sticky;
-    top: 0;
-    z-index: 3;
-    background-color: color-mix(in srgb, var(--background) 82%, transparent);
-    -webkit-backdrop-filter: blur(16px) saturate(150%);
-    backdrop-filter: blur(16px) saturate(150%);
-
-    @include resp.md-down {
-      top: var(--header-height);
-    }
+    position: relative;
   }
 
   // clip, not hidden: hidden would make the card a scroll box and pin the sticky pill to it
@@ -28,7 +18,9 @@ $card-radius: 1.75rem;
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
-    min-height: 60svh;
+    // Runs to the bottom of the screen under the title row, so a short feed (or the skeleton
+    // standing in for one) never leaves the card ending mid-page
+    min-height: calc(100svh - var(--header-height));
     padding-top: 0.75rem;
     border: 1px solid var(--border);
     border-bottom: 0;
@@ -42,10 +34,10 @@ $card-radius: 1.75rem;
     }
   }
 
-  // Sits under the header rather than pushing the feed down, so reading position never jumps.
+  // Floats over the rows rather than pushing the feed down, so reading position never jumps.
   &__pill {
     position: sticky;
-    top: calc(var(--header-height) + 0.5rem);
+    top: 0.5rem;
 
     z-index: 2;
     align-self: center;
@@ -63,9 +55,9 @@ $card-radius: 1.75rem;
     box-shadow: 0 6px 18px -10px rgba(0, 0, 0, 0.5);
     animation: activity-pill-drop 0.28s cubic-bezier(0.2, 0.9, 0.3, 1) both;
 
-    // Clears both the fixed app header and the stream's own header under it
+    // Clears the fixed app header, which is solid below md
     @include resp.md-down {
-      top: calc(var(--header-height) * 2 + 0.5rem);
+      top: calc(var(--header-height) + 0.5rem);
     }
   }
 

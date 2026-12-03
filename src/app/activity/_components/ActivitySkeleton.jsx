@@ -4,7 +4,11 @@ import styles from './ActivitySkeleton.module.scss'
 
 // Fixed widths rather than random ones: the server and client render the same skeleton, and the
 // varied lengths read as sentences instead of a striped block
-const ROWS = ['78%', '62%', '86%', '54%', '70%', '82%', '58%', '74%']
+const WIDTHS = ['78%', '62%', '86%', '54%', '70%', '82%', '58%', '74%']
+
+// Enough rows to run past the bottom of a tall screen (a row is about 3.5rem), so the skeleton
+// fills the page instead of stopping a third of the way down. The card clips the overflow.
+const ROWS = Array.from({ length: 28 }, (_, index) => WIDTHS[index % WIDTHS.length])
 
 /**
  * The feed's shape while the first page loads: a day label over a card of rows, each with the
