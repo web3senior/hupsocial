@@ -5,11 +5,14 @@
 dialog.newPost {
   width: min(600px, calc(100vw - 24px));
   max-width: none;
-  max-height: calc(100vh - 96px);
+  max-height: calc(100vh - 10vh);
   /* iOS Safari: 100vh includes the collapsed URL-bar area; dvh tracks the visible viewport */
-  max-height: calc(100dvh - 96px);
-  /* Centered in the viewport, as Threads opens its composer */
-  margin: auto;
+  max-height: calc(100dvh - 10dvh);
+  /* Docked near the top, centred horizontally, as X opens its composer: the box grows
+     downward as the post gets longer instead of spreading from the middle */
+  margin: 5dvh auto auto;
+  /* appear="zoom" scales from the docked edge, not the centre */
+  transform-origin: top center;
   padding: 0;
   border: 0;
   overflow: hidden;
