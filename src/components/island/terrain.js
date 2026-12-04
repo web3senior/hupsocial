@@ -5,7 +5,7 @@
  * islands people own (an inner Lagoon ring bridged to the main island and to each other, an outer
  * Reef ring bridged inward), the Lighthouse Rock and a pier out to sea. Sea level is y = 0; `heightAt` is the land (or sea floor)
  * under any point, `groundAt` the height a walker stands at there, or undefined where the water
- * is too deep to wade. Props (palms, umbrellas, rocks, huts) are placed from a fixed seed, so
+ * is too deep to wade (`footingAt` lets you swim there). Props (palms, umbrellas, rocks, huts) are placed from a fixed seed, so
  * every visitor sees the same island.
  */
 
@@ -217,6 +217,23 @@ export function groundAt(x, z) {
   if (deck !== null) return Math.max(deck, land)
   if (land < WADE_DEPTH) return undefined
   return Math.max(land, land < 0 ? land : 0)
+}
+
+/**
+ * Where a swimmer's feet hang: low enough that, lying flat and kicking, their head and shoulders
+ * break the surface. Presence sends this height too, so anyone this low is drawn swimming.
+ */
+export const SWIM_Y = -1.2
+
+/**
+ * Where a visitor is at (x, z): standing where `groundAt` gives footing, swimming in deeper water,
+ * or undefined past the edge of the world. `{ y, swim }`.
+ */
+export function footingAt(x, z) {
+  const ground = groundAt(x, z)
+  if (ground !== undefined) return { y: ground, swim: false }
+  if (Math.hypot(x, z) > WORLD_RADIUS) return undefined
+  return { y: SWIM_Y, swim: true }
 }
 
 // Where visitors arrive: on the beach a little way from the pier, looking along the shore with the

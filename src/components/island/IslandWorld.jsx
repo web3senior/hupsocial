@@ -414,11 +414,11 @@ export default function IslandWorld() {
       <DigHud digging={digging} near={digNear} atTrader={atTrader} active={mode === 'walk' && !draft} statusSlot={hudSlot} />
 
 
-      {mode === 'map' && <p className={styles.world__help}>Double-click anywhere on land to walk there · drag to turn · scroll to zoom</p>}
+      {mode === 'map' && <p className={styles.world__help}>Double-click anywhere to go there · drag to turn · scroll to zoom</p>}
 
       {mode === 'walk' && (
         <>
-          <p className={styles.world__help}>WASD or arrows to walk · Shift to run · Space to jump · drag to look around</p>
+          <p className={styles.world__help}>WASD or arrows to walk or swim · Shift to run · Space to jump · drag to look around</p>
           <div className={styles.pad} role="group" aria-label="Movement">
             {PAD.map((key) => (
               <HoldKey key={key.code} code={key.code} label={key.label} inputRef={inputRef} className={clsx(styles.pad__key, styles[`pad__key--${key.area}`])}>

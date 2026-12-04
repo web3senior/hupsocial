@@ -4,14 +4,17 @@
  * @file components/island/People.jsx
  * @description Everyone else on the island, from live presence (useIslandPresence): each one a
  * beach-goer like you, gliding toward the last position the server sent so ten updates a second
- * still look like smooth walking, legs swinging while they move. Names come from their profile; an
+ * still look like smooth walking, legs swinging while they move, and anyone down at swimming depth
+ * drawn swimming. Names come from their profile; an
  * islander who hasn't signed in shows as "Islander".
  */
 
 import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
+import * as THREE from 'three'
 import { useProfile } from '@/hooks/useProfile'
 import { Person } from './Walker'
+import { SWIM_Y } from './terrain'
 
 // Further than this in one update is a jump (a "My island" or map trip): snap instead of gliding
 const SNAP = 12
@@ -40,7 +43,10 @@ function OtherPerson({ id, wallet, peopleRef, crown }) {
     p.f += turnBetween(p.f, target.f) * Math.min(1, delta * 10)
     const s = stride.current
     s.amount = target.m || gap > 0.08 ? Math.min(1, s.amount + delta * 6) : Math.max(0, s.amount - delta * 4)
-    s.phase += delta * 9 * s.amount
+    // Nobody wades this deep, so a pose this low is someone swimming
+    const swimming = target.y < SWIM_Y + 0.25
+    s.swim = THREE.MathUtils.damp(s.swim ?? 0, Number(swimming), 6, delta)
+    s.phase += delta * (swimming ? 4.5 : 9) * s.amount
     body.current.position.set(p.x, p.y, p.z)
     body.current.rotation.set(0, p.f, 0)
   })

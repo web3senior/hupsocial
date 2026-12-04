@@ -6,15 +6,16 @@
  *   walk  the visitor as a little beach-goer, WASD/arrows (or the touch pad) to move, Shift to
  *         run, Space to jump; the camera follows from behind and dragging swings it round
  *   map   an overview of the whole island to orbit, pan and zoom
- * Movement asks `groundAt` for every step: decks, land and shallow water carry you, deep water
- * and the edge of the world stop you. `Person` is the avatar, shared with other walkers later.
+ * Movement asks `footingAt` for every step: decks, land and shallow water carry you, deeper water
+ * you swim (slower, no jumping, and a deck is too high to climb back onto from the sea), and the
+ * edge of the world stops you. `Person` is the avatar, shared with other walkers.
  */
 
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { SPAWN, deckAt, groundAt, heightAt } from './terrain'
+import { SPAWN, deckAt, footingAt, groundAt, heightAt } from './terrain'
 import { outline, toon } from './toon'
 
 const MOVEMENT = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space'])
@@ -23,6 +24,12 @@ const RUN = 2.2
 const GRAVITY = 18
 const JUMP = 6.5
 const FOLLOW = 6
+// Swimming is slower than walking, and Shift is a sprint stroke rather than a run
+const SWIM_SPEED = 0.7
+const SWIM_SPRINT = 1.5
+const SWIM_PITCH = 0.62
+// Stepping down further than this is a fall (off a deck into the sea, say), not a step
+const DROP = 0.6
 const MAP_VIEW = new THREE.Vector3(72, 165, 190)
 // What a walker holds while a panel has the keyboard
 const NO_KEYS = new Set()
@@ -32,6 +39,11 @@ const NO_KEYS = new Set()
 const SKIN = ['#ffd9bf', '#f1bf96', '#c98f68', '#94664a']
 const SHIRTS = ['#ff7b9b', '#62d2f2', '#ffc46b', '#a98bff', '#6fdca6', '#fff6ea']
 const hash = (text) => [...String(text)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
+// The body tips flat around the hips to swim
+const HIP = 1.1
+const SWIM_TILT = 1.25
+/** The shortest turn from angle a to angle b. */
+const turnBetween = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
 
 /** A name tag drawn once to a canvas, as a sprite that always faces the camera. */
 function NameTag({ name }) {
@@ -99,70 +111,92 @@ const personShapes = () => {
 /**
  * A beach-goer in the island's toon style: ink outlines, shirt and skin picked from `seed` (their
  * presence id, so everyone sees the same look; their name if there's none), shorts, sunglasses, rosy cheeks and a straw sun hat, limbs swinging with
- * `stride.current.amount` (0 standing, 1 walking).
+ * `stride.current.amount` (0 standing, 1 walking). `stride.current.swim` (0 to 1) tips them flat in
+ * the water: a front crawl while they move, sculling and bobbing while they tread water.
  */
 export function Person({ name, seed = name, body, stride, objectName = 'visitor', crown = false }) {
   const legs = useRef([])
   const arms = useRef([])
+  const tilt = useRef(null)
   const g = personShapes()
   const look = useMemo(() => {
     const h = hash(seed)
-    return { skin: SKIN[h % SKIN.length], shirt: SHIRTS[(h >>> 3) % SHIRTS.length], shorts: ['#5f7fd9', '#4fb3a3', '#ff9c6b', '#b07fd9'][(h >>> 6) % 4], band: SHIRTS[(h >>> 9) % SHIRTS.length] }
+    return { skin: SKIN[h % SKIN.length], shirt: SHIRTS[(h >>> 3) % SHIRTS.length], shorts: ['#5f7fd9', '#4fb3a3', '#ff9c6b', '#b07fd9'][(h >>> 6) % 4], band: SHIRTS[(h >>> 9) % SHIRTS.length], bob: (h % 628) / 100 }
   }, [seed])
-  useFrame(() => {
-    const { phase, amount } = stride.current
+  useFrame(({ clock }) => {
+    const { phase, amount, swim = 0 } = stride.current
+    const time = clock.elapsedTime + look.bob
     const swing = Math.sin(phase) * 0.7 * amount
+    if (tilt.current) {
+      tilt.current.rotation.x = swim * SWIM_TILT
+      tilt.current.position.y = HIP + Math.sin(time * 2.4) * 0.05 * swim
+    }
     legs.current.forEach((leg, i) => {
-      if (leg) leg.rotation.x = i ? -swing : swing
+      if (!leg) return
+      // A flutter kick while swimming, a lazy one while treading water
+      const kick = Math.sin(amount > 0.05 ? phase * 2.6 + i * Math.PI : time * 3 + i * Math.PI) * (0.12 + 0.25 * amount)
+      const walk = i ? -swing : swing
+      leg.rotation.x = walk + (kick - walk) * swim
     })
     arms.current.forEach((arm, i) => {
-      if (arm) arm.rotation.x = i ? swing * 0.8 : -swing * 0.8
+      if (!arm) return
+      let aim = i ? swing * 0.8 : -swing * 0.8
+      if (swim > 0.5) {
+        // Front crawl: each arm wheels right round, half a turn behind the other; treading water,
+        // they paddle under the chest
+        aim = amount > 0.05 ? phase + i * Math.PI : -Math.PI * 0.55 + Math.sin(time * 3 + i * Math.PI) * 0.35
+      }
+      arm.rotation.x += turnBetween(arm.rotation.x, aim) * 0.35
     })
   })
   return (
     <group ref={body} name={objectName}>
-      {[-1, 1].map((side, i) => (
-        <group key={side} ref={(group) => { legs.current[i] = group }} position={[side * 0.12, 0.78, 0]}>
-          <Part geometry={g.thigh} color={look.shorts} position={[0, -0.2, 0]} />
-          <Part geometry={g.shin} color={look.skin} position={[0, -0.55, 0]} />
-          <Part geometry={g.detail} color="#35465c" position={[0, -0.70, 0.045]} scale={[0.10, 0.075, 0.15]} />
+      <group ref={tilt} position-y={HIP}>
+        <group position-y={-HIP}>
+          {[-1, 1].map((side, i) => (
+            <group key={side} ref={(group) => { legs.current[i] = group }} position={[side * 0.12, 0.78, 0]}>
+              <Part geometry={g.thigh} color={look.shorts} position={[0, -0.2, 0]} />
+              <Part geometry={g.shin} color={look.skin} position={[0, -0.55, 0]} />
+              <Part geometry={g.detail} color="#35465c" position={[0, -0.70, 0.045]} scale={[0.10, 0.075, 0.15]} />
+            </group>
+          ))}
+          <Part geometry={g.body} color={look.shirt} position={[0, 1.12, 0]} />
+          <Part geometry={g.detail} color="#398c89" position={[0, 1.14, -0.21]} scale={[0.20, 0.245, 0.115]} />
+          <Part geometry={g.detail} color="#efba74" position={[0, 1.23, -0.285]} scale={[0.18, 0.10, 0.055]} line={false} />
+          {[-1, 1].map((side, i) => (
+            <group key={side} ref={(group) => { arms.current[i] = group }} position={[side * 0.33, 1.36, 0]}>
+              <Part geometry={g.arm} color={look.skin} position={[0, -0.26, 0]} />
+              <Part geometry={g.detail} color={look.shirt} position={[-side * 0.04, -0.09, 0]} scale={[0.116, 0.148, 0.115]} />
+            </group>
+          ))}
+          <Part geometry={g.head} color={look.skin} position={[0, 1.66, 0]} />
+          <Part geometry={g.detail} color="#53382e" position={[0, 1.72, -0.046]} scale={[0.22, 0.17, 0.205]} line={false} />
+          <Part geometry={g.detail} color={look.skin} position={[0, 1.65, 0.215]} scale={[0.042, 0.045, 0.04]} line={false} />
+          <Part geometry={g.bridge} color="#bc9259" position={[0, 1.69, 0.223]} line={false} />
+          {[-1, 1].map((side) => (
+            <group key={side} position={[side * 0.089, 1.69, 0.201]} rotation-y={side * 0.4}>
+              <Part geometry={g.detail} color="#deb476" scale={[0.087, 0.063, 0.025]} line={false} />
+              <Part geometry={g.detail} color="#27394a" position={[0, 0, 0.013]} scale={[0.076, 0.052, 0.018]} line={false} />
+            </group>
+          ))}
+          {[-1, 1].map((side) => (
+            <Part key={side} geometry={g.cheek} color="#ff9cb0" position={[side * 0.12, 1.6, 0.17]} line={false} />
+          ))}
+          <Part geometry={g.brim} color="#f2d58c" position={[0, 1.83, 0]} />
+          <Part geometry={g.crown} color="#f2d58c" position={[0, 1.92, 0]} />
+          <Part geometry={g.band} color={look.band} position={[0, 1.87, 0]} line={false} />
+          {/* Last week's treasure champion: a gold crown on the hat */}
+          {crown && (
+            <group position={[0, 2.06, 0]}>
+              <Part geometry={g.crownBand} color="#ffd84a" position={[0, 0, 0]} />
+              {[0, 1, 2, 3, 4].map((i) => {
+                const angle = (i / 5) * Math.PI * 2
+                return <Part key={i} geometry={g.crownPoint} color="#ffd84a" position={[Math.cos(angle) * 0.15, 0.1, Math.sin(angle) * 0.15]} />
+              })}
+            </group>
+          )}
         </group>
-      ))}
-      <Part geometry={g.body} color={look.shirt} position={[0, 1.12, 0]} />
-      <Part geometry={g.detail} color="#398c89" position={[0, 1.14, -0.21]} scale={[0.20, 0.245, 0.115]} />
-      <Part geometry={g.detail} color="#efba74" position={[0, 1.23, -0.285]} scale={[0.18, 0.10, 0.055]} line={false} />
-      {[-1, 1].map((side, i) => (
-        <group key={side} ref={(group) => { arms.current[i] = group }} position={[side * 0.33, 1.36, 0]}>
-          <Part geometry={g.arm} color={look.skin} position={[0, -0.26, 0]} />
-          <Part geometry={g.detail} color={look.shirt} position={[-side * 0.04, -0.09, 0]} scale={[0.116, 0.148, 0.115]} />
-        </group>
-      ))}
-      <Part geometry={g.head} color={look.skin} position={[0, 1.66, 0]} />
-      <Part geometry={g.detail} color="#53382e" position={[0, 1.72, -0.046]} scale={[0.22, 0.17, 0.205]} line={false} />
-      <Part geometry={g.detail} color={look.skin} position={[0, 1.65, 0.215]} scale={[0.042, 0.045, 0.04]} line={false} />
-      <Part geometry={g.bridge} color="#bc9259" position={[0, 1.69, 0.223]} line={false} />
-      {[-1, 1].map((side) => (
-        <group key={side} position={[side * 0.089, 1.69, 0.201]} rotation-y={side * 0.4}>
-          <Part geometry={g.detail} color="#deb476" scale={[0.087, 0.063, 0.025]} line={false} />
-          <Part geometry={g.detail} color="#27394a" position={[0, 0, 0.013]} scale={[0.076, 0.052, 0.018]} line={false} />
-        </group>
-      ))}
-      {[-1, 1].map((side) => (
-        <Part key={side} geometry={g.cheek} color="#ff9cb0" position={[side * 0.12, 1.6, 0.17]} line={false} />
-      ))}
-      <Part geometry={g.brim} color="#f2d58c" position={[0, 1.83, 0]} />
-      <Part geometry={g.crown} color="#f2d58c" position={[0, 1.92, 0]} />
-      <Part geometry={g.band} color={look.band} position={[0, 1.87, 0]} line={false} />
-      {/* Last week's treasure champion: a gold crown on the hat */}
-      {crown && (
-        <group position={[0, 2.06, 0]}>
-          <Part geometry={g.crownBand} color="#ffd84a" position={[0, 0, 0]} />
-          {[0, 1, 2, 3, 4].map((i) => {
-            const angle = (i / 5) * Math.PI * 2
-            return <Part key={i} geometry={g.crownPoint} color="#ffd84a" position={[Math.cos(angle) * 0.15, 0.1, Math.sin(angle) * 0.15]} />
-          })}
-        </group>
-      )}
+      </group>
       <NameTag name={name} />
     </group>
   )
@@ -195,7 +229,7 @@ export function Walker({ mode, reset, inputRef, active, name, seed, crown = fals
   const pose = useRef(null)
   if (pose.current == null) {
     const begin = startPose(start)
-    pose.current = { ...begin, y: groundAt(begin.x, begin.z) ?? 0, yaw: begin.facing + Math.PI, pitch: 0.32, air: 0, rise: 0, drag: null }
+    pose.current = { ...begin, y: groundAt(begin.x, begin.z) ?? 0, swim: false, yaw: begin.facing + Math.PI, pitch: 0.32, air: 0, rise: 0, drag: null }
   }
   const body = useRef(null)
   const stride = useRef({ phase: 0, amount: 0 })
@@ -206,8 +240,10 @@ export function Walker({ mode, reset, inputRef, active, name, seed, crown = fals
     (camera) => {
       const p = pose.current
       const y = p.y + p.air
+      // A swimmer sits low, so look down on them from higher up, over any bridge rail beside them
+      const pitch = p.swim ? Math.max(p.pitch, SWIM_PITCH) : p.pitch
       target.set(p.x, y + 1.4, p.z)
-      camera.position.set(p.x + Math.sin(p.yaw) * Math.cos(p.pitch) * FOLLOW, Math.max(y + 0.5, y + 1.4 + Math.sin(p.pitch) * FOLLOW), p.z + Math.cos(p.yaw) * Math.cos(p.pitch) * FOLLOW)
+      camera.position.set(p.x + Math.sin(p.yaw) * Math.cos(pitch) * FOLLOW, Math.max(y + 0.5, y + 1.4 + Math.sin(pitch) * FOLLOW), p.z + Math.cos(p.yaw) * Math.cos(pitch) * FOLLOW)
       // Keep the camera above the water and the land
       const under = groundAt(camera.position.x, camera.position.z)
       camera.position.y = Math.max(camera.position.y, (under ?? 0) + 0.6)
@@ -264,9 +300,9 @@ export function Walker({ mode, reset, inputRef, active, name, seed, crown = fals
           const y = origin.y + direction.y * t
           const z = origin.z + direction.z * t
           if (y > Math.max(heightAt(x, z), deckAt(x, z) ?? -Infinity, 0)) continue
-          const ground = groundAt(x, z)
-          if (ground === undefined) return
-          Object.assign(pose.current, { x, z, y: ground, air: 0, rise: 0 })
+          const footing = footingAt(x, z)
+          if (!footing) return
+          Object.assign(pose.current, { x, z, y: footing.y, swim: footing.swim, air: 0, rise: 0 })
           onTravel?.()
           return
         }
@@ -337,7 +373,7 @@ export function Walker({ mode, reset, inputRef, active, name, seed, crown = fals
       const z = SPAWN.z + (Math.random() - 0.5) * 6
       const ground = groundAt(x, z)
       if (ground === undefined || ground < 0) continue
-      Object.assign(p, { x, z, y: ground })
+      Object.assign(p, { x, z, y: ground, swim: false })
       break
     }
     placeBody()
@@ -347,7 +383,7 @@ export function Walker({ mode, reset, inputRef, active, name, seed, crown = fals
   useEffect(() => {
     if (!reset.n) return
     const begin = startPose(reset.to)
-    Object.assign(pose.current, { x: begin.x, z: begin.z, y: groundAt(begin.x, begin.z) ?? 0, facing: begin.facing, yaw: begin.facing + Math.PI, pitch: 0.32, air: 0, rise: 0 })
+    Object.assign(pose.current, { x: begin.x, z: begin.z, y: groundAt(begin.x, begin.z) ?? 0, swim: false, facing: begin.facing, yaw: begin.facing + Math.PI, pitch: 0.32, air: 0, rise: 0 })
     placeBody()
   }, [reset, placeBody])
 
@@ -364,6 +400,7 @@ export function Walker({ mode, reset, inputRef, active, name, seed, crown = fals
     const p = pose.current
     const s = stride.current
     s.amount = Math.max(0, s.amount - delta * 4)
+    s.swim = THREE.MathUtils.damp(s.swim ?? 0, Number(p.swim), 6, delta)
     if (mode !== 'walk') {
       // Dragging an object in the editor shouldn't spin the camera too
       if (orbit.current) orbit.current.enabled = !dragRef?.current.dragging
@@ -379,28 +416,33 @@ export function Walker({ mode, reset, inputRef, active, name, seed, crown = fals
     if (length) {
       forward /= length
       side /= length
-      // Wading through the shallows is slower than walking on sand
-      const wading = p.y < -0.1 ? 0.55 : 1
-      const step = Math.min(delta, 0.05) * WALK_SPEED * (run ? RUN : 1) * wading
+      // Wading through the shallows is slower than walking on sand, and swimming slower still
+      const pace = p.swim ? SWIM_SPEED * (run ? SWIM_SPRINT : 1) : (run ? RUN : 1) * (p.y < -0.1 ? 0.55 : 1)
+      const step = Math.min(delta, 0.05) * WALK_SPEED * pace
       const dx = (Math.cos(p.yaw) * side - Math.sin(p.yaw) * forward) * step
       const dz = (-Math.sin(p.yaw) * side - Math.cos(p.yaw) * forward) * step
+      const before = p.y + p.air
       // Each axis on its own, so you slide along a shoreline instead of sticking to it
-      const hx = groundAt(p.x + dx, p.z)
-      if (hx !== undefined && hx - p.y < 0.9) {
+      const fx = footingAt(p.x + dx, p.z)
+      if (fx && fx.y - p.y < 0.9) {
         p.x += dx
-        p.y = hx
+        p.y = fx.y
+        p.swim = fx.swim
       }
-      const hz = groundAt(p.x, p.z + dz)
-      if (hz !== undefined && hz - p.y < 0.9) {
+      const fz = footingAt(p.x, p.z + dz)
+      if (fz && fz.y - p.y < 0.9) {
         p.z += dz
-        p.y = hz
+        p.y = fz.y
+        p.swim = fz.swim
       }
+      // Off the edge of a deck or a rock: fall the rest of the way instead of snapping down
+      if (before - p.y > DROP) p.air = before - p.y
       p.facing = Math.atan2(dx, dz)
-      s.phase += step * 3.4
+      s.phase += step * (p.swim ? 2.2 : 3.4)
       s.amount = 1
       moving = true
     }
-    if ((keys.has('Space') || inputRef.current.jump) && p.air <= 0 && p.rise <= 0) p.rise = JUMP
+    if ((keys.has('Space') || inputRef.current.jump) && !p.swim && p.air <= 0 && p.rise <= 0) p.rise = JUMP
     inputRef.current.jump = false
     if (p.rise > 0 || p.air > 0) {
       const dt = Math.min(delta, 0.05)
