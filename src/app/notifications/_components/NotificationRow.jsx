@@ -15,7 +15,7 @@ import { rememberCardPointerDown, isTextSelectionDrag } from '@/lib/cardClick'
 import { openPost } from '@/stores/usePostOverlayStore'
 import { toRelativeTime } from '@/lib/dateHelper'
 import { resolveIPFSImageUrl } from '@/lib/storageHelper'
-import { mentionsAsText } from '@/lib/mentions'
+import { internalPathOf, renderMarkdown } from '@/lib/markdown'
 import Avatar from '@/components/ui/Avatar'
 import Like from '@/components/ui/Like'
 import NewPost from '@/components/NewPost'
@@ -78,7 +78,7 @@ export default function NotificationRow({ group, viewerAddress, onRead, deferRen
     if (post) {
       const elements = post.content?.elements
       return {
-        text: mentionsAsText(elements?.length ? elements[0]?.data?.text || '' : typeof post.content === 'string' ? post.content : ''),
+        text: elements?.length ? elements[0]?.data?.text || '' : typeof post.content === 'string' ? post.content : '',
         media: elements?.length > 1 ? firstImageUrl(elements[1]?.data?.items) : null,
       }
     }
@@ -91,7 +91,7 @@ export default function NotificationRow({ group, viewerAddress, onRead, deferRen
     // Rows that fall back to the stored message already contain their subject — quoting it again
     // underneath would just repeat the line.
     const subject = meta.verb ? quotedSubjectOf(latest.message) : null
-    return subject ? { text: mentionsAsText(subject), media: null } : null
+    return subject ? { text: subject, media: null } : null
   }, [post, latest.message, latest.action_type, meta.verb, coinToken])
 
   const hasPreview = Boolean(preview?.text || preview?.media)
@@ -209,7 +209,7 @@ export default function NotificationRow({ group, viewerAddress, onRead, deferRen
 
           {hasPreview && !isBubble && (
             <div className={styles.row__subject}>
-              {preview.text && <p className={styles.row__subjectText}>{preview.text}</p>}
+              {preview.text && <PreviewText text={preview.text} className={styles.row__subjectText} />}
               {thumb}
             </div>
           )}
@@ -225,7 +225,7 @@ export default function NotificationRow({ group, viewerAddress, onRead, deferRen
 
           {isBubble && (
             <div className={styles.row__bubble}>
-              {preview.text && <p className={styles.row__bubbleText}>{preview.text}</p>}
+              {preview.text && <PreviewText text={preview.text} className={styles.row__bubbleText} />}
               {thumb}
             </div>
           )}
@@ -301,6 +301,30 @@ function Sentence({ group }) {
       <span className={styles.row__verb}> {meta.verb}</span>
     </>
   )
+}
+
+/**
+ * The quoted post text, rendered as the feed renders it — bold, links and mentions instead of
+ * raw `**` markers. A link inside the snippet opens its own target, not the row's: internal
+ * paths go through the client router, offsite ones keep their new tab.
+ */
+function PreviewText({ text, className }) {
+  const router = useRouter()
+  const html = useMemo(() => renderMarkdown(text), [text])
+
+  const handleClick = (event) => {
+    const anchor = event.target.closest?.('a[href]')
+    if (!anchor) return
+
+    event.stopPropagation()
+    const path = internalPathOf(anchor.getAttribute('href'))
+    if (!path || event.metaKey || event.ctrlKey || event.shiftKey) return
+
+    event.preventDefault()
+    router.push(path)
+  }
+
+  return <div className={className} dir="auto" onClick={handleClick} dangerouslySetInnerHTML={{ __html: html }} />
 }
 
 /** The coin a launchpad notification is about, or null for every other kind. */

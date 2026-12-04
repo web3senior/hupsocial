@@ -1,5 +1,64 @@
 @use '@/styles/components/shimmer' as *;
 
+// The preview is a clamped snippet of rendered markdown: blocks keep their line breaks but lose
+// their margins and heading sizes, so the clamp counts plain lines and the row height stays put.
+@mixin preview-markdown {
+  :global {
+    p,
+    ul,
+    ol,
+    blockquote,
+    pre,
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6 {
+      margin: 0;
+      padding: 0;
+      font-size: inherit;
+      line-height: inherit;
+    }
+
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6 {
+      font-weight: 700;
+    }
+
+    ul,
+    ol {
+      list-style-position: inside;
+    }
+
+    code {
+      font-size: 0.875em;
+    }
+
+    pre {
+      white-space: pre-wrap;
+    }
+
+    img,
+    hr {
+      display: none;
+    }
+
+    a {
+      color: var(--blue-500);
+      text-decoration: none;
+
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+  }
+}
+
 .row {
   --tone-color: var(--text-muted);
   --lead-size: 2.75rem;
@@ -218,6 +277,8 @@
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
+
+    @include preview-markdown;
   }
 
   // Someone else's words — a reply, a quote, a mention
@@ -238,12 +299,13 @@
     color: var(--foreground);
     font-size: 0.9375rem;
     line-height: 1.45;
-    white-space: pre-wrap;
     overflow-wrap: anywhere;
     display: -webkit-box;
     -webkit-line-clamp: 4;
     -webkit-box-orient: vertical;
     overflow: hidden;
+
+    @include preview-markdown;
   }
 
   &__thumb {
