@@ -27,7 +27,10 @@ const FOLLOW = 6
 // Swimming is slower than walking, and Shift is a sprint stroke rather than a run
 const SWIM_SPEED = 0.7
 const SWIM_SPRINT = 1.5
-const SWIM_PITCH = 0.62
+// While swimming the camera tilts this share of the way toward its steepest, so it looks down
+// over bridge rails, yet every drag still moves it
+const SWIM_LIFT = 0.3
+const MAX_PITCH = 1.15
 // Stepping down further than this is a fall (off a deck into the sea, say), not a step
 const DROP = 0.6
 const MAP_VIEW = new THREE.Vector3(72, 165, 190)
@@ -240,8 +243,8 @@ export function Walker({ mode, reset, inputRef, active, name, seed, crown = fals
     (camera) => {
       const p = pose.current
       const y = p.y + p.air
-      // A swimmer sits low, so look down on them from higher up, over any bridge rail beside them
-      const pitch = p.swim ? Math.max(p.pitch, SWIM_PITCH) : p.pitch
+      // A swimmer sits low, so look down on them from higher up, eased in as they enter the water
+      const pitch = p.pitch + (MAX_PITCH - p.pitch) * SWIM_LIFT * (stride.current.swim ?? 0)
       target.set(p.x, y + 1.4, p.z)
       camera.position.set(p.x + Math.sin(p.yaw) * Math.cos(pitch) * FOLLOW, Math.max(y + 0.5, y + 1.4 + Math.sin(pitch) * FOLLOW), p.z + Math.cos(p.yaw) * Math.cos(pitch) * FOLLOW)
       // Keep the camera above the water and the land
@@ -323,7 +326,7 @@ export function Walker({ mode, reset, inputRef, active, name, seed, crown = fals
       const p = pose.current
       if (!p.drag) return
       p.yaw -= (event.clientX - p.drag[0]) * 0.005
-      p.pitch = Math.max(0.05, Math.min(1.15, p.pitch + (event.clientY - p.drag[1]) * 0.004))
+      p.pitch = Math.max(0.05, Math.min(MAX_PITCH, p.pitch + (event.clientY - p.drag[1]) * 0.004))
       p.drag = [event.clientX, event.clientY]
     }
     const up = () => {
