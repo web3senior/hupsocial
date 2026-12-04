@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import clsx from 'clsx'
 import { useBlockedUsers } from '@/hooks/useBlockedUsers'
 import { getPosts } from '@/lib/api'
 import { ArrowDownIcon, ArrowUpIcon } from '@phosphor-icons/react'
@@ -328,13 +329,25 @@ export default function ShortsFeed() {
     return () => observer.disconnect()
   }, [slides.length, hasMore, page, loadPage])
 
-  if (isRestoring || (isLoading && !slides.length)) return <PageLoader />
+  if (isRestoring || (isLoading && !slides.length)) {
+    return (
+      <div className={styles.shortsFeed__state}>
+        <PageLoader />
+      </div>
+    )
+  }
 
-  if (loadError) return <FeedError onRetry={() => loadPage(1)} />
+  if (loadError) {
+    return (
+      <div className={styles.shortsFeed__state}>
+        <FeedError onRetry={() => loadPage(1)} />
+      </div>
+    )
+  }
 
   if (!slides.length) {
     return (
-      <div className={styles.shortsFeed__empty}>
+      <div className={clsx(styles.shortsFeed__state, styles.shortsFeed__empty)}>
         <h2>No videos yet</h2>
         <p>Posts with a video attached show up here. Add one to a post and it lands in the rail.</p>
       </div>

@@ -37,6 +37,17 @@ $footer-clearance: 4.5rem;
     grid-column: 1 / -1;
   }
 
+  /* Loading, error and empty states stand in for the stage, so they claim the same full-width
+     grid area and height — otherwise they land in the narrow feed track, left of centre. */
+  &__state {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--shorts-rail-height, 100dvh);
+  }
+
   &__slide {
     height: 100%;
     /* `start` with mandatory snapping is what makes one video fill the frame at a time */
@@ -89,7 +100,6 @@ $footer-clearance: 4.5rem;
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    min-height: 40svh;
     padding: 2rem;
     text-align: center;
     color: var(--text-color-pale);
