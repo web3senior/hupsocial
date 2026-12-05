@@ -56,6 +56,7 @@ next-env.d.ts
 # forge test outputs
 src/contracts/forge-test/out*/
 src/contracts/forge-test/cache*/
+src/contracts/cache/
 
 # launchpad contracts: forge outputs, and the vendored Solidity libraries (restore steps in src/contracts/launchpad/README.md)
 src/contracts/launchpad/out/
