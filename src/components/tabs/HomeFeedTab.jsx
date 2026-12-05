@@ -27,6 +27,8 @@ import { ArrowUpIcon } from '@phosphor-icons/react'
 import { openPost } from '@/stores/usePostOverlayStore'
 import PostSkeletonGrid from '@/components/ui/PostSkeleton'
 import FeedError from '@/components/ui/FeedError'
+import PullToRefresh from '@/components/ui/PullToRefresh'
+import { usePullToRefresh } from '@/hooks/usePullToRefresh'
 import styles from '@/app/page.module.scss'
 
 // Must stay consistent across all getPosts() calls: the API's offset is (page - 1) * limit,
@@ -449,6 +451,10 @@ export default function HomeFeedTab({
     handleManualRefresh()
   }, [feedRefreshNonce, handleManualRefresh])
 
+  // Pulling the top of the feed down runs the same page-1 refresh as the home link; the pull slot
+  // carries the loader, so the inline spinner stays hidden for that refresh.
+  const pullState = usePullToRefresh({ onRefresh: handleManualRefresh })
+
   // The viewer's own post just finished indexing (lib/postPublication.js). Merge it straight in
   // while they are still parked at the top — that is the whole point of the wait — but if they
   // have scrolled away in the meantime, queue it behind the pill instead of snatching the page.
@@ -584,8 +590,9 @@ export default function HomeFeedTab({
         <div className={clsx(styles.tabContent, styles.feedTab, 'relative')}>
           <div className={clsx(styles.page, 'motion-slideDownIn')}>
             <div className={clsx('__container', styles.page__container)} data-width={containerWidth}>
+              <PullToRefresh {...pullState} label="Refreshing feed" />
               {lead}
-              {isRefreshing && (
+              {isRefreshing && !pullState.isRefreshing && (
                 <div className={clsx(styles.refreshSpinnerWrap, 'animate fade')}>
                   <FeedSpinner size={24} label="Refreshing feed" />
                 </div>

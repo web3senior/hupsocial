@@ -321,7 +321,7 @@ export default function ActivityFeed() {
 
   return (
     <div className={styles.feed}>
-      <PullToRefresh {...pullState} />
+      <PullToRefresh {...pullState} label="Refreshing notifications" />
 
       <header className={styles.feed__header}>
         {/* Filters over one list, not page navigation: a group of pressed-state toggles, so a
