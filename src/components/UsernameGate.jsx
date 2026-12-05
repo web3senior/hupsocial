@@ -61,7 +61,9 @@ export default function UsernameGate() {
   const settledRef = useRef(null)
 
   useEffect(() => {
-    if (!canHoldHandle || isLoading || !profile) return
+    /* A profile read that failed (offline, server down) is a stand-in with no username: not an
+       answer, so it neither opens the prompt nor settles it — the next good read decides. */
+    if (!canHoldHandle || isLoading || !profile || profile.unresolved) return
     if (settledRef.current === address) return
     if (profile.username) {
       settledRef.current = address

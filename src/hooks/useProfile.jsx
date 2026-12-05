@@ -64,14 +64,18 @@ export const profileFetcher = async (address, fallback, { fresh = false } = {}) 
     }
   } catch (e) {
     console.error('Profile fetch pipeline error:', e)
+    /* Offline, a 5xx or a dropped connection: nothing was learned about this wallet. `unresolved`
+       says so, so a reader asking "has this account got a handle?" (UsernameGate) waits for a real
+       answer instead of reading the stand-in's missing username as "none". */
+    return { ...(fallback || placeholderProfile(address)), unresolved: true }
   }
 
-  if (fallback) return fallback
-
-  // Keyed as `wallet_address` to match both the UP and database shapes — consumers
-  // read that field, so a differently-named key here reads as a missing address.
-  return { wallet_address: address, name: DEFAULT_USERNAME, profileImage: DEFAULT_PFP }
+  return fallback || placeholderProfile(address)
 }
+
+// Keyed as `wallet_address` to match both the UP and database shapes — consumers
+// read that field, so a differently-named key here reads as a missing address.
+const placeholderProfile = (address) => ({ wallet_address: address, name: DEFAULT_USERNAME, profileImage: DEFAULT_PFP })
 
 /**
  * Custom hook to fetch profile data by wallet address.
