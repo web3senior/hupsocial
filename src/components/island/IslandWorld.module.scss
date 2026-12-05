@@ -4,8 +4,8 @@ $accent: #d9487a;
 
 
 .world {
-  // How far the floating controls sit below the top: the phone layout's fixed header floats over
-  // the world there (the world runs under it, edge to edge), so they clear it. Panels read it too.
+  // How far the floating controls sit below the top. The app header is off the island, so only a
+  // phone's notch needs clearing. Panels read it too.
   --island-top: 0px;
 
   position: relative;
@@ -19,7 +19,7 @@ $accent: #d9487a;
   -webkit-touch-callout: none;
 
   @media (max-width: 767px) {
-    --island-top: 4.5rem;
+    --island-top: env(safe-area-inset-top, 0px);
     height: calc(100dvh - var(--bottom-nav-space));
   }
 
@@ -102,6 +102,13 @@ $accent: #d9487a;
     color: #1b1b24;
     cursor: pointer;
     backdrop-filter: blur(8px);
+  }
+
+  // The menu button only on phones; desktops have the sidebar (after __icon, which sets display)
+  &__menu {
+    @media (min-width: 768px) {
+      display: none;
+    }
   }
 
   &__link {

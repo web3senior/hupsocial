@@ -17,7 +17,7 @@ import { Canvas, useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { lukso } from 'wagmi/chains'
 import { useConfig, useConnection, useSignMessage } from 'wagmi'
-import { ArrowCounterClockwiseIcon, ArrowFatUpIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpIcon, ClockIcon, DotsThreeIcon, HouseLineIcon, MapTrifoldIcon, MoonIcon, PersonSimpleRunIcon, PersonSimpleWalkIcon, SunIcon } from '@phosphor-icons/react'
+import { ArrowCounterClockwiseIcon, ArrowFatUpIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpIcon, ClockIcon, DotsThreeIcon, HouseLineIcon, ListIcon, MapTrifoldIcon, MoonIcon, PersonSimpleRunIcon, PersonSimpleWalkIcon, SunIcon } from '@phosphor-icons/react'
 import { findPlot } from '@/config/islandPlots'
 import { findStarter } from '@/config/islandDecor'
 import { TREASURE_KIT, findTreasure } from '@/config/islandDig'
@@ -28,6 +28,7 @@ import { useIslandInventory, useIslandWorld } from '@/hooks/useHupIsland'
 import { useProfile } from '@/hooks/useProfile'
 import { toast } from '@/components/NextToast'
 import NativePopover from '@/components/ui/NativePopover'
+import { useSidebarStore } from '@/stores/useSidebarStore'
 import PlotEditor, { reachFor } from './PlotEditor'
 import { PlotEditorPanel, PlotPanel } from './PlotPanels'
 import Plots, { PlotWatch, SoundWatch } from './Plots'
@@ -268,6 +269,7 @@ export default function IslandWorld() {
   const [paused, setPaused] = useState(() => new Set())
   const hushed = earshot.plot != null && paused.has(earshot.plot)
   const sound = useIslandSound(hushed ? null : earshot.url, hushed ? 0 : earshot.level)
+  const openMobileMenu = useSidebarStore((state) => state.openMobileMenu)
   const tapSpeaker = (plotId) => {
     // With island sound switched off, a tap turns it on and plays this island
     if (!sound.on) {
@@ -314,6 +316,10 @@ export default function IslandWorld() {
           slot), then who is here, wrapping onto a second row only when the screen runs out */}
       <div className={styles.world__top}>
         <div className={styles.world__bar}>
+          {/* The app header (and its menu button) stays off the island, so phones get the menu here */}
+          <button type="button" className={clsx(styles.world__icon, styles.world__menu)} onClick={openMobileMenu} aria-label="Open menu" title="Menu" data-mobile-menu-trigger>
+            <ListIcon size={16} weight="bold" aria-hidden="true" />
+          </button>
           <div className={styles.world__modes} role="group" aria-label="View">
             <button type="button" className={clsx(styles.world__mode, mode === 'walk' && styles['world__mode--on'])} aria-pressed={mode === 'walk'} onClick={() => (draft ? stopEditing() : setMode('walk'))}>
               <PersonSimpleWalkIcon size={16} weight="bold" aria-hidden="true" />

@@ -148,6 +148,9 @@ export default function Header() {
     </div>
   )
 
+  // Hup Island is a full-window game: no header over it (its own top row carries a menu button)
+  if (pathname === '/islands') return null
+
   return (
     <header ref={chromeRef} className={clsx(styles.header, isBare && styles['header--bare'], isPost && styles['header--hidden-on-phone'])}>
       <button
