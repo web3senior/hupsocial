@@ -13,6 +13,7 @@ import { useUiLanguage } from '@/hooks/useUiLanguage'
 import { MORE_NAV_ITEMS_SCHEMA } from '@/stores/useSidebarStore'
 import { useSolanaWalletStore } from '@/stores/useSolanaWalletStore'
 import NativePopover from './ui/NativePopover'
+import SwitchAccountDialog from './SwitchAccountDialog'
 import { GitHub } from './Icons'
 import styles from './MoreMenu.module.scss'
 
@@ -79,6 +80,7 @@ export default function MoreMenu({ trigger, placement }) {
   const popoverRef = useRef(null)
   const panelRef = useRef(null)
   const lastSubmenu = useRef(null)
+  const switchDialogRef = useRef(null)
   const [view, setView] = useState('root')
   const { language, t } = useUiLanguage()
 
@@ -108,122 +110,140 @@ export default function MoreMenu({ trigger, placement }) {
   const submenu = SUBMENUS[view]
 
   return (
-    <NativePopover
-      ref={popoverRef}
-      trigger={trigger}
-      placement={placement}
-      type="auto"
-      openOnPress
-      // Reset to the root as it opens, not as it closes: resetting on close swapped the sub-page
-      // back to the root mid fade-out, so the menu blinked before vanishing. flushSync commits
-      // the root before the browser paints the newly opened popover.
-      onBeforeToggle={(event) => {
-        if (event.newState === 'open') {
-          lastSubmenu.current = null
-          flushSync(() => setView('root'))
-        }
-      }}
-    >
-      {({ close }) => (
-        <div ref={panelRef} className={styles['more-menu']} lang={language}>
-          {view === 'root' && (
-            <>
-              <div className={styles['more-menu__group']}>
-                <Link href="/settings" onClick={close} className={styles['more-menu__row']}>{t('more.settings')}</Link>
-                {/* The ambassador program, one tap from the top rather than inside Explore: it is
-                    how strangers are recruited, so it should not take a drill-down to find */}
-                <Link
-                  href="/hupsters"
-                  onClick={close}
-                  className={clsx(styles['more-menu__row'], isActivePath(pathname, '/hupsters') && styles['more-menu__row--active'])}
-                  aria-current={isActivePath(pathname, '/hupsters') ? 'page' : undefined}
-                >
-                  Hupsters
-                </Link>
-                <SubmenuRow id="explore" label={t('more.explore')} onOpen={openSubmenu} />
-                <SubmenuRow id="activity" label={t('more.activity')} onOpen={openSubmenu} />
-                <SubmenuRow id="appearance" label={t('more.appearance')} onOpen={openSubmenu} />
-              </div>
-
-              <div className={styles['more-menu__group']}>
-                <SubmenuRow id="resources" label={t('more.resources')} onOpen={openSubmenu} />
-                <Link href="/help" onClick={close} className={styles['more-menu__row']}>{t('more.report')}</Link>
-              </div>
-
-              {isConnected && (
+    <>
+      <NativePopover
+        ref={popoverRef}
+        trigger={trigger}
+        placement={placement}
+        type="auto"
+        openOnPress
+        // Reset to the root as it opens, not as it closes: resetting on close swapped the sub-page
+        // back to the root mid fade-out, so the menu blinked before vanishing. flushSync commits
+        // the root before the browser paints the newly opened popover.
+        onBeforeToggle={(event) => {
+          if (event.newState === 'open') {
+            lastSubmenu.current = null
+            flushSync(() => setView('root'))
+          }
+        }}
+      >
+        {({ close }) => (
+          <div ref={panelRef} className={styles['more-menu']} lang={language}>
+            {view === 'root' && (
+              <>
                 <div className={styles['more-menu__group']}>
-                  <button
-                    type="button"
-                    className={clsx(styles['more-menu__row'], styles['more-menu__row--danger'])}
-                    onClick={() => handleDisconnect(close)}
+                  <Link href="/settings" onClick={close} className={styles['more-menu__row']}>{t('more.settings')}</Link>
+                  {/* The ambassador program, one tap from the top rather than inside Explore: it is
+                      how strangers are recruited, so it should not take a drill-down to find */}
+                  <Link
+                    href="/hupsters"
+                    onClick={close}
+                    className={clsx(styles['more-menu__row'], isActivePath(pathname, '/hupsters') && styles['more-menu__row--active'])}
+                    aria-current={isActivePath(pathname, '/hupsters') ? 'page' : undefined}
                   >
-                    {t('more.disconnect')}
-                  </button>
+                    Hupsters
+                  </Link>
+                  <SubmenuRow id="explore" label={t('more.explore')} onOpen={openSubmenu} />
+                  <SubmenuRow id="activity" label={t('more.activity')} onOpen={openSubmenu} />
+                  <SubmenuRow id="appearance" label={t('more.appearance')} onOpen={openSubmenu} />
                 </div>
-              )}
-            </>
-          )}
 
-          {submenu && (
-            <>
-              <header className={styles['more-menu__header']}>
-                <button type="button" data-back className={styles['more-menu__back']} onClick={() => setView('root')} aria-label={t('more.back')}>
-                  <ArrowLeftIcon size={20} />
-                </button>
-                <p className={styles['more-menu__title']}>{t(submenu.title)}</p>
-              </header>
+                <div className={styles['more-menu__group']}>
+                  <SubmenuRow id="resources" label={t('more.resources')} onOpen={openSubmenu} />
+                  <Link href="/help" onClick={close} className={styles['more-menu__row']}>{t('more.report')}</Link>
+                </div>
 
-              {view === 'appearance' ? (
-                <div className={styles['more-menu__themes']} role="group" aria-label={t('more.theme')}>
-                  {THEME_OPTIONS.map(({ id, label, icon: Icon }) => (
+                {isConnected && (
+                  <div className={styles['more-menu__group']}>
+                    {/* Switching juggles wagmi's EVM connections; on a Solana network identity is the Solana wallet */}
+                    {kind === 'evm' && (
+                      <button
+                        type="button"
+                        className={styles['more-menu__row']}
+                        onClick={() => {
+                          close()
+                          switchDialogRef.current?.open()
+                        }}
+                      >
+                        {t('more.switchAccount')}
+                      </button>
+                    )}
                     <button
-                      key={id}
                       type="button"
-                      aria-pressed={theme === id}
-                      className={clsx(styles['more-menu__theme'], theme === id && styles['more-menu__theme--active'])}
-                      onClick={() => setTheme(id)}
+                      className={clsx(styles['more-menu__row'], styles['more-menu__row--danger'])}
+                      onClick={() => handleDisconnect(close)}
                     >
-                      <Icon size={18} />
-                      <span>{t(`theme.${id}`, null, label)}</span>
+                      {t('more.disconnect')}
                     </button>
-                  ))}
-                </div>
-              ) : (
-                <ul className={styles['more-menu__list']}>
-                  {submenu.items.map(({ id, name, labelKey, labelVars, path, href, icon: Icon }) => {
-                    const isActive = isActivePath(pathname, path)
-                    const content = (
-                      <>
-                        <Icon size={18} weight={isActive ? 'fill' : 'regular'} />
-                        <span>{t(labelKey ?? `more.${id}`, labelVars, name)}</span>
-                      </>
-                    )
-                    return (
-                      <li key={id}>
-                        {href ? (
-                          <a href={href} target="_blank" rel="noopener noreferrer" onClick={close} className={styles['more-menu__row']}>
-                            {content}
-                          </a>
-                        ) : (
-                          <Link
-                            href={path}
-                            onClick={close}
-                            className={clsx(styles['more-menu__row'], isActive && styles['more-menu__row--active'])}
-                            aria-current={isActive ? 'page' : undefined}
-                          >
-                            {content}
-                          </Link>
-                        )}
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
-            </>
-          )}
-        </div>
-      )}
-    </NativePopover>
+                  </div>
+                )}
+              </>
+            )}
+
+            {submenu && (
+              <>
+                <header className={styles['more-menu__header']}>
+                  <button type="button" data-back className={styles['more-menu__back']} onClick={() => setView('root')} aria-label={t('more.back')}>
+                    <ArrowLeftIcon size={20} />
+                  </button>
+                  <p className={styles['more-menu__title']}>{t(submenu.title)}</p>
+                </header>
+
+                {view === 'appearance' ? (
+                  <div className={styles['more-menu__themes']} role="group" aria-label={t('more.theme')}>
+                    {THEME_OPTIONS.map(({ id, label, icon: Icon }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-pressed={theme === id}
+                        className={clsx(styles['more-menu__theme'], theme === id && styles['more-menu__theme--active'])}
+                        onClick={() => setTheme(id)}
+                      >
+                        <Icon size={18} />
+                        <span>{t(`theme.${id}`, null, label)}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <ul className={styles['more-menu__list']}>
+                    {submenu.items.map(({ id, name, labelKey, labelVars, path, href, icon: Icon }) => {
+                      const isActive = isActivePath(pathname, path)
+                      const content = (
+                        <>
+                          <Icon size={18} weight={isActive ? 'fill' : 'regular'} />
+                          <span>{t(labelKey ?? `more.${id}`, labelVars, name)}</span>
+                        </>
+                      )
+                      return (
+                        <li key={id}>
+                          {href ? (
+                            <a href={href} target="_blank" rel="noopener noreferrer" onClick={close} className={styles['more-menu__row']}>
+                              {content}
+                            </a>
+                          ) : (
+                            <Link
+                              href={path}
+                              onClick={close}
+                              className={clsx(styles['more-menu__row'], isActive && styles['more-menu__row--active'])}
+                              aria-current={isActive ? 'page' : undefined}
+                            >
+                              {content}
+                            </Link>
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </NativePopover>
+
+      {/* Outside the popover: closing the menu must not unmount the dialog it just opened */}
+      {isConnected && kind === 'evm' && <SwitchAccountDialog ref={switchDialogRef} />}
+    </>
   )
 }
 

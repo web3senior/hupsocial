@@ -11,6 +11,8 @@
 
 import { ethers } from 'ethers'
 import { Buffer } from 'buffer'
+import { getConnection } from 'wagmi/actions'
+import { config } from '@/config/wagmi'
 import { deriveRawBits } from './cryptoHelper'
 
 const MASTER_MESSAGE_VERSION = 'v1'
@@ -22,7 +24,49 @@ export const CHILD_KEY_LABELS = {
   taskVault: 'hup:task-vault:v1',
 }
 
-export const masterSecretSessionKey = `${process.env.NEXT_PUBLIC_LOCALSTORAGE_PREFIX || ''}security_vault_master`
+const SESSION_PREFIX = process.env.NEXT_PUBLIC_LOCALSTORAGE_PREFIX || ''
+
+export const masterSecretSessionKey = `${SESSION_PREFIX}security_vault_master`
+// The wallet that unlocked the cached master, lowercased
+export const masterOwnerSessionKey = `${SESSION_PREFIX}security_vault_owner`
+// Child identities each feature caches beside the master. Named here so a wallet switch can wipe them with it.
+export const VAULT_IDENTITY_SESSION_KEYS = {
+  communityVault: `${SESSION_PREFIX}community_vault_unlocked`,
+  sellVault: `${SESSION_PREFIX}sell_vault_unlocked`,
+  taskVault: `${SESSION_PREFIX}task_vault_unlocked`,
+}
+
+/** The wallet connected right now, lowercased, or null. */
+const connectedAddress = () => {
+  try {
+    return getConnection(config)?.address?.toLowerCase() ?? null
+  } catch {
+    return null
+  }
+}
+
+const vaultSessionKeys = () => [masterSecretSessionKey, ...Object.values(VAULT_IDENTITY_SESSION_KEYS)]
+
+/**
+ * The cached master and its child identities belong to the wallet that unlocked them. After a
+ * switch (Hup's account switcher, or a different account picked inside the wallet) they are
+ * wiped, so the new wallet unlocks its own vault instead of decrypting and signing with the last
+ * one's keys. Unknown ownership counts as foreign. Nothing is wiped while no wallet is connected:
+ * reconnecting the same wallet keeps the vault open.
+ */
+export function enforceVaultSessionOwner() {
+  if (typeof window === 'undefined') return
+  const connected = connectedAddress()
+  if (!connected || sessionStorage.getItem(masterOwnerSessionKey) === connected) return
+  vaultSessionKeys().forEach((key) => sessionStorage.removeItem(key))
+  sessionStorage.removeItem(masterOwnerSessionKey)
+}
+
+/** Caches an unlocked master for this tab, tagged with the wallet it belongs to. */
+export function cacheMasterSecret(masterHex, address) {
+  sessionStorage.setItem(masterSecretSessionKey, masterHex)
+  sessionStorage.setItem(masterOwnerSessionKey, String(address).toLowerCase())
+}
 
 function buildMasterMessage(address) {
   return [
@@ -38,6 +82,7 @@ function buildMasterMessage(address) {
 }
 
 export function getCachedMasterHex() {
+  enforceVaultSessionOwner()
   return sessionStorage.getItem(masterSecretSessionKey)
 }
 
@@ -62,7 +107,7 @@ export async function unlockMaster(address, pin, signMessageAsync) {
   const masterBytes = await deriveRawBits(pin, ethers.getBytes(signature))
   const masterHex = Buffer.from(masterBytes).toString('hex')
 
-  sessionStorage.setItem(masterSecretSessionKey, masterHex)
+  cacheMasterSecret(masterHex, address)
   return masterHex
 }
 

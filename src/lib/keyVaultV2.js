@@ -27,7 +27,7 @@ import {
   passphraseVerifierV2,
 } from './keyDerivationV2.mjs'
 import { decryptData, encryptData } from './cryptoHelper'
-import { getCachedMasterHex, masterSecretSessionKey } from './securityVault'
+import { cacheMasterSecret, getCachedMasterHex } from './securityVault'
 import { requestVaultUnlock } from './vaultUnlockBus'
 import { getConnection } from 'wagmi/actions'
 import { config } from '@/config/wagmi'
@@ -219,7 +219,7 @@ const restoreLegacyMaster = async (address, masterHex) => {
   const wrapped = readLocal(legacyStorageKey(address))
   if (!wrapped || getCachedMasterHex()) return
   try {
-    sessionStorage.setItem(masterSecretSessionKey, await decryptData(wrapped, legacyWrapKey(masterHex)))
+    cacheMasterSecret(await decryptData(wrapped, legacyWrapKey(masterHex)), address)
   } catch {
     // A wrap made under an earlier passphrase; the v1 vault still opens on its own in Settings
   }

@@ -13,10 +13,10 @@
 
 import ecies from 'eciesjs'
 import { Buffer } from 'buffer'
-import { unlockMaster, getCachedMasterHex, deriveChildKeyBytes, CHILD_KEY_LABELS } from './securityVault'
+import { unlockMaster, getCachedMasterHex, deriveChildKeyBytes, enforceVaultSessionOwner, CHILD_KEY_LABELS, VAULT_IDENTITY_SESSION_KEYS } from './securityVault'
 import HupSellABI from '@/abis/HupSell.json'
 
-export const sellVaultSessionKey = `${process.env.NEXT_PUBLIC_LOCALSTORAGE_PREFIX || ''}sell_vault_unlocked`
+export const sellVaultSessionKey = VAULT_IDENTITY_SESSION_KEYS.sellVault
 
 function identityFromSeed(seedBytes) {
   const privKey = new ecies.PrivateKey(seedBytes)
@@ -56,6 +56,7 @@ export function cacheUnlockedIdentity(privKeyHex) {
 }
 
 export function getCachedIdentityPrivKeyHex() {
+  enforceVaultSessionOwner()
   return sessionStorage.getItem(sellVaultSessionKey)
 }
 

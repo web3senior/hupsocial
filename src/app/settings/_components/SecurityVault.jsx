@@ -142,7 +142,8 @@ export default function SecurityVault() {
   useEffect(() => {
     setIsUnlocked(Boolean(getCachedMasterHex()))
     const cachedIdentity = getCachedIdentityPrivKeyHex()
-    if (cachedIdentity) setIdentityPubKey(pubKeyFromPrivKeyHex(cachedIdentity))
+    // Cleared too, or the last wallet's key would stay on screen after an account switch
+    setIdentityPubKey(cachedIdentity ? pubKeyFromPrivKeyHex(cachedIdentity) : null)
   }, [address])
 
   const isRegisteredOnThisChain = Boolean(

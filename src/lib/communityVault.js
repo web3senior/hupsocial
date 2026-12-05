@@ -8,10 +8,10 @@
 
 import ecies from 'eciesjs'
 import { Buffer } from 'buffer'
-import { unlockMaster, getCachedMasterHex, deriveChildKeyBytes, CHILD_KEY_LABELS } from './securityVault'
+import { unlockMaster, getCachedMasterHex, deriveChildKeyBytes, enforceVaultSessionOwner, CHILD_KEY_LABELS, VAULT_IDENTITY_SESSION_KEYS } from './securityVault'
 import HupCommunityABI from '@/abis/HupCommunity'
 
-export const communityVaultSessionKey = `${process.env.NEXT_PUBLIC_LOCALSTORAGE_PREFIX || ''}community_vault_unlocked`
+export const communityVaultSessionKey = VAULT_IDENTITY_SESSION_KEYS.communityVault
 
 // Encryption is NOT inferable from the membership type. It was, back when MembershipType
 // conflated admission with sealing — but the rework split them: `membershipType` now carries
@@ -69,6 +69,7 @@ export function cacheUnlockedIdentity(privKeyHex) {
 }
 
 export function getCachedIdentityPrivKeyHex() {
+  enforceVaultSessionOwner()
   return sessionStorage.getItem(communityVaultSessionKey)
 }
 

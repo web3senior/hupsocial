@@ -6,11 +6,11 @@
 // taskVault child so the poster's task identity is domain-separated from every other feature.
 
 import { Buffer } from 'buffer'
-import { getCachedMasterHex, deriveChildKeyBytes, CHILD_KEY_LABELS } from './securityVault'
+import { getCachedMasterHex, deriveChildKeyBytes, enforceVaultSessionOwner, CHILD_KEY_LABELS, VAULT_IDENTITY_SESSION_KEYS } from './securityVault'
 import { requestVaultUnlock } from './vaultUnlockBus'
 import { decryptContent, encryptContent, generateContentKey, pubKeyFromPrivKeyHex, unwrapContentKey, wrapContentKey } from './sellVault'
 
-const sessionKey = `${process.env.NEXT_PUBLIC_LOCALSTORAGE_PREFIX || ''}task_vault_unlocked`
+const sessionKey = VAULT_IDENTITY_SESSION_KEYS.taskVault
 
 const toHex = (bytes) => `0x${Buffer.from(bytes).toString('hex')}`
 const fromHex = (hex) => Buffer.from(String(hex).replace(/^0x/, ''), 'hex')
@@ -23,6 +23,7 @@ async function identityFromMaster(masterHex) {
 
 /** The poster's task identity if the vault is already open this session, else null. */
 export async function resolveTaskIdentity() {
+  enforceVaultSessionOwner()
   const cached = sessionStorage.getItem(sessionKey)
   if (cached) return { privKeyHex: cached, pubKeyHex: pubKeyFromPrivKeyHex(cached) }
 
