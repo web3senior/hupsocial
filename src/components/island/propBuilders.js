@@ -8,8 +8,52 @@
 
 import * as THREE from 'three'
 import { SVGLoader } from 'three/addons/loaders/SVGLoader.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 const UP = new THREE.Vector3(0, 1, 0)
+
+// --- Mushrooms, shared by the island's meadow patches and the placeable decor ---
+
+/** The top of a unit cap as [radius, height], from the rolled rim up to the crown. */
+const CAP_TOP = [[1, 0.08], [0.92, 0.3], [0.68, 0.5], [0.36, 0.6], [0, 0.63]]
+
+/**
+ * Unit mushroom parts: a stem 0.4 tall with a flared foot, a domed cap of radius 1 with a rim
+ * that curls under, and a spot to scatter over the cap. Lathe profiles run with the outside on the
+ * right of the direction of travel, so every face points outward and the ink hull stays whole.
+ */
+export function mushroomShapes() {
+  const lathe = (points, segments) => new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x, y)), segments)
+  return {
+    stem: lathe([[0, 0], [0.14, 0], [0.125, 0.06], [0.1, 0.2], [0.09, 0.4], [0, 0.4]], 12),
+    cap: lathe([[0, 0.06], [0.6, 0.02], [0.9, -0.03], ...CAP_TOP], 18),
+    spot: new THREE.SphereGeometry(1, 10, 6),
+  }
+}
+
+/** Spot `k` on a unit cap: a flattened dot lying on the cap's surface, as a matrix in the cap's frame. */
+export function mushroomSpot(k, seed = 0) {
+  const r = k === 0 ? 0.12 : 0.42 + 0.3 * ((k * 0.618 + seed) % 1)
+  const angle = k * 2.39996 + seed * Math.PI * 2
+  let y = CAP_TOP[0][1]
+  let slope = 0
+  for (let i = 0; i < CAP_TOP.length - 1; i++) {
+    const [r0, y0] = CAP_TOP[i]
+    const [r1, y1] = CAP_TOP[i + 1]
+    if (r <= r0 && r >= r1) {
+      y = y0 + ((y1 - y0) * (r0 - r)) / (r0 - r1)
+      slope = (y1 - y0) / (r1 - r0)
+      break
+    }
+  }
+  const normal = new THREE.Vector3(-slope * Math.cos(angle), 1, -slope * Math.sin(angle)).normalize()
+  const size = k === 0 ? 0.13 : 0.09 + 0.05 * ((k * 0.37 + seed) % 1)
+  return new THREE.Matrix4().compose(
+    new THREE.Vector3(r * Math.cos(angle), y, r * Math.sin(angle)).addScaledVector(normal, 0.006),
+    new THREE.Quaternion().setFromUnitVectors(UP, normal),
+    new THREE.Vector3(size, size * 0.3, size),
+  )
+}
 
 const canvasTexture = (draw, width = 128, height = width) => {
   const canvas = document.createElement('canvas')
@@ -300,6 +344,49 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
 
     if (walking) {
       if (blackSuit) ball(0.008, [-0.078, 0.061, 0], hair, [0.95, 1, 1.05], false)
+      if (!boy) {
+        // Still in the lying sculpt's frame: once stood up, world up here is (-0.867, 0.498) and
+        // her face looks along (0.498, 0.867)
+        const quiet = { outline: false, cast: false }
+        // A puka-shell necklace round the neck, with a pink shell at the front
+        const neck = new THREE.Vector3(-0.006, 0.006, 0).normalize()
+        const necklace = mesh(new THREE.TorusGeometry(0.0057, 0.0007, 6, 24), toon('#fff6e0'), quiet)
+        necklace.position.set(-0.0545, 0.0395, 0)
+        necklace.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), neck)
+        g.add(necklace)
+        ball(0.0014, [-0.0503, 0.0425, 0], toon('#ff9fb0'), [1, 1, 0.7], false)
+        if (blackSuit) {
+          // A hibiscus tucked behind her ear, beside the bun
+          const petals = []
+          for (let k = 0; k < 5; k++) {
+            const petal = new THREE.SphereGeometry(0.0024, 8, 6)
+            petal.scale(1, 0.7, 0.45)
+            petal.translate(0.0026, 0, 0)
+            petal.rotateZ((k / 5) * Math.PI * 2)
+            petals.push(petal)
+          }
+          const flower = mesh(mergeGeometries(petals), toon('#ff6f91'), quiet)
+          flower.position.set(-0.0722, 0.0523, 0.0148)
+          g.add(flower)
+          ball(0.0012, [-0.0722, 0.0523, 0.0158], toon('#ffd84a'), [1, 1, 1], false)
+        } else {
+          // A wide straw sun hat, tipped back a little, with a ribbon in her swimsuit's colour
+          const straw = toon('#f1d38a')
+          const tilt = 1.25
+          const brim = mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.0022, 24), straw)
+          brim.position.set(-0.0759, 0.0549, 0)
+          brim.rotation.z = tilt
+          g.add(brim)
+          const crownTop = mesh(new THREE.CylinderGeometry(0.0112, 0.0128, 0.0095, 18), straw)
+          crownTop.position.set(-0.0805, 0.0564, 0)
+          crownTop.rotation.z = tilt
+          g.add(crownTop)
+          const ribbon = mesh(new THREE.CylinderGeometry(0.0131, 0.0131, 0.0028, 18), suit, quiet)
+          ribbon.position.set(-0.0777, 0.0555, 0)
+          ribbon.rotation.z = tilt
+          g.add(ribbon)
+        }
+      }
       // Turn the original sculpt upright around the pelvis and face local +Z.
       const figure = new THREE.Group()
       const torso = new THREE.Group()
@@ -330,13 +417,56 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
         figure.add(arm)
         rod(arm, [0, 0, 0], [side * 0.003, -0.026, -0.002], 0.0048, skin)
         rod(arm, [side * 0.003, -0.026, -0.002], [side * 0.003, -0.049, 0.006], 0.0041, skin)
+        // Round knee and elbow joints so the limbs bend without a seam, and a hand at the wrist
+        const joint = { outline: false, cast: false }
+        knee.add(mesh(new THREE.SphereGeometry(0.0058, 12, 10), skin, joint))
+        const elbow = mesh(new THREE.SphereGeometry(0.0047, 12, 10), skin, joint)
+        elbow.position.set(side * 0.003, -0.026, -0.002)
+        arm.add(elbow)
+        const hand = mesh(new THREE.SphereGeometry(0.0047, 12, 10), skin, { cast: false })
+        hand.position.set(side * 0.003, -0.0525, 0.0072)
+        hand.scale.set(0.75, 1.2, 1)
+        arm.add(hand)
+        // Flip-flops: a sole under the foot and a V strap from the toes
+        const thong = toon(suits[(prop.variant + 2) % 3])
+        const sole = mesh(new THREE.CylinderGeometry(1, 1, 1, 16), thong, joint)
+        sole.scale.set(0.0058, 0.0018, 0.012)
+        sole.position.set(0, -0.0437, 0.0045)
+        knee.add(sole)
+        for (const toe of [-1, 1]) rod(knee, [0, -0.0405, 0.0115], [toe * 0.0052, -0.0425, 0.002], 0.0009, thong, joint)
+        if (!boy && side === 1) {
+          // A gold bangle on one wrist
+          const bangle = mesh(new THREE.TorusGeometry(0.0047, 0.0009, 6, 18), toon('#f4c95d', { emissive: '#5a3a08' }), joint)
+          bangle.position.set(side * 0.003, -0.0455, 0.0043)
+          bangle.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -0.023, 0.008).normalize())
+          arm.add(bangle)
+        }
         gait.push({ side, thigh, knee, arm })
+      }
+      // A beach wrap knotted at her hip, open over one leg so she can stride, swaying as she walks
+      let wrap = null
+      if (!boy) {
+        const sarongColor = ['#fff1dc', '#ff9cc2', '#7fd6f2'][prop.variant % 3]
+        const print = toon('#ffffff', { map: stripeTexture([sarongColor, blackSuit ? '#ff6f91' : '#ffffff'], 10), side: THREE.DoubleSide })
+        wrap = new THREE.Group()
+        wrap.position.y = -0.012
+        figure.add(wrap)
+        const skirt = mesh(new THREE.CylinderGeometry(1, 1.3, 1, 28, 1, true, 0.25 + Math.PI * 0.125, Math.PI * 1.75), print)
+        skirt.scale.set(0.0205, 0.03, 0.016)
+        wrap.add(skirt)
+        const tie = toon(sarongColor)
+        const knot = mesh(new THREE.SphereGeometry(0.0034, 10, 8), tie, { cast: false })
+        knot.position.set(0.0172, 0.0122, 0.0085)
+        wrap.add(knot)
+        rod(wrap, [0.0175, 0.011, 0.009], [0.0205, -0.002, 0.0115], 0.0015, tie, { outline: false, cast: false })
+        rod(wrap, [0.017, 0.011, 0.0095], [0.0158, 0.0005, 0.0138], 0.0014, tie, { outline: false, cast: false })
       }
       const offset = random().range(0, Math.PI * 2)
       animators.push((time) => {
         const phase = time * 4.3 + offset
         hips.position.y = 0.08 + 0.002 * Math.cos(phase * 2)
         figure.rotation.y = Math.sin(phase) * 0.065
+        if (wrap) wrap.rotation.y = Math.sin(phase - 0.6) * 0.07
         gait.forEach(({ side, thigh, knee, arm }) => {
           const swing = Math.sin(phase) * side
           thigh.rotation.x = swing * 0.43
@@ -760,22 +890,25 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
       return g
     },
     mushrooms: () => {
+      // Three toadstools of rising size, each leaning out a little, red caps dotted with cream
       const g = new THREE.Group()
+      const shapes = mushroomShapes()
       for (let i = 0; i < 3; i++) {
-        const s = 0.6 + i * 0.25
-        const stem = mesh(new THREE.CylinderGeometry(0.007 * s, 0.009 * s, 0.03 * s, 6), toon('#fff6e6'))
-        stem.position.set((i - 1) * 0.026, 0.015 * s, random().range(-0.018, 0.018))
-        g.add(stem)
-        const cap = mesh(new THREE.SphereGeometry(0.019 * s, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), toon('#ff5b5b'))
-        cap.position.set(stem.position.x, 0.03 * s, stem.position.z)
-        g.add(cap)
-        for (const side of [-1, 1]) {
-          const spot = mesh(new THREE.SphereGeometry(0.0045 * s, 8, 5), toon('#fff1cf'), { outline: false })
-          spot.scale.y = 0.5
-          spot.position.copy(cap.position)
-          spot.position.x += side * 0.009 * s
-          spot.position.y += 0.016 * s
-          g.add(spot)
+        const s = (0.6 + i * 0.25) * 0.075
+        const one = new THREE.Group()
+        one.position.set((i - 1) * 0.026, 0, random().range(-0.018, 0.018))
+        one.rotation.set(random().range(-0.15, 0.15), random().range(0, Math.PI * 2), (1 - i) * 0.16)
+        one.scale.setScalar(s)
+        g.add(one)
+        one.add(mesh(shapes.stem, toon('#fff6e6')))
+        const cap = mesh(shapes.cap, toon(i === 1 ? '#e5a84f' : '#e0524a'))
+        cap.position.y = 0.37
+        cap.scale.set(0.34, 0.34, 0.34)
+        one.add(cap)
+        if (i !== 1) {
+          const seed = random().range(0, 1)
+          const spots = mergeGeometries(Array.from({ length: 6 }, (_, k) => shapes.spot.clone().applyMatrix4(mushroomSpot(k, seed))))
+          cap.add(mesh(spots, toon('#fff4dc'), { outline: false, cast: false }))
         }
       }
       return g

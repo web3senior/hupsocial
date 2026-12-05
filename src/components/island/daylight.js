@@ -90,8 +90,9 @@ export const SKY_UNIFORMS = {
   uTime: { value: 0 },
 }
 
-/** The sea's colours, shared the same way. */
+/** The sea's colours and clock, shared the same way (the wet beach reads them too). */
 export const SEA_UNIFORMS = {
+  uTime: { value: 0 },
   uShallow: { value: new THREE.Color('#62d2f2') },
   uDeep: { value: new THREE.Color('#2aa3d8') },
   uFoam: { value: new THREE.Color('#ffffff') },

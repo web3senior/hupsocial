@@ -336,6 +336,20 @@ export function islandProps() {
     umbrella: random() < 0.4,
     seed: i + 1,
   }))
+  // Small mushroom patches in the wooded meadows. A separate seed keeps the rest of the island's
+  // established prop positions stable when these are adjusted.
+  const mushrooms = scatter(seeded(20261206), 12, {
+    minInland: 17,
+    maxInland: 31,
+    spacing: 7,
+    taken: [...trees, ...palms, ...huts],
+  })
+  const farm = scatter(seeded(20261207), 1, {
+    minInland: 15,
+    maxInland: 25,
+    spacing: 20,
+    taken: [...trees, ...palms, ...huts, ...umbrellas, ...rocks, ...mushrooms],
+  })[0]
   // Two or three palms on each mini island's sand rim, clear of its bridges: drawn only while the
   // island is for sale (components/island/Plots), so they never stand in an owner's way
   const rimPalms = MINIS.flatMap((mini) =>
@@ -347,5 +361,5 @@ export function islandProps() {
       return { plot: mini.id, x, z, y: heightAt(x, z), angle, turn: random() * Math.PI * 2, size: 0.75 + random() * 0.3 }
     }).filter((palm) => clearOfDecks(palm.x, palm.z, 1.2)),
   )
-  return { huts, umbrellas, palms, rocks, trees, starfish, balls, sunbathers, rimPalms, lighthouse: { x: ISLETS[0].x, z: ISLETS[0].z, y: heightAt(ISLETS[0].x, ISLETS[0].z) } }
+  return { huts, umbrellas, palms, rocks, trees, starfish, balls, sunbathers, mushrooms, farm, rimPalms, lighthouse: { x: ISLETS[0].x, z: ISLETS[0].z, y: heightAt(ISLETS[0].x, ISLETS[0].z) } }
 }

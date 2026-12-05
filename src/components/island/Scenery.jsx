@@ -22,9 +22,10 @@ import Boats from './Boats'
 import Gulls from './Gulls'
 import BeachPriceBoards from './BeachPriceBoards'
 import { makePalmFrond } from './palmFrond'
-import Gorilla from './Gorilla'
+import { mushroomShapes, mushroomSpot } from './propBuilders'
 import BananaGrove from './BananaGrove'
 import BeachWalkers from './BeachWalkers'
+import Farmstead from './Farmstead'
 import { SEA_UNIFORMS, SKY_UNIFORMS, SUN_DIRECTION } from './daylight'
 
 // --- Building blocks ---
@@ -108,6 +109,52 @@ const craterRock = new THREE.Color('#413733')
 const summitRock = new THREE.Color('#b86842')
 const forestGreen = new THREE.Color('#467d4b')
 
+const SWASH_VERTEX = /* glsl */ `
+  #include <project_vertex>
+  vLandWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+`
+
+// The swash keeps time with the sea's lap of foam (same 0.75 rhythm and phase along the shore):
+// a thin film of water runs up the sand to a foamy front and slides back, over a band of wet sand.
+const SWASH_FRAGMENT = /* glsl */ `
+  #include <color_fragment>
+  {
+    vec2 p = vLandWorld.xz;
+    float h = vLandWorld.y;
+    if (h < 0.4) {
+      float n = valueNoise(p * 0.9 + uTime * 0.05);
+      float surge = 0.5 + 0.5 * sin(uTime * 0.75 + p.x * 0.16 + p.y * 0.13);
+      float reach = 0.03 + 0.15 * surge * surge + (n - 0.5) * 0.035;
+      float wet = 1.0 - smoothstep(0.04, 0.26, h);
+      // Wet sand goes warmer and richer, not just darker (plain darkening reads as grey)
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.9, 0.8, 0.7), wet);
+      // The film tints the sand under it aqua rather than covering it, so it stays see-through
+      float film = 1.0 - smoothstep(reach - 0.012, reach, h);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.55 + uShallow * 0.5, film * 0.6);
+      float fw = max(fwidth(h), 0.003);
+      float front = (1.0 - smoothstep(0.0, fw * 2.0 + 0.01, abs(h - reach))) * (0.55 + 0.45 * smoothstep(0.3, 0.6, n));
+      diffuseColor.rgb = mix(diffuseColor.rgb, uFoam, front * 0.85);
+    }
+  }
+`
+
+let land = null
+/** The land's toon material, with the swash and wet sand drawn in at the waterline. */
+const landMaterial = () => {
+  if (!land) {
+    land = new THREE.MeshToonMaterial({ color: '#ffffff', vertexColors: true, gradientMap: gradientMap() })
+    land.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, { uTime: SEA_UNIFORMS.uTime, uShallow: SEA_UNIFORMS.uShallow, uFoam: SEA_UNIFORMS.uFoam })
+      shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying vec3 vLandWorld;\nvoid main() {').replace('#include <project_vertex>', SWASH_VERTEX)
+      shader.fragmentShader = shader.fragmentShader
+        .replace('void main() {', `uniform float uTime;\nuniform vec3 uShallow;\nuniform vec3 uFoam;\nvarying vec3 vLandWorld;\n${NOISE_GLSL}\nvoid main() {`)
+        .replace('#include <color_fragment>', SWASH_FRAGMENT)
+    }
+    land.customProgramCacheKey = () => 'hup-land-swash'
+  }
+  return land
+}
+
 function Land() {
   const geometry = useMemo(() => {
     const plane = new THREE.PlaneGeometry(TILE, TILE, 300, 300)
@@ -132,7 +179,7 @@ function Land() {
     return plane
   }, [])
   useLayoutEffect(() => () => geometry.dispose(), [geometry])
-  return <mesh geometry={geometry} material={toon('#ffffff', { vertexColors: true })} receiveShadow />
+  return <mesh geometry={geometry} material={landMaterial()} receiveShadow />
 }
 
 // --- Sea: the globes' water, with depth read from the island's shape ---
@@ -158,6 +205,19 @@ function depthTexture() {
   return texture
 }
 
+/** Smooth value noise, shared by the sea and the wet beach so their foam breaks up alike. */
+const NOISE_GLSL = /* glsl */ `
+  float hash2(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+  }
+  float valueNoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x), mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x), f.y);
+  }
+`
+
 const WATER_VERTEX = /* glsl */ `
   varying vec3 vWorld;
   #include <fog_pars_vertex>
@@ -180,19 +240,32 @@ const WATER_FRAGMENT = /* glsl */ `
   uniform float uMaxDepth;
   varying vec3 vWorld;
   #include <fog_pars_fragment>
+  ${NOISE_GLSL}
   void main() {
     vec2 uv = vWorld.xz / uTile + 0.5;
     bool inside = uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0;
     float d = inside ? texture2D(uDepth, uv).r * uMaxDepth : uMaxDepth;
+    vec2 p = vWorld.xz;
+    float slow = valueNoise(p * 0.35 + vec2(uTime * 0.05, -uTime * 0.04));
+    float fine = valueNoise(p * 1.3 - uTime * 0.12);
     vec3 color = mix(uShallow, uDeep, smoothstep(0.3, 4.5, d));
-    // A lap of foam at the shore that breathes in and out
-    float edge = max(fwidth(d), 0.12);
-    float lap = 0.10 + 0.035 * sin(uTime * 0.75 + vWorld.x * 0.16 + vWorld.z * 0.13);
-    float foam = 1.0 - smoothstep(lap - edge, lap + edge, d);
-    float crest = cos(d * 3.2 - uTime * 0.64 + 0.4 * sin(vWorld.z * 0.15));
-    float wave = smoothstep(0.50, 1.0, crest) * smoothstep(0.18, 0.5, d);
-    wave *= 1.0 - smoothstep(0.75, 1.9, d);
-    color = mix(color, uFoam, foam * 0.45 + wave * 0.12);
+    // Clear shallows: a pale, see-through band where the sand shows under the water
+    color = mix(color, mix(uShallow, uFoam, 0.3), (1.0 - smoothstep(0.0, 0.9, d)) * 0.6);
+    // A lap of foam at the shore that breathes in and out, its edge broken up
+    float edge = max(fwidth(d), 0.06);
+    float lap = 0.10 + 0.04 * sin(uTime * 0.75 + p.x * 0.16 + p.y * 0.13);
+    float foam = 1.0 - smoothstep(lap - edge, lap + edge, d + (fine - 0.5) * 0.08);
+    // A second, patchy line of foam trailing a little further out
+    float lap2 = lap + 0.2 + 0.05 * sin(uTime * 0.75 - 1.2 + p.x * 0.11);
+    float trail = (1.0 - smoothstep(0.0, edge * 1.5 + 0.03, abs(d - lap2))) * smoothstep(0.35, 0.65, fine);
+    // Wave crests rolling in, in torn streaks rather than even rings
+    float crest = cos(d * 3.2 - uTime * 0.64 + 0.4 * sin(p.y * 0.15) + slow * 1.4);
+    float wave = smoothstep(0.6, 1.0, crest) * smoothstep(0.18, 0.5, d) * (1.0 - smoothstep(0.75, 2.2, d));
+    wave *= smoothstep(0.35, 0.75, slow * 0.6 + fine * 0.6);
+    // Open water: long glints of light, faded out with distance so they never shimmer
+    float glint = smoothstep(0.8, 0.9, valueNoise(vec2(p.x * 0.6, p.y * 2.2) + uTime * vec2(0.15, 0.35)));
+    glint *= smoothstep(1.5, 4.0, d) * (1.0 - smoothstep(0.15, 0.6, fwidth(p.y))) * 0.4;
+    color = mix(color, uFoam, clamp(foam * 0.85 + trail * 0.45 + wave * 0.3 + glint, 0.0, 1.0));
     gl_FragColor = vec4(color, 1.0);
     #include <colorspace_fragment>
     #include <fog_fragment>
@@ -485,6 +558,49 @@ function Rocks({ rocks }) {
   return <Instances geometry={geometry} color={PALETTE.rock} matrices={matrices} />
 }
 
+/** Little red and honey-coloured mushroom clusters tucked into the island's wooded meadows. */
+// A patch is 4–6 toadstools: a big one in the middle, others leaning out round it, a baby or two.
+// Everything is instanced, so all the meadow's mushrooms draw in a handful of calls.
+function Mushrooms({ patches }) {
+  // Each Instances disposes its own geometry, so the honey caps get a copy of their own
+  const geometry = useMemo(() => {
+    const shapes = mushroomShapes()
+    return { ...shapes, honeyCap: shapes.cap.clone() }
+  }, [])
+  const parts = useMemo(() => {
+    const parts = { stems: [], red: [], honey: [], spots: [] }
+    patches.forEach((patch, p) => {
+      const count = 4 + (p % 3)
+      for (let i = 0; i < count; i++) {
+        const lucky = (Math.abs(Math.sin((p + 1) * 91.7 + i * 12.3)) * 43758.5453) % 1
+        const angle = (i / count) * Math.PI * 2 + patch.turn + lucky
+        const distance = i === 0 ? 0 : 0.45 + lucky * 0.35
+        const size = i === 0 ? 1 : i > 3 ? 0.4 + lucky * 0.15 : 0.62 + lucky * 0.2
+        const x = patch.x + Math.cos(angle) * distance
+        const z = patch.z + Math.sin(angle) * distance
+        // Lean away from the middle of the cluster, round the axis UP × outward
+        const lean = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(Math.sin(angle), 0, -Math.cos(angle)), i === 0 ? 0 : 0.12 + lucky * 0.12)
+        const mushroom = new THREE.Matrix4().compose(new THREE.Vector3(x, heightAt(x, z) - 0.02, z), lean, new THREE.Vector3(size, size, size))
+        parts.stems.push(mushroom)
+        const red = i % 2 === 0
+        const width = red ? 0.36 : 0.4
+        const cap = mushroom.clone().multiply(new THREE.Matrix4().compose(new THREE.Vector3(0, 0.37, 0), new THREE.Quaternion(), new THREE.Vector3(width, width * (red ? 1 : 0.72), width)))
+        ;(red ? parts.red : parts.honey).push(cap)
+        if (red) for (let k = 0; k < 6; k++) parts.spots.push(cap.clone().multiply(mushroomSpot(k, lucky)))
+      }
+    })
+    return parts
+  }, [patches])
+  return (
+    <>
+      <Instances geometry={geometry.stem} color="#fff0cf" matrices={parts.stems} />
+      <Instances geometry={geometry.cap} color="#e0524a" matrices={parts.red} />
+      <Instances geometry={geometry.honeyCap} color="#e5a84f" matrices={parts.honey} />
+      <Instances geometry={geometry.spot} color="#fff4dc" matrices={parts.spots} cast={false} line={false} />
+    </>
+  )
+}
+
 /** Little coral starfish on the wet sand. */
 function Starfish({ spots }) {
   const geometry = useMemo(() => {
@@ -658,12 +774,6 @@ function SandWriting({ text = 'hup.social' }) {
 
 export default function Scenery() {
   const props = useMemo(() => islandProps(), [])
-  const climbingTree = useMemo(() => {
-    const distance = (tree) => Math.hypot(tree.x - SPAWN.x, tree.z - SPAWN.z)
-    return props.trees.reduce((nearest, tree) => (
-      !nearest || distance(tree) < distance(nearest) ? tree : nearest
-    ), null)
-  }, [props.trees])
   return (
     <>
       <Sky />
@@ -679,11 +789,10 @@ export default function Scenery() {
       <Trees trees={props.trees} />
       <BananaGrove />
       <BeachWalkers />
-      {climbingTree && (
-        <Gorilla tree={climbingTree} facing={Math.atan2(climbingTree.x - SPAWN.x, climbingTree.z - SPAWN.z)} />
-      )}
       {props.umbrellas.map((spot, i) => <Umbrella key={i} spot={spot} color={UMBRELLA_COLORS[i % UMBRELLA_COLORS.length]} />)}
       <Rocks rocks={props.rocks} />
+      <Mushrooms patches={props.mushrooms} />
+      {props.farm && <Farmstead farm={props.farm} />}
       <Starfish spots={props.starfish} />
       <Balls spots={props.balls} />
       {props.huts.map((hut, i) => <Hut key={i} hut={hut} />)}

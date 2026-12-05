@@ -7,7 +7,7 @@
  * editor pick an object up.
  */
 
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { findTreasure } from '@/config/islandDig'
@@ -33,7 +33,7 @@ const shape = () => {
     cone: new THREE.ConeGeometry(1, 1, 16),
     log: new THREE.CylinderGeometry(0.12, 0.12, 1, 8),
     flame: new THREE.ConeGeometry(0.3, 0.75, 10),
-    crystal: new THREE.ConeGeometry(1, 1, 6),
+    glint: new THREE.OctahedronGeometry(1, 0),
     board: (() => {
       const board = new THREE.SphereGeometry(1, 20, 10)
       board.scale(0.32, 0.06, 1.1)
@@ -74,6 +74,98 @@ for (let i = 0; i < contact.attributes.position.count; i++) fade[i * 4 + 3] = i 
 contact.setAttribute('color', new THREE.BufferAttribute(fade, 4))
 const shadow = new THREE.MeshBasicMaterial({ color: '#453735', vertexColors: true, transparent: true, depthWrite: false })
 const skipPicking = () => {}
+
+// --- Crystal cluster ---
+
+const crystalShapes = new Map()
+/**
+ * A six-sided crystal one unit tall standing on y = 0: a prism with a pointed cap, coloured deep
+ * at the foot and pale toward the tip so its facets read under the toon bands.
+ */
+function crystalShape(color) {
+  if (!crystalShapes.has(color)) {
+    const geometry = new THREE.LatheGeometry([new THREE.Vector2(0, 0), new THREE.Vector2(1, 0), new THREE.Vector2(1, 0.68), new THREE.Vector2(0, 1)], 6)
+    const foot = new THREE.Color(color).multiplyScalar(0.6)
+    const tip = new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.7)
+    const position = geometry.attributes.position
+    const colors = new Float32Array(position.count * 3)
+    const shade = new THREE.Color()
+    for (let i = 0; i < position.count; i++) shade.copy(foot).lerp(tip, position.getY(i)).toArray(colors, i * 3)
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+    crystalShapes.set(color, faceted(geometry))
+  }
+  return crystalShapes.get(color)
+}
+
+/**
+ * Toon materials can't flat-shade, so facets come from the geometry: `body` is split per face
+ * for hard edges, `hull` keeps the smooth original so the ink outline doesn't crack at them.
+ */
+function faceted(geometry) {
+  const body = geometry.toNonIndexed()
+  body.computeVertexNormals()
+  return { body, hull: geometry }
+}
+
+let boulder = null
+const glint = new THREE.MeshBasicMaterial({ color: '#ffffff' })
+
+// [x, y, z, tilt, radius, height, colour]: y is the crystal's foot, sunk into the rock
+const CRYSTALS = [
+  [0, 0.3, 0, 0, 0.2, 1.2, '#b98bff'],
+  [0.3, 0.27, 0.1, -0.38, 0.14, 0.8, '#62d2f2'],
+  [-0.3, 0.24, -0.05, 0.42, 0.15, 0.75, '#ff9cc2'],
+  [0.1, 0.27, 0.3, 0.32, 0.12, 0.6, '#b98bff'],
+  [-0.12, 0.24, -0.3, -0.32, 0.11, 0.55, '#62d2f2'],
+  [0.28, 0.2, -0.22, -0.5, 0.08, 0.38, '#ff9cc2'],
+  [-0.32, 0.2, 0.24, 0.55, 0.08, 0.34, '#62d2f2'],
+]
+
+/** Faceted crystals on a faceted rock, a glow that breathes, and glints winking at the tips. */
+function CrystalCluster() {
+  boulder ??= faceted(new THREE.IcosahedronGeometry(1, 1))
+  const light = useRef(null)
+  const glints = useRef(null)
+  const tips = useMemo(
+    () =>
+      CRYSTALS.slice(0, 3).map(([x, y, z, tilt, , h], i) =>
+        new THREE.Vector3(0, h, 0).applyEuler(new THREE.Euler(tilt * 0.6, i, tilt)).add(new THREE.Vector3(x, y, z)).toArray(),
+      ),
+    [],
+  )
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime
+    if (light.current) light.current.intensity = 1.7 + 0.5 * Math.sin(t * 1.6)
+    glints.current?.children.forEach((star, i) => {
+      star.scale.setScalar(0.001 + 0.075 * Math.max(0, Math.sin(t * 1.2 + i * 2.1)) ** 8)
+      star.rotation.y = t * 1.5
+    })
+  })
+  return (
+    <>
+      <group position={[0, 0.2, 0]} scale={[0.72, 0.32, 0.6]}>
+        <mesh geometry={boulder.body} material={toon('#9d91b0')} castShadow receiveShadow />
+        <mesh geometry={boulder.hull} material={outline('#9d91b0')} />
+      </group>
+      <group position={[0.42, 0.12, 0.3]} scale={[0.17, 0.12, 0.13]}>
+        <mesh geometry={boulder.body} material={toon('#b8adc8')} castShadow />
+        <mesh geometry={boulder.hull} material={outline('#b8adc8')} />
+      </group>
+      {CRYSTALS.map(([x, y, z, tilt, r, h, color], i) => (
+        <group key={i} position={[x, y, z]} rotation={[tilt * 0.6, i, tilt]} scale={[r, h, r]}>
+          <mesh geometry={crystalShape(color).body} material={toon('#ffffff', { vertexColors: true, emissive: `#${new THREE.Color(color).multiplyScalar(0.3).getHexString()}` })} castShadow={i < 3} />
+          <mesh geometry={crystalShape(color).hull} material={outline(color)} />
+        </group>
+      ))}
+      <group ref={glints}>
+        {tips.map((tip, i) => (
+          <mesh key={i} geometry={shape().glint} material={glint} position={tip} />
+        ))}
+      </group>
+      <pointLight ref={light} position={[0, 1.1, 0]} color="#c9a8ff" intensity={2} distance={5} />
+    </>
+  )
+}
 
 function DecorPalm({ golden }) {
   const s = shape()
@@ -280,16 +372,8 @@ function Starter({ id }) {
         </>
       )
     case 'crystal-cluster':
-      return (
-        <>
-          <Bit geometry={s.amber} color="#efe0ff" position={[0.34, 0.34, 0.32]} scale={[0.19, 0.16, 0.12]} />
-          <Bit geometry={s.rock} color="#b8adc8" position={[0, 0.2, 0]} scale={[0.75, 0.3, 0.6]} />
-          {[[0, 0.9, 0, 0, 0.22, 1.2, '#b98bff'], [0.32, 0.65, 0.1, -0.35, 0.15, 0.8, '#62d2f2'], [-0.3, 0.6, -0.05, 0.4, 0.16, 0.75, '#ff9cc2'], [0.1, 0.55, 0.32, 0.3, 0.13, 0.6, '#b98bff'], [-0.12, 0.5, -0.3, -0.3, 0.12, 0.55, '#62d2f2']].map(([x, y, z, tilt, r, h, color], i) => (
-            <Bit key={i} geometry={s.crystal} color={color} position={[x, y, z]} rotation={[tilt * 0.6, i, tilt]} scale={[r, h, r]} emissive={color} />
-          ))}
-          <pointLight position={[0, 1.1, 0]} color="#c9a8ff" intensity={2} distance={5} />
-        </>
-      )
+      return <CrystalCluster />
+
     default:
       return <Bit geometry={s.box} color="#c4b8cc" position={[0, 0.4, 0]} scale={0.8} />
   }
