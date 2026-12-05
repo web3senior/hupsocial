@@ -284,9 +284,9 @@ export const plotAt = (x, z) => PLOTS.find((plot) => Math.hypot(plot.x - x, plot
 const clearOfPlots = (x, z, margin) => PLOTS.every((plot) => Math.hypot(plot.x - x, plot.z - z) > PLOT_RADIUS + margin)
 
 /** Spots on the main island between `minInland` and `maxInland` from the shore, spaced apart. */
-function scatter(random, count, { minInland, maxInland, spacing, taken = [] }) {
+function scatter(random, count, { minInland, maxInland, spacing, taken = [], attempts = count * 60 }) {
   const spots = []
-  for (let tries = 0; spots.length < count && tries < count * 60; tries++) {
+  for (let tries = 0; spots.length < count && tries < attempts; tries++) {
     const angle = random() * Math.PI * 2
     const inland = minInland + random() * (maxInland - minInland)
     const r = MAIN_RADIUS(angle) - inland
@@ -344,11 +344,14 @@ export function islandProps() {
     spacing: 7,
     taken: [...trees, ...palms, ...huts],
   })
+  // The farmstead reaches about 6 m from its middle (barn one side, pen the other), so it needs
+  // that much clear meadow round it; the woods are dense, so it gets many tries to find a gap.
   const farm = scatter(seeded(20261207), 1, {
-    minInland: 15,
-    maxInland: 25,
-    spacing: 20,
+    minInland: 13,
+    maxInland: 30,
+    spacing: 7,
     taken: [...trees, ...palms, ...huts, ...umbrellas, ...rocks, ...mushrooms],
+    attempts: 4000,
   })[0]
   // Two or three palms on each mini island's sand rim, clear of its bridges: drawn only while the
   // island is for sale (components/island/Plots), so they never stand in an owner's way
