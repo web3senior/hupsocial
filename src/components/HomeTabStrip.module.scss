@@ -67,12 +67,10 @@
     white-space: nowrap;
     cursor: pointer;
 
-    // On a desktop the strip is the page's heading (no title bar above home), so it reads at the
-    // size and weight every other page's title uses (Header's .header__title in the title cell).
-    // The active feed is then told apart by ink rather than weight: a bold 22px label would read
-    // heavier than any page title.
+    // On a desktop the labels step up to body size, and the active feed is told apart by ink
+    // rather than weight, so the row stays a quiet switcher instead of a headline.
     @include resp.md-up {
-      font-size: 1.375rem;
+      font-size: 1rem;
       font-weight: 500;
       color: var(--text-muted);
       transition: color 0.15s ease;
