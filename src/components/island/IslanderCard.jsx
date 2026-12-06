@@ -1,0 +1,119 @@
+'use client'
+
+/**
+ * @file components/island/IslanderCard.jsx
+ * @description Who an islander is, opened by tapping them on the island: their profile with Follow
+ * and Message for someone walking under a wallet, and for anyone a wave back and Go to (stand right
+ * beside them). Mute hides a talker's speech bubbles, for you only, until you leave the page.
+ */
+
+import { useEffect, useRef } from 'react'
+import clsx from 'clsx'
+import { ChatCircleIcon, NavigationArrowIcon, SpeakerSimpleHighIcon, SpeakerSimpleSlashIcon, XIcon } from '@phosphor-icons/react'
+import { useFollowState } from '@/hooks/useFollowState'
+import { useChatDockStore } from '@/stores/useChatDockStore'
+import Profile from '@/components/Profile'
+import NativeDialog from '@/components/ui/NativeDialog'
+import styles from './IslanderCard.module.scss'
+
+/** Follow and Message, for an islander walking under a wallet. */
+function WalletActions({ wallet, onDone }) {
+  const { isSelf, isFollowing, isLoading, isBusy, toggle } = useFollowState(wallet)
+  const openDm = useChatDockStore((state) => state.openDm)
+  if (isSelf) return null
+  return (
+    <>
+      <button type="button" className={clsx(styles.card__btn, !isFollowing && styles['card__btn--primary'])} onClick={toggle} disabled={isBusy || isLoading}>
+        {isBusy ? 'Saving…' : isFollowing ? 'Unfollow' : 'Follow'}
+      </button>
+      <button
+        type="button"
+        className={styles.card__btn}
+        onClick={() => {
+          openDm(wallet.toLowerCase())
+          onDone()
+        }}
+      >
+        <ChatCircleIcon size={16} weight="bold" aria-hidden="true" />
+        Message
+      </button>
+    </>
+  )
+}
+
+/**
+ * @param {{ person: { id: string, wallet: string|null }|null, here: boolean, muted: boolean, onGo: (id: string) => void, onWave: () => void, onMute: (id: string) => void, onExited: () => void }} props
+ * `person` opens the card; the parent keeps it until `onExited`, so the card fades out whole.
+ * `here` is whether they're still on the island (Go to needs them).
+ */
+export default function IslanderCard({ person, here, muted, onGo, onWave, onMute, onExited }) {
+  const dialogRef = useRef(null)
+  const shown = person
+
+  useEffect(() => {
+    if (person) dialogRef.current?.open()
+  }, [person])
+
+  const close = () => dialogRef.current?.close()
+
+  return (
+    <NativeDialog
+      ref={dialogRef}
+      lightDismiss
+      className={styles.card}
+      aria-label="Islander"
+      onExited={onExited}
+    >
+      {shown && (
+        <>
+          <header className={styles.card__head}>
+            {shown.wallet ? (
+              <Profile creator={shown.wallet} variant="fullWithoutTime" size={44} hoverCard={false} fingerprint={false} />
+            ) : (
+              <div className={styles.card__guest}>
+                <strong>Islander</strong>
+                <span>Walking without a name</span>
+              </div>
+            )}
+            <button type="button" className={styles.card__close} onClick={close} aria-label="Close">
+              <XIcon size={16} weight="bold" />
+            </button>
+          </header>
+          {!here && <p className={styles.card__note}>They just left the island.</p>}
+          <div className={styles.card__actions}>
+            {shown.wallet && <WalletActions wallet={shown.wallet} onDone={close} />}
+            <button
+              type="button"
+              className={styles.card__btn}
+              onClick={() => {
+                onWave()
+                close()
+              }}
+            >
+              <span aria-hidden="true">👋</span>
+              Wave
+            </button>
+            <button
+              type="button"
+              className={styles.card__btn}
+              disabled={!here}
+              onClick={() => {
+                onGo(shown.id)
+                close()
+              }}
+            >
+              <NavigationArrowIcon size={16} weight="bold" aria-hidden="true" />
+              Go to
+            </button>
+            {shown.wallet && (
+              <button type="button" className={styles.card__btn} aria-pressed={muted} onClick={() => onMute(shown.id)} title={muted ? 'Show their speech bubbles again' : 'Hide their speech bubbles (only for you)'}>
+                {muted ? <SpeakerSimpleHighIcon size={16} weight="bold" aria-hidden="true" /> : <SpeakerSimpleSlashIcon size={16} weight="bold" aria-hidden="true" />}
+                {muted ? 'Unmute' : 'Mute'}
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </NativeDialog>
+  )
+}

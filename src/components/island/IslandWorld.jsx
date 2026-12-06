@@ -7,8 +7,9 @@
  * mode shows the whole island to orbit and zoom (double-click to walk somewhere). Everyone on the
  * island sees everyone else walking (useIslandPresence). Mini islands are bought offchain
  * (lib/islandClient.js); standing on one shows its panel, and an owner decorates theirs with the
- * free starter kit and an uploaded sound, saving with a signature. The page stops drawing while it's
- * hidden.
+ * free starter kit and an uploaded sound, saving with a signature. Islanders emote and talk in
+ * speech bubbles (IslandTalk), tap each other to see who they are (IslanderCard), and go stand
+ * beside anyone from that card or the list of who's here. The page stops drawing while it's hidden.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -38,6 +39,9 @@ import useIslandSound from './useIslandSound'
 import useIslandPresence from './useIslandPresence'
 import People from './People'
 import IslandRoster from './IslandRoster'
+import IslanderCard from './IslanderCard'
+import IslandTalk from './IslandTalk'
+import { footingAt } from './terrain'
 import useIslandDig from './useIslandDig'
 import DigSpots, { DigWatch } from './DigSpots'
 import DigHud from './DigHud'
@@ -292,6 +296,44 @@ export default function IslandWorld() {
     return TREASURE_KIT.filter((item) => found[item.id]).map((item) => ({ ...item, left: found[item.id] - (placed.get(item.id) || 0) }))
   }, [digging.me, world.plots, address, draft])
   const backToPier = () => setReset((current) => ({ n: current.n + 1, to: null }))
+  // Go to someone: stand a step in front of them, facing them (or the nearest spot around them you
+  // can stand or swim in)
+  const goTo = (id) => {
+    const target = presence.peopleRef.current.get(id)?.target
+    if (!target) return
+    let spot = null
+    for (let i = 0; i < 8 && !spot; i++) {
+      const angle = target.f + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 4)
+      const x = target.x + Math.sin(angle) * 1.6
+      const z = target.z + Math.cos(angle) * 1.6
+      if (footingAt(x, z)) spot = { x, z, facing: angle + Math.PI }
+    }
+    spot ??= { x: target.x, z: target.z, facing: target.f }
+    setDraft(null)
+    setMode('walk')
+    setReset((current) => ({ n: current.n + 1, to: spot }))
+  }
+  // Tapping another walker opens who they are; kept until the card has faded out
+  const [picked, setPicked] = useState(null)
+  const pickPerson = useCallback((id) => {
+    const person = presence.peopleRef.current.get(id)
+    if (person) setPicked({ id, wallet: person.wallet })
+  }, [presence.peopleRef])
+  // Talkers whose speech bubbles you hid, for you only, until you leave the page
+  const [muted, setMuted] = useState(() => new Set())
+  const toggleMute = (id) =>
+    setMuted((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  const myShow = presence.shows.get('me')
+  const talkNeeds = !address ? 'connect' : presence.me && !presence.me.wallet ? 'name' : null
+  const unlockTalk = () => {
+    if (talkNeeds === 'connect') openConnect()
+    else if (talkNeeds === 'name') presence.showName().catch((error) => !declined(error) && toast(islandError(error), 'error'))
+  }
   // My island: walk straight onto your own; with several, each tap goes on to the next
   const goHome = () => {
     const mine = inventory.plots.map((held) => held.id)
@@ -353,8 +395,8 @@ export default function IslandWorld() {
         {draft && editingPlot && <PlotEditor plot={editingPlot} draft={draft} onChange={setDraft} dragRef={dragRef} />}
         <PlotWatch onPlot={onPlot} />
         <SoundWatch sounds={sounds} onSound={setEarshot} />
-        <Walker mode={mode} reset={reset} inputRef={inputRef} active={visible && !draft} name={name} seed={presence.me?.wallet ?? presence.me?.id} crown={Boolean(champion) && sameAddress(champion, address)} onMove={presence.move} focus={editingPlot} dragRef={dragRef} start={startPlot} onTravel={walkHere} />
-        <People roster={presence.roster} peopleRef={presence.peopleRef} champion={champion} />
+        <Walker mode={mode} reset={reset} inputRef={inputRef} active={visible && !draft} name={name} seed={presence.me?.wallet ?? presence.me?.id} crown={Boolean(champion) && sameAddress(champion, address)} onMove={presence.move} focus={editingPlot} dragRef={dragRef} start={startPlot} onTravel={walkHere} emote={myShow?.emote ?? null} say={myShow?.say ?? null} />
+        <People roster={presence.roster} peopleRef={presence.peopleRef} champion={champion} shows={presence.shows} muted={muted} onPick={mode === 'walk' && !draft ? pickPerson : null} />
         <DigSpots spots={digging.spots} privateSpots={digging.me?.privateSpots} chest={digging.me?.chest} jackpot={digging.season?.chest} />
         <DigWatch spots={digging.spots} privateSpots={digging.me?.privateSpots} chest={digging.me?.chest} jackpot={digging.season?.chest} onNear={setDigNear} onTrader={setAtTrader} />
         <CompassWatch dialRef={compassRef} />
@@ -435,7 +477,7 @@ export default function IslandWorld() {
           <div className={styles.world__people} aria-label={`${presence.roster.length + 1} on the island`}>
             {/* The full line on wide screens; just the count on compact ones, beside the digs row.
                 A tap opens who is here */}
-            <IslandRoster roster={presence.roster} wallet={address} className={styles.world__count}>
+            <IslandRoster roster={presence.roster} wallet={address} onGo={goTo} className={styles.world__count}>
               <span className={styles['world__people-long']}>{presence.roster.length ? `${presence.roster.length + 1} on the island` : 'Just you here'}</span>
               <span className={styles['world__people-short']} aria-hidden="true">
                 👥 {presence.roster.length + 1}
@@ -477,7 +519,7 @@ export default function IslandWorld() {
 
       {mode === 'walk' && (
         <>
-          <p className={styles.world__help}>WASD or arrows to walk or swim · Shift to run · Space to jump · drag to look around</p>
+          <p className={clsx(styles.world__help, presence.online && !draft && styles['world__help--talk'])}>WASD or arrows to walk or swim · Shift to run · Space to jump · Enter to talk · drag to look around</p>
           <div className={styles.pad} role="group" aria-label="Movement">
             {PAD.map((key) => (
               <HoldKey key={key.code} code={key.code} label={key.label} inputRef={inputRef} className={clsx(styles.pad__key, styles[`pad__key--${key.area}`])}>
@@ -493,8 +535,19 @@ export default function IslandWorld() {
               <ArrowFatUpIcon size={20} weight="bold" aria-hidden="true" />
             </HoldKey>
           </div>
+          {presence.online && !draft && <IslandTalk canTalk={!talkNeeds && Boolean(presence.me?.wallet)} needs={talkNeeds} onEmote={presence.emote} onSay={presence.say} onUnlock={unlockTalk} />}
         </>
       )}
+
+      <IslanderCard
+        person={picked}
+        here={Boolean(picked && presence.roster.some((person) => person.id === picked.id))}
+        muted={Boolean(picked && muted.has(picked.id))}
+        onGo={goTo}
+        onWave={() => presence.emote('wave')}
+        onMute={toggleMute}
+        onExited={() => setPicked(null)}
+      />
     </div>
   )
 }

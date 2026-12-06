@@ -1,0 +1,101 @@
+// An islander, tapped on the island (NativeDialog places and animates it)
+.card {
+  width: min(340px, calc(100vw - 2rem));
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 1rem;
+  color: var(--text);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--global-border-radius);
+  box-shadow: var(--shadow-md);
+
+  &[open] {
+    display: flex;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-width: 0;
+
+    // The face and the name are enough here; the address is a tap away on the profile
+    code {
+      display: none;
+    }
+  }
+
+  &__guest {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    font-size: var(--font-size-14);
+
+    span {
+      color: var(--text-muted);
+      font-size: 0.8rem;
+    }
+  }
+
+  &__close {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    color: var(--text-muted);
+    background: none;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+
+    @media (hover: hover) {
+      &:hover {
+        color: var(--text);
+        background-color: var(--hover);
+      }
+    }
+  }
+
+  &__note {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.82rem;
+  }
+
+  &__actions {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.5rem;
+  }
+
+  &__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 2.4rem;
+    padding: 0.45rem 0.75rem;
+    color: var(--text);
+    background: var(--hover);
+    border: 0;
+    border-radius: 999px;
+    font: inherit;
+    font-size: 0.86rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+
+    &--primary {
+      color: #fff;
+      background: #d9487a;
+    }
+  }
+}

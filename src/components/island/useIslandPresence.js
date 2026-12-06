@@ -5,6 +5,8 @@
  * times a second; they go into a ref the 3D scene reads every frame, so React only re-renders when
  * someone arrives or leaves. A chat sign-in token, if you hold one, shows you under your wallet;
  * `showName()` signs one in for a visitor who wants their name over their head.
+ * `emote()` and `say()` play an emote or a speech bubble over your walker and send it to everyone;
+ * `shows` holds who is emoting or talking right now (`me` for you), each cleared once it's played.
  * Several tabs (or devices) of one person are one walker: the server keys it by wallet, or by this
  * browser's own id for a visitor without one, and each tab hides that walker as itself.
  *
@@ -13,7 +15,8 @@
  */
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { ensureChatSession, readChatToken, subscribeChatToken } from '@/lib/chatApi'
+import { clearChatToken, ensureChatSession, readChatToken, subscribeChatToken } from '@/lib/chatApi'
+import { SAY_MAX, emoteSeconds, findEmote, saySeconds } from './islandSocial'
 
 const HEARTBEAT_MS = 5000
 const SEND_MS = 100
@@ -41,7 +44,7 @@ const socketUrl = () => {
 
 /**
  * @param {string|undefined} address the connected wallet, if any
- * @returns {{ peopleRef: object, roster: Array<{ id: string, wallet: string|null }>, me: { id: string, wallet: string|null }|null, move: Function, showName: Function, online: boolean }}
+ * @returns {{ peopleRef: object, roster: Array<{ id: string, wallet: string|null }>, me: { id: string, wallet: string|null }|null, move: Function, showName: Function, emote: Function, say: Function, shows: Map<string, { emote?: { e: string, at: number }, say?: { text: string, at: number } }>, online: boolean }}
  */
 export default function useIslandPresence(address, signMessageAsync, chainId) {
   // Everyone else, by id: { wallet, target: {x,y,z,f,m}, seen } — read by the scene each frame
@@ -49,6 +52,36 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
   const [roster, setRoster] = useState([])
   const [me, setMe] = useState(null)
   const [online, setOnline] = useState(false)
+  // Who is emoting or talking: id (or 'me') → { emote?: { e, at }, say?: { text, at } }
+  const [shows, setShows] = useState(() => new Map())
+  const timers = useRef(new Set())
+
+  /** Puts an emote or a line over someone's head, and takes it down when it has played. */
+  const show = useCallback((id, kind, value, seconds) => {
+    const at = Date.now()
+    setShows((current) => new Map(current).set(id, { ...current.get(id), [kind]: { ...value, at } }))
+    const timer = window.setTimeout(() => {
+      timers.current.delete(timer)
+      setShows((current) => {
+        const entry = current.get(id)
+        if (entry?.[kind]?.at !== at) return current
+        const next = new Map(current)
+        const { [kind]: _done, ...rest } = entry
+        if (Object.keys(rest).length) next.set(id, rest)
+        else next.delete(id)
+        return next
+      })
+    }, seconds * 1000)
+    timers.current.add(timer)
+  }, [])
+
+  useEffect(() => {
+    const pending = timers.current
+    return () => {
+      for (const timer of pending) window.clearTimeout(timer)
+      pending.clear()
+    }
+  }, [])
   // The chat sign-in token, if this wallet holds one: one made here or in the Chat dock is picked up at once
   const token = useSyncExternalStore(
     subscribeChatToken,
@@ -112,6 +145,11 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
         } else if (message.t === 'gone') {
           people.delete(message.id)
           syncRoster()
+        } else if (message.t === 'emote') {
+          if (people.has(message.id) && findEmote(message.e)) show(message.id, 'emote', { e: message.e }, emoteSeconds(message.e))
+        } else if (message.t === 'say') {
+          const text = typeof message.text === 'string' ? message.text.slice(0, SAY_MAX) : ''
+          if (people.has(message.id) && text) show(message.id, 'say', { text }, saySeconds(text))
         }
       }
       ws.onclose = () => {
@@ -131,7 +169,7 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
       setRoster([])
       setMe(null)
     }
-  }, [token, syncRoster])
+  }, [token, syncRoster, show])
 
   // A heartbeat keeps you on the island while you stand still or look at the map. Only from a tab
   // you're looking at: a background tab mustn't pull your walker back to where it last stood there
@@ -157,10 +195,43 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
     ws.send(JSON.stringify({ t: 'move', ...pose }))
   }, [])
 
-  /** Sign in once (the chat sign-in) so others see your name instead of "Islander". */
+  /**
+   * Sign in once (the chat sign-in) so others see your name instead of "Islander". A token this
+   * browser already holds that left you nameless wasn't accepted (revoked, or from another server),
+   * so it's dropped and a fresh one signed; reusing it would change nothing.
+   */
   const showName = useCallback(async () => {
-    if (address) await ensureChatSession(address, signMessageAsync, chainId)
-  }, [address, signMessageAsync, chainId])
+    if (!address) return
+    if (token && me && !me.wallet) clearChatToken(address)
+    await ensureChatSession(address, signMessageAsync, chainId)
+  }, [address, signMessageAsync, chainId, token, me])
 
-  return { peopleRef, roster, me, move, showName, online }
+  /** Plays an emote over your walker, and over it for everyone else. */
+  const emote = useCallback(
+    (id) => {
+      if (!findEmote(id)) return
+      show('me', 'emote', { e: id }, emoteSeconds(id))
+      const ws = socket.current
+      if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'emote', e: id }))
+    },
+    [show],
+  )
+
+  /**
+   * Says a line over your walker. Only a walker shown under a wallet can talk (the server drops
+   * anyone else's line), so it returns false, saying nothing, until then.
+   */
+  const say = useCallback(
+    (raw) => {
+      const text = String(raw).replace(/\s+/g, ' ').trim().slice(0, SAY_MAX)
+      const ws = socket.current
+      if (!text || !me?.wallet || ws?.readyState !== 1) return false
+      show('me', 'say', { text }, saySeconds(text))
+      ws.send(JSON.stringify({ t: 'say', text }))
+      return true
+    },
+    [show, me],
+  )
+
+  return { peopleRef, roster, me, move, showName, emote, say, shows, online }
 }

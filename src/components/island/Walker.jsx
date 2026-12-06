@@ -17,6 +17,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { SPAWN, deckAt, footingAt, groundAt, heightAt } from './terrain'
 import { outline, toon } from './toon'
+import { emoteSeconds, findEmote } from './islandSocial'
 
 const MOVEMENT = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space'])
 const WALK_SPEED = 4.2
@@ -48,8 +49,26 @@ const SWIM_TILT = 1.25
 /** The shortest turn from angle a to angle b. */
 const turnBetween = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
 
-/** A name tag drawn once to a canvas, as a sprite that always faces the camera. */
+// Name tags: small, just over the head, fading out between these distances from the camera
+const TAG_HEIGHT = 0.17
+const TAG_FADE = [18, 28]
+
+/**
+ * A small name tag drawn once to a canvas, as a sprite that always faces the camera. It fades out
+ * with distance, so a crowd far off isn't a wall of names.
+ */
 function NameTag({ name }) {
+  const sprite = useRef(null)
+  const here = useMemo(() => new THREE.Vector3(), [])
+  useFrame(({ camera }) => {
+    if (!sprite.current) return
+    sprite.current.getWorldPosition(here)
+    const distance = camera.position.distanceTo(here)
+    const [near, far] = TAG_FADE
+    const opacity = Math.max(0, Math.min(1, (far - distance) / (far - near)))
+    sprite.current.material.opacity = opacity
+    sprite.current.visible = opacity > 0.01
+  })
   const texture = useMemo(() => {
     const canvas = document.createElement('canvas')
     const scale = 2
@@ -60,7 +79,7 @@ function NameTag({ name }) {
     canvas.width = width
     canvas.height = 40 * scale
     context.font = font
-    context.fillStyle = 'rgba(20, 24, 32, 0.62)'
+    context.fillStyle = 'rgba(20, 24, 32, 0.45)'
     context.beginPath()
     context.roundRect(0, 0, width, canvas.height, 20 * scale)
     context.fill()
@@ -74,8 +93,112 @@ function NameTag({ name }) {
   }, [name])
   useEffect(() => () => texture.map.dispose(), [texture])
   return (
-    <sprite position-y={2.35} scale={[0.36 * texture.aspect, 0.36, 1]} renderOrder={10}>
+    <sprite ref={sprite} position-y={2.2} scale={[TAG_HEIGHT * texture.aspect, TAG_HEIGHT, 1]} renderOrder={10}>
       <spriteMaterial map={texture.map} depthTest={false} transparent />
+    </sprite>
+  )
+}
+
+// Canvas pixels to metres for a speech bubble: big enough to read from the follow camera
+const PX = 0.36 / 80
+
+/** Breaks a line into rows that fit `width` on `context`, at most `rows` of them (the last one cut with …). */
+function wrapLine(context, text, width, rows) {
+  const lines = []
+  let line = ''
+  for (const word of text.split(' ')) {
+    const next = line ? `${line} ${word}` : word
+    if (context.measureText(next).width <= width) {
+      line = next
+      continue
+    }
+    if (line) lines.push(line)
+    line = word
+    // A single word wider than the bubble is cut where it runs out
+    while (context.measureText(line).width > width) {
+      let cut = line.length - 1
+      while (cut > 1 && context.measureText(line.slice(0, cut)).width > width) cut--
+      lines.push(line.slice(0, cut))
+      line = line.slice(cut)
+    }
+  }
+  if (line) lines.push(line)
+  if (lines.length <= rows) return lines
+  const kept = lines.slice(0, rows)
+  let last = kept[rows - 1]
+  while (last && context.measureText(`${last}…`).width > width) last = last.slice(0, -1)
+  kept[rows - 1] = `${last}…`
+  return kept
+}
+
+/** A speech bubble over the head: white, with a tail pointing down at the name tag. */
+function SpeechBubble({ text }) {
+  const texture = useMemo(() => {
+    const canvas = document.createElement('canvas')
+    const scale = 2
+    const font = `500 ${20 * scale}px system-ui, sans-serif`
+    const context = canvas.getContext('2d')
+    context.font = font
+    const pad = 16 * scale
+    const lineHeight = 26 * scale
+    const tail = 10 * scale
+    const lines = wrapLine(context, text, 240 * scale, 4)
+    const width = Math.ceil(Math.max(...lines.map((line) => context.measureText(line).width))) + pad * 2
+    const boxHeight = lines.length * lineHeight + pad * 1.3
+    canvas.width = width
+    canvas.height = boxHeight + tail
+    context.font = font
+    context.fillStyle = 'rgba(255, 255, 255, 0.96)'
+    context.beginPath()
+    context.roundRect(0, 0, width, boxHeight, 18 * scale)
+    context.moveTo(width / 2 - tail, boxHeight - 1)
+    context.lineTo(width / 2, boxHeight + tail)
+    context.lineTo(width / 2 + tail, boxHeight - 1)
+    context.fill()
+    context.fillStyle = '#1b1b24'
+    context.textBaseline = 'middle'
+    context.textAlign = 'center'
+    lines.forEach((line, i) => context.fillText(line, width / 2, pad * 0.65 + lineHeight * (i + 0.5) + scale))
+    const map = new THREE.CanvasTexture(canvas)
+    map.colorSpace = THREE.SRGBColorSpace
+    return { map, width: canvas.width / scale, height: canvas.height / scale }
+  }, [text])
+  useEffect(() => () => texture.map.dispose(), [texture])
+  // Anchored by its bottom (the tail's tip), just above the name tag
+  return (
+    <sprite position-y={2.33} center={[0.5, 0]} scale={[texture.width * PX * 2, texture.height * PX * 2, 1]} renderOrder={11}>
+      <spriteMaterial map={texture.map} depthTest={false} transparent />
+    </sprite>
+  )
+}
+
+/** An emote's emoji, floating up beside the head and fading as the emote ends. */
+function EmoteBadge({ emoji, at, seconds }) {
+  const sprite = useRef(null)
+  const texture = useMemo(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 128
+    canvas.height = 128
+    const context = canvas.getContext('2d')
+    context.font = '96px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif'
+    context.textAlign = 'center'
+    context.textBaseline = 'middle'
+    context.fillText(emoji, 64, 72)
+    const map = new THREE.CanvasTexture(canvas)
+    map.colorSpace = THREE.SRGBColorSpace
+    return map
+  }, [emoji])
+  useEffect(() => () => texture.dispose(), [texture])
+  useFrame(() => {
+    if (!sprite.current) return
+    const t = Math.max(0, (Date.now() - at) / 1000)
+    const k = Math.min(1, t / seconds)
+    sprite.current.position.y = 2.0 + k * 0.5
+    sprite.current.material.opacity = Math.min(1, t * 6, (seconds - t) * 3)
+  })
+  return (
+    <sprite ref={sprite} position={[0.5, 2.0, 0]} scale={[0.5, 0.5, 1]} renderOrder={12}>
+      <spriteMaterial map={texture} depthTest={false} transparent />
     </sprite>
   )
 }
@@ -116,8 +239,11 @@ const personShapes = () => {
  * presence id, so everyone sees the same look; their name if there's none), shorts, sunglasses, rosy cheeks and a straw sun hat, limbs swinging with
  * `stride.current.amount` (0 standing, 1 walking). `stride.current.swim` (0 to 1) tips them flat in
  * the water: a front crawl while they move, sculling and bobbing while they tread water.
+ * `emote` ({ e, at }) plays a wave, a dance, a cheer or a hop with its emoji beside the head;
+ * `say` ({ text }) shows a speech bubble. `onPick` makes them tappable (others, not yourself).
+ * `showName` puts a small name tag over them (others; you know who you are).
  */
-export function Person({ name, seed = name, body, stride, objectName = 'visitor', crown = false }) {
+export function Person({ name, seed = name, body, stride, objectName = 'visitor', crown = false, emote = null, say = null, onPick = null, showName = true }) {
   const legs = useRef([])
   const arms = useRef([])
   const tilt = useRef(null)
@@ -126,13 +252,22 @@ export function Person({ name, seed = name, body, stride, objectName = 'visitor'
     const h = hash(seed)
     return { skin: SKIN[h % SKIN.length], shirt: SHIRTS[(h >>> 3) % SHIRTS.length], shorts: ['#5f7fd9', '#4fb3a3', '#ff9c6b', '#b07fd9'][(h >>> 6) % 4], band: SHIRTS[(h >>> 9) % SHIRTS.length], bob: (h % 628) / 100 }
   }, [seed])
-  useFrame(({ clock }) => {
+  const emoteInfo = emote ? findEmote(emote.e) : null
+  useFrame(({ clock }, delta) => {
     const { phase, amount, swim = 0 } = stride.current
     const time = clock.elapsedTime + look.bob
     const swing = Math.sin(phase) * 0.7 * amount
+    // The emote playing, eased in and out, and only on dry land
+    const seconds = emoteInfo ? emoteSeconds(emoteInfo.id) : 0
+    const t = emoteInfo ? (Date.now() - emote.at) / 1000 : Infinity
+    const act = t < seconds ? emoteInfo.move : null
+    const w = act ? Math.max(0, Math.min(1, t * 5, (seconds - t) * 5)) * (1 - swim) : 0
+    const hop = act === 'cheer' ? Math.abs(Math.sin(t * 6)) * 0.22 : act === 'dance' ? Math.abs(Math.sin(t * 8)) * 0.1 : act === 'hop' && t < 1.2 ? Math.abs(Math.sin(t * 7.5)) * 0.14 : 0
     if (tilt.current) {
       tilt.current.rotation.x = swim * SWIM_TILT
-      tilt.current.position.y = HIP + Math.sin(time * 2.4) * 0.05 * swim
+      tilt.current.position.y = HIP + Math.sin(time * 2.4) * 0.05 * swim + hop * w
+      tilt.current.rotation.z = act === 'dance' ? Math.sin(t * 8) * 0.18 * w : 0
+      tilt.current.rotation.y = act === 'dance' ? Math.sin(t * 3) * 0.7 * w : 0
     }
     legs.current.forEach((leg, i) => {
       if (!leg) return
@@ -149,11 +284,43 @@ export function Person({ name, seed = name, body, stride, objectName = 'visitor'
         // they paddle under the chest
         aim = amount > 0.05 ? phase + i * Math.PI : -Math.PI * 0.55 + Math.sin(time * 3 + i * Math.PI) * 0.35
       }
+      // An emote lifts the arms out to the side (i 0 is the left arm, 1 the right)
+      const side = i ? 1 : -1
+      let raise = 0
+      if (act === 'wave' && i === 1) raise = 2.7 + Math.sin(t * 12) * 0.35
+      else if (act === 'cheer') raise = 2.6 + Math.sin(t * 10 + i) * 0.15
+      else if (act === 'dance') raise = 1.3 + Math.sin(t * 8 + i * Math.PI) * 0.9
+      aim *= 1 - (raise ? w : 0)
       arm.rotation.x += turnBetween(arm.rotation.x, aim) * 0.35
+      arm.rotation.z = THREE.MathUtils.damp(arm.rotation.z, side * raise * w, 14, delta)
     })
   })
+  // Leaving while hovered mustn't leave the page with a pointer cursor
+  useEffect(() => {
+    if (!onPick) return
+    return () => {
+      document.body.style.cursor = ''
+    }
+  }, [onPick])
+  const handlers = onPick
+    ? {
+        // A drag to look around ends in a click too: only a tap that stayed put picks
+        onClick: (event) => {
+          if (event.delta > 8) return
+          event.stopPropagation()
+          onPick()
+        },
+        onPointerOver: (event) => {
+          event.stopPropagation()
+          document.body.style.cursor = 'pointer'
+        },
+        onPointerOut: () => {
+          document.body.style.cursor = ''
+        },
+      }
+    : {}
   return (
-    <group ref={body} name={objectName}>
+    <group ref={body} name={objectName} {...handlers}>
       <group ref={tilt} position-y={HIP}>
         <group position-y={-HIP}>
           {[-1, 1].map((side, i) => (
@@ -200,7 +367,9 @@ export function Person({ name, seed = name, body, stride, objectName = 'visitor'
           )}
         </group>
       </group>
-      <NameTag name={name} />
+      {showName && <NameTag name={name} />}
+      {say && <SpeechBubble key={say.at} text={say.text} />}
+      {emoteInfo && <EmoteBadge key={emote.at} emoji={emoteInfo.emoji} at={emote.at} seconds={emoteSeconds(emoteInfo.id)} />}
     </group>
   )
 }
@@ -212,7 +381,7 @@ export function Person({ name, seed = name, body, stride, objectName = 'visitor'
  * @param {{ x: number, y: number, z: number } | null} [props.focus] the plot in edit mode
  * @param {{ current: { dragging: boolean } }} [props.dragRef] the editor holds the orbit still while dragging
  * @param {{ x: number, z: number } | null} [props.start] a mini island to arrive on (a shared /islands?island= link)
- * @param {{ n: number, to: { x: number, z: number } | null }} props.reset a new value moves the visitor: to a mini island, or back to the pier when `to` is null
+ * @param {{ n: number, to: { x: number, z: number, facing?: number } | null }} props.reset a new value moves the visitor: to a mini island, to an exact spot when `to` has a `facing` (beside another walker), or back to the pier when `to` is null
  * @param {{ current: { keys: Set<string>, jump: boolean } }} props.inputRef keys held, shared with the touch pad
  * @param {boolean} props.active false while a panel takes the keyboard
  * @param {string} props.name the visitor's name tag
@@ -221,13 +390,14 @@ export function Person({ name, seed = name, body, stride, objectName = 'visitor'
 /** Where a walk starts: the arrival beach, or just inside a plot's ring looking across it. */
 const startPose = (plot) => {
   if (!plot) return { x: SPAWN.x, z: SPAWN.z, facing: SPAWN.facing }
+  if (typeof plot.facing === 'number') return { x: plot.x, z: plot.z, facing: plot.facing }
   const out = Math.atan2(plot.x, plot.z)
   const x = plot.x + Math.sin(out) * 2.5
   const z = plot.z + Math.cos(out) * 2.5
   return { x, z, facing: out + Math.PI }
 }
 
-export function Walker({ mode, reset, inputRef, active, name, seed, crown = false, onMove, focus = null, dragRef = null, start = null, onTravel = null }) {
+export function Walker({ mode, reset, inputRef, active, name, seed, crown = false, onMove, focus = null, dragRef = null, start = null, onTravel = null, emote = null, say = null }) {
   const { get, size } = useThree()
   const pose = useRef(null)
   if (pose.current == null) {
@@ -386,7 +556,9 @@ export function Walker({ mode, reset, inputRef, active, name, seed, crown = fals
   useEffect(() => {
     if (!reset.n) return
     const begin = startPose(reset.to)
-    Object.assign(pose.current, { x: begin.x, z: begin.z, y: groundAt(begin.x, begin.z) ?? 0, swim: false, facing: begin.facing, yaw: begin.facing + Math.PI, pitch: 0.32, air: 0, rise: 0 })
+    // An exact spot may be in the water (beside a swimmer): stand, or swim, as the footing there says
+    const footing = typeof reset.to?.facing === 'number' ? footingAt(begin.x, begin.z) : null
+    Object.assign(pose.current, { x: begin.x, z: begin.z, y: footing?.y ?? groundAt(begin.x, begin.z) ?? 0, swim: footing?.swim ?? false, facing: begin.facing, yaw: begin.facing + Math.PI, pitch: 0.32, air: 0, rise: 0 })
     placeBody()
   }, [reset, placeBody])
 
@@ -464,5 +636,5 @@ export function Walker({ mode, reset, inputRef, active, name, seed, crown = fals
     }
   })
 
-  return <Person name={name} seed={seed} body={body} stride={stride} crown={crown} />
+  return <Person name={name} seed={seed} body={body} stride={stride} crown={crown} emote={emote} say={say} showName={false} />
 }

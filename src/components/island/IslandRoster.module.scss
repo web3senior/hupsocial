@@ -93,6 +93,28 @@
     font-weight: 600;
   }
 
+  &__go {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.3rem 0.7rem;
+    border: 0;
+    border-radius: 999px;
+    background-color: var(--hover);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    @media (hover: hover) {
+      &:hover {
+        background-color: color-mix(in srgb, var(--hover) 70%, var(--text) 8%);
+      }
+    }
+  }
+
   &__more {
     color: var(--text-muted);
   }
