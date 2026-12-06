@@ -2,7 +2,7 @@
 'use client'
 
 import { useState } from 'react'
-import useSWR from 'swr'
+import useSWR, { mutate as globalMutate } from 'swr'
 import clsx from 'clsx'
 import { parseEther } from 'viem'
 import { lukso } from 'wagmi/chains'
@@ -12,6 +12,8 @@ import PageTitle from '@/components/PageTitle'
 import Profile from '@/components/Profile'
 import { ContentSpinner, Spinner } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
+import { digHaul, digPaid, digPlace, digShovel } from '@/components/island/digLog'
+import { SHOVELS } from '@/config/islandDig'
 import { ADMIN_PASS_HEADER, encodeAdminPass } from '@/lib/adminPass'
 import useAdminPass from '../_components/useAdminPass'
 import styles from './page.module.scss'
@@ -315,12 +317,12 @@ export default function IslandSeasonsAdminPage() {
   )
 }
 
-/** Saves a season's proof as a CSV: one row per golden piece found, with UTC times. */
 /**
  * Digging: this 12-hour round's spots and one player's digs. "Reset spots" brings back every spot dug
- * this round in the same places (asking a second click first); "Refill" gives one wallet its free
- * digs for the round back and clears its count toward today's cap. Neither touches finds, coins or
- * points, and the cap keeps its own count, so a round reset hands no one extra digs.
+ * this round in the same places (asking a second click first); "Show digs" opens a wallet's counts and
+ * dig log below; "Refill" gives one wallet its free digs for the round back and clears its count
+ * toward today's cap. Neither touches finds, coins or points, and the cap keeps its own count, so a
+ * round reset hands no one extra digs.
  */
 function DiggingCard({ adminPass }) {
   const roundKey = `${ADMIN_KEY}?round=1`
@@ -328,6 +330,11 @@ function DiggingCard({ adminPass }) {
   const [busy, setBusy] = useState(null)
   const [confirming, setConfirming] = useState(false)
   const [wallet, setWallet] = useState('')
+  // The wallet whose digs the log shows, or null for everyone's latest
+  const [lookup, setLookup] = useState(null)
+  const logKey = lookup ? `${ADMIN_KEY}?digs=1&wallet=${encodeURIComponent(lookup)}` : `${ADMIN_KEY}?digs=1`
+  const typed = wallet.trim().toLowerCase()
+  const validWallet = /^0x[0-9a-f]{40}$/.test(typed)
 
   const send = async (body, done) => {
     setBusy(body.action)
@@ -340,7 +347,7 @@ function DiggingCard({ adminPass }) {
       const result = await response.json()
       if (!result.success) throw new Error(result.error || 'Could not do that')
       toast(done(result.data), 'success')
-      await mutate()
+      await Promise.all([mutate(), globalMutate(logKey)])
       return true
     } catch (error) {
       toast(error.message, 'error')
@@ -352,45 +359,184 @@ function DiggingCard({ adminPass }) {
   }
 
   return (
-    <section className={styles.admin__card}>
-      <h2 className={styles.admin__heading}>Digging</h2>
-      <p className={styles.admin__lead}>
-        {round
-          ? `This round (${round.period}) ends ${dateTime.format(round.endsAt)}. ${round.dug} spots dug so far, of ${round.spots} public spots plus owners' private ones.`
-          : 'Loading this round…'}
-      </p>
-      <div className={styles.admin__actions} style={{ justifyContent: 'flex-start' }}>
-        {confirming ? (
-          <>
-            <button type="button" className={styles.admin__primary} disabled={Boolean(busy)} onClick={() => send({ action: 'reset-round' }, (data) => `${data.restored} spots are back`)}>
-              {busy === 'reset-round' ? <><Spinner size={14} label="Resetting" /> Resetting…</> : 'Yes, bring every spot back'}
+    <>
+      <section className={styles.admin__card}>
+        <h2 className={styles.admin__heading}>Digging</h2>
+        <p className={styles.admin__lead}>
+          {round
+            ? `This round (${round.period}) ends ${dateTime.format(round.endsAt)}. ${round.dug} spots dug so far, of ${round.spots} public spots plus owners' private ones.`
+            : 'Loading this round…'}
+        </p>
+        <div className={styles.admin__actions} style={{ justifyContent: 'flex-start' }}>
+          {confirming ? (
+            <>
+              <button type="button" className={styles.admin__primary} disabled={Boolean(busy)} onClick={() => send({ action: 'reset-round' }, (data) => `${data.restored} spots are back`)}>
+                {busy === 'reset-round' ? <><Spinner size={14} label="Resetting" /> Resetting…</> : 'Yes, bring every spot back'}
+              </button>
+              <button type="button" className={styles.admin__secondary} onClick={() => setConfirming(false)} disabled={Boolean(busy)}>
+                Cancel
+              </button>
+            </>
+          ) : (
+            <button type="button" className={styles.admin__secondary} onClick={() => setConfirming(true)} disabled={Boolean(busy) || !round?.dug}>
+              Reset this round&apos;s spots
             </button>
-            <button type="button" className={styles.admin__secondary} onClick={() => setConfirming(false)} disabled={Boolean(busy)}>
-              Cancel
+          )}
+        </div>
+        {/* Enter shows the wallet's digs (it only reads); refilling takes its own click */}
+        <form
+          className={styles.admin__actions}
+          style={{ justifyContent: 'flex-start' }}
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (validWallet) setLookup(typed)
+            else toast('Enter a wallet address (0x…)', 'error')
+          }}
+        >
+          <input className={clsx(styles.admin__input, styles['admin__input--wallet'])} value={wallet} onChange={(event) => setWallet(event.target.value)} placeholder="Wallet address (0x…)" aria-label="Wallet" spellCheck={false} />
+          <button type="submit" className={styles.admin__primary} disabled={!validWallet}>
+            Show digs
+          </button>
+          <button
+            type="button"
+            className={styles.admin__secondary}
+            disabled={Boolean(busy) || !validWallet}
+            onClick={() => send({ action: 'reset-digger', wallet: typed }, (data) => `Refilled ${data.wallet.slice(0, 6)}…${data.wallet.slice(-4)}`)}
+          >
+            {busy === 'reset-digger' ? <><Spinner size={14} label="Refilling" /> Refilling…</> : 'Refill free digs and cap'}
+          </button>
+        </form>
+      </section>
+      <DigLog adminPass={adminPass} logKey={logKey} wallet={lookup} onEveryone={() => setLookup(null)} />
+    </>
+  )
+}
+
+const utcDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+
+/** 'YYYYMMDD' (a UTC day) as "Dec 6". */
+const dayLabel = (date) => utcDay.format(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(4, 6)) - 1, Number(date.slice(6, 8))))
+
+/**
+ * The dig log: everyone's latest 100 digs, or one wallet's counts (what the island shows them now,
+ * when their free digs were last spent, two weeks of daily totals) and their last 200 digs. Times
+ * are local, with UTC on hover; rounds are the 12-hour periods ('YYYYMMDD-0' from 00:00 UTC, '-1'
+ * from 12:00). Digs from before the log was kept show no free or bought, shovel or coin amount.
+ */
+function DigLog({ adminPass, logKey, wallet, onEveryone }) {
+  const { data, error } = useSWR(logKey, adminPass.adminFetch, { refreshInterval: 15_000 })
+  const me = data?.me
+  const shovel = me ? SHOVELS[me.level] : null
+
+  return (
+    <section className={styles.admin__card}>
+      <div className={styles.admin__actions} style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+        <h2 className={styles.admin__heading}>{wallet ? 'Digs for' : 'Latest digs'}</h2>
+        {wallet && (
+          <>
+            <span className={styles['admin__log-wallet']}>
+              <Profile creator={wallet} variant="compact" size={18} fingerprint={false} minimal badgeSize="xs" />
+              <code className={styles.admin__muted}>{wallet}</code>
+            </span>
+            <button type="button" className={styles.admin__secondary} onClick={onEveryone}>
+              Show everyone
             </button>
           </>
-        ) : (
-          <button type="button" className={styles.admin__secondary} onClick={() => setConfirming(true)} disabled={Boolean(busy) || !round?.dug}>
-            Reset this round&apos;s spots
-          </button>
         )}
       </div>
-      <form
-        className={styles.admin__actions}
-        style={{ justifyContent: 'flex-start' }}
-        onSubmit={async (event) => {
-          event.preventDefault()
-          if (await send({ action: 'reset-digger', wallet }, (data) => `Refilled ${data.wallet.slice(0, 6)}…${data.wallet.slice(-4)}`)) setWallet('')
-        }}
-      >
-        <input className={styles.admin__input} value={wallet} onChange={(event) => setWallet(event.target.value)} placeholder="Wallet address (0x…)" aria-label="Wallet to refill" spellCheck={false} />
-        <button type="submit" className={styles.admin__secondary} disabled={Boolean(busy) || !wallet.trim()}>
-          {busy === 'reset-digger' ? <><Spinner size={14} label="Refilling" /> Refilling…</> : 'Refill free digs and cap'}
-        </button>
-      </form>
+      {error ? (
+        <p className={styles.admin__error}>{error.message}</p>
+      ) : !data ? (
+        <ContentSpinner />
+      ) : (
+        <>
+          {wallet && me && (
+            <>
+              {!data.known && <p className={styles.admin__lead}>This wallet has never started a dig.</p>}
+              <div className={styles.admin__stats}>
+                <div className={styles.admin__stat}>
+                  <strong>
+                    {me.free} of {me.daily}
+                  </strong>
+                  <span>free digs left this round ({data.period})</span>
+                  <small>{data.freeDay ? `last spent in ${data.freeDay}, ${data.freeUsed} used there` : 'never spent'}</small>
+                </div>
+                <div className={styles.admin__stat}>
+                  <strong>{me.shovels}</strong>
+                  <span>bought digs</span>
+                </div>
+                <div className={styles.admin__stat}>
+                  <strong>
+                    {me.dugToday} of {me.cap}
+                  </strong>
+                  <span>dug today (UTC)</span>
+                  <small>{me.dugToday >= me.cap ? 'at the daily limit until midnight UTC' : `${me.cap - me.dugToday} more allowed today`}</small>
+                </div>
+                <div className={styles.admin__stat}>
+                  <strong>{shovel ? `${shovel.emoji} ${shovel.name}` : '–'}</strong>
+                  <span>shovel</span>
+                  <small>{me.privateSpots.length ? `owns an island: ${me.privateSpots.length} private spots this round` : 'owns no island'}</small>
+                </div>
+                <div className={styles.admin__stat}>
+                  <strong>{dateTime.format(data.nextFreeAt)}</strong>
+                  <span>next free digs</span>
+                </div>
+              </div>
+              {data.days.length > 0 && (
+                <p className={styles.admin__lead}>
+                  Digs per UTC day: {data.days.map((day) => `${dayLabel(day.date)} ${day.digs}`).join(' · ')}
+                </p>
+              )}
+            </>
+          )}
+          {!data.entries.length ? (
+            <p className={styles.admin__lead}>No digs yet.</p>
+          ) : (
+            <div className={styles['admin__table-wrap']}>
+              <table className={styles.admin__table}>
+                <thead>
+                  <tr>
+                    <th>When</th>
+                    {!wallet && <th>Wallet</th>}
+                    <th>Round</th>
+                    <th>Where</th>
+                    <th>Dig</th>
+                    <th>Shovel</th>
+                    <th>Found</th>
+                    <th>Points</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.entries.map((entry) => {
+                    const used = digShovel(entry)
+                    return (
+                      <tr key={entry.id}>
+                        <td title={new Date(entry.at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'}>{dateTime.format(entry.at)}</td>
+                        {!wallet && (
+                          <td>
+                            <Profile creator={entry.wallet} variant="compact" size={18} fingerprint={false} minimal badgeSize="xs" />
+                          </td>
+                        )}
+                        <td className={styles.admin__muted}>{entry.day}</td>
+                        <td>{digPlace(entry)}</td>
+                        <td className={styles.admin__muted}>{digPaid(entry) ?? '–'}</td>
+                        <td className={styles.admin__muted}>{used ? `${used.emoji} ${used.name}` : '–'}</td>
+                        <td>{digHaul(entry).map((part) => `${part.emoji} ${part.text}`).join(', ') || '–'}</td>
+                        <td className={styles.admin__muted}>{entry.points ?? '–'}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
     </section>
   )
 }
+
+/** Saves a season's proof as a CSV: one row per golden piece found, with UTC times. */
 
 function downloadProof(proof) {
   const iso = (ms) => (ms ? new Date(ms).toISOString() : '')

@@ -9,6 +9,8 @@
  * bought one, rolls what's found with a cryptographic random number (luckier with better shovels,
  * and on an owner's private spots) and adds the treasure points. Spots are today's public ones
  * (config/islandDig), an island owner's private ones, or the hidden chest a treasure map led to.
+ * Every finished dig is also written to the dig log (island_dig_log): when, where, what it cost and
+ * what it found, kept for good for the admin and each player's History tab.
  *
  * Also here: the trading post's trades, credit for paid dig packs and shovel upgrades (from
  * lib/islandShop's order confirmations), the weekly leaderboard, whose top ten are paid once when the
@@ -286,6 +288,8 @@ export async function finishDig(db, wallet, spot) {
   const { kind, season: jackpotSeason } = await checkSpot(db, wallet, spot, day)
   const plots = await ownedPlots(db, wallet)
   const loot = { coins: 0, finds: [], chest: kind === 'chest', points: 0, goldenPiece: null, jackpot: null }
+  // What the dig cost, for the log: a free dig, a bought one, or nothing (chests and the jackpot)
+  let paidWith = null
   // Golden jackpot pieces can turn up in any dig (not a chest), while a season runs
   const season = kind === 'public' || kind === 'private' ? await currentSeason(db) : null
 
@@ -316,6 +320,7 @@ export async function finishDig(db, wallet, spot) {
     } else {
       const useFree = counts.free > 0
       if (!useFree && counts.shovels < 1) throw new LayoutError('You are out of digs for today. Get more to keep digging.', 402)
+      paidWith = useFree ? 'free' : 'bought'
       // Checked again inside the transaction, so digs racing from two tabs can't pass the cap
       if ((await dugToday(connection, wallet, day)) >= DAILY_DIG_CAP) throw new LayoutError(CAP_MESSAGE, 429)
       // A golden jackpot piece: any dig can turn one up, at most one a player a day
@@ -367,6 +372,7 @@ export async function finishDig(db, wallet, spot) {
     }
     for (const find of loot.finds) await addFind(connection, wallet, find)
     await addPoints(connection, wallet, loot.points)
+    await logDig(connection, { wallet, day, spot, kind, paidWith, level: counts.level, loot, startedMs: Number(row.dig_started_ms) })
     await connection.commit()
   } catch (error) {
     await connection.rollback().catch(() => {})
@@ -376,6 +382,62 @@ export async function finishDig(db, wallet, spot) {
   }
   const state = await readDigState(db, wallet)
   return { loot, me: state.me, spots: state.spots, season: state.season }
+}
+
+// --- The dig log ---
+
+// Lock errors abort the whole transaction, so a dig that hit one must fail rather than look saved
+const LOCK_ERRORS = new Set(['ER_LOCK_DEADLOCK', 'ER_LOCK_WAIT_TIMEOUT'])
+
+/**
+ * Notes a finished dig in island_dig_log, inside finishDig's transaction. The log is a record, not
+ * the claim: if its insert fails (say the table isn't migrated yet) the dig still counts, since
+ * InnoDB rolls back only the failed statement.
+ */
+async function logDig(connection, { wallet, day, spot, kind, paidWith, level, loot, startedMs }) {
+  try {
+    await connection.execute(
+      'INSERT INTO island_dig_log (wallet_address, dig_day, spot, kind, paid_with, shovel_level, coins, finds, golden_piece, points, started_ms, dug_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [wallet, day, spot, kind, paidWith, level, loot.coins, loot.finds.join(','), loot.goldenPiece, loot.points, startedMs || null, now()],
+    )
+  } catch (error) {
+    if (LOCK_ERRORS.has(error?.code)) throw error
+    console.warn('[island dig log]:', error?.message)
+  }
+}
+
+/** A log row as the browser shows it. `paidWith`, `level`, `coins` and `points` are null on rows from before the log. */
+const shapeLogEntry = (row) => {
+  const number = (value) => (value === null || value === undefined ? null : Number(value))
+  return {
+    id: Number(row.id),
+    wallet: row.wallet_address,
+    day: row.dig_day,
+    spot: Number(row.spot),
+    kind: row.kind,
+    plot: row.kind === 'private' ? privateSpotPlot(Number(row.spot)) : null,
+    paidWith: row.paid_with,
+    level: number(row.shovel_level),
+    coins: number(row.coins),
+    finds: row.finds ? row.finds.split(',') : [],
+    goldenPiece: row.golden_piece,
+    points: number(row.points),
+    startedAt: number(row.started_ms) || null,
+    at: Number(row.dug_at) * 1000,
+  }
+}
+
+/**
+ * The newest digs, one wallet's or everyone's.
+ * @param {{ wallet?: string|null, limit?: number }} options
+ */
+export async function readDigLog(db, { wallet = null, limit = 50 } = {}) {
+  // Clamped to a whole number, so it can sit in the SQL (a prepared LIMIT ? trips some MySQL versions)
+  const size = Math.min(200, Math.max(1, Math.floor(Number(limit)) || 50))
+  const [rows] = wallet
+    ? await db.execute(`SELECT * FROM island_dig_log WHERE wallet_address = ? ORDER BY id DESC LIMIT ${size}`, [wallet])
+    : await db.execute(`SELECT * FROM island_dig_log ORDER BY id DESC LIMIT ${size}`)
+  return rows.map(shapeLogEntry)
 }
 
 // --- The trading post ---
@@ -562,10 +624,42 @@ export async function resetDigRound(db) {
   return { period: day, restored: result.affectedRows }
 }
 
-/** Refills one player's free digs for this round and clears their count toward today's cap. */
-export async function resetDigger(db, address) {
+/** A wallet address the admin typed, lowercased, or an error asking for one. */
+function adminWallet(address) {
   const wallet = String(address || '').trim().toLowerCase()
   if (!/^0x[0-9a-f]{40}$/.test(wallet)) throw new LayoutError('Enter a wallet address (0x…)')
+  return wallet
+}
+
+/**
+ * One player's digging as the admin sees it: their counts now (the same the island shows them),
+ * which round their free digs were last spent in, their daily totals for two weeks and their last
+ * 200 digs. For answering "where are my digs?".
+ */
+export async function diggerReport(db, address) {
+  const wallet = adminWallet(address)
+  const [state, entries, [[row]], [days]] = await Promise.all([
+    readDigState(db, wallet),
+    readDigLog(db, { wallet, limit: 200 }),
+    db.execute('SELECT free_day, free_used FROM island_diggers WHERE wallet_address = ?', [wallet]),
+    db.execute('SELECT dig_date, digs FROM island_dig_counts WHERE wallet_address = ? ORDER BY dig_date DESC LIMIT 14', [wallet]),
+  ])
+  return {
+    wallet,
+    known: Boolean(row),
+    period: state.day,
+    nextFreeAt: nextDigPeriodAt(),
+    me: state.me,
+    freeDay: row?.free_day || null,
+    freeUsed: Number(row?.free_used) || 0,
+    days: days.map((day) => ({ date: day.dig_date, digs: Number(day.digs) })),
+    entries,
+  }
+}
+
+/** Refills one player's free digs for this round and clears their count toward today's cap. */
+export async function resetDigger(db, address) {
+  const wallet = adminWallet(address)
   const day = digDay()
   const [found] = await db.execute('UPDATE island_diggers SET free_day = ?, free_used = 0 WHERE wallet_address = ?', [day, wallet])
   const [cleared] = await db.execute('DELETE FROM island_dig_counts WHERE dig_date = ? AND wallet_address = ?', [calendarDay(day), wallet])

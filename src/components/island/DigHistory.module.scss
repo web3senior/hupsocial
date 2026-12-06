@@ -1,0 +1,89 @@
+// The Treasure dialog's History tab: today's counts, then your digs newest first
+.history {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+
+  &__today {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+
+    span {
+      padding: 0.55rem 0.7rem;
+      border-radius: 0.9rem;
+      background: rgb(230 184 74 / 14%);
+      color: var(--text-muted);
+      font-size: 0.78rem;
+      text-align: center;
+    }
+
+    strong {
+      color: var(--text);
+      font-size: 1rem;
+    }
+  }
+
+  &__note {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    line-height: 1.45;
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.5rem 0.7rem;
+    border-radius: 0.9rem;
+    background: rgb(127 127 127 / 8%);
+
+    &--private {
+      background: rgb(217 72 122 / 9%);
+    }
+
+    &--chest,
+    &--jackpot {
+      background: linear-gradient(135deg, rgb(255 230 160 / 35%), rgb(255 200 225 / 30%));
+    }
+  }
+
+  &__emoji {
+    flex-shrink: 0;
+    font-size: 1.35rem;
+  }
+
+  &__info {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+    font-size: 0.75rem;
+
+    strong {
+      font-size: 0.83rem;
+    }
+
+    span {
+      color: var(--text-muted);
+    }
+  }
+
+  &__time {
+    flex-shrink: 0;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    text-align: right;
+  }
+}

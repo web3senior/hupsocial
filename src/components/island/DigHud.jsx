@@ -5,7 +5,7 @@
  * @description Treasure digging on screen: your digs, shovel and coins; the Dig button when you stand
  * at a sparkle (a dig takes as long as your shovel needs, timed on the server: 8 s wooden, 4 s iron,
  * instant golden or diamond); what you found; the Treasure dialog (shovel upgrades, dig packs, your
- * finds); the trading post when you're at Trader Pete's stall; and the weekly leaderboard. Digging
+ * finds, your dig history); the trading post when you're at Trader Pete's stall; and the weekly leaderboard. Digging
  * is useIslandDig's; dig packs and shovels are paid like the islands (lib/islandClient's buyIsland).
  */
 
@@ -25,6 +25,7 @@ import { buyIsland, declined, islandError } from '@/lib/islandClient'
 import { sameAddress } from '@/lib/address'
 import { BURIED_GUIDE, CHEST_SPOT, DAILY_DIG_CAP, DIG_PERIOD_HOURS, FINDS, FREE_DIGS, GOLDEN_PIECE_CHANCE, GOLDEN_PIECES, JACKPOT_SPOT, SHOVELS, SHOVEL_PACKS, TRADES, TREASURE_KIT, WEEKLY_PRIZES, nextDigPeriodAt, weekEndsAt } from '@/config/islandDig'
 import { PLOT_TIERS } from '@/config/islandPlots'
+import DigHistory from './DigHistory'
 import styles from './DigHud.module.scss'
 
 const HOWTO_KEY = 'hup:island-howto'
@@ -40,6 +41,7 @@ const CHEST_TABS = [
   { id: 'finds', label: 'My finds' },
   { id: 'shovels', label: 'Shovels' },
   { id: 'digs', label: 'Digs' },
+  { id: 'history', label: 'History' },
   { id: 'season', label: '🏴‍☠️ Jackpot' },
 ]
 
@@ -500,6 +502,7 @@ export default function DigHud({ digging, near, atTrader, active, statusSlot = n
               </div>
             </>
           )}
+          {tab === 'history' && <DigHistory address={address} me={me} nextIn={nextIn} now={clock} />}
           {tab === 'season' && season && (
             <>
               <h3 className={styles.chest__title}>

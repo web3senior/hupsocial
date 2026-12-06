@@ -119,4 +119,55 @@
     gap: 0.4rem;
     justify-content: flex-end;
   }
+
+  // The dig log's wallet field: room for a whole address
+  &__input--wallet {
+    flex: 1 1 22rem;
+    max-width: 30rem;
+    font-family: ui-monospace, monospace;
+    font-size: 0.82rem;
+  }
+
+  &__log-wallet {
+    display: inline-flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+
+    code {
+      overflow-wrap: anywhere;
+    }
+  }
+
+  // One player's counts, as the island shows them
+  &__stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: 0.6rem;
+  }
+
+  &__stat {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    padding: 0.7rem 0.85rem;
+    border-radius: 12px;
+    background: rgb(127 127 127 / 8%);
+
+    strong {
+      font-size: 1rem;
+    }
+
+    span {
+      color: var(--text-muted);
+      font-size: 0.8rem;
+    }
+
+    small {
+      color: var(--text-muted);
+      font-size: 0.72rem;
+    }
+  }
 }

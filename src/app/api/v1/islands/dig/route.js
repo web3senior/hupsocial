@@ -4,12 +4,13 @@
  * signed-in wallet's digs, shovel, coins, finds, private spots and any hidden chest. POST
  * `{ spot, action: 'start'|'finish' }`: a dig is started, then finished once the shovel's time is up
  * (the server times it). The wallet comes from the chat sign-in token (Authorization: Bearer), the
- * same one-time signature the island uses to show your name.
+ * same one-time signature the island uses to show your name. GET `?log=1`: the signed-in wallet's
+ * last 50 digs (when, where, free or bought, what was found), for the Treasure dialog's History tab.
  */
 
 import pool from '@/lib/db'
 import { chatAddressFromRequest } from '@/lib/chatSession'
-import { finishDig, readDigState, startDig } from '@/lib/islandDig'
+import { finishDig, readDigLog, readDigState, startDig } from '@/lib/islandDig'
 import { IslandError } from '@/lib/islandShop'
 import { fail, ok } from '../_respond'
 
@@ -18,7 +19,12 @@ export const dynamic = 'force-dynamic'
 
 export async function GET(request) {
   try {
-    return ok(await readDigState(pool, chatAddressFromRequest(request)))
+    const wallet = chatAddressFromRequest(request)
+    if (new URL(request.url).searchParams.get('log')) {
+      if (!wallet) throw new IslandError('Sign in to see your digs', 401)
+      return ok({ entries: await readDigLog(pool, { wallet, limit: 50 }) })
+    }
+    return ok(await readDigState(pool, wallet))
   } catch (error) {
     return fail(error, 'ISLAND_DIG_STATE_ERROR', 'Could not load the dig spots')
   }
