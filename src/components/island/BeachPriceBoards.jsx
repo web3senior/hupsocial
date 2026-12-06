@@ -25,6 +25,11 @@ const seaFacing = Math.atan2(x, z)
 const boardHeight = 2.75
 const base = heightAt(x, z)
 
+// The board draws no chart, so every row quotes the same 24h window. A token with no intraday
+// history (LUKSO) comes back with a widened week-long series, which would otherwise win in
+// changeFor and print a 7D move beside the others' 24h ones.
+const dayChange = (token) => changeFor(token?.history?.range === '1D' ? token : { change24h: token?.change24h })
+
 function paintBoard(texture, images, tokens, loading) {
   const ctx = texture.image.getContext('2d')
   const theme = getComputedStyle(document.documentElement)
@@ -89,7 +94,7 @@ function paintBoard(texture, images, tokens, loading) {
     const y = 99 + index * 154
     const token = tokens.find((quote) => quote.symbol === symbol)
     const hasPrice = Number.isFinite(token?.price)
-    const { change, label } = changeFor(token)
+    const { change, label } = dayChange(token)
     const neutral = '#edc78d'
     const ink = hasPrice && change ? color(change > 0 ? '--up' : '--down') : neutral
     if (index > 0) {
