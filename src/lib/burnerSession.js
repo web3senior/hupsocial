@@ -1,4 +1,5 @@
 import { ethers } from 'ethers'
+import { CONTRACTS } from '@/config/contracts'
 import { getUserSessions } from './communication'
 import { decryptData, encryptData, isPrivateKeyEncrypted } from './cryptoHelper'
 import { clearMasterSecret, deriveChildKeyBytes, getCachedMasterHex, CHILD_KEY_LABELS } from './securityVault'
@@ -402,13 +403,22 @@ export const getStoredBurner = () => {
 }
 
 /**
- * Checks if the session is active on-chain.
+ * Checks if the session is active onchain.
  * Runs completely in the background without needing to decrypt the private key.
+ *
+ * The session is read from the Hup contract on the client's own chain, not the wallet's active
+ * chain: a reply, community post or delete can target another network, and reading the wrong
+ * chain's userSessions reports "no session", turning a silent session-signed relay into a
+ * wallet signature prompt. A failed read counts as no session, so the caller still relays,
+ * just wallet-signed, instead of dropping to a paid transaction.
  */
 export const isSessionActive = async ({ userAddress, publicClient, contractAddress }) => {
-  const session = userAddress && contractAddress && publicClient
+  const clientChainId = publicClient?.chain?.id
+  const hupAddress = contractAddress ?? (clientChainId ? CONTRACTS[`chain${clientChainId}`]?.hup : null)
+
+  const session = userAddress && hupAddress && publicClient
     ? await publicClient.readContract({
-      address: contractAddress,
+      address: hupAddress,
       abi: [{
         type: 'function',
         name: 'userSessions',
@@ -418,8 +428,10 @@ export const isSessionActive = async ({ userAddress, publicClient, contractAddre
       }],
       functionName: 'userSessions',
       args: [userAddress],
-    })
-    : await getUserSessions(userAddress)
+    }).catch(() => null)
+    // A client pinned to a chain with no Hup cannot hold a session there; only a chainless
+    // client falls back to the active chain's lookup
+    : clientChainId ? null : await getUserSessions(userAddress)
 
   if (!userAddress) {
     return {
