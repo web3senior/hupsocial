@@ -4,7 +4,8 @@
  * @file components/island/IslandTalk.jsx
  * @description Talking on Hup Island, at the bottom of the walk view: an emote picker and a line to
  * say, shown as a speech bubble over your walker for everyone near enough to read it. Enter on the
- * island starts typing, Enter sends and Esc goes back to walking. Only a walker shown under a wallet
+ * island starts typing and Enter sends, keeping the line open for the next one; Esc (or Enter on an
+ * empty line, or a tap on the island) goes back to walking. Only a walker shown under a wallet
  * can talk, so the line offers to connect, or to show your name, first. On phones the line opens
  * from a button, over the touch pad (the keyboard is up while you type anyway).
  */
@@ -54,10 +55,9 @@ export default function IslandTalk({ canTalk, needs, onEmote, onSay, onUnlock })
       leave()
       return
     }
-    if (onSay(text)) {
-      setText('')
-      leave()
-    }
+    // Sent: the line stays open and focused, ready for the next one
+    if (onSay(text)) setText('')
+    input.current?.focus()
   }
 
   const placeholder = needs === 'connect' ? 'Connect a wallet to talk' : needs === 'name' ? 'Show your name to talk' : 'Say something…'
@@ -135,7 +135,15 @@ export default function IslandTalk({ canTalk, needs, onEmote, onSay, onUnlock })
           if (!text) setOpen(false)
         }}
       />
-      <button type="submit" className={clsx(styles.talk__icon, styles.talk__send)} aria-label="Send" title="Send" disabled={canTalk && !text.trim()}>
+      <button
+        type="submit"
+        className={clsx(styles.talk__icon, styles.talk__send)}
+        aria-label="Send"
+        title="Send"
+        disabled={canTalk && !text.trim()}
+        // Sending by tap mustn't take focus from the line, or a phone drops its keyboard between lines
+        onPointerDown={(event) => event.preventDefault()}
+      >
         <PaperPlaneRightIcon size={18} weight="bold" aria-hidden="true" />
       </button>
     </form>
