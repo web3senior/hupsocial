@@ -29,6 +29,14 @@
     color: var(--text-muted);
     font-size: 0.8rem;
     line-height: 1.45;
+
+    // At the daily cap: why free digs wait, and until when
+    &--capped {
+      padding: 0.55rem 0.7rem;
+      border-radius: 0.9rem;
+      background: color-mix(in srgb, var(--warning-400) 16%, transparent);
+      color: var(--text);
+    }
   }
 
   &__list {

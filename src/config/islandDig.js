@@ -162,6 +162,18 @@ export const nextDigPeriodAt = (now = Date.now()) => {
   return Math.floor(now / length) * length + length
 }
 
+/** When dig period `round` ('YYYYMMDD-n') starts, in ms; it ends DIG_PERIOD_HOURS later. */
+export const digRoundStart = (round) => {
+  const text = String(round)
+  return Date.UTC(Number(text.slice(0, 4)), Number(text.slice(4, 6)) - 1, Number(text.slice(6, 8)), Number(text.slice(9) || 0) * DIG_PERIOD_HOURS)
+}
+
+/** The last `count` dig periods, newest (the one now) first: 'YYYYMMDD-n' each. */
+export const recentDigRounds = (count, now = Date.now()) => Array.from({ length: count }, (_, i) => digDay(new Date(now - i * DIG_PERIOD_HOURS * 3600 * 1000)))
+
+/** How many past periods the round views reach back: a week. */
+export const ROUNDS_SHOWN = 14
+
 /** A small seeded stream (mulberry32 over a string hash): the same day always lays the same spots. */
 const seeded = (text) => {
   let s = 2166136261

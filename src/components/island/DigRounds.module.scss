@@ -1,0 +1,143 @@
+// The Treasure dialog's Rounds tab: a round picker, the Dug / Didn't dig filter, then the players
+.rounds {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+
+  &__picker {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  &__step {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    border: 0;
+    border-radius: 50%;
+    background: rgb(127 127 127 / 10%);
+    color: inherit;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+
+    @media (hover: hover) {
+      &:not(:disabled):hover {
+        background: rgb(127 127 127 / 18%);
+      }
+    }
+  }
+
+  &__label {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.1rem;
+    min-width: 0;
+    text-align: center;
+
+    strong {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.85rem;
+    }
+
+    span {
+      color: var(--text-muted);
+      font-size: 0.74rem;
+    }
+  }
+
+  // The round being dug right now
+  &__live {
+    padding: 0.05rem 0.45rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--success) 18%, transparent);
+    color: var(--success);
+    font-size: 0.68rem;
+    font-weight: 700;
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    min-width: 0;
+    padding: 0.45rem 0.7rem;
+    border-radius: 0.9rem;
+    background: rgb(127 127 127 / 8%);
+
+    // Your own row, wherever it falls
+    &--you {
+      background: rgb(230 184 74 / 16%);
+    }
+  }
+
+  &__who {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+    font-size: 0.82rem;
+  }
+
+  &__info {
+    display: flex;
+    flex-shrink: 0;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.1rem;
+    font-size: 0.74rem;
+    text-align: right;
+
+    strong {
+      font-size: 0.8rem;
+    }
+  }
+
+  &__time {
+    color: var(--text-muted);
+  }
+
+  &__chip {
+    flex-shrink: 0;
+    padding: 0.05rem 0.45rem;
+    border-radius: 999px;
+    background: rgb(127 127 127 / 14%);
+    color: var(--text-muted);
+    font-size: 0.68rem;
+    font-weight: 700;
+
+    // Why someone didn't dig: they'd reached the day's cap in its earlier round
+    &--limit {
+      background: color-mix(in srgb, var(--warning-400) 24%, transparent);
+      color: var(--warning-700);
+    }
+  }
+
+  &__note {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    line-height: 1.45;
+  }
+}

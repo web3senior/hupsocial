@@ -12,8 +12,9 @@ import PageTitle from '@/components/PageTitle'
 import Profile from '@/components/Profile'
 import { ContentSpinner, Spinner } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
-import { digHaul, digPaid, digPlace, digShovel } from '@/components/island/digLog'
-import { SHOVELS } from '@/config/islandDig'
+import SegmentedControl from '@/components/ui/SegmentedControl'
+import { digHaul, digPaid, digPlace, digShovel, roundLabel } from '@/components/island/digLog'
+import { DIG_PERIOD_HOURS, SHOVELS } from '@/config/islandDig'
 import { ADMIN_PASS_HEADER, encodeAdminPass } from '@/lib/adminPass'
 import useAdminPass from '../_components/useAdminPass'
 import styles from './page.module.scss'
@@ -407,8 +408,170 @@ function DiggingCard({ adminPass }) {
           </button>
         </form>
       </section>
+      <RoundsCard
+        adminPass={adminPass}
+        onWallet={(address) => {
+          setWallet(address)
+          setLookup(address)
+        }}
+      />
       <DigLog adminPass={adminPass} logKey={logKey} wallet={lookup} onEveryone={() => setLookup(null)} />
     </>
+  )
+}
+
+const utcStamp = (at) => `${new Date(at).toISOString().replace('T', ' ').slice(0, 16)} UTC`
+
+/** A time in the admin's own clock, with UTC on hover; a dash when there's none. */
+function When({ at }) {
+  if (!at) return <span className={styles.admin__muted}>–</span>
+  return <span title={utcStamp(at)}>{dateTime.format(at)}</span>
+}
+
+/** A wallet that looks itself up in the dig log below when clicked. */
+function WalletButton({ wallet, onWallet }) {
+  return (
+    <button type="button" className={styles.admin__who} onClick={() => onWallet(wallet)} title="Show this player's digs">
+      <Profile creator={wallet} variant="compact" size={18} fingerprint={false} minimal badgeSize="xs" hoverCard={false} />
+    </button>
+  )
+}
+
+/**
+ * Who dug in each 12-hour round of the past week, and who didn't: everyone who dug in a round
+ * with their free, bought and chest digs, points, first and last dig and their count toward that
+ * UTC day's cap; and everyone who had dug that week but not in the round, flagged when the day's
+ * earlier round had already used up their cap. A click on a player opens their digs below.
+ */
+function RoundsCard({ adminPass, onWallet }) {
+  // The round shown: null follows the one now
+  const [round, setRound] = useState(null)
+  const [filter, setFilter] = useState('dug')
+  const { data, error } = useSWR(`${ADMIN_KEY}?rounds=${round ?? 'now'}`, adminPass.adminFetch, { refreshInterval: 30_000, keepPreviousData: true })
+  const label = data ? roundLabel(data.start) : null
+
+  return (
+    <section className={styles.admin__card}>
+      <div className={styles.admin__actions} style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+        <h2 className={styles.admin__heading}>Rounds</h2>
+        {data && (
+          <select
+            className={styles.admin__input}
+            value={data.round}
+            onChange={(event) => setRound(event.target.value === data.now ? null : event.target.value)}
+            aria-label="Round"
+          >
+            {data.rounds.map((entry) => (
+              <option key={entry.round} value={entry.round}>
+                {roundLabel(entry.start).utc} · {entry.diggers} dug, {entry.digs} digs{entry.round === data.now ? ' (now)' : ''}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      {error ? (
+        <p className={styles.admin__error}>{error.message}</p>
+      ) : !data ? (
+        <ContentSpinner />
+      ) : (
+        <>
+          <p className={styles.admin__lead}>
+            {label.utc} ({label.local}). Rounds turn every {DIG_PERIOD_HOURS} hours; the {data.cap} a day cap counts the UTC day, both its rounds together. Didn&apos;t dig lists everyone who dug in the past week but not
+            this round.
+          </p>
+          <SegmentedControl
+            options={[
+              { value: 'dug', label: `Dug (${data.dug.length})` },
+              { value: 'missed', label: `Didn’t dig (${data.missed.length})` },
+            ]}
+            value={filter}
+            onChange={setFilter}
+            label="Show"
+            size="sm"
+          />
+          {(filter === 'dug' ? data.dug : data.missed).length === 0 ? (
+            <p className={styles.admin__lead}>{filter === 'dug' ? 'Nobody dug this round.' : 'Everyone who dug this week dug this round.'}</p>
+          ) : (
+            <div className={styles['admin__table-wrap']}>
+              <table className={styles.admin__table}>
+                {filter === 'dug' ? (
+                  <>
+                    <thead>
+                      <tr>
+                        <th>Player</th>
+                        <th>Digs</th>
+                        <th>Free</th>
+                        <th>Bought</th>
+                        <th>Chests</th>
+                        <th>Points</th>
+                        <th>First</th>
+                        <th>Last</th>
+                        <th>That UTC day</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.dug.map((row) => (
+                        <tr key={row.wallet}>
+                          <td>
+                            <WalletButton wallet={row.wallet} onWallet={onWallet} />
+                          </td>
+                          <td>{row.digs}</td>
+                          <td className={styles.admin__muted}>{row.free}</td>
+                          <td className={styles.admin__muted}>{row.bought}</td>
+                          <td className={styles.admin__muted}>{row.chests}</td>
+                          <td className={styles.admin__muted}>{row.points}</td>
+                          <td>
+                            <When at={row.firstAt} />
+                          </td>
+                          <td>
+                            <When at={row.lastAt} />
+                          </td>
+                          <td>
+                            {row.dayDigs}/{data.cap}
+                            {row.dayDigs >= data.cap && <span className={clsx(styles.admin__chip, styles['admin__chip--limit'])}>at limit</span>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </>
+                ) : (
+                  <>
+                    <thead>
+                      <tr>
+                        <th>Player</th>
+                        <th>Why</th>
+                        <th>Last dug before</th>
+                        <th>Last dug</th>
+                        <th>That UTC day</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.missed.map((row) => (
+                        <tr key={row.wallet}>
+                          <td>
+                            <WalletButton wallet={row.wallet} onWallet={onWallet} />
+                          </td>
+                          <td>{row.capped ? <span className={clsx(styles.admin__chip, styles['admin__chip--limit'])}>Daily limit from the earlier round</span> : <span className={styles.admin__muted}>Didn&apos;t dig</span>}</td>
+                          <td>
+                            <When at={row.beforeAt} />
+                          </td>
+                          <td>
+                            <When at={row.lastAt} />
+                          </td>
+                          <td>
+                            {row.dayDigs}/{data.cap}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </>
+                )}
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </section>
   )
 }
 
@@ -455,6 +618,11 @@ function DigLog({ adminPass, logKey, wallet, onEveryone }) {
               {!data.known && <p className={styles.admin__lead}>This wallet has never started a dig.</p>}
               <div className={styles.admin__stats}>
                 <div className={styles.admin__stat}>
+                  <strong>{data.lastAt ? dateTime.format(data.lastAt) : 'Never'}</strong>
+                  <span>last dug</span>
+                  <small>{data.lastAt ? `${utcStamp(data.lastAt)}, round ${data.lastRound}` : 'no digs logged'}</small>
+                </div>
+                <div className={styles.admin__stat}>
                   <strong>
                     {me.free} of {me.daily}
                   </strong>
@@ -470,7 +638,11 @@ function DigLog({ adminPass, logKey, wallet, onEveryone }) {
                     {me.dugToday} of {me.cap}
                   </strong>
                   <span>dug today (UTC)</span>
-                  <small>{me.dugToday >= me.cap ? 'at the daily limit until midnight UTC' : `${me.cap - me.dugToday} more allowed today`}</small>
+                  <small>
+                    {me.dugToday >= me.cap
+                      ? `at the daily limit: free and bought digs wait until 00:00 UTC (${dateTime.format(data.period.endsWith('-1') ? data.nextFreeAt : data.nextFreeAt + DIG_PERIOD_HOURS * 3600 * 1000)})`
+                      : `${me.cap - me.dugToday} more allowed today`}
+                  </small>
                 </div>
                 <div className={styles.admin__stat}>
                   <strong>{shovel ? `${shovel.emoji} ${shovel.name}` : '–'}</strong>
@@ -486,6 +658,51 @@ function DigLog({ adminPass, logKey, wallet, onEveryone }) {
                 <p className={styles.admin__lead}>
                   Digs per UTC day: {data.days.map((day) => `${dayLabel(day.date)} ${day.digs}`).join(' · ')}
                 </p>
+              )}
+              {data.rounds?.length > 0 && (
+                <div className={styles['admin__table-wrap']}>
+                  <table className={styles.admin__table}>
+                    <thead>
+                      <tr>
+                        <th>Round</th>
+                        <th>Digs</th>
+                        <th>Free</th>
+                        <th>Bought</th>
+                        <th>Chests</th>
+                        <th>First</th>
+                        <th>Last</th>
+                        <th>That UTC day</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.rounds.map((entry) => {
+                        const label = roundLabel(entry.start)
+                        return (
+                          <tr key={entry.round} className={clsx(!entry.digs && styles['admin__row--quiet'])}>
+                            <td title={label.local}>
+                              {label.utc}
+                              {entry.round === data.period && <span className={styles.admin__chip}>now</span>}
+                            </td>
+                            <td>{entry.digs || '–'}</td>
+                            <td className={styles.admin__muted}>{entry.free || '–'}</td>
+                            <td className={styles.admin__muted}>{entry.bought || '–'}</td>
+                            <td className={styles.admin__muted}>{entry.chests || '–'}</td>
+                            <td>
+                              <When at={entry.firstAt} />
+                            </td>
+                            <td>
+                              <When at={entry.lastAt} />
+                            </td>
+                            <td>
+                              {entry.dayDigs}/{me.cap}
+                              {entry.dayDigs >= me.cap && <span className={clsx(styles.admin__chip, styles['admin__chip--limit'])}>at limit</span>}
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </>
           )}

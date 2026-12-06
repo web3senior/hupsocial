@@ -6,11 +6,13 @@
  * (the server times it). The wallet comes from the chat sign-in token (Authorization: Bearer), the
  * same one-time signature the island uses to show your name. GET `?log=1`: the signed-in wallet's
  * last 50 digs (when, where, free or bought, what was found), for the Treasure dialog's History tab.
+ * GET `?round=<YYYYMMDD-n|now>`: who dug in that 12-hour round and who didn't (anyone who dug in the
+ * week before), for the Rounds tab; open to everyone, no sign-in.
  */
 
 import pool from '@/lib/db'
 import { chatAddressFromRequest } from '@/lib/chatSession'
-import { finishDig, readDigLog, readDigState, startDig } from '@/lib/islandDig'
+import { finishDig, readDigLog, readDigState, readRoundReport, startDig } from '@/lib/islandDig'
 import { IslandError } from '@/lib/islandShop'
 import { fail, ok } from '../_respond'
 
@@ -19,8 +21,10 @@ export const dynamic = 'force-dynamic'
 
 export async function GET(request) {
   try {
+    const params = new URL(request.url).searchParams
+    if (params.get('round')) return ok(await readRoundReport(pool, params.get('round')))
     const wallet = chatAddressFromRequest(request)
-    if (new URL(request.url).searchParams.get('log')) {
+    if (params.get('log')) {
       if (!wallet) throw new IslandError('Sign in to see your digs', 401)
       return ok({ entries: await readDigLog(pool, { wallet, limit: 50 }) })
     }

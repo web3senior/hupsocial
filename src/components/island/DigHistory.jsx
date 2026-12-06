@@ -4,28 +4,21 @@
  * @file components/island/DigHistory.jsx
  * @description The Treasure dialog's History tab: where your digs stand today (dug toward the daily
  * cap, when free digs come back) and your last 50 digs, each with when, where, whether it was a free
- * or bought dig and what it found. So "where did my digs go?" has an answer on the island.
+ * or bought dig and what it found. So "where did my digs go?" has an answer on the island. At the
+ * daily cap, free digs left over read as waiting, with when the UTC day turns on your own clock:
+ * "today" is the UTC day, which for much of the world began the evening before.
  */
 
 import clsx from 'clsx'
 import { DAILY_DIG_CAP, DIG_PERIOD_HOURS } from '@/config/islandDig'
 import { ContentSpinner } from '@/components/Loading'
-import { digHaul, digPaid, digPlace } from './digLog'
+import { digHaul, digPaid, digPlace, digWhen } from './digLog'
 import { useDigHistory } from './useIslandDig'
 import styles from './DigHistory.module.scss'
 
-const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
 const shortDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 const fullDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'short' })
-
-/** "just now", "12 minutes ago", "5 hours ago", then the date and time. */
-const when = (at, now) => {
-  const minutes = Math.round((now - at) / 60000)
-  if (minutes < 1) return relative.format(0, 'second')
-  if (minutes < 60) return relative.format(-minutes, 'minute')
-  if (minutes < 24 * 60) return relative.format(-Math.round(minutes / 60), 'hour')
-  return shortDate.format(at)
-}
+const localClock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 
 /**
  * @param {string|undefined} props.address the connected wallet
@@ -36,6 +29,10 @@ const when = (at, now) => {
 export default function DigHistory({ address, me, nextIn, now }) {
   const { entries, error, signedIn } = useDigHistory(address, true)
   const cap = me?.cap ?? DAILY_DIG_CAP
+  const capped = Boolean(me && (me.dugToday ?? 0) >= cap)
+  // When the UTC day (and with it the cap) turns, and when it began, on this browser's clock
+  const day = 24 * 3600 * 1000
+  const dayStart = now ? Math.floor(now / day) * day : null
 
   if (!signedIn) return <p className={styles.history__note}>Sign in to see your digs.</p>
 
@@ -46,13 +43,24 @@ export default function DigHistory({ address, me, nextIn, now }) {
           <span>
             <strong>{me.dugToday ?? 0}</strong>/{cap} dug today
           </span>
-          <span>
-            <strong>{me.free}</strong>/{me.daily} free left · more in {nextIn}
-          </span>
+          {capped ? (
+            <span>
+              <strong>{me.free}</strong> free waiting · today&rsquo;s limit is reached
+            </span>
+          ) : (
+            <span>
+              <strong>{me.free}</strong>/{me.daily} free left · more in {nextIn}
+            </span>
+          )}
         </div>
       )}
+      {capped && dayStart && (
+        <p className={clsx(styles.history__note, styles['history__note--capped'])}>
+          You&rsquo;ve dug {cap} times since 00:00 UTC ({localClock.format(dayStart)} your time), the most in one UTC day. Your free and bought digs open again at 00:00 UTC, {localClock.format(dayStart + day)} your time.
+        </p>
+      )}
       <p className={styles.history__note}>
-        Free digs come back every {DIG_PERIOD_HOURS} hours, at 00:00 and 12:00 UTC. The {cap} a day limit counts free and bought digs together and resets at midnight UTC.
+        Free digs come back every {DIG_PERIOD_HOURS} hours, at 00:00 and 12:00 UTC. The {cap} a day limit counts free and bought digs together over the UTC day, which resets at midnight UTC.
       </p>
       {error ? (
         <p className={styles.history__note}>{error.message}</p>
@@ -78,7 +86,7 @@ export default function DigHistory({ address, me, nextIn, now }) {
                   </span>
                 </span>
                 <time className={styles.history__time} dateTime={new Date(entry.at).toISOString()} title={fullDate.format(entry.at)}>
-                  {now ? when(entry.at, now) : shortDate.format(entry.at)}
+                  {now ? digWhen(entry.at, now) : shortDate.format(entry.at)}
                 </time>
               </li>
             )

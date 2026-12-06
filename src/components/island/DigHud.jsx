@@ -5,7 +5,8 @@
  * @description Treasure digging on screen: your digs, shovel and coins; the Dig button when you stand
  * at a sparkle (a dig takes as long as your shovel needs, timed on the server: 8 s wooden, 4 s iron,
  * instant golden or diamond); what you found; the Treasure dialog (shovel upgrades, dig packs, your
- * finds, your dig history); the trading post when you're at Trader Pete's stall; and the weekly leaderboard. Digging
+ * finds, your dig history); the trading post when you're at Trader Pete's stall; and the
+ * leaderboard (open to everyone): this week's top hunters, and who dug in each 12-hour round. Digging
  * is useIslandDig's; dig packs and shovels are paid like the islands (lib/islandClient's buyIsland).
  */
 
@@ -26,6 +27,7 @@ import { sameAddress } from '@/lib/address'
 import { BURIED_GUIDE, CHEST_SPOT, DAILY_DIG_CAP, DIG_PERIOD_HOURS, FINDS, FREE_DIGS, GOLDEN_PIECE_CHANCE, GOLDEN_PIECES, JACKPOT_SPOT, SHOVELS, SHOVEL_PACKS, TRADES, TREASURE_KIT, WEEKLY_PRIZES, nextDigPeriodAt, weekEndsAt } from '@/config/islandDig'
 import { PLOT_TIERS } from '@/config/islandPlots'
 import DigHistory from './DigHistory'
+import DigRounds from './DigRounds'
 import styles from './DigHud.module.scss'
 
 const HOWTO_KEY = 'hup:island-howto'
@@ -43,6 +45,12 @@ const CHEST_TABS = [
   { id: 'digs', label: 'Digs' },
   { id: 'history', label: 'History' },
   { id: 'season', label: '🏴‍☠️ Jackpot' },
+]
+
+// The leaderboard's tabs: the week's points, and who dug in each round (both open to everyone)
+const BOARD_TABS = [
+  { id: 'week', label: 'This week' },
+  { id: 'rounds', label: 'Rounds' },
 ]
 
 /** "in 3 days" / "in 5 hours" until a time. */
@@ -104,6 +112,7 @@ export default function DigHud({ digging, near, atTrader, active, statusSlot = n
   const treasure = useRef(null)
   const trading = useRef(null)
   const leaderboard = useRef(null)
+  const [boardTab, setBoardTab] = useState('week')
   const howto = useRef(null)
   const timer = useRef(null)
 
@@ -592,34 +601,58 @@ export default function DigHud({ digging, near, atTrader, active, statusSlot = n
       </NativeDialog>
 
       {/* The weekly leaderboard */}
-      <NativeDialog ref={leaderboard} className={styles.chest} lightDismiss aria-label="Treasure leaderboard">
-        <header className={styles.chest__head}>
-          <h2>🏆 Treasure hunters</h2>
-          <button type="button" className={styles.chest__close} onClick={() => leaderboard.current?.close()} aria-label="Close">
-            <XIcon size={16} weight="bold" aria-hidden="true" />
-          </button>
-        </header>
-        <p className={styles.chest__hint}>This week · resets {until(weekEndsAt())}. Points: a point a coin, +20 for a rare find, +100 for a legendary, +500 for a hidden chest.</p>
-        <ul className={styles.chest__prizes}>
-          {WEEKLY_PRIZES.map((prize) => (
-            <li key={prize.from}>
-              <strong>{prize.from === prize.to ? `#${prize.from}` : `#${prize.from}–${prize.to}`}</strong> {prizeText(prize)}
-              {prize.from === 1 ? ' and the 👑 crown' : ''}
-            </li>
-          ))}
-        </ul>
-        <ol className={styles.chest__board}>
-          {!board?.top?.length && <li className={styles.chest__hint}>Nobody has dug this week yet. Be the first!</li>}
-          {board?.top?.map((entry, index) => (
-            <li key={entry.wallet} className={clsx(styles['chest__board-row'], sameAddress(entry.wallet, address) && styles['chest__board-row--me'])}>
-              <span className={styles['chest__board-rank']}>{index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : `#${index + 1}`}</span>
-              <Profile creator={entry.wallet} variant="compact" size={22} fingerprint={false} minimal badgeSize="xs" />
-              <span className={styles['chest__board-points']}>{count.format(entry.points)}</span>
-            </li>
-          ))}
-        </ol>
-        {board?.me && <p className={styles.chest__hint}>{board.me.rank ? `You're #${board.me.rank} with ${count.format(board.me.points)} points.` : 'Dig to get on the board.'}</p>}
-        {board?.champion && <p className={styles.chest__hint}>Last week&apos;s champion wears the 👑 on the island this week.</p>}
+      <NativeDialog ref={leaderboard} className={clsx(styles.chest, styles['chest--tabbed'])} lightDismiss aria-label="Treasure leaderboard">
+        <div className={styles.chest__top}>
+          <header className={styles.chest__head}>
+            <h2>🏆 Treasure hunters</h2>
+            <button type="button" className={styles.chest__close} onClick={() => leaderboard.current?.close()} aria-label="Close">
+              <XIcon size={16} weight="bold" aria-hidden="true" />
+            </button>
+          </header>
+          <div className={styles.chest__tabs} role="tablist" aria-label="Leaderboard">
+            {BOARD_TABS.map((entry) => (
+              <button
+                key={entry.id}
+                type="button"
+                role="tab"
+                aria-selected={boardTab === entry.id}
+                className={clsx(styles.chest__tab, boardTab === entry.id && styles['chest__tab--on'])}
+                onClick={() => setBoardTab(entry.id)}
+              >
+                {entry.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className={styles.chest__body} role="tabpanel">
+          {boardTab === 'rounds' ? (
+            <DigRounds address={address} now={clock} />
+          ) : (
+            <>
+              <p className={styles.chest__hint}>This week · resets {until(weekEndsAt())}. Points: a point a coin, +20 for a rare find, +100 for a legendary, +500 for a hidden chest.</p>
+              <ul className={styles.chest__prizes}>
+                {WEEKLY_PRIZES.map((prize) => (
+                  <li key={prize.from}>
+                    <strong>{prize.from === prize.to ? `#${prize.from}` : `#${prize.from}–${prize.to}`}</strong> {prizeText(prize)}
+                    {prize.from === 1 ? ' and the 👑 crown' : ''}
+                  </li>
+                ))}
+              </ul>
+              <ol className={styles.chest__board}>
+                {!board?.top?.length && <li className={styles.chest__hint}>Nobody has dug this week yet. Be the first!</li>}
+                {board?.top?.map((entry, index) => (
+                  <li key={entry.wallet} className={clsx(styles['chest__board-row'], sameAddress(entry.wallet, address) && styles['chest__board-row--me'])}>
+                    <span className={styles['chest__board-rank']}>{index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : `#${index + 1}`}</span>
+                    <Profile creator={entry.wallet} variant="compact" size={22} fingerprint={false} minimal badgeSize="xs" />
+                    <span className={styles['chest__board-points']}>{count.format(entry.points)}</span>
+                  </li>
+                ))}
+              </ol>
+              {board?.me && <p className={styles.chest__hint}>{board.me.rank ? `You're #${board.me.rank} with ${count.format(board.me.points)} points.` : 'Dig to get on the board.'}</p>}
+              {board?.champion && <p className={styles.chest__hint}>Last week&apos;s champion wears the 👑 on the island this week.</p>}
+            </>
+          )}
+        </div>
       </NativeDialog>
 
       {/* How the game works */}

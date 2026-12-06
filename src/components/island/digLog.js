@@ -1,10 +1,38 @@
 /**
  * @file components/island/digLog.js
  * @description Words for one dig log entry (lib/islandDig's readDigLog): where it was, what it found
- * and what it cost. Shared by the Treasure dialog's History tab and the admin's dig log.
+ * and what it cost; when it was, and how a 12-hour round reads. Shared by the Treasure dialog's
+ * History and Rounds tabs and the admin's dig log.
  */
 
-import { FINDS, GOLDEN_PIECES, SHOVELS } from '@/config/islandDig'
+import { DIG_PERIOD_HOURS, FINDS, GOLDEN_PIECES, SHOVELS } from '@/config/islandDig'
+
+const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
+const shortDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+const roundDay = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
+const localClock = new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+
+/** "just now", "12 minutes ago", "5 hours ago", then the date and time. */
+export const digWhen = (at, now) => {
+  const minutes = Math.round((now - at) / 60000)
+  if (minutes < 1) return relative.format(0, 'second')
+  if (minutes < 60) return relative.format(-minutes, 'minute')
+  if (minutes < 24 * 60) return relative.format(-Math.round(minutes / 60), 'hour')
+  return shortDate.format(at)
+}
+
+/**
+ * A 12-hour round as people read it, from its start (ms): `utc` "Sat, Dec 6 · 12:00–24:00 UTC"
+ * (the rounds turn on UTC) and `local` the same hours on this browser's clock.
+ */
+export const roundLabel = (start) => {
+  const hour = new Date(start).getUTCHours()
+  const clock = (h) => `${String(h).padStart(2, '0')}:00`
+  return {
+    utc: `${roundDay.format(start)} · ${clock(hour)}–${clock(hour + DIG_PERIOD_HOURS)} UTC`,
+    local: `${localClock.format(start)} – ${localClock.format(start + DIG_PERIOD_HOURS * 3600 * 1000)} your time`,
+  }
+}
 
 /** Where a dig was: a public X, an island owner's private X, a hidden chest or the jackpot chest. */
 export function digPlace(entry) {

@@ -10,7 +10,9 @@
  * and on an owner's private spots) and adds the treasure points. Spots are today's public ones
  * (config/islandDig), an island owner's private ones, or the hidden chest a treasure map led to.
  * Every finished dig is also written to the dig log (island_dig_log): when, where, what it cost and
- * what it found, kept for good for the admin and each player's History tab.
+ * what it found, kept for good for the admin and each player's History tab. From it, the round
+ * report: who dug in each 12-hour round of the past week and who didn't (and whether the daily
+ * cap was why), for everyone on the island and, in full, for the admin.
  *
  * Also here: the trading post's trades, credit for paid dig packs and shovel upgrades (from
  * lib/islandShop's order confirmations), the weekly leaderboard, whose top ten are paid once when the
@@ -30,6 +32,7 @@ import {
   GOLDEN_PIECES_PER_DAY,
   DAILY_DIG_CAP,
   DEFAULT_POT_SHARE,
+  DIG_PERIOD_HOURS,
   JACKPOT_DIG_MS,
   JACKPOT_POINTS,
   JACKPOT_SPOT,
@@ -49,6 +52,9 @@ import {
   findTreasure,
   privateSpotPlot,
   privateSpots,
+  recentDigRounds,
+  digRoundStart,
+  ROUNDS_SHOWN,
   weekKey,
 } from '@/config/islandDig'
 import { PLOTS, PLOT_RADIUS, findPlot } from '@/config/islandPlots'
@@ -638,12 +644,17 @@ function adminWallet(address) {
  */
 export async function diggerReport(db, address) {
   const wallet = adminWallet(address)
-  const [state, entries, [[row]], [days]] = await Promise.all([
+  const rounds = recentDigRounds(ROUNDS_SHOWN)
+  const since = Math.floor(digRoundStart(rounds.at(-1)) / 1000)
+  const [state, entries, [[row]], [days], [perRound]] = await Promise.all([
     readDigState(db, wallet),
     readDigLog(db, { wallet, limit: 200 }),
     db.execute('SELECT free_day, free_used FROM island_diggers WHERE wallet_address = ?', [wallet]),
     db.execute('SELECT dig_date, digs FROM island_dig_counts WHERE wallet_address = ? ORDER BY dig_date DESC LIMIT 14', [wallet]),
+    db.execute(`SELECT dig_day, ${ROUND_SUMS} FROM island_dig_log WHERE wallet_address = ? AND dug_at >= ? GROUP BY dig_day`, [wallet, since]),
   ])
+  const byRound = new Map(perRound.map((entry) => [entry.dig_day, entry]))
+  const byDay = new Map(days.map((day) => [day.dig_date, Number(day.digs)]))
   return {
     wallet,
     known: Boolean(row),
@@ -653,7 +664,95 @@ export async function diggerReport(db, address) {
     freeDay: row?.free_day || null,
     freeUsed: Number(row?.free_used) || 0,
     days: days.map((day) => ({ date: day.dig_date, digs: Number(day.digs) })),
+    // Every round of the week, dug in or not, with that UTC day's count toward the cap
+    rounds: rounds.map((round) => ({
+      round,
+      start: digRoundStart(round),
+      ...shapeRoundSums(byRound.get(round), true),
+      dayDigs: byDay.get(calendarDay(round)) ?? 0,
+    })),
+    lastAt: entries[0]?.at ?? null,
+    lastRound: entries[0]?.day ?? null,
     entries,
+  }
+}
+
+// --- Rounds: who dug in each 12-hour period ---
+
+// The most players one round lists, dug or not
+const ROUND_ROWS = 300
+// What a group of logged digs adds up to (chests don't count toward the cap, so they're apart)
+const ROUND_SUMS = `COUNT(*) AS digs, SUM(paid_with = 'free') AS free, SUM(paid_with = 'bought') AS bought,
+  SUM(kind IN ('chest', 'jackpot')) AS chests, COALESCE(SUM(points), 0) AS points, MIN(dug_at) AS first_at, MAX(dug_at) AS last_at`
+
+/** One wallet's sums in one round, as the browser shows them (all zero for a round they skipped). */
+function shapeRoundSums(row, full) {
+  const sums = {
+    digs: Number(row?.digs) || 0,
+    points: Number(row?.points) || 0,
+    firstAt: row?.first_at ? Number(row.first_at) * 1000 : null,
+    lastAt: row?.last_at ? Number(row.last_at) * 1000 : null,
+  }
+  if (full) Object.assign(sums, { free: Number(row?.free) || 0, bought: Number(row?.bought) || 0, chests: Number(row?.chests) || 0 })
+  return sums
+}
+
+/**
+ * Who dug in one 12-hour round and who didn't. `dug`: everyone with a dig logged in it, most digs
+ * first. `missed`: everyone who had dug by the time it ended (within the week shown) but not in it,
+ * latest first, with their last dig before it and `capped` when that UTC day's earlier round had
+ * already used up their daily cap (the reason they couldn't). `rounds`: the week's rounds, newest
+ * first, each with how many dug and how many digs. `full` (the admin) adds free, bought and chest
+ * digs and each wallet's count toward that day's cap (`dayDigs`, island_dig_counts).
+ * @param {string} round 'YYYYMMDD-n', or anything else for the round now
+ */
+export async function readRoundReport(db, round, { full = false } = {}) {
+  const rounds = recentDigRounds(ROUNDS_SHOWN)
+  const chosen = rounds.includes(round) ? round : rounds[0]
+  const since = Math.floor(digRoundStart(rounds.at(-1)) / 1000)
+  const start = Math.floor(digRoundStart(chosen) / 1000)
+  const end = start + DIG_PERIOD_HOURS * 3600
+  // The UTC day's start: digs between it and the round count toward the same day's cap
+  const dayStart = Math.floor(digRoundStart(`${calendarDay(chosen)}-0`) / 1000)
+  const [[totals], [dugRows], [missedRows], [dayRows]] = await Promise.all([
+    db.execute('SELECT dig_day, COUNT(DISTINCT wallet_address) AS diggers, COUNT(*) AS digs FROM island_dig_log WHERE dug_at >= ? GROUP BY dig_day', [since]),
+    // dug_at narrows the scan by its index; a dig finishing on the boundary keeps its round's name
+    db.execute(
+      `SELECT wallet_address, ${ROUND_SUMS} FROM island_dig_log WHERE dug_at >= ? AND dug_at < ? AND dig_day = ?
+       GROUP BY wallet_address ORDER BY digs DESC, last_at DESC LIMIT ${ROUND_ROWS}`,
+      [start - 60, end + 60, chosen],
+    ),
+    db.execute(
+      `SELECT wallet_address, MAX(dug_at) AS last_at, MAX(IF(dug_at < ?, dug_at, NULL)) AS before_at,
+         SUM(dug_at >= ? AND dug_at < ? AND kind IN ('public', 'private')) AS day_before
+       FROM island_dig_log WHERE dug_at >= ?
+       GROUP BY wallet_address HAVING SUM(dig_day = ?) = 0 AND MIN(dug_at) < ?
+       ORDER BY before_at DESC LIMIT ${ROUND_ROWS}`,
+      [start, dayStart, start, since, chosen, end],
+    ),
+    full ? db.execute('SELECT wallet_address, digs FROM island_dig_counts WHERE dig_date = ?', [calendarDay(chosen)]) : [[]],
+  ])
+  const counts = new Map(totals.map((row) => [row.dig_day, row]))
+  const dayDigs = new Map(dayRows.map((row) => [row.wallet_address, Number(row.digs)]))
+  return {
+    round: chosen,
+    start: start * 1000,
+    end: end * 1000,
+    now: rounds[0],
+    cap: DAILY_DIG_CAP,
+    rounds: rounds.map((entry) => ({ round: entry, start: digRoundStart(entry), diggers: Number(counts.get(entry)?.diggers) || 0, digs: Number(counts.get(entry)?.digs) || 0 })),
+    dug: dugRows.map((row) => ({
+      wallet: row.wallet_address,
+      ...shapeRoundSums(row, full),
+      ...(full ? { dayDigs: dayDigs.get(row.wallet_address) ?? 0 } : {}),
+    })),
+    missed: missedRows.map((row) => ({
+      wallet: row.wallet_address,
+      lastAt: Number(row.last_at) * 1000,
+      beforeAt: row.before_at ? Number(row.before_at) * 1000 : null,
+      capped: Number(row.day_before) >= DAILY_DIG_CAP,
+      ...(full ? { dayDigs: dayDigs.get(row.wallet_address) ?? 0 } : {}),
+    })),
   }
 }
 

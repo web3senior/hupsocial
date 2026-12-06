@@ -141,6 +141,45 @@
     }
   }
 
+  // A player in the rounds table: their profile, clicked to look them up
+  &__who {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+
+    @media (hover: hover) {
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+  }
+
+  &__chip {
+    display: inline-block;
+    margin-left: 0.4rem;
+    padding: 0.05rem 0.45rem;
+    border-radius: 999px;
+    background: rgb(127 127 127 / 14%);
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 600;
+    white-space: nowrap;
+
+    // At the daily cap: the reason digs wait
+    &--limit {
+      background: color-mix(in srgb, var(--warning-400) 24%, transparent);
+      color: var(--warning-700);
+    }
+  }
+
+  // A round the player didn't dig in
+  &__row--quiet td {
+    color: var(--text-muted);
+  }
+
   // One player's counts, as the island shows them
   &__stats {
     display: grid;
