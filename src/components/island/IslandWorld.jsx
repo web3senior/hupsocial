@@ -18,7 +18,7 @@ import { Canvas, useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { lukso } from 'wagmi/chains'
 import { useConfig, useConnection, useSignMessage } from 'wagmi'
-import { ArrowCounterClockwiseIcon, ArrowFatUpIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpIcon, ClockIcon, DotsThreeIcon, HouseLineIcon, ListIcon, MapTrifoldIcon, MoonIcon, PersonSimpleRunIcon, PersonSimpleWalkIcon, SunIcon } from '@phosphor-icons/react'
+import { ArrowCounterClockwiseIcon, ArrowFatUpIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpIcon, ClockIcon, DotsThreeIcon, EyeSlashIcon, HouseLineIcon, ListIcon, MapTrifoldIcon, MoonIcon, PersonSimpleRunIcon, PersonSimpleWalkIcon, SunIcon } from '@phosphor-icons/react'
 import { findPlot } from '@/config/islandPlots'
 import { findStarter } from '@/config/islandDecor'
 import { TREASURE_KIT, findTreasure } from '@/config/islandDig'
@@ -39,6 +39,7 @@ import useIslandSound from './useIslandSound'
 import useIslandPresence from './useIslandPresence'
 import People from './People'
 import IslandRoster from './IslandRoster'
+import { defaultGender } from './islanderFigure'
 import IslanderCard from './IslanderCard'
 import IslandTalk from './IslandTalk'
 import { footingAt } from './terrain'
@@ -315,10 +316,11 @@ export default function IslandWorld() {
   }
   // Tapping another walker opens who they are; kept until the card has faded out
   const [picked, setPicked] = useState(null)
-  const pickPerson = useCallback((id) => {
+  // A plain function like goTo: the compiler keeps it stable, a manual memo over a ref it can't
+  const pickPerson = (id) => {
     const person = presence.peopleRef.current.get(id)
     if (person) setPicked({ id, wallet: person.wallet })
-  }, [presence.peopleRef])
+  }
   // Talkers whose speech bubbles you hid, for you only, until you leave the page
   const [muted, setMuted] = useState(() => new Set())
   const toggleMute = (id) =>
@@ -329,11 +331,19 @@ export default function IslandWorld() {
       return next
     })
   const myShow = presence.shows.get('me')
-  const talkNeeds = !address ? 'connect' : presence.me && !presence.me.wallet ? 'name' : null
+  const talkNeeds = !address ? 'connect' : presence.me && !presence.me.wallet ? 'name' : presence.hidden ? 'online' : null
   const unlockTalk = () => {
     if (talkNeeds === 'connect') openConnect()
     else if (talkNeeds === 'name') presence.showName().catch((error) => !declined(error) && toast(islandError(error), 'error'))
+    // Coming back into view is the walker's own call, never a side effect of a tap
+    else if (talkNeeds === 'online') toast('You appear offline, so nobody would hear you. Turn it off in the people list to talk.', 'info')
   }
+  // Who the others see here: you aren't one of them while appearing offline
+  const hereCount = presence.roster.length + (presence.hidden ? 0 : 1)
+  // You: picked from your presence id (your name until it comes), as the girl or boy you chose,
+  // or the one your id picks until you do
+  const mySeed = presence.me?.wallet ?? presence.me?.id
+  const myGender = presence.gender ?? defaultGender(mySeed ?? name)
   // My island: walk straight onto your own; with several, each tap goes on to the next
   const goHome = () => {
     const mine = inventory.plots.map((held) => held.id)
@@ -395,7 +405,7 @@ export default function IslandWorld() {
         {draft && editingPlot && <PlotEditor plot={editingPlot} draft={draft} onChange={setDraft} dragRef={dragRef} />}
         <PlotWatch onPlot={onPlot} />
         <SoundWatch sounds={sounds} onSound={setEarshot} />
-        <Walker mode={mode} reset={reset} inputRef={inputRef} active={visible && !draft} name={name} seed={presence.me?.wallet ?? presence.me?.id} crown={Boolean(champion) && sameAddress(champion, address)} onMove={presence.move} focus={editingPlot} dragRef={dragRef} start={startPlot} onTravel={walkHere} emote={myShow?.emote ?? null} say={myShow?.say ?? null} />
+        <Walker mode={mode} reset={reset} inputRef={inputRef} active={visible && !draft} name={name} seed={mySeed} gender={myGender} crown={Boolean(champion) && sameAddress(champion, address)} onMove={presence.move} focus={editingPlot} dragRef={dragRef} start={startPlot} onTravel={walkHere} emote={myShow?.emote ?? null} say={myShow?.say ?? null} />
         <People roster={presence.roster} peopleRef={presence.peopleRef} champion={champion} shows={presence.shows} muted={muted} onPick={mode === 'walk' && !draft ? pickPerson : null} />
         <DigSpots spots={digging.spots} privateSpots={digging.me?.privateSpots} chest={digging.me?.chest} jackpot={digging.season?.chest} />
         <DigWatch spots={digging.spots} privateSpots={digging.me?.privateSpots} chest={digging.me?.chest} jackpot={digging.season?.chest} onNear={setDigNear} onTrader={setAtTrader} />
@@ -474,13 +484,16 @@ export default function IslandWorld() {
         <div ref={setHudSlot} className={styles.world__hud} />
         {/* Live presence: how many are here, and a one-time sign-in so others see your name */}
         {presence.online && (
-          <div className={styles.world__people} aria-label={`${presence.roster.length + 1} on the island`}>
+          <div className={clsx(styles.world__people, presence.hidden && styles['world__people--hidden'])} aria-label={`${hereCount} on the island`}>
             {/* The full line on wide screens; just the count on compact ones, beside the digs row.
-                A tap opens who is here */}
-            <IslandRoster roster={presence.roster} wallet={address} onGo={goTo} className={styles.world__count}>
-              <span className={styles['world__people-long']}>{presence.roster.length ? `${presence.roster.length + 1} on the island` : 'Just you here'}</span>
+                A tap opens who is here, and the Appear offline switch */}
+            <IslandRoster roster={presence.roster} wallet={address} gender={myGender} onGender={presence.setGender} hidden={presence.hidden} onHide={presence.setHidden} onGo={goTo} className={styles.world__count}>
+              {presence.hidden && <EyeSlashIcon size={15} weight="bold" aria-hidden="true" />}
+              <span className={styles['world__people-long']}>
+                {presence.hidden ? `Offline · ${presence.roster.length ? `${presence.roster.length} on the island` : 'nobody here'}` : presence.roster.length ? `${hereCount} on the island` : 'Just you here'}
+              </span>
               <span className={styles['world__people-short']} aria-hidden="true">
-                👥 {presence.roster.length + 1}
+                {presence.hidden ? hereCount : `👥 ${hereCount}`}
               </span>
             </IslandRoster>
             {address && presence.me && !presence.me.wallet && (

@@ -16,8 +16,8 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { SPAWN, deckAt, footingAt, groundAt, heightAt } from './terrain'
-import { outline, toon } from './toon'
 import { emoteSeconds, findEmote } from './islandSocial'
+import { buildIslander, islanderLook } from './islanderFigure'
 
 const MOVEMENT = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space'])
 const WALK_SPEED = 4.2
@@ -40,8 +40,6 @@ const NO_KEYS = new Set()
 
 // --- The avatar ---
 
-const SKIN = ['#ffd9bf', '#f1bf96', '#c98f68', '#94664a']
-const SHIRTS = ['#ff7b9b', '#62d2f2', '#ffc46b', '#a98bff', '#6fdca6', '#fff6ea']
 const hash = (text) => [...String(text)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
 // The body tips flat around the hips to swim
 const HIP = 1.1
@@ -203,60 +201,71 @@ function EmoteBadge({ emoji, at, seconds }) {
   )
 }
 
-/** One body part with its ink outline, like everything on the globes. */
-function Part({ geometry, color, position, scale, line = true }) {
-  return (
-    <group position={position} scale={scale}>
-      <mesh geometry={geometry} material={toon(color)} castShadow />
-      {line && <mesh geometry={geometry} material={outline(color)} />}
-    </group>
-  )
-}
-
-// Shapes shared by every walker
-let shapes = null
-const personShapes = () => {
-  shapes ??= {
-    thigh: new THREE.CapsuleGeometry(0.1, 0.22, 4, 10),
-    shin: new THREE.CapsuleGeometry(0.075, 0.3, 4, 10),
-    body: new THREE.CapsuleGeometry(0.24, 0.36, 6, 14),
-    arm: new THREE.CapsuleGeometry(0.07, 0.38, 4, 10),
-    head: new THREE.SphereGeometry(0.22, 22, 16),
-    detail: new THREE.SphereGeometry(1, 14, 10),
-    bridge: new THREE.BoxGeometry(0.1, 0.025, 0.026),
-    brim: new THREE.CylinderGeometry(0.42, 0.42, 0.035, 24),
-    crown: new THREE.CylinderGeometry(0.17, 0.2, 0.17, 18),
-    band: new THREE.CylinderGeometry(0.205, 0.205, 0.05, 18),
-    cheek: new THREE.SphereGeometry(0.045, 10, 8),
-    crownBand: new THREE.CylinderGeometry(0.18, 0.17, 0.09, 16, 1, true),
-    crownPoint: new THREE.ConeGeometry(0.045, 0.12, 6),
-  }
-  return shapes
+/**
+ * Moves a player's figure for one frame: the walk (legs, knees, hip and shoulder sway, hair, a
+ * glance about when standing), the swim (flutter kick and front crawl), and an emote's arms
+ * (`act` playing for `t` seconds, eased in by `w`). Outside the component, so the figure React
+ * holds isn't changed in its body.
+ */
+function poseIslander({ root, rig }, { phase, amount, swim, time, delta, act, t, w }) {
+  const { legs, arms, pelvis, torso, head, flow } = rig
+  const dry = 1 - swim
+  const swing = Math.sin(phase) * 0.62 * amount
+  legs.forEach(({ thigh, knee }, i) => {
+    // A flutter kick while swimming, a lazy one while treading water
+    const kick = Math.sin(amount > 0.05 ? phase * 2.6 + i * Math.PI : time * 3 + i * Math.PI) * (0.12 + 0.25 * amount)
+    const walk = i ? -swing : swing
+    thigh.rotation.x = walk + (kick - walk) * swim
+    // The knee folds as the leg swings through, and stays straight in the water
+    knee.rotation.x = Math.max(0, (i ? 1 : -1) * Math.cos(phase)) * 0.8 * amount * dry
+  })
+  // The hips turn into each step and the shoulders answer; the hair swings and streams back
+  // in the water; standing still, they look about
+  pelvis.rotation.set(0, swing * 0.14 * dry, swing * 0.05 * dry)
+  torso.rotation.set(0, -swing * 0.24 * dry, -swing * 0.05 * dry)
+  flow.rotation.set(0.06 + Math.cos(phase * 2) * 0.07 * amount + swim * 0.7, 0, swing * 0.08 * dry)
+  head.rotation.y = Math.sin(time * 0.37) * 0.28 * (1 - amount) * dry
+  root.position.y = Math.abs(Math.cos(phase)) * 0.03 * amount * dry
+  arms.forEach(({ arm, elbow }, i) => {
+    // Elbows bend a little more at a run, straighten for the crawl
+    elbow.rotation.x = THREE.MathUtils.damp(elbow.rotation.x, swim > 0.5 ? -0.1 : -0.2 - 0.35 * amount, 10, delta)
+    let aim = i ? swing * 0.8 : -swing * 0.8
+    if (swim > 0.5) {
+      // Front crawl: each arm wheels right round, half a turn behind the other; treading water,
+      // they paddle under the chest
+      aim = amount > 0.05 ? phase + i * Math.PI : -Math.PI * 0.55 + Math.sin(time * 3 + i * Math.PI) * 0.35
+    }
+    // An emote lifts the arms out to the side (i 0 is the left arm, 1 the right)
+    const side = i ? 1 : -1
+    let raise = 0
+    if (act === 'wave' && i === 1) raise = 2.7 + Math.sin(t * 12) * 0.35
+    else if (act === 'cheer') raise = 2.6 + Math.sin(t * 10 + i) * 0.15
+    else if (act === 'dance') raise = 1.3 + Math.sin(t * 8 + i * Math.PI) * 0.9
+    aim *= 1 - (raise ? w : 0)
+    arm.rotation.x += turnBetween(arm.rotation.x, aim) * 0.35
+    arm.rotation.z = THREE.MathUtils.damp(arm.rotation.z, side * raise * w, 14, delta)
+  })
 }
 
 /**
- * A beach-goer in the island's toon style: ink outlines, shirt and skin picked from `seed` (their
- * presence id, so everyone sees the same look; their name if there's none), shorts, sunglasses, rosy cheeks and a straw sun hat, limbs swinging with
- * `stride.current.amount` (0 standing, 1 walking). `stride.current.swim` (0 to 1) tips them flat in
- * the water: a front crawl while they move, sculling and bobbing while they tread water.
- * `emote` ({ e, at }) plays a wave, a dance, a cheer or a hop with its emoji beside the head;
- * `say` ({ text }) shows a speech bubble. `onPick` makes them tappable (others, not yourself).
- * `showName` puts a small name tag over them (others; you know who you are).
+ * A player on the island (islanderFigure): an adult in casual beachwear, everything about them
+ * picked from `seed` (their presence id, so everyone sees the same person; their name if there's
+ * none), a girl or a boy as they chose (`gender`; the seed picks for anyone who hasn't). Legs stride and knees fold with `stride.current.amount` (0 standing, 1 walking), the hips
+ * and shoulders sway and the hair swings; standing still, they glance about. `stride.current.swim`
+ * (0 to 1) tips them flat in the water: a front crawl while they move, sculling and bobbing while
+ * they tread water. `emote` ({ e, at }) plays a wave, a dance, a cheer or a hop with its emoji beside
+ * the head; `say` ({ text }) shows a speech bubble. `onPick` makes them tappable (others, not
+ * yourself). `showName` puts a small name tag over them (others; you know who you are).
  */
-export function Person({ name, seed = name, body, stride, objectName = 'visitor', crown = false, emote = null, say = null, onPick = null, showName = true }) {
-  const legs = useRef([])
-  const arms = useRef([])
+export function Person({ name, seed = name, gender = null, body, stride, objectName = 'visitor', crown = false, emote = null, say = null, onPick = null, showName = true }) {
   const tilt = useRef(null)
-  const g = personShapes()
-  const look = useMemo(() => {
-    const h = hash(seed)
-    return { skin: SKIN[h % SKIN.length], shirt: SHIRTS[(h >>> 3) % SHIRTS.length], shorts: ['#5f7fd9', '#4fb3a3', '#ff9c6b', '#b07fd9'][(h >>> 6) % 4], band: SHIRTS[(h >>> 9) % SHIRTS.length], bob: (h % 628) / 100 }
-  }, [seed])
+  const figure = useMemo(() => buildIslander(islanderLook(seed, gender), { crown }), [seed, gender, crown])
+  useEffect(() => () => figure.dispose(), [figure])
+  const bob = useMemo(() => (hash(seed) % 628) / 100, [seed])
   const emoteInfo = emote ? findEmote(emote.e) : null
   useFrame(({ clock }, delta) => {
     const { phase, amount, swim = 0 } = stride.current
-    const time = clock.elapsedTime + look.bob
-    const swing = Math.sin(phase) * 0.7 * amount
+    const time = clock.elapsedTime + bob
     // The emote playing, eased in and out, and only on dry land
     const seconds = emoteInfo ? emoteSeconds(emoteInfo.id) : 0
     const t = emoteInfo ? (Date.now() - emote.at) / 1000 : Infinity
@@ -269,31 +278,7 @@ export function Person({ name, seed = name, body, stride, objectName = 'visitor'
       tilt.current.rotation.z = act === 'dance' ? Math.sin(t * 8) * 0.18 * w : 0
       tilt.current.rotation.y = act === 'dance' ? Math.sin(t * 3) * 0.7 * w : 0
     }
-    legs.current.forEach((leg, i) => {
-      if (!leg) return
-      // A flutter kick while swimming, a lazy one while treading water
-      const kick = Math.sin(amount > 0.05 ? phase * 2.6 + i * Math.PI : time * 3 + i * Math.PI) * (0.12 + 0.25 * amount)
-      const walk = i ? -swing : swing
-      leg.rotation.x = walk + (kick - walk) * swim
-    })
-    arms.current.forEach((arm, i) => {
-      if (!arm) return
-      let aim = i ? swing * 0.8 : -swing * 0.8
-      if (swim > 0.5) {
-        // Front crawl: each arm wheels right round, half a turn behind the other; treading water,
-        // they paddle under the chest
-        aim = amount > 0.05 ? phase + i * Math.PI : -Math.PI * 0.55 + Math.sin(time * 3 + i * Math.PI) * 0.35
-      }
-      // An emote lifts the arms out to the side (i 0 is the left arm, 1 the right)
-      const side = i ? 1 : -1
-      let raise = 0
-      if (act === 'wave' && i === 1) raise = 2.7 + Math.sin(t * 12) * 0.35
-      else if (act === 'cheer') raise = 2.6 + Math.sin(t * 10 + i) * 0.15
-      else if (act === 'dance') raise = 1.3 + Math.sin(t * 8 + i * Math.PI) * 0.9
-      aim *= 1 - (raise ? w : 0)
-      arm.rotation.x += turnBetween(arm.rotation.x, aim) * 0.35
-      arm.rotation.z = THREE.MathUtils.damp(arm.rotation.z, side * raise * w, 14, delta)
-    })
+    poseIslander(figure, { phase, amount, swim, time, delta, act, t, w })
   })
   // Leaving while hovered mustn't leave the page with a pointer cursor
   useEffect(() => {
@@ -322,49 +307,9 @@ export function Person({ name, seed = name, body, stride, objectName = 'visitor'
   return (
     <group ref={body} name={objectName} {...handlers}>
       <group ref={tilt} position-y={HIP}>
+        {/* The figure, its feet on the ground under the hip pivot it tips round to swim */}
         <group position-y={-HIP}>
-          {[-1, 1].map((side, i) => (
-            <group key={side} ref={(group) => { legs.current[i] = group }} position={[side * 0.12, 0.78, 0]}>
-              <Part geometry={g.thigh} color={look.shorts} position={[0, -0.2, 0]} />
-              <Part geometry={g.shin} color={look.skin} position={[0, -0.55, 0]} />
-              <Part geometry={g.detail} color="#35465c" position={[0, -0.70, 0.045]} scale={[0.10, 0.075, 0.15]} />
-            </group>
-          ))}
-          <Part geometry={g.body} color={look.shirt} position={[0, 1.12, 0]} />
-          <Part geometry={g.detail} color="#398c89" position={[0, 1.14, -0.21]} scale={[0.20, 0.245, 0.115]} />
-          <Part geometry={g.detail} color="#efba74" position={[0, 1.23, -0.285]} scale={[0.18, 0.10, 0.055]} line={false} />
-          {[-1, 1].map((side, i) => (
-            <group key={side} ref={(group) => { arms.current[i] = group }} position={[side * 0.33, 1.36, 0]}>
-              <Part geometry={g.arm} color={look.skin} position={[0, -0.26, 0]} />
-              <Part geometry={g.detail} color={look.shirt} position={[-side * 0.04, -0.09, 0]} scale={[0.116, 0.148, 0.115]} />
-            </group>
-          ))}
-          <Part geometry={g.head} color={look.skin} position={[0, 1.66, 0]} />
-          <Part geometry={g.detail} color="#53382e" position={[0, 1.72, -0.046]} scale={[0.22, 0.17, 0.205]} line={false} />
-          <Part geometry={g.detail} color={look.skin} position={[0, 1.65, 0.215]} scale={[0.042, 0.045, 0.04]} line={false} />
-          <Part geometry={g.bridge} color="#bc9259" position={[0, 1.69, 0.223]} line={false} />
-          {[-1, 1].map((side) => (
-            <group key={side} position={[side * 0.089, 1.69, 0.201]} rotation-y={side * 0.4}>
-              <Part geometry={g.detail} color="#deb476" scale={[0.087, 0.063, 0.025]} line={false} />
-              <Part geometry={g.detail} color="#27394a" position={[0, 0, 0.013]} scale={[0.076, 0.052, 0.018]} line={false} />
-            </group>
-          ))}
-          {[-1, 1].map((side) => (
-            <Part key={side} geometry={g.cheek} color="#ff9cb0" position={[side * 0.12, 1.6, 0.17]} line={false} />
-          ))}
-          <Part geometry={g.brim} color="#f2d58c" position={[0, 1.83, 0]} />
-          <Part geometry={g.crown} color="#f2d58c" position={[0, 1.92, 0]} />
-          <Part geometry={g.band} color={look.band} position={[0, 1.87, 0]} line={false} />
-          {/* Last week's treasure champion: a gold crown on the hat */}
-          {crown && (
-            <group position={[0, 2.06, 0]}>
-              <Part geometry={g.crownBand} color="#ffd84a" position={[0, 0, 0]} />
-              {[0, 1, 2, 3, 4].map((i) => {
-                const angle = (i / 5) * Math.PI * 2
-                return <Part key={i} geometry={g.crownPoint} color="#ffd84a" position={[Math.cos(angle) * 0.15, 0.1, Math.sin(angle) * 0.15]} />
-              })}
-            </group>
-          )}
+          <primitive object={figure.root} />
         </group>
       </group>
       {showName && <NameTag name={name} />}
@@ -397,7 +342,7 @@ const startPose = (plot) => {
   return { x, z, facing: out + Math.PI }
 }
 
-export function Walker({ mode, reset, inputRef, active, name, seed, crown = false, onMove, focus = null, dragRef = null, start = null, onTravel = null, emote = null, say = null }) {
+export function Walker({ mode, reset, inputRef, active, name, seed, gender = null, crown = false, onMove, focus = null, dragRef = null, start = null, onTravel = null, emote = null, say = null }) {
   const { get, size } = useThree()
   const pose = useRef(null)
   if (pose.current == null) {
@@ -636,5 +581,5 @@ export function Walker({ mode, reset, inputRef, active, name, seed, crown = fals
     }
   })
 
-  return <Person name={name} seed={seed} body={body} stride={stride} crown={crown} emote={emote} say={say} showName={false} />
+  return <Person name={name} seed={seed} gender={gender} body={body} stride={stride} crown={crown} emote={emote} say={say} showName={false} />
 }

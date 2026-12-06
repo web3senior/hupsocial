@@ -61,6 +61,56 @@
     }
   }
 
+  // Walk as a boy or a girl: the first of the two rows about how the others see you
+  &__look {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-shrink: 0;
+    padding: 0.6rem 1rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  // Appear offline: the switch for whether the others see you at all
+  &__offline {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-shrink: 0;
+    padding: 0.7rem 1rem;
+    border-bottom: 1px solid var(--border);
+    transition: background-color 0.2s ease;
+
+    &--on {
+      background-color: var(--hover);
+    }
+  }
+
+  &__offline-label {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+    cursor: pointer;
+  }
+
+  &__offline-title {
+    font-size: var(--font-size-14);
+    font-weight: 600;
+  }
+
+  &__offline-hint {
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    line-height: 1.35;
+  }
+
+  &__switch {
+    flex-shrink: 0;
+  }
+
   &__list {
     display: flex;
     flex-direction: column;
@@ -91,6 +141,13 @@
     color: var(--text-muted);
     font-size: 0.75rem;
     font-weight: 600;
+
+    // Walking unseen: the same badge, dashed, so it reads as not there for the others
+    &--hidden {
+      background-color: transparent;
+      outline: 1px dashed var(--border);
+      outline-offset: -1px;
+    }
   }
 
   &__go {

@@ -5,7 +5,7 @@
  * @description Everyone else on the island, from live presence (useIslandPresence): each one a
  * beach-goer like you, gliding toward the last position the server sent so ten updates a second
  * still look like smooth walking, legs swinging while they move, and anyone down at swimming depth
- * drawn swimming. Names come from their profile; an
+ * drawn swimming, as the girl or boy they chose to be. Names come from their profile; an
  * islander who hasn't signed in shows as "Islander". Their emotes and speech bubbles play over
  * them (a muted islander's bubbles don't), and a tap on one opens who they are (`onPick`).
  */
@@ -23,7 +23,7 @@ const SNAP = 12
 /** The shortest turn from angle a to angle b. */
 const turnBetween = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
 
-function OtherPerson({ id, wallet, peopleRef, crown, emote, say, onPick }) {
+function OtherPerson({ id, wallet, gender, peopleRef, crown, emote, say, onPick }) {
   const { profile } = useProfile(wallet || undefined)
   const name = wallet ? profile?.username || profile?.name || `${wallet.slice(0, 6)}…${wallet.slice(-4)}` : 'Islander'
   const body = useRef(null)
@@ -53,11 +53,11 @@ function OtherPerson({ id, wallet, peopleRef, crown, emote, say, onPick }) {
     body.current.rotation.set(0, p.f, 0)
   })
 
-  return <Person name={name} seed={wallet ?? id} body={body} stride={stride} objectName={`person:${id}`} crown={crown} emote={emote} say={say} onPick={onPick ? pick : null} />
+  return <Person name={name} seed={wallet ?? id} gender={gender} body={body} stride={stride} objectName={`person:${id}`} crown={crown} emote={emote} say={say} onPick={onPick ? pick : null} />
 }
 
 /**
- * @param {{ roster: Array<{ id: string, wallet: string|null }>, peopleRef: object, champion: string|null, shows?: Map, muted?: Set<string>, onPick?: (id: string) => void }} props
+ * @param {{ roster: Array<{ id: string, wallet: string|null, gender: string|null }>, peopleRef: object, champion: string|null, shows?: Map, muted?: Set<string>, onPick?: (id: string) => void }} props
  */
 export default function People({ roster, peopleRef, champion = null, shows = new Map(), muted = new Set(), onPick = null }) {
   return roster.map((person) => {
@@ -67,6 +67,7 @@ export default function People({ roster, peopleRef, champion = null, shows = new
         key={person.id}
         id={person.id}
         wallet={person.wallet}
+        gender={person.gender}
         peopleRef={peopleRef}
         crown={Boolean(champion && person.wallet === champion)}
         emote={show?.emote ?? null}

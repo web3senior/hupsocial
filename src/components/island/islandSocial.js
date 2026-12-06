@@ -19,8 +19,11 @@ export const findEmote = (id) => EMOTES.find((emote) => emote.id === id) ?? null
 /** Seconds an emote plays. */
 export const emoteSeconds = (id) => (id === 'dance' ? 4 : 2.6)
 
+/** The figures a player can choose to walk as (the server takes only these). */
+export const GENDERS = ['girl', 'boy']
+
 /** The longest line the server passes on. */
 export const SAY_MAX = 100
 
-/** Seconds a speech bubble stays: long enough to read it. */
-export const saySeconds = (text) => Math.min(10, 4 + text.length * 0.06)
+/** Seconds a speech bubble stays: long enough to notice it, walk over and read it at ease. */
+export const saySeconds = (text) => Math.min(16, 6 + text.length * 0.1)

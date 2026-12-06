@@ -158,8 +158,17 @@ $accent: #d9487a;
     }
   }
 
+  // Appearing offline: the pill dims, with an eye-slash beside the count
+  &__people--hidden {
+    background: rgb(255 255 255 / 62%);
+    color: #4a4a58;
+  }
+
   // The count itself: plain text in the pill, a button that opens who is here
   &__count {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
     padding: 0;
     border: 0;
     background: none;
