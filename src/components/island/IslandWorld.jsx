@@ -37,6 +37,7 @@ import DayNight from './DayNight'
 import useIslandSound from './useIslandSound'
 import useIslandPresence from './useIslandPresence'
 import People from './People'
+import IslandRoster from './IslandRoster'
 import useIslandDig from './useIslandDig'
 import DigSpots, { DigWatch } from './DigSpots'
 import DigHud from './DigHud'
@@ -385,13 +386,16 @@ export default function IslandWorld() {
         {/* Live presence: how many are here, and a one-time sign-in so others see your name */}
         {presence.online && (
           <div className={styles.world__people} aria-label={`${presence.roster.length + 1} on the island`}>
-            {/* The full line on wide screens; just the count on compact ones, beside the digs row */}
-            <span className={styles['world__people-long']}>{presence.roster.length ? `${presence.roster.length + 1} on the island` : 'Just you here'}</span>
-            <span className={styles['world__people-short']} aria-hidden="true">
-              👥 {presence.roster.length + 1}
-            </span>
+            {/* The full line on wide screens; just the count on compact ones, beside the digs row.
+                A tap opens who is here */}
+            <IslandRoster roster={presence.roster} wallet={address} className={styles.world__count}>
+              <span className={styles['world__people-long']}>{presence.roster.length ? `${presence.roster.length + 1} on the island` : 'Just you here'}</span>
+              <span className={styles['world__people-short']} aria-hidden="true">
+                👥 {presence.roster.length + 1}
+              </span>
+            </IslandRoster>
             {address && presence.me && !presence.me.wallet && (
-              <button type="button" onClick={() => presence.showName().catch((error) => !declined(error) && toast(islandError(error), 'error'))} title="Show my name to others">
+              <button type="button" className={styles.world__name} onClick={() => presence.showName().catch((error) => !declined(error) && toast(islandError(error), 'error'))} title="Show my name to others">
                 <span className={styles['world__people-long']}>Show my name</span>
                 <span className={styles['world__people-short']}>Name</span>
               </button>

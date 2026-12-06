@@ -144,17 +144,7 @@ $accent: #d9487a;
     font-weight: 600;
     backdrop-filter: blur(8px);
 
-    button {
-      padding: 0.25rem 0.65rem;
-      border: 0;
-      border-radius: 999px;
-      background: $accent;
-      color: #fff;
-      font: inherit;
-      cursor: pointer;
-    }
-
-    &:not(:has(button)) {
+    &:not(:has(.world__name)) {
       padding-right: 0.8rem;
     }
 
@@ -166,6 +156,33 @@ $accent: #d9487a;
       bottom: auto;
       left: auto;
     }
+  }
+
+  // The count itself: plain text in the pill, a button that opens who is here
+  &__count {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+
+    @media (hover: hover) {
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+  }
+
+  // "Show my name": the pill's one call to action
+  &__name {
+    padding: 0.25rem 0.65rem;
+    border: 0;
+    border-radius: 999px;
+    background: $accent;
+    color: #fff;
+    font: inherit;
+    cursor: pointer;
   }
 
   &__people-short {
