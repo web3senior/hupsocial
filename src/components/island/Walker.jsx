@@ -50,12 +50,16 @@ const turnBetween = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
 // Name tags: small, just over the head, fading out between these distances from the camera
 const TAG_HEIGHT = 0.17
 const TAG_FADE = [18, 28]
+// The status dot on a name tag: here, or away
+const HERE = '#4ade80'
+const AWAY = '#fbbf24'
 
 /**
- * A small name tag drawn once to a canvas, as a sprite that always faces the camera. It fades out
- * with distance, so a crowd far off isn't a wall of names.
+ * A small name tag drawn once to a canvas, as a sprite that always faces the camera: a status dot
+ * (green here, amber away), the name, and "Away" after it while they are. It fades out with
+ * distance, so a crowd far off isn't a wall of names.
  */
-function NameTag({ name }) {
+function NameTag({ name, away = false }) {
   const sprite = useRef(null)
   const here = useMemo(() => new THREE.Vector3(), [])
   useFrame(({ camera }) => {
@@ -73,22 +77,37 @@ function NameTag({ name }) {
     const font = `600 ${22 * scale}px system-ui, sans-serif`
     const context = canvas.getContext('2d')
     context.font = font
-    const width = Math.ceil(context.measureText(name).width) + 28 * scale
+    const pad = 14 * scale
+    const dot = 6 * scale
+    const gap = 8 * scale
+    const suffix = away ? ' · Away' : ''
+    const nameWidth = context.measureText(name).width
+    const width = Math.ceil(pad + dot * 2 + gap + nameWidth + context.measureText(suffix).width + pad)
     canvas.width = width
     canvas.height = 40 * scale
+    const middle = canvas.height / 2
     context.font = font
-    context.fillStyle = 'rgba(20, 24, 32, 0.45)'
+    context.fillStyle = away ? 'rgba(48, 36, 12, 0.6)' : 'rgba(20, 24, 32, 0.45)'
     context.beginPath()
     context.roundRect(0, 0, width, canvas.height, 20 * scale)
     context.fill()
-    context.fillStyle = '#ffffff'
+    context.fillStyle = away ? AWAY : HERE
+    context.beginPath()
+    context.arc(pad + dot, middle, dot, 0, Math.PI * 2)
+    context.fill()
     context.textBaseline = 'middle'
-    context.textAlign = 'center'
-    context.fillText(name, width / 2, canvas.height / 2 + scale)
+    context.textAlign = 'left'
+    const textX = pad + dot * 2 + gap
+    context.fillStyle = '#ffffff'
+    context.fillText(name, textX, middle + scale)
+    if (suffix) {
+      context.fillStyle = AWAY
+      context.fillText(suffix, textX + nameWidth, middle + scale)
+    }
     const map = new THREE.CanvasTexture(canvas)
     map.colorSpace = THREE.SRGBColorSpace
     return { map, aspect: width / canvas.height }
-  }, [name])
+  }, [name, away])
   useEffect(() => () => texture.map.dispose(), [texture])
   return (
     <sprite ref={sprite} position-y={2.2} scale={[TAG_HEIGHT * texture.aspect, TAG_HEIGHT, 1]} renderOrder={10}>
@@ -201,35 +220,113 @@ function EmoteBadge({ emoji, at, seconds }) {
   )
 }
 
+// How long one 💤 takes to drift up and fade, over someone who's away
+const DOZE_SECONDS = 2.6
+
+/** A 💤 drifting up beside the head, over and over, while someone is away. */
+function AwayBadge() {
+  const sprite = useRef(null)
+  const texture = useMemo(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 128
+    canvas.height = 128
+    const context = canvas.getContext('2d')
+    context.font = '96px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif'
+    context.textAlign = 'center'
+    context.textBaseline = 'middle'
+    context.fillText('💤', 64, 72)
+    const map = new THREE.CanvasTexture(canvas)
+    map.colorSpace = THREE.SRGBColorSpace
+    return map
+  }, [])
+  useEffect(() => () => texture.dispose(), [texture])
+  useFrame(({ clock }) => {
+    if (!sprite.current) return
+    const k = (clock.elapsedTime % DOZE_SECONDS) / DOZE_SECONDS
+    sprite.current.position.y = 2.05 + k * 0.4
+    sprite.current.position.x = -0.42 - Math.sin(k * Math.PI * 2) * 0.05
+    sprite.current.material.opacity = Math.sin(k * Math.PI)
+  })
+  return (
+    <sprite ref={sprite} position={[-0.42, 2.05, 0]} scale={[0.36, 0.36, 1]} renderOrder={12}>
+      <spriteMaterial map={texture} depthTest={false} transparent />
+    </sprite>
+  )
+}
+
+// How far a leg swings either side of straight down, walking: the foot then travels about as far as
+// the body does in a step, so it doesn't slide
+const STRIDE = 0.54
+// How far the body dips as the legs spread to change feet (lowest with both feet down)
+const DIP = 0.06
+
 /**
- * Moves a player's figure for one frame: the walk (legs, knees, hip and shoulder sway, hair, a
- * glance about when standing), the swim (flutter kick and front crawl), and an emote's arms
- * (`act` playing for `t` seconds, eased in by `w`). Outside the component, so the figure React
- * holds isn't changed in its body.
+ * The foot's angle to the ground through a step (+ toe down), from where its leg is (`u`, -1
+ * reaching forward to 1 trailing behind): flat underfoot, the heel peeling up behind as it pushes off,
+ * the toe raised as it reaches forward to land heel first.
  */
-function poseIslander({ root, rig }, { phase, amount, swim, time, delta, act, t, w }) {
-  const { legs, arms, pelvis, torso, head, flow } = rig
+const footAngle = (u) => 0.6 * Math.max(0, u) ** 3 - 0.22 * Math.max(0, -u) ** 2
+
+/**
+ * Moves a player's figure for one frame: the walk (legs swinging from the hip, the knee folding
+ * through the swing and giving a little as the foot lands, the foot rolling heel to toe; the hips
+ * rising over the standing leg and turning into each step, more so on her; the shoulders answering
+ * and the head held steady, hair swinging), standing (weight settling on one leg then the other,
+ * the other knee easy; a glance about, or a nod while away: `doze`, 0 to 1), the swim (flutter kick
+ * on pointed toes, front crawl) and an emote's arms (`act` playing for `t` seconds, eased in by
+ * `w`). Outside the component, so the figure React holds isn't changed in its body.
+ */
+function poseIslander({ root, rig }, { phase, amount, swim, time, delta, act, t, w, doze }) {
+  const { legs, arms, pelvis, torso, head, flow, woman } = rig
   const dry = 1 - swim
-  const swing = Math.sin(phase) * 0.62 * amount
-  legs.forEach(({ thigh, knee }, i) => {
+  const walking = amount * dry
+  const still = (1 - amount) * dry
+  const swing = Math.sin(phase) * amount
+  // Standing, the weight rests on one leg (+1 the right), shifting to the other now and then
+  const lean = Math.tanh(Math.sin(time * 0.15) * 3) * still
+  // The hip over the weighted leg rises (+ lifts the right side): walking, the standing leg's;
+  // standing, the one the weight rests on
+  const roll = -Math.cos(phase) * (woman ? 0.085 : 0.04) * walking + lean * (woman ? 0.075 : 0.03)
+  const yaw = swing * (woman ? 0.11 : 0.075) * dry
+  legs.forEach(({ side, thigh, knee, ankle }, i) => {
+    // This leg's own point in the stride: a half turn behind the other
+    const p = phase + i * Math.PI
+    const u = Math.sin(p)
     // A flutter kick while swimming, a lazy one while treading water
     const kick = Math.sin(amount > 0.05 ? phase * 2.6 + i * Math.PI : time * 3 + i * Math.PI) * (0.12 + 0.25 * amount)
-    const walk = i ? -swing : swing
-    thigh.rotation.x = walk + (kick - walk) * swim
-    // The knee folds as the leg swings through, and stays straight in the water
-    knee.rotation.x = Math.max(0, (i ? 1 : -1) * Math.cos(phase)) * 0.8 * amount * dry
+    // Standing, the leg the weight is off rests a touch forward, easy at the knee, heel up
+    const easy = Math.max(0, -side * lean)
+    const stride = u * STRIDE * amount - easy * 0.12
+    thigh.rotation.x = stride + (kick - stride) * swim
+    // Walking, her feet come in toward one line
+    thigh.rotation.z = -roll * dry - side * (woman ? 0.035 : 0.012) * walking
+    // The knee folds most just after the foot leaves the ground, straightens to land, and gives a
+    // little as it takes the weight
+    const fold = Math.max(0, -Math.cos(p + 0.3))
+    const give = Math.cos(p) > 0 ? Math.max(0, -Math.sin(2 * p)) : 0
+    knee.rotation.x = ((fold * 0.85 + give * 0.18) * walking + easy * 0.32) * dry
+    // The foot keeps its angle to the ground through the step (pointed in the water)
+    const ground = footAngle(u) * amount + easy * 0.18 - stride - knee.rotation.x
+    ankle.rotation.x = THREE.MathUtils.clamp(ground * dry + (0.75 + kick * 0.3) * swim, -0.6, 1)
   })
-  // The hips turn into each step and the shoulders answer; the hair swings and streams back
-  // in the water; standing still, they look about
-  pelvis.rotation.set(0, swing * 0.14 * dry, swing * 0.05 * dry)
-  torso.rotation.set(0, -swing * 0.24 * dry, -swing * 0.05 * dry)
-  flow.rotation.set(0.06 + Math.cos(phase * 2) * 0.07 * amount + swim * 0.7, 0, swing * 0.08 * dry)
-  head.rotation.y = Math.sin(time * 0.37) * 0.28 * (1 - amount) * dry
-  root.position.y = Math.abs(Math.cos(phase)) * 0.03 * amount * dry
+  pelvis.rotation.set(0, yaw, roll * dry)
+  // The shoulders turn against the hips and stay about level
+  const torsoYaw = -swing * 0.13 * dry
+  const torsoRoll = -roll * 0.75 * dry
+  torso.rotation.set(0, torsoYaw, torsoRoll)
+  flow.rotation.set(0.06 + Math.cos(phase * 2) * 0.07 * amount + swim * 0.7, 0, swing * 0.05 * dry)
+  // The head stays facing ahead through all that; standing still they look about, and away the
+  // head drops and nods now and then instead
+  head.rotation.y = Math.sin(time * 0.37) * 0.28 * still * (1 - doze) - (yaw + torsoYaw)
+  head.rotation.z = -(roll * dry + torsoRoll)
+  head.rotation.x = (0.32 + Math.max(0, Math.sin(time * 0.9)) * 0.08) * still * doze
+  // Highest over a straight standing leg, dipping as the feet change; settled a touch onto one hip
+  root.position.y = -DIP * Math.sin(phase) ** 2 * walking - Math.abs(roll) * 0.09
   arms.forEach(({ arm, elbow }, i) => {
     // Elbows bend a little more at a run, straighten for the crawl
     elbow.rotation.x = THREE.MathUtils.damp(elbow.rotation.x, swim > 0.5 ? -0.1 : -0.2 - 0.35 * amount, 10, delta)
-    let aim = i ? swing * 0.8 : -swing * 0.8
+    const reach = woman ? 0.42 : 0.5
+    let aim = i ? swing * reach : -swing * reach
     if (swim > 0.5) {
       // Front crawl: each arm wheels right round, half a turn behind the other; treading water,
       // they paddle under the chest
@@ -250,15 +347,19 @@ function poseIslander({ root, rig }, { phase, amount, swim, time, delta, act, t,
 /**
  * A player on the island (islanderFigure): an adult in casual beachwear, everything about them
  * picked from `seed` (their presence id, so everyone sees the same person; their name if there's
- * none), a girl or a boy as they chose (`gender`; the seed picks for anyone who hasn't). Legs stride and knees fold with `stride.current.amount` (0 standing, 1 walking), the hips
- * and shoulders sway and the hair swings; standing still, they glance about. `stride.current.swim`
+ * none), a girl or a boy as they chose (`gender`; the seed picks for anyone who hasn't). Legs
+ * stride and knees fold with `stride.current.amount` (0 standing, 1 walking), the hips and
+ * shoulders sway and the hair swings; standing still, they glance about. `away` dozes them where
+ * they stand, a 💤 drifting up and "Away" on their name tag. `stride.current.swim`
  * (0 to 1) tips them flat in the water: a front crawl while they move, sculling and bobbing while
  * they tread water. `emote` ({ e, at }) plays a wave, a dance, a cheer or a hop with its emoji beside
  * the head; `say` ({ text }) shows a speech bubble. `onPick` makes them tappable (others, not
  * yourself). `showName` puts a small name tag over them (others; you know who you are).
  */
-export function Person({ name, seed = name, gender = null, body, stride, objectName = 'visitor', crown = false, emote = null, say = null, onPick = null, showName = true }) {
+export function Person({ name, seed = name, gender = null, away = false, body, stride, objectName = 'visitor', crown = false, emote = null, say = null, onPick = null, showName = true }) {
   const tilt = useRef(null)
+  // Eases into and out of dozing, so going away (or coming back) isn't a jolt
+  const doze = useRef(0)
   const figure = useMemo(() => buildIslander(islanderLook(seed, gender), { crown }), [seed, gender, crown])
   useEffect(() => () => figure.dispose(), [figure])
   const bob = useMemo(() => (hash(seed) % 628) / 100, [seed])
@@ -278,7 +379,8 @@ export function Person({ name, seed = name, gender = null, body, stride, objectN
       tilt.current.rotation.z = act === 'dance' ? Math.sin(t * 8) * 0.18 * w : 0
       tilt.current.rotation.y = act === 'dance' ? Math.sin(t * 3) * 0.7 * w : 0
     }
-    poseIslander(figure, { phase, amount, swim, time, delta, act, t, w })
+    doze.current = THREE.MathUtils.damp(doze.current, away && !act ? 1 : 0, 3, delta)
+    poseIslander(figure, { phase, amount, swim, time, delta, act, t, w, doze: doze.current })
   })
   // Leaving while hovered mustn't leave the page with a pointer cursor
   useEffect(() => {
@@ -312,7 +414,8 @@ export function Person({ name, seed = name, gender = null, body, stride, objectN
           <primitive object={figure.root} />
         </group>
       </group>
-      {showName && <NameTag name={name} />}
+      {showName && <NameTag name={name} away={away} />}
+      {away && !emoteInfo && <AwayBadge />}
       {say && <SpeechBubble key={say.at} text={say.text} />}
       {emoteInfo && <EmoteBadge key={emote.at} emoji={emoteInfo.emoji} at={emote.at} seconds={emoteSeconds(emoteInfo.id)} />}
     </group>
@@ -342,7 +445,7 @@ const startPose = (plot) => {
   return { x, z, facing: out + Math.PI }
 }
 
-export function Walker({ mode, reset, inputRef, active, name, seed, gender = null, crown = false, onMove, focus = null, dragRef = null, start = null, onTravel = null, emote = null, say = null }) {
+export function Walker({ mode, reset, inputRef, active, name, seed, gender = null, away = false, crown = false, onMove, focus = null, dragRef = null, start = null, onTravel = null, emote = null, say = null }) {
   const { get, size } = useThree()
   const pose = useRef(null)
   if (pose.current == null) {
@@ -581,5 +684,5 @@ export function Walker({ mode, reset, inputRef, active, name, seed, gender = nul
     }
   })
 
-  return <Person name={name} seed={seed} gender={gender} body={body} stride={stride} crown={crown} emote={emote} say={say} showName={false} />
+  return <Person name={name} seed={seed} gender={gender} away={away} body={body} stride={stride} crown={crown} emote={emote} say={say} showName={false} />
 }

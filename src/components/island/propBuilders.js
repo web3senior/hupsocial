@@ -18,16 +18,33 @@ const UP = new THREE.Vector3(0, 1, 0)
 /** The top of a unit cap as [radius, height], from the rolled rim up to the crown. */
 const CAP_TOP = [[1, 0.08], [0.92, 0.3], [0.68, 0.5], [0.36, 0.6], [0, 0.63]]
 
+// How many gills fan out under a cap
+const GILLS = 28
+
 /**
- * Unit mushroom parts: a stem 0.4 tall with a flared foot, a domed cap of radius 1 with a rim
- * that curls under, and a spot to scatter over the cap. Lathe profiles run with the outside on the
- * right of the direction of travel, so every face points outward and the ink hull stays whole.
+ * Unit mushroom parts: a stem 0.4 tall swelling to a bulb at its foot, a domed cap of radius 1 with
+ * a rim that curls under, the gills fanned under the cap (in the cap's frame), the skirt a big
+ * mushroom wears round its stem just under the cap (in the stem's frame), and a spot to scatter over
+ * the cap. Lathe profiles run with the outside on the right of the direction of travel, so every
+ * face points outward and the ink hull stays whole.
  */
 export function mushroomShapes() {
   const lathe = (points, segments) => new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x, y)), segments)
+  // Each gill a thin fin following the cap's underside from the stem out to the rim
+  const gills = mergeGeometries(
+    Array.from({ length: GILLS }, (_, k) => {
+      const fin = new THREE.BoxGeometry(0.74, 0.06, 0.012)
+      fin.rotateZ(-0.1)
+      fin.translate(0.5, 0.007, 0)
+      fin.rotateY((k / GILLS) * Math.PI * 2)
+      return fin
+    }),
+  )
   return {
-    stem: lathe([[0, 0], [0.14, 0], [0.125, 0.06], [0.1, 0.2], [0.09, 0.4], [0, 0.4]], 12),
+    stem: lathe([[0, 0], [0.15, 0], [0.16, 0.04], [0.13, 0.09], [0.1, 0.2], [0.09, 0.4], [0, 0.4]], 12),
     cap: lathe([[0, 0.06], [0.6, 0.02], [0.9, -0.03], ...CAP_TOP], 18),
+    gills,
+    skirt: lathe([[0.088, 0.3], [0.125, 0.278], [0.155, 0.25], [0.168, 0.25], [0.14, 0.285], [0.09, 0.315]], 14),
     spot: new THREE.SphereGeometry(1, 10, 6),
   }
 }
@@ -985,10 +1002,17 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
       return g
     },
     mushrooms: () => {
-      // Three toadstools of rising size, each leaning out a little, red caps dotted with cream
+      // Three magic toadstools of rising size, each leaning out a little: caps shining softly
+      // (ruby, honey, violet), gills underneath, glowing spots, a skirt round the biggest's stem
       const g = new THREE.Group()
       const shapes = mushroomShapes()
+      const kinds = [
+        { cap: '#ff4d6d', glow: '#ff8fb1', spots: '#fff1f4' },
+        { cap: '#ffb347', glow: '#ffd98a', spots: '#fff6d8' },
+        { cap: '#9b5cff', glow: '#c9a2ff', spots: '#f1e4ff' },
+      ]
       for (let i = 0; i < 3; i++) {
+        const kind = kinds[i]
         const s = (0.6 + i * 0.25) * 0.075
         const one = new THREE.Group()
         one.position.set((i - 1) * 0.026, 0, random().range(-0.018, 0.018))
@@ -996,15 +1020,15 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
         one.scale.setScalar(s)
         g.add(one)
         one.add(mesh(shapes.stem, toon('#fff6e6')))
-        const cap = mesh(shapes.cap, toon(i === 1 ? '#e5a84f' : '#e0524a'))
+        if (i === 2) one.add(mesh(shapes.skirt, toon('#fff6e6'), { outline: false }))
+        const cap = mesh(shapes.cap, toon(kind.cap, { emissive: kind.glow }))
         cap.position.y = 0.37
-        cap.scale.set(0.34, 0.34, 0.34)
+        cap.scale.set(0.34, i === 2 ? 0.44 : 0.34, 0.34)
         one.add(cap)
-        if (i !== 1) {
-          const seed = random().range(0, 1)
-          const spots = mergeGeometries(Array.from({ length: 6 }, (_, k) => shapes.spot.clone().applyMatrix4(mushroomSpot(k, seed))))
-          cap.add(mesh(spots, toon('#fff4dc'), { outline: false, cast: false }))
-        }
+        cap.add(mesh(shapes.gills, glow(kind.spots), { outline: false, cast: false }))
+        const seed = random().range(0, 1)
+        const spots = mergeGeometries(Array.from({ length: 8 }, (_, k) => shapes.spot.clone().applyMatrix4(mushroomSpot(k, seed))))
+        cap.add(mesh(spots, glow(kind.spots), { outline: false, cast: false }))
       }
       return g
     },

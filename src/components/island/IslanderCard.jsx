@@ -42,11 +42,11 @@ function WalletActions({ wallet, onDone }) {
 }
 
 /**
- * @param {{ person: { id: string, wallet: string|null }|null, here: boolean, muted: boolean, onGo: (id: string) => void, onWave: () => void, onMute: (id: string) => void, onExited: () => void }} props
+ * @param {{ person: { id: string, wallet: string|null }|null, here: boolean, away?: boolean, muted: boolean, onGo: (id: string) => void, onWave: () => void, onMute: (id: string) => void, onExited: () => void }} props
  * `person` opens the card; the parent keeps it until `onExited`, so the card fades out whole.
- * `here` is whether they're still on the island (Go to needs them).
+ * `here` is whether they're still on the island (Go to needs them); `away` whether they're away.
  */
-export default function IslanderCard({ person, here, muted, onGo, onWave, onMute, onExited }) {
+export default function IslanderCard({ person, here, away = false, muted, onGo, onWave, onMute, onExited }) {
   const dialogRef = useRef(null)
   const shown = person
 
@@ -80,6 +80,7 @@ export default function IslanderCard({ person, here, muted, onGo, onWave, onMute
             </button>
           </header>
           {!here && <p className={styles.card__note}>They just left the island.</p>}
+          {here && away && <p className={clsx(styles.card__note, styles['card__note--away'])}>Away right now, so they may not see you.</p>}
           <div className={styles.card__actions}>
             {shown.wallet && <WalletActions wallet={shown.wallet} onDone={close} />}
             <button

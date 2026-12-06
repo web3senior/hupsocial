@@ -6,7 +6,8 @@
  * a player's presence id, so everyone sees the same person, and the figure (a girl or a boy) from
  * what they chose, else from the seed too: build (adult women and men), skin, hair
  * (waves, ponytail, bob, bun; quiff, buzz, curls, tied back) and its colour, a top (crop top, tee,
- * an open aloha shirt over a bikini or a bare chest, a swimsuit, a tank), shorts (denim cut-offs,
+ * an open aloha shirt over a bikini or a bare chest, a swimsuit, a string bikini, a tank), a tie-side
+ * bikini or shorts (denim cut-offs,
  * board shorts, chinos), shoes (sneakers, slides, flip-flops), a hat (straw sun hat, cap either
  * way round, bucket hat), sunglasses worn or pushed up, or eyes with brows and lashes, and the
  * little things: earrings, a necklace, a watch or a bangle, freckles, a beard.
@@ -43,6 +44,14 @@ const ALOHA = [
   ['#6a5acd', '#ffd84a', '#ff9cc2'],
 ]
 const SWIM = ['#ff4f7e', '#232027', '#2fb3c9', '#ffd84a', '#ffffff', '#ff7a45']
+// Fruit prints for swimwear: [ground, fruit, leaf]
+const PRINTS = [
+  ['#fff4e2', '#ff9a3c', '#6fbf73'],
+  ['#ffffff', '#e8384f', '#3f9b5a'],
+  ['#ffe3ec', '#ffcf3c', '#5fbf8a'],
+  ['#1f1d24', '#ff7eb3', '#7ad3a8'],
+  ['#cfefff', '#ff6f91', '#ffffff'],
+]
 const DENIM = ['#4f7ad1', '#3a5a9a', '#9cb8e0']
 const SHORTS = ['#e8dcc0', '#2fb38a', '#ff7a45', '#232733', '#ff6f91', '#62d2f2', '#a98bff']
 const SHOES = ['#ffffff', '#232733', '#ff6f91', '#62d2f2', '#ffc46b', '#e94e5b']
@@ -90,10 +99,13 @@ export function islanderLook(seed, gender) {
   const pick = (list) => list[Math.floor(random() * list.length)]
   const chance = (p) => random() < p
   const hair = woman ? pick(['waves', 'ponytail', 'bob', 'bun']) : pick(['quiff', 'buzz', 'curls', 'tied'])
-  const top = woman ? pick(['crop', 'tee', 'aloha', 'swimsuit']) : pick(['tee', 'tank', 'aloha', 'shirtless'])
+  const top = woman ? pick(['crop', 'tee', 'aloha', 'swimsuit', 'bikini']) : pick(['tee', 'tank', 'aloha', 'shirtless'])
   let bottom
-  if (woman) bottom = top === 'swimsuit' ? 'none' : top === 'aloha' ? pick(['bikini', 'denim']) : pick(['denim', 'shorts'])
+  if (woman) bottom = top === 'swimsuit' ? 'none' : top === 'bikini' ? 'tie' : top === 'aloha' ? pick(['tie', 'denim']) : pick(['denim', 'shorts'])
   else bottom = pick(['board', 'chino'])
+  // Swimwear comes plain or in a fruit print
+  const swimwear = top === 'swimsuit' || top === 'bikini' || bottom === 'tie'
+  const print = swimwear && chance(0.45) ? pick(PRINTS) : null
   let hat = 'none'
   if (woman && (hair === 'waves' || hair === 'bob')) hat = pick(['none', 'none', 'sunhat', 'cap', 'bucket'])
   else if (woman && hair === 'ponytail') hat = pick(['none', 'none', 'cap'])
@@ -113,6 +125,7 @@ export function islanderLook(seed, gender) {
     trim: pick(TOPS),
     aloha: pick(ALOHA),
     swim: pick(SWIM),
+    print,
     bottom,
     bottomColor: bottom === 'denim' ? pick(DENIM) : pick(SHORTS),
     stripe: pick(TOPS),
@@ -192,6 +205,63 @@ const alohaMaterial = ([ground, flower, leaf]) => {
 }
 
 /**
+ * A fruit print (pairs of round fruit on a stem, a leaf each) on a ground colour, as a toon material
+ * for swimwear. `repeat` sets how many times it tiles round the piece.
+ */
+const printMaterial = ([ground, fruit, leaf], repeat = 6) => {
+  const key = `print|${ground}|${fruit}|${leaf}|${repeat}`
+  if (!patternCache.has(key)) {
+    const canvas = document.createElement('canvas')
+    canvas.width = 128
+    canvas.height = 128
+    const context = canvas.getContext('2d')
+    context.fillStyle = ground
+    context.fillRect(0, 0, 128, 128)
+    const random = stream(`${ground}${fruit}`)
+    const shine = `#${new THREE.Color(fruit).lerp(new THREE.Color('#ffffff'), 0.55).getHexString()}`
+    for (let k = 0; k < 6; k++) {
+      const x = random() * 128
+      const y = random() * 128
+      const turn = random() * Math.PI * 2
+      for (const [dx, dy] of [[0, 0], [128, 0], [-128, 0], [0, 128], [0, -128]]) {
+        context.save()
+        context.translate(x + dx, y + dy)
+        context.rotate(turn)
+        context.strokeStyle = leaf
+        context.lineWidth = 1.6
+        context.beginPath()
+        context.moveTo(-5, 4)
+        context.quadraticCurveTo(-1, -8, 1, -10)
+        context.quadraticCurveTo(2, -6, 6, 4)
+        context.stroke()
+        context.fillStyle = leaf
+        context.beginPath()
+        context.ellipse(5, -10, 5, 2.4, -0.5, 0, Math.PI * 2)
+        context.fill()
+        for (const fx of [-5, 6]) {
+          context.fillStyle = fruit
+          context.beginPath()
+          context.arc(fx, 6, 5.5, 0, Math.PI * 2)
+          context.fill()
+          context.fillStyle = shine
+          context.beginPath()
+          context.arc(fx - 1.8, 4, 1.6, 0, Math.PI * 2)
+          context.fill()
+        }
+        context.restore()
+      }
+    }
+    const map = new THREE.CanvasTexture(canvas)
+    map.colorSpace = THREE.SRGBColorSpace
+    map.wrapS = THREE.RepeatWrapping
+    map.wrapT = THREE.RepeatWrapping
+    map.repeat.set(repeat, Math.max(1, Math.round(repeat / 2)))
+    patternCache.set(key, new THREE.MeshToonMaterial({ color: '#ffffff', map, gradientMap: gradientMap() }))
+  }
+  return patternCache.get(key)
+}
+
+/**
  * Merges each rigid part's own meshes by material (with one ink hull per merged mesh), so a figure
  * of a hundred-odd pieces draws in a few dozen calls. Joints stay separate groups and still move.
  */
@@ -236,18 +306,38 @@ function bake(root) {
 
 // --- The figure ---
 
-// Body measurements in metres, after the beach-goers'
+// Body measurements in metres, after the beach-goers'. A leg's `thighShape` and `shinShape` give its
+// radius down its length ([t, r], t from 0 at the top to 1 at the bottom): a thigh full at the top
+// and narrowing to the knee, a shin slimming to the ankle, with `calf` ([radii], [at]) swelling
+// behind it
 const BUILD = {
   man: {
     pelvisY: 0.91, hips: [0.148, 0.12, 0.115], thighX: 0.076, thigh: [0.42, 0.084, 0.054], shin: [0.4, 0.053, 0.036], depth: 0.66,
+    thighShape: [[0, 0.086], [0.3, 0.082], [0.6, 0.07], [0.88, 0.056], [1, 0.054]],
+    shinShape: [[0, 0.054], [0.15, 0.054], [0.35, 0.052], [0.62, 0.044], [0.88, 0.036], [1, 0.035]],
+    calf: [[0.046, 0.1, 0.042], [0, -0.13, -0.026]],
     torso: [[0, -0.07], [0.142, -0.06], [0.138, 0.02], [0.134, 0.12], [0.14, 0.2], [0.158, 0.3], [0.174, 0.38], [0.178, 0.44], [0.152, 0.5], [0.085, 0.535], [0, 0.545]],
     shoulder: [0.186, 0.47], arm: [0.28, 0.046, 0.036], fore: [0.25, 0.035, 0.028], hand: [0.026, 0.05, 0.036], neck: 0.053, headY: 0.715, head: [0.102, 0.112, 0.104],
   },
+  // An hourglass: wide, round hips over full thighs, a narrow waist, a full bust
   woman: {
-    pelvisY: 0.88, hips: [0.165, 0.13, 0.12], thighX: 0.078, thigh: [0.4, 0.082, 0.05], shin: [0.385, 0.049, 0.032], depth: 0.7,
-    torso: [[0, -0.07], [0.158, -0.06], [0.15, 0.02], [0.122, 0.12], [0.118, 0.16], [0.128, 0.22], [0.143, 0.3], [0.148, 0.38], [0.145, 0.44], [0.122, 0.49], [0.07, 0.52], [0, 0.53]],
+    pelvisY: 0.88, hips: [0.19, 0.135, 0.13], thighX: 0.09, thigh: [0.4, 0.094, 0.05], shin: [0.385, 0.05, 0.03], depth: 0.7,
+    thighShape: [[0, 0.094], [0.2, 0.092], [0.5, 0.078], [0.82, 0.057], [1, 0.05]],
+    shinShape: [[0, 0.05], [0.15, 0.05], [0.32, 0.048], [0.6, 0.04], [0.86, 0.031], [1, 0.03]],
+    calf: [[0.04, 0.09, 0.036], [0, -0.13, -0.024]],
+    torso: [[0, -0.07], [0.178, -0.06], [0.165, 0.02], [0.13, 0.1], [0.112, 0.15], [0.114, 0.19], [0.126, 0.24], [0.143, 0.3], [0.148, 0.38], [0.145, 0.44], [0.122, 0.49], [0.07, 0.52], [0, 0.53]],
     shoulder: [0.162, 0.45], arm: [0.27, 0.037, 0.029], fore: [0.235, 0.028, 0.022], hand: [0.021, 0.042, 0.03], neck: 0.044, headY: 0.69, head: [0.098, 0.11, 0.1],
   },
+}
+
+/** A leg's radius at `t` (0 top, 1 bottom) along its [t, r] shape. */
+const shapeAt = (shape, t) => {
+  for (let i = 0; i < shape.length - 1; i++) {
+    const [t0, r0] = shape[i]
+    const [t1, r1] = shape[i + 1]
+    if (t >= t0 && t <= t1) return r0 + ((r1 - r0) * (t - t0)) / (t1 - t0 || 1)
+  }
+  return shape.at(-1)[1]
 }
 
 /** The torso's radius at height `y`, from its [radius, height] profile (bottom to top). */
@@ -263,8 +353,9 @@ const radiusAt = (profile, y) => {
 /**
  * A player's figure: `{ root, rig, dispose }`. `rig` holds the joints, all rotating about x unless
  * noted: `pelvis` and `torso` (sway), `head`, `flow` (hair that swings), `legs[i].thigh` and
- * `legs[i].knee`, `arms[i].arm` (x swings, z lifts out to the side) and `arms[i].elbow`. Index 0 is
- * the side at -x. `crown` sets last week's treasure champion's gold crown on top.
+ * `legs[i].knee`, `legs[i].ankle` (the foot), `arms[i].arm` (x swings, z lifts out to the side) and
+ * `arms[i].elbow`; `woman` too, for how they move. Index 0 is the side at -x. `crown` sets last
+ * week's treasure champion's gold crown on top.
  */
 export function buildIslander(look, { crown = false } = {}) {
   const { woman } = look
@@ -276,9 +367,13 @@ export function buildIslander(look, { crown = false } = {}) {
   const gold = toon('#f4c95d', { emissive: '#5a3a08' })
   const ink = toon('#2a1d18')
   const aloha = look.top === 'aloha' ? alohaMaterial(look.aloha) : null
-  const topMat = aloha ?? toon(look.top === 'swimsuit' ? look.swim : look.topColor)
+  // Swimwear for a piece of about `radius`: plain, or in its fruit print, tiled to keep the fruit one
+  // size on a cup and round the hips. Its strings are plain, the print's ground colour
+  const swimMat = (radius) => (look.print ? printMaterial(look.print, Math.max(1, Math.round((2 * Math.PI * radius) / 0.24))) : toon(look.swim))
+  const stringMat = toon(look.print ? look.print[0] : look.swim)
+  const topMat = aloha ?? (look.top === 'swimsuit' ? swimMat(0.12) : toon(look.topColor))
   const sleeved = look.top === 'tee' || look.top === 'aloha'
-  const bottomMat = toon(look.bottom === 'bikini' ? look.swim : look.bottomColor)
+  const bottomMat = toon(look.bottomColor)
 
   // --- Pieces: each a mesh marked for an ink line (or not), merged by bake() at the end ---
   const add = (parent, geometry, material, { line = true, cast = true, ink: inkColor } = {}) => {
@@ -308,6 +403,22 @@ export function buildIslander(look, { crown = false } = {}) {
     return part
   }
   const rod = (parent, from, to, radius, material) => taper(parent, from, to, radius, radius, material, { cap: false, line: false, cast: false })
+  // A limb from `from` to `to` shaped by a [t, r] profile (BUILD's thighShape, shinShape), capped round at the far end
+  const limb = (parent, from, to, shape, material = skin) => {
+    const a = new THREE.Vector3(...from)
+    const b = new THREE.Vector3(...to)
+    const length = a.distanceTo(b)
+    // The lathe stands on the far end and reaches back up to the near one
+    const points = shape.map(([t, r]) => new THREE.Vector2(r, length * (1 - t))).reverse()
+    const part = add(parent, new THREE.LatheGeometry(points, 16), material)
+    part.position.copy(b)
+    part.quaternion.setFromUnitVectors(UP, a.clone().sub(b).normalize())
+    // A touch wider than the limb, so the next one's open end stays inside it as the joint bends,
+    // and inked, so the outline runs on unbroken past the joint
+    const end = shape.at(-1)[1] * 1.06
+    ellipsoid(parent, [end, end, end], to, material, { cast: false })
+    return part
+  }
   const ring = (parent, radius, tube, at, rotation, material, scale = [1, 1, 1]) => {
     const part = add(parent, new THREE.TorusGeometry(radius, tube, 5, 20), material, quiet)
     part.position.set(...at)
@@ -333,13 +444,30 @@ export function buildIslander(look, { crown = false } = {}) {
   ellipsoid(pelvis, hips, [0, 0, -0.006], skin)
   // A point on the hips' surface (a touch outside it), front (+1) or back (-1)
   const onHips = (x, y, face = 1, grow = 1.04) => face * hips[2] * grow * Math.sqrt(Math.max(0, 1 - (x / hips[0]) ** 2 - (y / hips[1]) ** 2)) - 0.006
+  // Her seat: two full, round glutes behind the hips, worn over by bottoms and swimwear like the hips
+  const glutes = woman ? [-1, 1].map((side) => ({ side, at: [side * 0.074, -0.055, -0.06], radii: [0.09, 0.096, 0.09] })) : []
+  for (const { at, radii } of glutes) ellipsoid(pelvis, radii, at, skin)
+  // A point on a glute's surface (a touch outside it)
+  const onGlute = ({ at, radii }, x, y, grow = 1.05) => at[2] - radii[2] * grow * Math.sqrt(Math.max(0, 1 - ((x - at[0]) / radii[0]) ** 2 - ((y - at[1]) / radii[1]) ** 2))
+  // A garment over the hips and her seat: `keep(x, y, z)` in the pelvis's frame (a distance inside its
+  // edge, for a clean hem: figureGeometry's surfacePatch), each patch grown by `grow`. `material` is
+  // one, or one for a piece of a given radius (swimMat)
+  const seatPatch = (keep, grow, material, [across, down] = [48, 32]) => {
+    const materialFor = typeof material === 'function' ? material : () => material
+    const patch = (radii, at, test) => {
+      const fabric = materialFor(radii[0])
+      const part = add(pelvis, surfacePatch(radii.map((r) => r * grow), test, across, down, { uv: Boolean(fabric.map) }), fabric, { line: false })
+      part.position.set(...at)
+    }
+    patch(hips, [0, 0, -0.006], keep)
+    for (const { at, radii } of glutes) patch(radii, at, (x, y, z) => keep(x + at[0], y + at[1], z + at[2]))
+  }
 
   const shortsLength = { denim: 0.085, shorts: 0.11, board: 0.27, chino: 0.21 }[look.bottom] ?? 0
   if (shortsLength) {
     // Shorts: the hips below the waistband, a leg round each thigh (below), a band or belt
     const waist = woman ? 0.075 : 0.07
-    const seat = add(pelvis, surfacePatch(hips.map((r) => r * 1.035), (x, y) => y <= waist, 48, 32), bottomMat, { line: false })
-    seat.position.z = -0.006
+    seatPatch((x, y) => waist - y, 1.035, bottomMat)
     const across = Math.sqrt(1 - (waist / hips[1]) ** 2)
     const beltMat = look.bottom === 'chino' ? toon('#3a2a20') : bottomMat
     ring(pelvis, 1, 0.055, [0, waist, -0.006], [Math.PI / 2, 0, 0], beltMat, [hips[0] * across * 1.06, hips[2] * across * 1.06, 0.12])
@@ -349,8 +477,12 @@ export function buildIslander(look, { crown = false } = {}) {
       // Back pockets, a shade lighter
       const pocket = toon(darker(look.bottomColor, 1.12))
       for (const side of [-1, 1]) {
-        const part = ellipsoid(pelvis, [0.036, 0.03, 0.006], [side * 0.06, -0.02, onHips(side * 0.06, -0.02, -1, 1.05)], pocket, quiet)
-        part.rotation.y = side * 0.45
+        // On her the pockets sit on the curve of each glute
+        const glute = glutes.find((entry) => entry.side === side)
+        const x = side * (glute ? 0.08 : 0.06)
+        const y = glute ? -0.03 : -0.02
+        const part = ellipsoid(pelvis, [0.036, 0.03, 0.006], [x, y, glute ? onGlute(glute, x, y) : onHips(x, y, -1, 1.05)], pocket, quiet)
+        part.rotation.y = side * (glute ? 0.3 : 0.45)
       }
     }
     if (look.bottom === 'board') {
@@ -360,41 +492,55 @@ export function buildIslander(look, { crown = false } = {}) {
         rod(pelvis, [side * 0.012, waist - 0.008, z], [side * 0.02, waist - 0.07, z + 0.008], 0.0035, cord)
       }
     }
-  } else if (look.bottom === 'bikini' || look.top === 'swimsuit') {
-    // Bikini bottoms (with the open shirt) or a swimsuit's legs: high-cut, narrowing to a V in front
-    const suit = toon(look.swim)
-    const topEdge = (ax) => (look.top === 'swimsuit' ? 0.1 : 0.04 + 0.075 * (ax / hips[0]) ** 2)
-    const cut = surfacePatch(hips.map((r) => r * 1.025), (x, y, z) => {
-      const ax = Math.abs(x)
-      const top = topEdge(ax)
-      const floor = z > 0 ? -0.15 + 0.3 * (ax / 0.115) ** 1.5 : -0.15 + 0.24 * (ax / 0.15) ** 1.7
-      return y <= top && y >= Math.min(floor, top - 0.016)
-    }, 80, 56)
-    const briefs = add(pelvis, cut, suit, { line: false })
-    briefs.position.z = -0.006
-    if (look.bottom === 'bikini') {
+  } else if (look.bottom === 'tie' || look.top === 'swimsuit') {
+    const suit = swimMat
+    // Behind: a cheeky cut, the lower curve of the seat bare, rising toward the sides
+    const backFloor = (ax) => -0.15 + 0.2 * (ax / 0.17) ** 1.5
+    // In front: narrowing to a V, the leg cut high over the hips
+    const frontFloor = (ax) => -0.15 + 0.3 * (ax / 0.115) ** 1.5
+    if (look.top === 'swimsuit') {
+      seatPatch((x, y, z) => {
+        const ax = Math.abs(x)
+        return Math.min(0.1 - y, y - Math.min(z > 0 ? frontFloor(ax) : backFloor(ax), 0.084))
+      }, 1.025, suit, [96, 64])
+    } else {
+      // A tie-side string bikini: a small panel in front and behind, a string round the hips
+      const band = 0.03
+      seatPatch((x, y, z) => {
+        const ax = Math.abs(x)
+        return Math.min(band - y, y - (z > 0 ? frontFloor(ax) : backFloor(ax)))
+      }, 1.025, suit, [96, 64])
+      const across = Math.sqrt(1 - (band / hips[1]) ** 2)
+      ring(pelvis, 1, 0.03, [0, band, -0.006], [Math.PI / 2, 0, 0], stringMat, [hips[0] * across * 1.035, hips[2] * across * 1.035, 0.2])
+      // A bow tied at each hip, its two ends hanging
       for (const side of [-1, 1]) {
-        const x = side * 0.128
-        const y = topEdge(0.128) - 0.008
-        ring(pelvis, 0.011, 0.0032, [x, y, onHips(x, y, 1, 1.03)], [0, side * 0.75, 0], gold)
+        const x = side * hips[0] * across * 1.035
+        for (const lean of [-1, 1]) {
+          const loop = ring(pelvis, 0.013, 0.0035, [x + side * 0.003, band + 0.004, -0.006 + lean * 0.013], [0, Math.PI / 2, lean * 0.7], stringMat)
+          loop.scale.set(1, 0.7, 1)
+          rod(pelvis, [x, band, -0.006], [x + side * 0.006, band - 0.055 - (lean + 1) * 0.008, -0.006 + lean * 0.012], 0.0032, stringMat)
+        }
+        ellipsoid(pelvis, [0.006, 0.006, 0.006], [x + side * 0.002, band, -0.006], stringMat, quiet)
       }
     }
   }
 
   // --- Legs: thighs, knees, and what's on the feet ---
   const legs = []
-  const [thighLength, thighTop, thighBottom] = D.thigh
-  const [shinLength, shinTop, shinBottom] = D.shin
+  const [thighLength] = D.thigh
+  const [shinLength] = D.shin
+  const thighTop = D.thighShape[0][1]
+  const shinBottom = D.shinShape.at(-1)[1]
   for (const side of [-1, 1]) {
     const thigh = new THREE.Group()
     thigh.position.set(side * D.thighX, -0.02, 0)
     pelvis.add(thigh)
-    taper(thigh, [0, 0.02, 0], [-side * 0.016, -thighLength, 0], thighTop, thighBottom)
+    limb(thigh, [0, 0.02, 0], [-side * 0.016, -thighLength, 0], D.thighShape)
     if (shortsLength) {
       // The shorts' leg, wider than the thigh, with a frayed hem (denim) or a turned-up cuff (chinos)
       const t = shortsLength / thighLength
       const end = [-side * 0.016 * t, -shortsLength, 0]
-      const bottomRadius = (thighTop + (thighBottom - thighTop) * t) * 1.16
+      const bottomRadius = shapeAt(D.thighShape, t) * 1.16
       taper(thigh, [0, 0.045, 0], end, thighTop * 1.15, bottomRadius, bottomMat, { cap: false })
       if (look.bottom === 'denim') ring(thigh, bottomRadius, 0.007, end, [Math.PI / 2, 0, 0], toon('#dfe9f7'))
       if (look.bottom === 'chino') ring(thigh, bottomRadius * 1.02, 0.011, [end[0], end[1] + 0.012, 0], [Math.PI / 2, 0, 0], toon(darker(look.bottomColor, 0.88)))
@@ -403,35 +549,44 @@ export function buildIslander(look, { crown = false } = {}) {
     const knee = new THREE.Group()
     knee.position.set(-side * 0.016, -thighLength, 0)
     thigh.add(knee)
-    taper(knee, [0, 0, 0], [0, -shinLength, -0.008], shinTop, shinBottom)
+    limb(knee, [0, 0, 0], [0, -shinLength, -0.008], D.shinShape)
+    ellipsoid(knee, D.calf[0], D.calf[1], skin)
+    // The foot turns at the ankle (`foot` keeps the knee's frame inside it, so the shoes below
+    // are placed as from the knee)
+    const ankle = new THREE.Group()
+    ankle.position.set(0, -shinLength, -0.008)
+    knee.add(ankle)
+    const foot = new THREE.Group()
+    foot.position.set(0, shinLength, 0.008)
+    ankle.add(foot)
     const footY = -shinLength - 0.025
     const shoe = toon(look.shoeColor)
     if (look.shoes === 'sneakers') {
       // Chunky sneakers: the upper, a white sole and toe cap, a collar round the ankle, a side stripe
-      ellipsoid(knee, woman ? [0.044, 0.04, 0.1] : [0.05, 0.045, 0.112], [0, footY + 0.004, 0.04], shoe)
-      const sole = add(knee, new THREE.CylinderGeometry(1, 1, 1, 18), white, quiet)
+      ellipsoid(foot, woman ? [0.044, 0.04, 0.1] : [0.05, 0.045, 0.112], [0, footY + 0.004, 0.04], shoe)
+      const sole = add(foot, new THREE.CylinderGeometry(1, 1, 1, 18), white, quiet)
       sole.scale.set(woman ? 0.047 : 0.054, 0.018, woman ? 0.108 : 0.12)
       sole.position.set(0, footY - 0.032, 0.042)
-      ellipsoid(knee, woman ? [0.04, 0.026, 0.036] : [0.045, 0.028, 0.04], [0, footY - 0.012, woman ? 0.11 : 0.122], white, quiet)
-      ring(knee, shinBottom * 1.25, 0.008, [0, -shinLength + 0.03, -0.004], [Math.PI / 2, 0, 0], white)
+      ellipsoid(foot, woman ? [0.04, 0.026, 0.036] : [0.045, 0.028, 0.04], [0, footY - 0.012, woman ? 0.11 : 0.122], white, quiet)
+      ring(foot, shinBottom * 1.25, 0.008, [0, -shinLength + 0.03, -0.004], [Math.PI / 2, 0, 0], white)
       const stripeMat = toon(look.shoeColor === '#ffffff' ? look.stripe : '#ffffff')
-      for (const face of [-1, 1]) ellipsoid(knee, [0.004, 0.011, 0.045], [face * (woman ? 0.043 : 0.049), footY, 0.035], stripeMat, quiet)
+      for (const face of [-1, 1]) ellipsoid(foot, [0.004, 0.011, 0.045], [face * (woman ? 0.043 : 0.049), footY, 0.035], stripeMat, quiet)
     } else {
-      ellipsoid(knee, woman ? [0.034, 0.028, 0.085] : [0.04, 0.032, 0.1], [0, footY, 0.045], skin)
-      const sole = add(knee, new THREE.CylinderGeometry(1, 1, 1, 18), shoe, quiet)
+      ellipsoid(foot, woman ? [0.034, 0.028, 0.085] : [0.04, 0.032, 0.1], [0, footY, 0.045], skin)
+      const sole = add(foot, new THREE.CylinderGeometry(1, 1, 1, 18), shoe, quiet)
       sole.scale.set(woman ? 0.042 : 0.05, 0.012, woman ? 0.11 : 0.125)
       sole.position.set(0, footY - 0.03, 0.045)
       if (look.shoes === 'slides') {
         // A wide strap over the top of the foot
-        const strap = add(knee, new THREE.TorusGeometry(woman ? 0.038 : 0.045, 0.009, 6, 16, Math.PI), shoe, { cast: false })
+        const strap = add(foot, new THREE.TorusGeometry(woman ? 0.038 : 0.045, 0.009, 6, 16, Math.PI), shoe, { cast: false })
         strap.scale.set(1.05, 1.45, 2.4)
         strap.position.set(0, footY - 0.028, 0.06)
       } else {
         // Flip-flops: a thong between the toes, out to either side
-        for (const toe of [-1, 1]) rod(knee, [0, footY - 0.005, 0.11], [toe * 0.032, footY - 0.02, 0.03], 0.004, shoe)
+        for (const toe of [-1, 1]) rod(foot, [0, footY - 0.005, 0.11], [toe * 0.032, footY - 0.02, 0.03], 0.004, shoe)
       }
     }
-    legs.push({ side, thigh, knee })
+    legs.push({ side, thigh, knee, ankle })
   }
 
   // --- Torso: one smooth body from the hips to the shoulders, and what's worn on it ---
@@ -506,23 +661,30 @@ export function buildIslander(look, { crown = false } = {}) {
   }
 
   if (woman) {
-    // The bust: covered by the top, or in a bikini's triangle cups under the open shirt
-    const bustRadius = 0.058
+    // The bust: covered by the top, or in a bikini's triangle cups (the string bikini, or under the
+    // open shirt), with a halter round the neck and a band round the back
+    const bustRadius = 0.064
     const covered = look.top === 'crop' || look.top === 'tee' || look.top === 'swimsuit'
+    const cupMat = covered && look.top !== 'swimsuit' ? topMat : swimMat(bustRadius)
     for (const side of [-1, 1]) {
       const bust = new THREE.Group()
-      bust.position.set(side * 0.064, 0.305, 0.07)
+      bust.position.set(side * 0.066, 0.305, 0.072)
       bust.rotation.y = side * 0.28
       torso.add(bust)
       ellipsoid(bust, [bustRadius, bustRadius, bustRadius], [0, 0, 0], skin, { line: false })
       const r = bustRadius * 1.07
-      const keep = covered ? (x, y, z) => z > -0.45 * r : (x, y, z) => z > -0.2 * r && y > -0.72 * r && Math.abs(x) <= (0.98 * r - y) * 0.6
-      add(bust, surfacePatch([r, r, r], keep, covered ? 28 : 44, covered ? 20 : 32), covered ? topMat : toon(look.swim), { line: false })
+      const keep = covered ? (x, y, z) => z + 0.45 * r : (x, y, z) => Math.min(z + 0.2 * r, y + 0.72 * r, (0.98 * r - y) * 0.6 - Math.abs(x))
+      add(bust, surfacePatch([r, r, r], keep, covered ? 28 : 56, covered ? 20 : 40, { uv: Boolean(cupMat.map) }), cupMat, { line: false })
       if (!covered) {
-        // The halter, from the tip of the cup up round the neck
         const tip = new THREE.Vector3(0, 0.96 * r, 0.24 * r).applyEuler(bust.rotation).add(bust.position)
-        rod(torso, tip.toArray(), [side * 0.03, 0.54, -0.04], 0.0045, toon(look.swim))
+        rod(torso, tip.toArray(), [side * 0.03, 0.54, -0.04], 0.0045, stringMat)
       }
+    }
+    if (!covered) {
+      const y = 0.258
+      const r = radiusAt(profile, y)
+      ring(torso, 1, 0.025, [0, y, -0.006], [Math.PI / 2, 0, 0], stringMat, [r * 1.03 + 0.002, r * D.depth * 1.03 + 0.002, 0.22])
+      ellipsoid(torso, [0.008, 0.008, 0.007], [0, y, -front(y) - 0.016], stringMat, quiet)
     }
     if (look.top === 'crop' || look.top === 'tee') ellipsoid(torso, [0.05, 0.05, 0.03], [0, 0.302, 0.086], topMat, quiet)
     if (look.top === 'swimsuit') strap(0.07, 0.34, topMat, 0.007)
@@ -554,7 +716,8 @@ export function buildIslander(look, { crown = false } = {}) {
     arm.position.set(side * shoulderX, shoulderY, -0.012)
     torso.add(arm)
     const splay = new THREE.Group()
-    splay.rotation.z = side * 0.11
+    // Held out past her hips
+    splay.rotation.z = side * (woman ? 0.14 : 0.11)
     arm.add(splay)
     taper(splay, [0, 0, 0], [0, -armLength, 0], armTop, armBottom)
     if (sleeved) {
@@ -780,7 +943,7 @@ export function buildIslander(look, { crown = false } = {}) {
   bake(root)
   return {
     root,
-    rig: { pelvis, torso, head, flow, legs, arms },
+    rig: { pelvis, torso, head, flow, legs, arms, woman },
     dispose: () =>
       root.traverse((node) => {
         if (node.isMesh && !node.material.isShaderMaterial) node.geometry.dispose()

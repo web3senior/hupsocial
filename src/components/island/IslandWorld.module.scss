@@ -144,10 +144,6 @@ $accent: #d9487a;
     font-weight: 600;
     backdrop-filter: blur(8px);
 
-    &:not(:has(.world__name)) {
-      padding-right: 0.8rem;
-    }
-
     // Compact screens (and touch): top right, clear of the arrow pad and the digs column on the left,
     // as a short count so it fits beside the digs row on a phone
     @media (max-width: 767px), (any-pointer: coarse) {
@@ -158,10 +154,37 @@ $accent: #d9487a;
     }
   }
 
-  // Appearing offline: the pill dims, with an eye-slash beside the count
-  &__people--hidden {
-    background: rgb(255 255 255 / 62%);
-    color: #4a4a58;
+  // Away: a one-tap toggle in the pill, amber while you're shown as away (the colour of the dot on
+  // your name tag for everyone else)
+  &__away {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.25rem 0.65rem;
+    border: 0;
+    border-radius: 999px;
+    background: rgb(27 27 36 / 8%);
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+
+    @media (hover: hover) {
+      &:hover {
+        background: rgb(27 27 36 / 14%);
+      }
+    }
+
+    &--on {
+      background: var(--warning-400);
+      color: var(--warning-900);
+
+      @media (hover: hover) {
+        &:hover {
+          background: var(--warning-300);
+        }
+      }
+    }
   }
 
   // The count itself: plain text in the pill, a button that opens who is here
@@ -392,6 +415,8 @@ $accent: #d9487a;
 // The compass: the last item of the top row, pushed to its right end. CompassWatch sets --heading
 // on the dial each frame; the letters turn back by the same angle so they always read upright
 .compass {
+  // Everything inside is drawn from --size, so the dial scales as one: compact on phones (beside
+  // the digs row), growing with the screen on a computer
   --size: 2.6rem;
 
   position: relative;
@@ -406,6 +431,10 @@ $accent: #d9487a;
   backdrop-filter: blur(8px);
   pointer-events: none;
 
+  @media (min-width: 768px) and (any-pointer: fine) {
+    --size: clamp(3.4rem, 1.6rem + 2.4vw, 4.6rem);
+  }
+
   &__dial {
     --heading: 0rad;
 
@@ -418,12 +447,12 @@ $accent: #d9487a;
     position: absolute;
     top: 50%;
     left: 50%;
-    width: 1rem;
-    margin: -0.5rem 0 0 -0.5rem;
+    width: calc(var(--size) * 0.38);
+    margin: calc(var(--size) * -0.19) 0 0 calc(var(--size) * -0.19);
     color: #6b5f70;
-    font-size: 0.62rem;
+    font-size: calc(var(--size) * 0.24);
     font-weight: 800;
-    line-height: 1rem;
+    line-height: calc(var(--size) * 0.38);
     text-align: center;
 
     &--north {
@@ -449,9 +478,9 @@ $accent: #d9487a;
     position: absolute;
     top: 50%;
     left: 50%;
-    width: 0.3rem;
-    height: 0.9rem;
-    margin: -0.45rem 0 0 -0.15rem;
+    width: calc(var(--size) * 0.115);
+    height: calc(var(--size) * 0.35);
+    margin: calc(var(--size) * -0.175) 0 0 calc(var(--size) * -0.0575);
     border-radius: 999px;
     background: linear-gradient(180deg, $accent 50%, #b9adbd 50%);
   }

@@ -61,6 +61,11 @@
     }
   }
 
+  &__title-away {
+    color: var(--warning-600);
+    font-weight: 500;
+  }
+
   // Walk as a boy or a girl: the first of the two rows about how the others see you
   &__look {
     display: flex;
@@ -72,8 +77,8 @@
     border-bottom: 1px solid var(--border);
   }
 
-  // Appear offline: the switch for whether the others see you at all
-  &__offline {
+  // I'm away: the switch, tinted amber while it's on
+  &__status {
     display: flex;
     align-items: center;
     gap: 0.75rem;
@@ -82,12 +87,12 @@
     border-bottom: 1px solid var(--border);
     transition: background-color 0.2s ease;
 
-    &--on {
-      background-color: var(--hover);
+    &--away {
+      background-color: color-mix(in srgb, var(--warning-400) 14%, transparent);
     }
   }
 
-  &__offline-label {
+  &__setting-label {
     display: flex;
     flex: 1;
     flex-direction: column;
@@ -96,12 +101,12 @@
     cursor: pointer;
   }
 
-  &__offline-title {
+  &__setting-title {
     font-size: var(--font-size-14);
     font-weight: 600;
   }
 
-  &__offline-hint {
+  &__setting-hint {
     color: var(--text-muted);
     font-size: 0.78rem;
     line-height: 1.35;
@@ -141,13 +146,24 @@
     color: var(--text-muted);
     font-size: 0.75rem;
     font-weight: 600;
+  }
 
-    // Walking unseen: the same badge, dashed, so it reads as not there for the others
-    &--hidden {
-      background-color: transparent;
-      outline: 1px dashed var(--border);
-      outline-offset: -1px;
-    }
+  // Away and You/Go together at the row's end
+  &__side {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  // Someone away: an amber chip, the same colour as the dot on their name tag
+  &__away {
+    padding: 0.1rem 0.5rem;
+    border-radius: 999px;
+    background-color: color-mix(in srgb, var(--warning-400) 22%, transparent);
+    color: var(--warning-700);
+    font-size: 0.75rem;
+    font-weight: 600;
   }
 
   &__go {

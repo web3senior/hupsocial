@@ -18,9 +18,8 @@ import { EMOTES, SAY_MAX } from './islandSocial'
 import styles from './IslandTalk.module.scss'
 
 /**
- * @param {{ canTalk: boolean, needs: 'connect'|'name'|'online'|null, onEmote: (id: string) => void, onSay: (text: string) => boolean, onUnlock: () => void }} props
- * `needs` says what stands between the visitor and talking: a wallet, showing their name, or
- * coming back into view (nobody hears someone appearing offline).
+ * @param {{ canTalk: boolean, needs: 'connect'|'name'|null, onEmote: (id: string) => void, onSay: (text: string) => boolean, onUnlock: () => void }} props
+ * `needs` says what stands between the visitor and talking: a wallet, or showing their name.
  */
 export default function IslandTalk({ canTalk, needs, onEmote, onSay, onUnlock }) {
   const input = useRef(null)
@@ -64,7 +63,6 @@ export default function IslandTalk({ canTalk, needs, onEmote, onSay, onUnlock })
   const placeholder = {
     connect: 'Connect a wallet to talk',
     name: 'Show your name to talk',
-    online: 'You appear offline',
   }[needs] ?? 'Say something…'
 
   return (

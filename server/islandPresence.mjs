@@ -13,20 +13,20 @@
 // Emotes and speech bubbles are passed on to everyone else as they come and never kept. Anyone may
 // emote; only a signed-in wallet may talk, so every line on the island has an accountable name.
 //
-// Appear offline: a walker may hide (`hidden` in hello, or `hide`). Hidden, they still hear
-// everyone, but nobody hears of them: they are left out of every list, they vanish for the others
-// at once, their leaving isn't announced, and their emotes and lines go nowhere. Hiding belongs to
-// the person, so of several tabs or devices the latest choice wins; each of their connections is
-// told (`you`), so every switch shows the truth.
+// Away: a walker shows as away (`a: 1` in the list) while they say so (`away` in hello, or
+// `away`: kept for the visit, the latest choice of any of their tabs winning) or while none of their
+// tabs is in front (`visible` in hello, then `tab`). Nobody is hidden: an away walker stays where
+// they left off, and may stand there half an hour before timing out instead of a minute.
 //
 // Girl or boy: a walker may choose the figure they walk as (`gender` in hello, or `look`). It goes
 // out with their position (`b`), left out for anyone who hasn't chosen (their id picks for them).
-// Like hiding, it belongs to the person: the latest choice wins and every connection hears it.
+// Like away, it belongs to the person: the latest choice wins and every connection hears it (`you`).
 //
-// Protocol (JSON): client → { t: 'hello', token?, guest?, hidden?, gender? }, { t: 'move', x, y, z, f, m },
-//                           { t: 'emote', e }, { t: 'say', text }, { t: 'hide', on }, { t: 'look', gender }
+// Protocol (JSON): client → { t: 'hello', token?, guest?, away?, visible?, gender? }, { t: 'move', x, y, z, f, m },
+//                           { t: 'emote', e }, { t: 'say', text }, { t: 'away', on }, { t: 'tab', visible },
+//                           { t: 'look', gender }
 //                  server → { t: 'welcome', you, people }, { t: 'people', list }, { t: 'gone', id },
-//                           { t: 'emote', id, e }, { t: 'say', id, text }, { t: 'you', hidden, gender }
+//                           { t: 'emote', id, e }, { t: 'say', id, text }, { t: 'you', away, gender }
 // Run: node server/islandPresence.mjs (pnpm island-presence)
 
 import { randomBytes } from 'node:crypto'
@@ -52,6 +52,8 @@ const ORIGINS = new Set(
 
 const TICK_MS = 100
 const IDLE_MS = 60_000
+// An away walker stands still on purpose (or their tab is in the background): they wait longer
+const AWAY_IDLE_MS = 30 * 60_000
 const MAX_CLIENTS = 600
 const MOVES_PER_SECOND = 14
 // The walkable world reaches 175 m from the middle; anything far past it is junk
@@ -64,9 +66,9 @@ const SAY_MAX = 100
 const SAY_GAP_MS = 1500
 const SAY_BURST = 5
 const SAY_BURST_MS = 20_000
-// Going offline and back, or switching figure: at most twice a second, so flicking either can't
-// flood everyone with goodbyes or figures to rebuild
-const HIDE_GAP_MS = 500
+// Going away and back, or switching figure: at most twice a second, so flicking either can't
+// flood everyone with figures to rebuild
+const AWAY_GAP_MS = 500
 const LOOK_GAP_MS = 500
 // The figures a walker may choose (the client draws them)
 const GENDERS = new Set(['girl', 'boy'])
@@ -84,8 +86,8 @@ const wss = new WebSocketServer({ server: http, path: '/island-ws', maxPayload: 
 const clients = new Set()
 /** Everyone walking, by person: w:<wallet>, or g:<browser id> for an islander without a wallet. */
 const people = new Map()
-/** The people appearing offline (by the same id), for as long as any connection of theirs is open. */
-const hidden = new Set()
+/** The people who said they're away (by the same id), for as long as any connection of theirs is open. */
+const away = new Set()
 /** The figure each person chose (by the same id), for as long as any connection of theirs is open. */
 const genders = new Map()
 let dirty = false
@@ -93,9 +95,17 @@ let dirty = false
 const send = (client, message) => {
   if (client.socket.readyState === 1) client.socket.send(JSON.stringify(message))
 }
-/** Everyone the others may see: hidden walkers are never listed. */
-const listOf = () =>
-  [...people.values()].filter((person) => !hidden.has(person.id)).map(({ id, wallet, x, y, z, f, m }) => ({ id, wallet, x, y, z, f, m, b: genders.get(id) }))
+/** Who shows as away right now: by their own say, or with none of their tabs in front. */
+const awayNow = () => {
+  const looking = new Set()
+  for (const client of clients) if (client.id && client.visible) looking.add(client.id)
+  return (id) => away.has(id) || !looking.has(id)
+}
+/** Everyone walking, as the others see them: where, which figure, and whether they're away. */
+const listOf = () => {
+  const isAway = awayNow()
+  return [...people.values()].map(({ id, wallet, x, y, z, f, m }) => ({ id, wallet, x, y, z, f, m, b: genders.get(id), a: isAway(id) ? 1 : undefined }))
+}
 const finite = (value, max) => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= max
 const round = (value) => Math.round(value * 100) / 100
 
@@ -110,30 +120,26 @@ const cleanLine = (text) =>
     ? text.replace(UNPRINTABLE, ' ').replace(/\s+/g, ' ').trim().slice(0, SAY_MAX)
     : ''
 
-/** Takes a walker off the island; the others are told, unless nobody could see them anyway. */
+/** Takes a walker off the island, and tells everyone. */
 function remove(id) {
-  if (!people.delete(id) || hidden.has(id)) return
+  if (!people.delete(id)) return
   for (const client of clients) send(client, { t: 'gone', id })
 }
 
 /** Every open connection of one person. */
 const connectionsOf = (id) => [...clients].filter((client) => client.id === id)
 
-/** Tells every connection of one person how they stand: hidden or not, and the figure they chose. */
+/** Tells every connection of one person how they stand: away by their say or not, and their figure. */
 const tellSelf = (id) => {
-  for (const client of connectionsOf(id)) send(client, { t: 'you', hidden: hidden.has(id), gender: genders.get(id) ?? null })
+  for (const client of connectionsOf(id)) send(client, { t: 'you', away: away.has(id), gender: genders.get(id) ?? null })
 }
 
-/**
- * Hides a person or shows them again. Hiding takes them off everyone else's island at once;
- * showing puts them back with the next round of positions. All their connections hear the outcome.
- */
-function setHidden(id, on) {
-  if (on && !hidden.has(id)) {
-    hidden.add(id)
-    if (people.has(id)) for (const client of clients) if (client.id && client.id !== id) send(client, { t: 'gone', id })
-  } else if (!on && hidden.delete(id)) {
-    dirty = true
+/** Marks a person away by their own say, or back; the others see it with the next round of positions. */
+function setAway(id, on) {
+  if (on !== away.has(id)) {
+    if (on) away.add(id)
+    else away.delete(id)
+    if (people.has(id)) dirty = true
   }
   tellSelf(id)
 }
@@ -142,7 +148,7 @@ function setHidden(id, on) {
 function setGender(id, gender) {
   if (genders.get(id) !== gender) {
     genders.set(id, gender)
-    if (people.has(id) && !hidden.has(id)) dirty = true
+    if (people.has(id)) dirty = true
   }
   tellSelf(id)
 }
@@ -181,14 +187,16 @@ async function handle(client, message) {
     // One walker per person: their wallet, or the id their browser keeps (a fresh one if it sent none)
     const guest = typeof message.guest === 'string' && /^[a-z0-9]{8,32}$/.test(message.guest) ? message.guest : randomBytes(6).toString('hex')
     client.id = wallet ? `w:${wallet}` : `g:${guest}`
-    // The choice this browser keeps; it's the latest, so it holds for the person's other tabs too
-    const hide = message.hidden === true
-    if (hide !== hidden.has(client.id)) setHidden(client.id, hide)
+    client.visible = message.visible !== false
+    // Away or not as this tab has it: the latest word, so it holds for the person's other tabs too
+    // (a new tab says not away: whoever opens one is back)
+    const gone = message.away === true
+    if (gone !== away.has(client.id)) setAway(client.id, gone)
     // A figure this browser chose is the latest too; with none, the one their other tabs chose holds
     if (GENDERS.has(message.gender) && message.gender !== genders.get(client.id)) setGender(client.id, message.gender)
     send(client, {
       t: 'welcome',
-      you: { id: client.id, wallet, hidden: hide, gender: genders.get(client.id) ?? null },
+      you: { id: client.id, wallet, away: gone, gender: genders.get(client.id) ?? null },
       people: listOf().filter((person) => person.id !== client.id),
     })
     return
@@ -204,16 +212,22 @@ async function handle(client, message) {
     setGender(client.id, message.gender)
     return
   }
-  if (message.t === 'hide') {
+  if (message.t === 'away') {
     if (!client.id) return
     const now = Date.now()
     // Too soon after the last change: nothing changes, but the switch is told how things stand
-    if (now - client.hidAt < HIDE_GAP_MS || typeof message.on !== 'boolean') {
+    if (now - client.awayAt < AWAY_GAP_MS || typeof message.on !== 'boolean') {
       tellSelf(client.id)
       return
     }
-    client.hidAt = now
-    setHidden(client.id, message.on)
+    client.awayAt = now
+    setAway(client.id, message.on)
+    return
+  }
+  if (message.t === 'tab') {
+    if (!client.id || typeof message.visible !== 'boolean' || message.visible === client.visible) return
+    client.visible = message.visible
+    if (people.has(client.id)) dirty = true
     return
   }
   if (message.t === 'move') {
@@ -226,12 +240,11 @@ async function handle(client, message) {
     if (++client.moves > MOVES_PER_SECOND) return
     if (!finite(message.x, FAR) || !finite(message.z, FAR) || !finite(message.y, 60) || !finite(message.f, 100)) return
     people.set(client.id, { id: client.id, wallet: client.wallet, x: round(message.x), y: round(message.y), z: round(message.z), f: round(message.f), m: Boolean(message.m), at: now })
-    // A hidden walker is followed (to show up in the right place later) but changes nothing anyone sees
-    if (!hidden.has(client.id)) dirty = true
+    dirty = true
     return
   }
-  // Only someone standing on the island, in view, emotes or talks
-  if (!client.id || !people.has(client.id) || hidden.has(client.id)) return
+  // Only someone standing on the island emotes or talks
+  if (!client.id || !people.has(client.id)) return
   const now = Date.now()
   if (message.t === 'emote') {
     if (!EMOTES.has(message.e) || now - client.emotedAt < EMOTE_GAP_MS) return
@@ -256,7 +269,7 @@ wss.on('connection', (socket, request) => {
     socket.close(1008, 'not allowed')
     return
   }
-  const client = { socket, id: null, wallet: null, greeted: false, window: 0, moves: 0, alive: true, emotedAt: 0, saidAt: 0, said: [], hidAt: 0, lookedAt: 0 }
+  const client = { socket, id: null, wallet: null, greeted: false, window: 0, moves: 0, alive: true, emotedAt: 0, saidAt: 0, said: [], awayAt: 0, lookedAt: 0, visible: true }
   clients.add(client)
   socket.on('pong', () => {
     client.alive = true
@@ -272,19 +285,25 @@ wss.on('connection', (socket, request) => {
   })
   socket.on('close', () => {
     clients.delete(client)
-    // Someone with two tabs open stays until their last one closes; their hiding goes with them
-    if (client.id && !connectionsOf(client.id).length) {
+    // Someone with two tabs open stays until their last one closes (perhaps away now); their
+    // choices go with them
+    if (!client.id) return
+    if (!connectionsOf(client.id).length) {
       remove(client.id)
-      hidden.delete(client.id)
+      away.delete(client.id)
       genders.delete(client.id)
+    } else if (people.has(client.id)) {
+      dirty = true
     }
   })
 })
 
-// Positions go out ten times a second, only when someone moved; walkers idle a minute time out
+// Positions go out ten times a second, only when something changed; walkers idle a minute time
+// out, away ones half an hour
 setInterval(() => {
   const now = Date.now()
-  for (const person of people.values()) if (now - person.at > IDLE_MS) remove(person.id)
+  const isAway = awayNow()
+  for (const person of people.values()) if (now - person.at > (isAway(person.id) ? AWAY_IDLE_MS : IDLE_MS)) remove(person.id)
   if (!dirty) return
   dirty = false
   const list = listOf()

@@ -6,8 +6,8 @@
  * shading in soft bands, an ink outline round every solid thing, the globes' pastel beach palette,
  * and the globes' sea (flat turquoise deepening to blue, a white lap of foam at the shore and
  * bands of wave lines rolling in). Props: ringed palms with arching fronds, round trees, striped
- * umbrellas and towels, straw huts, rocks, starfish, beach balls, wooden bridges and a pier, the
- * lighthouse, and "hup.social" written in the sand where visitors arrive. Repeated props are
+ * umbrellas and towels, straw huts, rocks, glowing magic mushrooms (MagicMushrooms), starfish, beach
+ * balls, wooden bridges and a pier, the lighthouse, and "hup.social" written in the sand where visitors arrive. Repeated props are
  * instanced, outlines included, so the island draws in a handful of calls.
  */
 
@@ -22,7 +22,7 @@ import Boats from './Boats'
 import Gulls from './Gulls'
 import BeachPriceBoards from './BeachPriceBoards'
 import { makePalmFrond } from './palmFrond'
-import { mushroomShapes, mushroomSpot } from './propBuilders'
+import MagicMushrooms from './MagicMushrooms'
 import BananaGrove from './BananaGrove'
 import BeachWalkers from './BeachWalkers'
 import Farmstead from './Farmstead'
@@ -558,49 +558,6 @@ function Rocks({ rocks }) {
   return <Instances geometry={geometry} color={PALETTE.rock} matrices={matrices} />
 }
 
-/** Little red and honey-coloured mushroom clusters tucked into the island's wooded meadows. */
-// A patch is 4–6 toadstools: a big one in the middle, others leaning out round it, a baby or two.
-// Everything is instanced, so all the meadow's mushrooms draw in a handful of calls.
-function Mushrooms({ patches }) {
-  // Each Instances disposes its own geometry, so the honey caps get a copy of their own
-  const geometry = useMemo(() => {
-    const shapes = mushroomShapes()
-    return { ...shapes, honeyCap: shapes.cap.clone() }
-  }, [])
-  const parts = useMemo(() => {
-    const parts = { stems: [], red: [], honey: [], spots: [] }
-    patches.forEach((patch, p) => {
-      const count = 4 + (p % 3)
-      for (let i = 0; i < count; i++) {
-        const lucky = (Math.abs(Math.sin((p + 1) * 91.7 + i * 12.3)) * 43758.5453) % 1
-        const angle = (i / count) * Math.PI * 2 + patch.turn + lucky
-        const distance = i === 0 ? 0 : 0.45 + lucky * 0.35
-        const size = i === 0 ? 1 : i > 3 ? 0.4 + lucky * 0.15 : 0.62 + lucky * 0.2
-        const x = patch.x + Math.cos(angle) * distance
-        const z = patch.z + Math.sin(angle) * distance
-        // Lean away from the middle of the cluster, round the axis UP × outward
-        const lean = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(Math.sin(angle), 0, -Math.cos(angle)), i === 0 ? 0 : 0.12 + lucky * 0.12)
-        const mushroom = new THREE.Matrix4().compose(new THREE.Vector3(x, heightAt(x, z) - 0.02, z), lean, new THREE.Vector3(size, size, size))
-        parts.stems.push(mushroom)
-        const red = i % 2 === 0
-        const width = red ? 0.36 : 0.4
-        const cap = mushroom.clone().multiply(new THREE.Matrix4().compose(new THREE.Vector3(0, 0.37, 0), new THREE.Quaternion(), new THREE.Vector3(width, width * (red ? 1 : 0.72), width)))
-        ;(red ? parts.red : parts.honey).push(cap)
-        if (red) for (let k = 0; k < 6; k++) parts.spots.push(cap.clone().multiply(mushroomSpot(k, lucky)))
-      }
-    })
-    return parts
-  }, [patches])
-  return (
-    <>
-      <Instances geometry={geometry.stem} color="#fff0cf" matrices={parts.stems} />
-      <Instances geometry={geometry.cap} color="#e0524a" matrices={parts.red} />
-      <Instances geometry={geometry.honeyCap} color="#e5a84f" matrices={parts.honey} />
-      <Instances geometry={geometry.spot} color="#fff4dc" matrices={parts.spots} cast={false} line={false} />
-    </>
-  )
-}
-
 /** Little coral starfish on the wet sand. */
 function Starfish({ spots }) {
   const geometry = useMemo(() => {
@@ -791,7 +748,7 @@ export default function Scenery() {
       <BeachWalkers />
       {props.umbrellas.map((spot, i) => <Umbrella key={i} spot={spot} color={UMBRELLA_COLORS[i % UMBRELLA_COLORS.length]} />)}
       <Rocks rocks={props.rocks} />
-      <Mushrooms patches={props.mushrooms} />
+      <MagicMushrooms patches={props.mushrooms} />
       {props.farm && <Farmstead farm={props.farm} />}
       <Starfish spots={props.starfish} />
       <Balls spots={props.balls} />

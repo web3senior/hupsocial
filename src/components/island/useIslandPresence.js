@@ -9,12 +9,12 @@
  * `shows` holds who is emoting or talking right now (`me` for you), each cleared once it's played.
  * Several tabs (or devices) of one person are one walker: the server keys it by wallet, or by this
  * browser's own id for a visitor without one, and each tab hides that walker as itself.
- * `setHidden(true)` makes you appear offline: you still see everyone, but nobody sees you, counts
- * you or hears your emotes and lines. The choice is kept in this browser (so its tabs agree and it
- * holds next visit), and the server's word on it (`you`) is taken over, so the latest choice made on
- * any of your devices is the one every switch shows.
- * `setGender('girl' | 'boy')` chooses the figure you walk as, kept and shared the same way; `gender`
- * is null until you choose (your id picks meanwhile). Everyone's choice comes with the roster.
+ * `setAway(true)` shows you as away to everyone, for this visit; you're also shown away while none
+ * of your tabs is in front (each tab tells the server when it's hidden). The server's word on it
+ * (`you`) is taken over, so the latest choice on any of your tabs or devices is what every switch
+ * shows. `setGender('girl' | 'boy')` chooses the figure you walk as, kept in this browser for next
+ * time and shared the same way; `gender` is null until you choose (your id picks meanwhile).
+ * Everyone's figure and away state come with the roster.
  *
  * NEXT_PUBLIC_ISLAND_WS_URL points at the server; by default it's the site's own /island-ws (the
  * proxy forwards it), or port 3012 on this machine in development.
@@ -29,7 +29,8 @@ const SEND_MS = 100
 const GUEST_KEY = 'hup:island-guest'
 /**
  * One choice this browser keeps for the island, as a small store over localStorage: its tabs agree
- * (storage events), and it holds next visit. `parse` turns the stored text into the value.
+ * (storage events), and it holds next visit. `parse` turns the stored text into the value (null
+ * for none).
  */
 const keptSetting = (key, parse) => {
   const listeners = new Set()
@@ -43,8 +44,8 @@ const keptSetting = (key, parse) => {
   const write = (value) => {
     if (value === read()) return
     try {
-      if (value == null || value === false) window.localStorage.removeItem(key)
-      else window.localStorage.setItem(key, value === true ? '1' : value)
+      if (value == null) window.localStorage.removeItem(key)
+      else window.localStorage.setItem(key, value)
     } catch {
       /* storage off: the server still knows for this visit */
     }
@@ -64,8 +65,6 @@ const keptSetting = (key, parse) => {
   return { read, write, subscribe }
 }
 
-/** Whether you walk the island appearing offline. */
-const hiddenSetting = keptSetting('hup:island-hidden', (text) => text === '1')
 /** The figure you chose to walk as, 'girl' or 'boy'; null until you choose. */
 const genderSetting = keptSetting('hup:island-gender', (text) => (GENDERS.includes(text) ? text : null))
 
@@ -86,14 +85,8 @@ const guestId = () => {
 /** The figure someone else walks as, from the server's list; null when they haven't chosen. */
 const genderOf = (person) => (GENDERS.includes(person.b) ? person.b : null)
 
-/**
- * How you stand, as the server has it (the latest choice of any of your tabs or devices): hidden or
- * not, and your figure. No figure there means none was chosen anywhere, so yours here stays.
- */
-const takeSelf = (you) => {
-  if (typeof you.hidden === 'boolean') hiddenSetting.write(you.hidden)
-  if (GENDERS.includes(you.gender)) genderSetting.write(you.gender)
-}
+/** Whether this tab is the one in front. */
+const tabVisible = () => document.visibilityState === 'visible'
 
 const socketUrl = () => {
   if (process.env.NEXT_PUBLIC_ISLAND_WS_URL) return process.env.NEXT_PUBLIC_ISLAND_WS_URL
@@ -103,7 +96,7 @@ const socketUrl = () => {
 
 /**
  * @param {string|undefined} address the connected wallet, if any
- * @returns {{ peopleRef: object, roster: Array<{ id: string, wallet: string|null, gender: string|null }>, me: { id: string, wallet: string|null }|null, move: Function, showName: Function, emote: Function, say: Function, shows: Map<string, { emote?: { e: string, at: number }, say?: { text: string, at: number } }>, online: boolean, hidden: boolean, setHidden: (on: boolean) => void, gender: 'girl'|'boy'|null, setGender: (gender: 'girl'|'boy') => void }}
+ * @returns {{ peopleRef: object, roster: Array<{ id: string, wallet: string|null, gender: string|null, away: boolean }>, me: { id: string, wallet: string|null }|null, move: Function, showName: Function, emote: Function, say: Function, shows: Map<string, { emote?: { e: string, at: number }, say?: { text: string, at: number } }>, online: boolean, away: boolean, setAway: (on: boolean) => void, gender: 'girl'|'boy'|null, setGender: (gender: 'girl'|'boy') => void }}
  */
 export default function useIslandPresence(address, signMessageAsync, chainId) {
   // Everyone else, by id: { wallet, target: {x,y,z,f,m}, seen } — read by the scene each frame
@@ -114,7 +107,9 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
   // Who is emoting or talking: id (or 'me') → { emote?: { e, at }, say?: { text, at } }
   const [shows, setShows] = useState(() => new Map())
   const timers = useRef(new Set())
-  const hidden = useSyncExternalStore(hiddenSetting.subscribe, hiddenSetting.read, () => false)
+  // Away by your own say, for this visit (the ref is what a reconnect tells the server)
+  const [away, setAwayState] = useState(false)
+  const awayRef = useRef(false)
   const gender = useSyncExternalStore(genderSetting.subscribe, genderSetting.read, () => null)
 
   /** Puts an emote or a line over someone's head, and takes it down when it has played. */
@@ -153,12 +148,28 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
   const myId = useRef(null)
   const last = useRef({ pose: null, sentAt: 0, sent: '' })
 
-  // Who's around changed: re-render the roster only when someone came, went or changed figure
+  // Who's around changed: re-render the roster only when someone came, went, changed figure or
+  // went away or came back
   const syncRoster = useCallback(() => {
-    const next = [...peopleRef.current.entries()].map(([id, person]) => ({ id, wallet: person.wallet, gender: person.gender }))
+    const next = [...peopleRef.current.entries()].map(([id, person]) => ({ id, wallet: person.wallet, gender: person.gender, away: person.away }))
     setRoster((current) =>
-      current.length === next.length && current.every((entry, i) => entry.id === next[i].id && entry.wallet === next[i].wallet && entry.gender === next[i].gender) ? current : next,
+      current.length === next.length &&
+      current.every((entry, i) => entry.id === next[i].id && entry.wallet === next[i].wallet && entry.gender === next[i].gender && entry.away === next[i].away)
+        ? current
+        : next,
     )
+  }, [])
+
+  /**
+   * How you stand, as the server has it (the latest choice of any of your tabs or devices): away
+   * or not, and your figure. No figure there means none was chosen anywhere, so yours here stays.
+   */
+  const takeSelf = useCallback((you) => {
+    if (typeof you.away === 'boolean') {
+      awayRef.current = you.away
+      setAwayState(you.away)
+    }
+    if (GENDERS.includes(you.gender)) genderSetting.write(you.gender)
   }, [])
 
   // The connection, opened again (with a growing wait) whenever it drops, and anew when the token changes
@@ -177,7 +188,9 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
       socket.current = ws
       ws.onopen = () => {
         wait = 1000
-        ws.send(JSON.stringify({ t: 'hello', token: token || undefined, guest: guestId(), hidden: hiddenSetting.read() || undefined, gender: genderSetting.read() || undefined }))
+        ws.send(
+          JSON.stringify({ t: 'hello', token: token || undefined, guest: guestId(), away: awayRef.current || undefined, visible: tabVisible(), gender: genderSetting.read() || undefined }),
+        )
       }
       ws.onmessage = (event) => {
         let message
@@ -192,7 +205,7 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
           setOnline(true)
           takeSelf(message.you)
           people.clear()
-          for (const person of message.people) people.set(person.id, { wallet: person.wallet, gender: genderOf(person), target: person, seen: Date.now() })
+          for (const person of message.people) people.set(person.id, { wallet: person.wallet, gender: genderOf(person), away: person.a === 1, target: person, seen: Date.now() })
           syncRoster()
           // Show up where you stand right away
           last.current.sent = ''
@@ -202,8 +215,9 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
           for (const person of message.list) {
             if (person.id === myId.current) continue
             const known = people.get(person.id)
-            if (known) Object.assign(known, { wallet: person.wallet, gender: genderOf(person), target: person, seen: now })
-            else people.set(person.id, { wallet: person.wallet, gender: genderOf(person), target: person, seen: now })
+            const entry = { wallet: person.wallet, gender: genderOf(person), away: person.a === 1, target: person, seen: now }
+            if (known) Object.assign(known, entry)
+            else people.set(person.id, entry)
           }
           syncRoster()
         } else if (message.t === 'you') {
@@ -235,7 +249,18 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
       setRoster([])
       setMe(null)
     }
-  }, [token, syncRoster, show])
+  }, [token, syncRoster, show, takeSelf])
+
+  // Away while this tab is behind others (or the window is minimised): the server shows you away
+  // only when none of your tabs is in front
+  useEffect(() => {
+    const onVisibility = () => {
+      const ws = socket.current
+      if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'tab', visible: tabVisible() }))
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [])
 
   // A heartbeat keeps you on the island while you stand still or look at the map. Only from a tab
   // you're looking at: a background tab mustn't pull your walker back to where it last stood there
@@ -272,11 +297,12 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
     await ensureChatSession(address, signMessageAsync, chainId)
   }, [address, signMessageAsync, chainId, token, me])
 
-  /** Appear offline, or come back into view. Kept for next time, and told to the server at once. */
-  const setHidden = useCallback((on) => {
-    hiddenSetting.write(on)
+  /** Show as away, or back. For this visit, and told to the server at once, so everyone sees it. */
+  const setAway = useCallback((on) => {
+    awayRef.current = on
+    setAwayState(on)
     const ws = socket.current
-    if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'hide', on }))
+    if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'away', on }))
   }, [])
 
   /** Walk as a girl or a boy. Kept for next time, and told to the server, so everyone sees it. */
@@ -287,26 +313,26 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
     if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'look', gender: next }))
   }, [])
 
-  /** Plays an emote over your walker, and over it for everyone else (only for you while hidden). */
+  /** Plays an emote over your walker, and over it for everyone else. */
   const emote = useCallback(
     (id) => {
       if (!findEmote(id)) return
       show('me', 'emote', { e: id }, emoteSeconds(id))
       const ws = socket.current
-      if (ws?.readyState === 1 && !hiddenSetting.read()) ws.send(JSON.stringify({ t: 'emote', e: id }))
+      if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'emote', e: id }))
     },
     [show],
   )
 
   /**
-   * Says a line over your walker. Only a walker shown under a wallet, in view, can talk (the
-   * server drops anyone else's line), so it returns false, saying nothing, until then.
+   * Says a line over your walker. Only a walker shown under a wallet can talk (the server drops
+   * anyone else's line), so it returns false, saying nothing, until then.
    */
   const say = useCallback(
     (raw) => {
       const text = String(raw).replace(/\s+/g, ' ').trim().slice(0, SAY_MAX)
       const ws = socket.current
-      if (!text || !me?.wallet || hiddenSetting.read() || ws?.readyState !== 1) return false
+      if (!text || !me?.wallet || ws?.readyState !== 1) return false
       show('me', 'say', { text }, saySeconds(text))
       ws.send(JSON.stringify({ t: 'say', text }))
       return true
@@ -314,5 +340,5 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
     [show, me],
   )
 
-  return { peopleRef, roster, me, move, showName, emote, say, shows, online, hidden, setHidden, gender, setGender }
+  return { peopleRef, roster, me, move, showName, emote, say, shows, online, away, setAway, gender, setGender }
 }
