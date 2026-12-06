@@ -176,331 +176,457 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
     return part
   }
 
-  // Sunbathers lie along x on a striped towel, head toward -x, one knee raised so the figure
-  // still reads from the camera's low angle. The girl is propped up on her elbows with long hair
-  // down her back, a two-piece and a sun hat beside her; the boy lies flat on a rolled pillow in
-  // trunks, hands folded behind his head. Skin, hair and swimwear colours follow the variant.
-  const sunbatherFigure = (prop, boy, walking = false) => {
-    const g = new THREE.Group()
-    const skins = ['#f6d0b1', '#d9a07a', '#a9714f']
-    const suits = boy ? ['#3f7be0', '#2fb38a', '#ff7a45'] : [P.accent, '#ff5b8a', '#4f8cff']
-    const hairs = boy ? ['#3a2a20', '#d9a54a', '#1f1a1c'] : ['#6b3f26', '#f2c66d', '#2b2024']
-    const skin = toon(skins[prop.variant % 3])
-    const blackSuit = walking && !boy && prop.variant === 1
-    const suit = toon(blackSuit ? '#292329' : suits[(prop.variant + 1) % 3])
-    const hair = toon(blackSuit ? '#382720' : hairs[(prop.variant + 2) % 3])
-    // A capsule between two points, for limbs and bodies
-    const limb = (from, to, radius, material = skin, widen = 1, outline = true) => {
+  /**
+   * A patch of an ellipsoid's surface, for swimwear that hugs the body: the faces of a sphere
+   * stretched to `radii` whose centres pass `keep(x, y, z)` (in the ellipsoid's own frame). Normals
+   * are the ellipsoid's own, so the patch shades as smoothly as the body under it.
+   */
+  const surfacePatch = (radii, keep, widthSegments = 180, heightSegments = 120) => {
+    const sphere = new THREE.SphereGeometry(1, widthSegments, heightSegments).toNonIndexed()
+    sphere.scale(...radii)
+    const pos = sphere.attributes.position
+    const points = []
+    const normals = []
+    for (let i = 0; i < pos.count; i += 3) {
+      const cx = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3
+      const cy = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3
+      const cz = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3
+      if (!keep(cx, cy, cz)) continue
+      for (let k = i; k < i + 3; k++) {
+        const x = pos.getX(k)
+        const y = pos.getY(k)
+        const z = pos.getZ(k)
+        points.push(x, y, z)
+        const n = new THREE.Vector3(x / radii[0] ** 2, y / radii[1] ** 2, z / radii[2] ** 2).normalize()
+        normals.push(n.x, n.y, n.z)
+      }
+    }
+    sphere.dispose()
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
+    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
+    return geometry
+  }
+
+  /**
+   * A beach-goer, built standing in metres (scaled back to globe units at the end) and posed either
+   * walking or sunbathing on a towel. Women have adult proportions with long legs, an hourglass
+   * waist and full hips, and wear a string bikini (triangle cups on a halter tied behind the neck,
+   * high-cut V-front bottoms with thin ties over the hips); variant 1 wears black with a high
+   * ponytail and a hibiscus, the others colour with long waves under a straw sun hat. Men are
+   * broad-shouldered and narrow-hipped in swim trunks, with short hair (variant 2 a backwards cap).
+   * Everyone wears sunglasses and flip-flops.
+   *
+   * Walking, she or he faces +Z, stands on y = 0, and strides by `userData.pace.amount` (0 standing
+   * still, 1 walking), which whoever moves them sets. Sunbathing, they lie along x on a striped
+   * towel, head toward -x: women propped up on their elbows, head tipped back to the sun, men flat
+   * on a rolled towel with their arms by their sides; one knee up either way.
+   */
+  const beachFigure = (prop, { man = false, pose = 'walk' } = {}) => {
+    const v = prop.variant % 3
+    const lying = pose === 'sunbathe'
+    const skin = toon(['#f6d0b1', '#d9a07a', '#a9714f'][v])
+    const black = !man && v === 1
+    const suitColor = man ? ['#3f7be0', '#2fb38a', '#ff7a45'][v] : black ? '#232027' : ['#ff4f7e', '#232027', '#2fb3c9'][v]
+    const suit = toon(suitColor)
+    const suitSkin = toon(suitColor, { side: THREE.DoubleSide })
+    const hair = toon(man ? ['#3a2a20', '#d9a54a', '#1f1a1c'][v] : black ? '#2a1d18' : ['#6b3f26', '#2a1d18', '#e8b860'][v])
+    const gold = toon('#f4c95d', { emissive: '#5a3a08' })
+    const thongColor = man ? ['#1f2a36', '#ffffff', '#1f2a36'][v] : black ? '#ff6f91' : ['#ffffff', '#ff6f91', '#ffd84a'][v]
+    const quiet = { outline: false, cast: false }
+    const D = man
+      ? {
+          pelvisY: 0.91, hips: [0.148, 0.12, 0.115], thighX: 0.076, thigh: [0.42, 0.084, 0.054], shin: [0.4, 0.053, 0.036], depth: 0.66,
+          torso: [[0, -0.07], [0.142, -0.06], [0.138, 0.02], [0.134, 0.12], [0.14, 0.2], [0.158, 0.3], [0.174, 0.38], [0.178, 0.44], [0.152, 0.5], [0.085, 0.535], [0, 0.545]],
+          shoulder: [0.186, 0.47], arm: [0.28, 0.046, 0.036], fore: [0.25, 0.035, 0.028], hand: [0.026, 0.05, 0.036], neck: 0.053, headY: 0.715, head: [0.102, 0.112, 0.104], headScale: 1.12,
+        }
+      : {
+          pelvisY: 0.88, hips: [0.165, 0.13, 0.12], thighX: 0.078, thigh: [0.4, 0.082, 0.05], shin: [0.385, 0.049, 0.032], depth: 0.7,
+          torso: [[0, -0.07], [0.158, -0.06], [0.15, 0.02], [0.122, 0.12], [0.118, 0.16], [0.128, 0.22], [0.143, 0.3], [0.148, 0.38], [0.145, 0.44], [0.122, 0.49], [0.07, 0.52], [0, 0.53]],
+          shoulder: [0.162, 0.45], arm: [0.27, 0.037, 0.029], fore: [0.235, 0.028, 0.022], hand: [0.021, 0.042, 0.03], neck: 0.044, headY: 0.69, head: [0.098, 0.11, 0.1], headScale: 1.16,
+        }
+
+    const ellipsoid = (parent, radii, at, material, options) => {
+      const part = mesh(new THREE.SphereGeometry(1, 28, 20), material, options)
+      part.scale.set(...radii)
+      part.position.set(...at)
+      parent.add(part)
+      return part
+    }
+    // A limb that narrows from `r1` at `from` to `r2` at `to`, with a round cap at the far end
+    const taper = (parent, from, to, r1, r2, material = skin, options) => {
       const a = new THREE.Vector3(...from)
       const b = new THREE.Vector3(...to)
       const dir = b.clone().sub(a)
-      const part = mesh(new THREE.CapsuleGeometry(radius, Math.max(0.001, dir.length()), 4, 10), material, { outline })
+      const part = mesh(new THREE.CylinderGeometry(r2, r1, dir.length(), 18, 1, true), material, options)
       part.position.copy(a).add(b).multiplyScalar(0.5)
       part.quaternion.setFromUnitVectors(UP, dir.normalize())
-      part.scale.z = widen
-      g.add(part)
+      parent.add(part)
+      const cap = mesh(new THREE.SphereGeometry(r2, 16, 12), material, quiet)
+      cap.position.copy(b)
+      parent.add(cap)
       return part
     }
-    const ball = (radius, at, material, squash = [1, 1, 1], outline = true) => {
-      // Smooth enough for a head seen up close on the island
-      const part = mesh(new THREE.SphereGeometry(radius, 22, 16), material, { outline })
+    const string = (parent, from, to, radius = 0.0045, material = suit) => rod(parent, from, to, radius, material, quiet)
+    // A body of revolution from [radius, height] pairs (bottom to top), flattened front to back by `depth`
+    const lathe = (parent, profile, depth, at, material, options) => {
+      const part = mesh(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 40), material, options)
+      part.scale.z = depth
       part.position.set(...at)
-      part.scale.set(...squash)
-      g.add(part)
+      parent.add(part)
       return part
     }
+    // A point on the hips' surface (a touch outside it), for things that sit on the swimwear
+    const onHips = (x, y, grow = 1.03) => hipRadii[2] * grow * Math.sqrt(Math.max(0, 1 - (x / hipRadii[0]) ** 2 - (y / hipRadii[1]) ** 2)) - 0.006
 
-    if (!walking) {
-      const towel = mesh(new THREE.BoxGeometry(0.2, 0.003, 0.08), toon('#ffffff', { map: stripeTexture([suits[prop.variant % 3], '#ffffff'], 7, true) }), { cast: false, receive: true, outline: false })
-      towel.position.y = 0.0015
-      g.add(towel)
-      if (boy) limb([-0.084, 0.008, -0.024], [-0.084, 0.008, 0.024], 0.0075, toon('#ffffff'))
+    const walker = new THREE.Group()
+    const body = new THREE.Group()
+    walker.add(body)
 
-      // Legs: one straight, one knee up
-      limb([-0.002, 0.012, -0.0075], [0.038, 0.009, -0.008], 0.0072)
-      limb([0.038, 0.009, -0.008], [0.076, 0.006, -0.009], 0.0056)
-      ball(0.0056, [0.081, 0.009, -0.009], skin, [1.45, 0.75, 0.95])
-      limb([-0.002, 0.012, 0.0075], [0.029, 0.044, 0.009], 0.0072)
-      limb([0.029, 0.044, 0.009], [0.055, 0.0065, 0.01], 0.0056)
-      ball(0.0056, [0.06, 0.007, 0.01], skin, [1.45, 0.75, 0.95])
-    }
-
-    if (boy) {
-      // Head on the pillow, face up; short hair over the crown and the back
-      const head = ball(0.014, [-0.076, 0.024, 0], skin)
-      const crown = mesh(new THREE.SphereGeometry(0.0148, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), hair)
-      crown.rotation.z = Math.PI * 0.75
-      crown.position.copy(head.position)
-      g.add(crown)
-      const shades = toon('#23344b')
-      limb([-0.078, 0.038, -0.005], [-0.078, 0.038, 0.005], 0.0013, shades)
+    // --- Pelvis: the hips, the swimwear and the legs hang from here ---
+    const pelvis = new THREE.Group()
+    pelvis.position.y = D.pelvisY
+    body.add(pelvis)
+    const hipRadii = D.hips
+    ellipsoid(pelvis, hipRadii, [0, 0, -0.006], skin)
+    if (man) {
+      // Swim trunks: the hips below a waistband, short legs round each thigh, a white drawstring
+      const trunks = surfacePatch(hipRadii.map((r) => r * 1.03), (x, y) => y <= 0.07)
+      const seat = mesh(trunks, suitSkin, { outline: false })
+      seat.position.z = -0.006
+      pelvis.add(seat)
+      const waist = Math.sqrt(1 - (0.07 / hipRadii[1]) ** 2)
+      const band = mesh(new THREE.TorusGeometry(1, 0.05, 6, 40), suit, quiet)
+      band.rotation.x = Math.PI / 2
+      band.scale.set(hipRadii[0] * waist * 1.05, hipRadii[2] * waist * 1.05, 0.12)
+      band.position.set(0, 0.07, -0.006)
+      pelvis.add(band)
+      const cord = toon('#ffffff')
       for (const side of [-1, 1]) {
-        ball(0.005, [-0.078, 0.037, side * 0.006], shades, [0.84, 0.4, 1.15])
-        limb([-0.078, 0.036, side * 0.01], [-0.082, 0.028, side * 0.013], 0.0013, shades)
-      }
-      ball(0.0032, [-0.072, 0.037, 0], skin, [1.1, 0.8, 0.8])
-      limb([-0.064, 0.019, 0], [-0.056, 0.017, 0], 0.0055)
-      // Broad chest, trunks
-      ball(0.02, [-0.044, 0.017, 0], skin, [1.18, 0.63, 1])
-      ball(0.016, [-0.024, 0.015, 0], skin, [1.25, 0.67, 0.88])
-      ball(0.016, [-0.006, 0.015, 0], suit, [1, 0.73, 1.04])
-      ball(0.015, [-0.015, 0.015, 0], toon('#fff4d9'), [0.22, 0.76, 1.02])
-      if (!walking) {
-        limb([-0.005, 0.014, -0.008], [0.013, 0.012, -0.008], 0.0084, suit)
-        limb([-0.005, 0.016, 0.008], [0.01, 0.025, 0.0085], 0.0086, suit)
-        // Hands folded behind his head
-        ;[-1, 1].forEach((side) => {
-          limb([-0.05, 0.017, side * 0.019], [-0.084, 0.021, side * 0.027], 0.005)
-          limb([-0.084, 0.021, side * 0.027], [-0.086, 0.013, side * 0.007], 0.0045)
-        })
+        const z = onHips(side * 0.012, 0.062, 1.06)
+        string(pelvis, [side * 0.012, 0.062, z], [side * 0.02, 0.0, z + 0.008], 0.0035, cord)
       }
     } else {
-      // Propped up on her elbows like a beach poster, head tipped back to the sun: an hourglass
-      // body (full hips, narrow waist), long wavy hair falling down her back onto the towel with
-      // locks framing her face, sunglasses with a glint, blush and lips, a two-piece
-      const blush = toon('#ff9fb0')
-      limb([-0.012, 0.0145, 0], [0.001, 0.0145, 0], 0.0128, skin, 1.45)
-      limb([-0.016, 0.017, 0], [-0.03, 0.023, 0], 0.0094, skin, 1.08)
-      limb([-0.033, 0.026, 0], [-0.05, 0.035, 0], 0.0118, skin, 1.28)
-      limb([-0.053, 0.038, 0], [-0.059, 0.044, 0], 0.0048)
-      const head = ball(0.0132, [-0.066, 0.051, 0], skin)
-      const crown = mesh(new THREE.SphereGeometry(0.0146, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.6), hair)
-      crown.rotation.z = Math.PI * 0.62
-      crown.position.copy(head.position)
-      g.add(crown)
-      // The cascade: soft lumps from the crown down her back, spreading where it meets the towel
-      ;[
-        [-0.074, 0.047, 0.0115, [1, 1, 1.25]],
-        [-0.079, 0.038, 0.0118, [0.95, 1, 1.32]],
-        [-0.083, 0.028, 0.0122, [1, 0.95, 1.38]],
-        [-0.087, 0.018, 0.0128, [1.1, 0.85, 1.45]],
-        [-0.092, 0.009, 0.0135, [1.35, 0.42, 1.55]],
-        [-0.102, 0.006, 0.0115, [1.3, 0.35, 1.3]],
-      ].forEach(([x, y, r, squash], i) => {
-        // No outline on the lumps, so the hair reads as one flow rather than beads on a string
-        const lock = mesh(new THREE.SphereGeometry(r, 16, 12), hair, { outline: false })
-        lock.position.set(x, y, (i % 2 ? 1 : -1) * 0.0012)
-        if (walking) {
-          lock.position.set(-0.078 + i * 0.003, 0.049 - i * 0.007, lock.position.z)
-          lock.scale.set(0.85, 1, 1.25)
-        } else {
-          lock.scale.set(...squash)
-        }
-        lock.rotation.z = 0.35
-        g.add(lock)
-      })
-      // Locks falling past her cheeks
-      ;[-1, 1].forEach((side) => limb([-0.068, 0.058, side * 0.0118], [-0.07, 0.04, side * 0.0135], 0.0038, hair))
-      // Face: small cat-eye sunglasses lying flat on her face (no ink rings on the little details,
-      // or they turn into goggles), a soft nose, blush and a smile
-      const lens = toon('#4a3346')
-      ball(0.0019, [-0.0538, 0.0582, 0], skin, [1, 0.85, 0.9], false)
-      ;[-1, 1].forEach((side) => {
-        // A lens: a flattened, slightly tilted oval hugging the face
-        const glass = ball(0.0034, [-0.0581, 0.0622, side * 0.0052], lens, [0.55, 0.42, 1.12], false)
-        glass.rotation.x = side * 0.25
-        ball(0.0008, [-0.0566, 0.0634, side * 0.0052 - 0.0011], toon('#ffffff'), [0.6, 0.5, 1], false)
-        ball(0.0024, [-0.0559, 0.0556, side * 0.0078], blush, [0.8, 0.3, 1], false)
-      })
-      // The bridge between the lenses
-      limb([-0.0574, 0.0628, -0.0016], [-0.0574, 0.0628, 0.0016], 0.0006, lens, 1, false)
-      // Lips: a soft pink smile
-      ball(0.0016, [-0.0532, 0.0538, 0], toon('#e86a86'), [0.9, 0.55, 1.8], false)
-      // Two-piece: cups on the raised chest, a thin band between and over the shoulders
-      ;[-1, 1].forEach((side) => {
-        ball(0.0068, [-0.043, 0.0375, side * 0.0071], suit, [1, 0.8, 1])
-        limb([-0.046, 0.0412, side * 0.0072], [-0.052, 0.037, side * 0.0125], 0.0011, suit)
-      })
-      limb([-0.043, 0.0372, -0.012], [-0.043, 0.0372, 0.012], 0.0017, suit)
-      // High-cut bottoms: a thin strap around the hips and a V front narrowing toward the legs
-      const strap = mesh(new THREE.TorusGeometry(0.0131, 0.0011, 6, 28), suit, { outline: false })
-      strap.rotation.y = Math.PI / 2
-      strap.scale.set(1.46, 1, 1)
-      strap.position.set(-0.009, 0.0145, 0)
-      g.add(strap)
-      const front = mesh(new THREE.ConeGeometry(0.0118, 0.017, 16), suit)
-      front.rotation.z = -Math.PI / 2
-      front.scale.set(0.42, 1, 1.42)
-      front.position.set(-0.0005, 0.0222, 0)
-      g.add(front)
-      if (!walking) {
-        // Arms back, elbows on the towel, forearms flat, hands resting
-        ;[-1, 1].forEach((side) => {
-          limb([-0.047, 0.032, side * 0.0165], [-0.061, 0.007, side * 0.024], 0.0043)
-          limb([-0.061, 0.007, side * 0.024], [-0.042, 0.005, side * 0.027], 0.0038)
-          ball(0.0042, [-0.0395, 0.005, side * 0.0272], skin, [1.35, 0.6, 1])
-        })
-        // Flip-flops at the foot of the towel
-        ;[-1, 1].forEach((side) => {
-          const sole = mesh(new THREE.CapsuleGeometry(0.0048, 0.01, 3, 8), toon(suits[(prop.variant + 2) % 3]), { outline: false })
-          sole.rotation.set(Math.PI / 2, 0, Math.PI / 2 + side * 0.25)
-          sole.scale.set(1, 1, 0.35)
-          sole.position.set(0.108, 0.0015, side * 0.012)
-          g.add(sole)
-        })
+      // High-cut V front narrowing between the legs, a fuller back, and thin ties riding high
+      // over the hips: one patch of the hips' own surface
+      const topEdge = (ax) => 0.04 + 0.075 * (ax / hipRadii[0]) ** 2
+      const bottoms = surfacePatch(
+        hipRadii.map((r) => r * 1.025),
+        (x, y, z) => {
+          const ax = Math.abs(x)
+          const top = topEdge(ax)
+          const floor = z > 0 ? -0.15 + 0.3 * (ax / 0.115) ** 1.5 : -0.15 + 0.24 * (ax / 0.15) ** 1.7
+          return y <= top && y >= Math.min(floor, top - 0.016)
+        },
+      )
+      const briefs = mesh(bottoms, suitSkin, { outline: false })
+      briefs.position.z = -0.006
+      pelvis.add(briefs)
+      // Little gold rings where the ties meet the front, on each hip
+      for (const side of [-1, 1]) {
+        const x = side * 0.128
+        const y = topEdge(0.128) - 0.008
+        const ring = mesh(new THREE.TorusGeometry(0.011, 0.0032, 6, 16), gold, quiet)
+        ring.position.set(x, y, onHips(x, y))
+        ring.rotation.y = side * 0.75
+        pelvis.add(ring)
       }
-
     }
 
-    if (walking) {
-      if (blackSuit) ball(0.008, [-0.078, 0.061, 0], hair, [0.95, 1, 1.05], false)
-      if (!boy) {
-        // Still in the lying sculpt's frame: once stood up, world up here is (-0.867, 0.498) and
-        // her face looks along (0.498, 0.867)
-        const quiet = { outline: false, cast: false }
-        // A puka-shell necklace round the neck, with a pink shell at the front
-        const neck = new THREE.Vector3(-0.006, 0.006, 0).normalize()
-        const necklace = mesh(new THREE.TorusGeometry(0.0057, 0.0007, 6, 24), toon('#fff6e0'), quiet)
-        necklace.position.set(-0.0545, 0.0395, 0)
-        necklace.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), neck)
-        g.add(necklace)
-        ball(0.0014, [-0.0503, 0.0425, 0], toon('#ff9fb0'), [1, 1, 0.7], false)
-        if (blackSuit) {
-          // A hibiscus tucked behind her ear, beside the bun
-          const petals = []
-          for (let k = 0; k < 5; k++) {
-            const petal = new THREE.SphereGeometry(0.0024, 8, 6)
-            petal.scale(1, 0.7, 0.45)
-            petal.translate(0.0026, 0, 0)
-            petal.rotateZ((k / 5) * Math.PI * 2)
-            petals.push(petal)
-          }
-          const flower = mesh(mergeGeometries(petals), toon('#ff6f91'), quiet)
-          flower.position.set(-0.0722, 0.0523, 0.0148)
-          g.add(flower)
-          ball(0.0012, [-0.0722, 0.0523, 0.0158], toon('#ffd84a'), [1, 1, 1], false)
-        } else {
-          // A wide straw sun hat, tipped back a little, with a ribbon in her swimsuit's colour
-          const straw = toon('#f1d38a')
-          const tilt = 1.25
-          const brim = mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.0022, 24), straw)
-          brim.position.set(-0.0759, 0.0549, 0)
-          brim.rotation.z = tilt
-          g.add(brim)
-          const crownTop = mesh(new THREE.CylinderGeometry(0.0112, 0.0128, 0.0095, 18), straw)
-          crownTop.position.set(-0.0805, 0.0564, 0)
-          crownTop.rotation.z = tilt
-          g.add(crownTop)
-          const ribbon = mesh(new THREE.CylinderGeometry(0.0131, 0.0131, 0.0028, 18), suit, quiet)
-          ribbon.position.set(-0.0777, 0.0555, 0)
-          ribbon.rotation.z = tilt
-          g.add(ribbon)
-        }
-      }
-      // Turn the original sculpt upright around the pelvis and face local +Z.
-      const figure = new THREE.Group()
-      const torso = new THREE.Group()
-      torso.add(g)
-      g.position.set(0.005, -0.0145, 0)
-      torso.rotation.order = 'YXZ'
-      torso.rotation.set(0, -Math.PI / 2, boy ? -Math.PI / 2 : -1.05)
-      figure.add(torso)
-      const hips = new THREE.Group()
-      hips.position.y = 0.082
-      hips.add(figure)
-      const walker = new THREE.Group()
-      walker.add(hips)
-      const gait = []
-      for (const side of [-1, 1]) {
-        const thigh = new THREE.Group()
-        thigh.position.x = side * 0.008
-        figure.add(thigh)
-        rod(thigh, [0, 0, 0], [0, -0.038, 0], 0.0072, skin)
-        if (boy) rod(thigh, [0, 0, 0], [0, -0.016, 0], 0.0086, suit)
-        const knee = new THREE.Group()
-        knee.position.y = -0.038
-        thigh.add(knee)
-        rod(knee, [0, 0, 0], [0, -0.037, 0], 0.0056, skin)
-        rod(knee, [0, -0.038, 0], [0, -0.038, 0.009], 0.0048, skin)
-        const arm = new THREE.Group()
-        arm.position.set(side * (boy ? 0.018 : 0.015), boy ? 0.046 : 0.049, 0)
-        figure.add(arm)
-        rod(arm, [0, 0, 0], [side * 0.003, -0.026, -0.002], 0.0048, skin)
-        rod(arm, [side * 0.003, -0.026, -0.002], [side * 0.003, -0.049, 0.006], 0.0041, skin)
-        // Round knee and elbow joints so the limbs bend without a seam, and a hand at the wrist
-        const joint = { outline: false, cast: false }
-        knee.add(mesh(new THREE.SphereGeometry(0.0058, 12, 10), skin, joint))
-        const elbow = mesh(new THREE.SphereGeometry(0.0047, 12, 10), skin, joint)
-        elbow.position.set(side * 0.003, -0.026, -0.002)
-        arm.add(elbow)
-        const hand = mesh(new THREE.SphereGeometry(0.0047, 12, 10), skin, { cast: false })
-        hand.position.set(side * 0.003, -0.0525, 0.0072)
-        hand.scale.set(0.75, 1.2, 1)
-        arm.add(hand)
-        // Flip-flops: a sole under the foot and a V strap from the toes
-        const thong = toon(suits[(prop.variant + 2) % 3])
-        const sole = mesh(new THREE.CylinderGeometry(1, 1, 1, 16), thong, joint)
-        sole.scale.set(0.0058, 0.0018, 0.012)
-        sole.position.set(0, -0.0437, 0.0045)
+    const legs = []
+    for (const side of [-1, 1]) {
+      const thigh = new THREE.Group()
+      thigh.position.set(side * D.thighX, -0.02, 0)
+      pelvis.add(thigh)
+      const [thighLength, thighTop, thighBottom] = D.thigh
+      taper(thigh, [0, 0.02, 0], [-side * 0.016, -thighLength, 0], thighTop, thighBottom)
+      if (man) taper(thigh, [0, 0.04, 0], [-side * 0.009, -0.2, 0], thighTop * 1.14, thighTop * 0.98, suitSkin)
+      const knee = new THREE.Group()
+      knee.position.set(-side * 0.016, -thighLength, 0)
+      thigh.add(knee)
+      const [shinLength, shinTop, shinBottom] = D.shin
+      taper(knee, [0, 0, 0], [0, -shinLength, -0.008], shinTop, shinBottom)
+      // A foot pointing forward, on a flip-flop (sunbathers left theirs at the foot of the towel)
+      ellipsoid(knee, man ? [0.04, 0.032, 0.1] : [0.034, 0.028, 0.085], [0, -shinLength - 0.025, 0.045], skin)
+      if (!lying) {
+        const thong = toon(thongColor)
+        const sole = mesh(new THREE.CylinderGeometry(1, 1, 1, 18), thong, quiet)
+        sole.scale.set(man ? 0.05 : 0.042, 0.012, man ? 0.125 : 0.11)
+        sole.position.set(0, -shinLength - 0.055, 0.045)
         knee.add(sole)
-        for (const toe of [-1, 1]) rod(knee, [0, -0.0405, 0.0115], [toe * 0.0052, -0.0425, 0.002], 0.0009, thong, joint)
-        if (!boy && side === 1) {
-          // A gold bangle on one wrist
-          const bangle = mesh(new THREE.TorusGeometry(0.0047, 0.0009, 6, 18), toon('#f4c95d', { emissive: '#5a3a08' }), joint)
-          bangle.position.set(side * 0.003, -0.0455, 0.0043)
-          bangle.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -0.023, 0.008).normalize())
-          arm.add(bangle)
+        for (const toe of [-1, 1]) string(knee, [0, -shinLength - 0.03, 0.11], [toe * 0.032, -shinLength - 0.045, 0.03], 0.004, thong)
+      }
+      legs.push({ side, thigh, knee })
+    }
+
+    // --- Torso: one smooth body from the hips to the shoulders, answering the hips as they walk ---
+    const torso = new THREE.Group()
+    torso.position.y = 0.06
+    pelvis.add(torso)
+    lathe(torso, D.torso, D.depth, [0, 0, -0.006], skin)
+    if (man) {
+      for (const side of [-1, 1]) ellipsoid(torso, [0.078, 0.055, 0.045], [side * 0.072, 0.355, 0.08], skin, { outline: false })
+    } else {
+      // Triangle cups, each a patch of the bust it covers, tipped a little outward
+      const bustRadius = 0.058
+      for (const side of [-1, 1]) {
+        const bust = new THREE.Group()
+        bust.position.set(side * 0.064, 0.305, 0.07)
+        bust.rotation.y = side * 0.28
+        torso.add(bust)
+        ellipsoid(bust, [bustRadius, bustRadius, bustRadius], [0, 0, 0], skin, { outline: false })
+        const r = bustRadius * 1.07
+        const cup = surfacePatch([r, r, r], (x, y, z) => z > -0.2 * r && y > -0.72 * r && Math.abs(x) <= (0.98 * r - y) * 0.6, 48, 32)
+        bust.add(mesh(cup, suitSkin, { outline: false }))
+        // The halter: from the tip of the cup up round the neck, tied at the back
+        const tip = new THREE.Vector3(0, 0.96 * r, 0.24 * r).applyEuler(bust.rotation).add(bust.position)
+        string(torso, tip.toArray(), [side * 0.03, 0.54, -0.04])
+      }
+      // The band under the cups, round the back, and a gold ring between the cups
+      const band = mesh(new THREE.TorusGeometry(1, 0.045, 6, 40), suit, quiet)
+      band.rotation.x = Math.PI / 2
+      band.scale.set(0.139, 0.1, 0.1)
+      band.position.set(0, 0.258, 0)
+      torso.add(band)
+      const charm = mesh(new THREE.TorusGeometry(0.01, 0.003, 6, 14), gold, quiet)
+      charm.position.set(0, 0.275, 0.118)
+      torso.add(charm)
+    }
+
+    // Shoulders and arms, held a touch out from the hips
+    const arms = []
+    const [shoulderX, shoulderY] = D.shoulder
+    for (const side of [-1, 1]) {
+      ellipsoid(torso, man ? [0.064, 0.055, 0.058] : [0.05, 0.045, 0.048], [side * (shoulderX - 0.012), shoulderY + 0.005, -0.012], skin, { outline: false })
+      const arm = new THREE.Group()
+      arm.position.set(side * shoulderX, shoulderY, -0.012)
+      arm.rotation.z = side * 0.13
+      torso.add(arm)
+      const [armLength, armTop, armBottom] = D.arm
+      taper(arm, [0, 0, 0], [0, -armLength, 0], armTop, armBottom)
+      const elbow = new THREE.Group()
+      elbow.position.y = -armLength
+      elbow.rotation.x = -0.18
+      arm.add(elbow)
+      const [foreLength, foreTop, foreBottom] = D.fore
+      taper(elbow, [0, 0, 0], [0, -foreLength, 0], foreTop, foreBottom)
+      ellipsoid(elbow, D.hand, [0, -foreLength - D.hand[1] * 0.75, 0.004], skin)
+      if (side === 1) {
+        // A gold bangle on her wrist, a watch on his
+        const bangle = mesh(new THREE.TorusGeometry(foreBottom * 1.2, man ? 0.009 : 0.0055, 6, 18), man ? toon('#1f2a36') : gold, quiet)
+        bangle.rotation.x = Math.PI / 2
+        bangle.position.y = -foreLength + 0.02
+        elbow.add(bangle)
+      }
+      arms.push({ side, arm, elbow })
+    }
+
+    // Neck; hers with a puka-shell necklace and a pink shell at the front
+    taper(torso, [0, D.headY - 0.23, -0.012], [0, D.headY - 0.09, 0], D.neck, D.neck * 0.92)
+    if (!man) {
+      const necklace = mesh(new THREE.TorusGeometry(0.048, 0.0045, 6, 24), toon('#fff6e0'), quiet)
+      necklace.rotation.x = Math.PI / 2 - 0.35
+      necklace.position.set(0, 0.5, 0)
+      torso.add(necklace)
+      ellipsoid(torso, [0.009, 0.009, 0.006], [0, 0.488, 0.047], toon('#ff9fb0'), quiet)
+    }
+
+    // --- Head: sunglasses, and hair ---
+    const head = new THREE.Group()
+    head.position.set(0, D.headY, 0.012)
+    head.scale.setScalar(D.headScale)
+    torso.add(head)
+    ellipsoid(head, D.head, [0, 0, 0], skin)
+    ellipsoid(head, [0.011, 0.012, 0.012], [0, -0.012, 0.1], skin, quiet)
+    const lens = toon(man ? '#1d2733' : '#3c2a3a')
+    for (const side of [-1, 1]) {
+      const glass = ellipsoid(head, man ? [0.036, 0.019, 0.012] : [0.032, 0.022, 0.012], [side * 0.036, 0.016, 0.089], lens, quiet)
+      glass.rotation.set(0, side * 0.32, man ? 0 : side * -0.12)
+      ellipsoid(head, [0.007, 0.005, 0.003], [side * 0.03, 0.024, 0.101], toon('#ffffff'), quiet)
+      if (!man) ellipsoid(head, [0.016, 0.008, 0.006], [side * 0.05, -0.022, 0.082], toon('#ff9fb0'), quiet)
+    }
+    string(head, [-0.008, 0.018, 0.098], [0.008, 0.018, 0.098], 0.003, lens)
+    ellipsoid(head, man ? [0.017, 0.005, 0.008] : [0.019, 0.0075, 0.009], [0, -0.05, 0.091], toon(man ? '#b9776a' : '#d9506f'), quiet)
+
+    const flow = new THREE.Group()
+    head.add(flow)
+    let sunHat = null
+    if (man) {
+      // A square jaw, short hair with a quiff (variant 2 a cap turned backwards)
+      ellipsoid(head, [0.086, 0.06, 0.088], [0, -0.048, 0.008], skin, { outline: false })
+      if (v === 2) {
+        const capColor = toon('#f4f0e6')
+        const dome = mesh(new THREE.SphereGeometry(0.11, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), capColor)
+        dome.position.y = 0.012
+        dome.rotation.x = -0.12
+        head.add(dome)
+        const peak = mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.01, 20), suit)
+        peak.scale.z = 1.3
+        peak.position.set(0, 0.03, -0.12)
+        peak.rotation.x = 0.18
+        head.add(peak)
+        ellipsoid(head, [0.098, 0.04, 0.09], [0, -0.005, -0.015], hair, { outline: false })
+      } else {
+        const crop = mesh(new THREE.SphereGeometry(0.108, 26, 16, 0, Math.PI * 2, 0, Math.PI * 0.52), hair)
+        crop.rotation.x = -0.32
+        crop.position.set(0, 0.008, -0.006)
+        head.add(crop)
+        const quiff = ellipsoid(head, [0.07, 0.034, 0.05], [0, 0.092, 0.045], hair)
+        quiff.rotation.x = 0.35
+      }
+    } else {
+      // A cap over the crown and back of the head, locks framing the face
+      const cap = mesh(new THREE.SphereGeometry(0.108, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.58), hair)
+      cap.rotation.x = -0.5
+      cap.position.set(0, 0.006, -0.008)
+      head.add(cap)
+      for (const side of [-1, 1]) taper(head, [side * 0.082, 0.03, 0.02], [side * 0.09, -0.12, -0.02], 0.022, 0.014, hair)
+      if (black) {
+        // A high ponytail tied with a gold cuff, and a hibiscus over one ear
+        flow.position.set(0, 0.06, -0.09)
+        const cuff = mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.02, 14), gold, quiet)
+        cuff.rotation.x = Math.PI / 2 - 0.5
+        flow.add(cuff)
+        const tail = lathe(flow, [[0, -0.3], [0.012, -0.28], [0.026, -0.2], [0.034, -0.11], [0.032, -0.04], [0.022, 0], [0, 0.01]], 0.8, [0, -0.01, -0.03], hair)
+        tail.rotation.x = 0.18
+        const petals = []
+        for (let k = 0; k < 5; k++) {
+          const petal = new THREE.SphereGeometry(0.018, 8, 6)
+          petal.scale(1, 0.7, 0.45)
+          petal.translate(0.02, 0, 0)
+          petal.rotateZ((k / 5) * Math.PI * 2)
+          petals.push(petal)
         }
-        gait.push({ side, thigh, knee, arm })
+        const flower = mesh(mergeGeometries(petals), toon('#ff6f91'), quiet)
+        flower.position.set(0.094, 0.04, -0.02)
+        flower.rotation.y = Math.PI / 2
+        head.add(flower)
+        ellipsoid(head, [0.008, 0.008, 0.008], [0.1, 0.04, -0.02], toon('#ffd84a'), quiet)
+      } else {
+        // Long waves down her back, past the shoulder blades
+        flow.position.set(0, -0.02, -0.07)
+        const waves = lathe(flow, [[0, -0.4], [0.03, -0.39], [0.07, -0.33], [0.092, -0.22], [0.098, -0.1], [0.096, 0], [0.07, 0.05], [0, 0.06]], 0.42, [0, 0, -0.02], hair)
+        waves.rotation.x = 0.1
+        // A wide straw sun hat with a ribbon in her bikini's colour: on her head, tipped back, or
+        // on the sand beside her towel
+        const straw = toon('#f1d38a')
+        sunHat = new THREE.Group()
+        sunHat.add(mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.012, 32), straw))
+        const crown = mesh(new THREE.CylinderGeometry(0.088, 0.102, 0.085, 24), straw)
+        crown.position.y = 0.045
+        sunHat.add(crown)
+        const ribbon = mesh(new THREE.CylinderGeometry(0.104, 0.104, 0.022, 24), suit, quiet)
+        ribbon.position.y = 0.02
+        sunHat.add(ribbon)
+        if (!lying) {
+          sunHat.position.set(0, 0.075, -0.012)
+          sunHat.rotation.x = -0.22
+          head.add(sunHat)
+        }
       }
-      // A beach wrap knotted at her hip, open over one leg so she can stride, swaying as she walks
-      let wrap = null
-      if (!boy) {
-        const sarongColor = ['#fff1dc', '#ff9cc2', '#7fd6f2'][prop.variant % 3]
-        const print = toon('#ffffff', { map: stripeTexture([sarongColor, blackSuit ? '#ff6f91' : '#ffffff'], 10), side: THREE.DoubleSide })
-        wrap = new THREE.Group()
-        wrap.position.y = -0.012
-        figure.add(wrap)
-        const skirt = mesh(new THREE.CylinderGeometry(1, 1.3, 1, 28, 1, true, 0.25 + Math.PI * 0.125, Math.PI * 1.75), print)
-        skirt.scale.set(0.0205, 0.03, 0.016)
-        wrap.add(skirt)
-        const tie = toon(sarongColor)
-        const knot = mesh(new THREE.SphereGeometry(0.0034, 10, 8), tie, { cast: false })
-        knot.position.set(0.0172, 0.0122, 0.0085)
-        wrap.add(knot)
-        rod(wrap, [0.0175, 0.011, 0.009], [0.0205, -0.002, 0.0115], 0.0015, tie, { outline: false, cast: false })
-        rod(wrap, [0.017, 0.011, 0.0095], [0.0158, 0.0005, 0.0138], 0.0014, tie, { outline: false, cast: false })
-      }
-      const offset = random().range(0, Math.PI * 2)
-      animators.push((time) => {
-        const phase = time * 4.3 + offset
-        hips.position.y = 0.08 + 0.002 * Math.cos(phase * 2)
-        figure.rotation.y = Math.sin(phase) * 0.065
-        if (wrap) wrap.rotation.y = Math.sin(phase - 0.6) * 0.07
-        gait.forEach(({ side, thigh, knee, arm }) => {
-          const swing = Math.sin(phase) * side
-          thigh.rotation.x = swing * 0.43
-          knee.rotation.x = Math.max(0, -side * Math.cos(phase)) * 0.52
-          arm.rotation.x = -swing * 0.32
+    }
+
+    if (!lying) {
+      // --- The walk: long strides, the hips swaying and turning, the torso and hair answering.
+      // `pace.amount` eases the stride in and out as whoever moves them starts and stops ---
+      const pace = { amount: 1 }
+      walker.userData.pace = pace
+      let phase = random().range(0, Math.PI * 2)
+      let shown = 1
+      const sway = man ? 0.025 : 0.06
+      animators.push((time, delta = 1 / 60) => {
+        const dt = Math.min(0.1, delta)
+        shown += (pace.amount - shown) * Math.min(1, dt * 6)
+        phase += dt * 4.3 * shown
+        const step = Math.sin(phase) * shown
+        body.position.y = 0.012 * Math.cos(phase * 2) * shown
+        pelvis.rotation.set(0, step * 0.09, step * sway)
+        torso.rotation.set(0, -step * (man ? 0.16 : 0.13), -step * sway * 1.2)
+        flow.rotation.x = 0.06 + Math.cos(phase * 2) * 0.05 * shown
+        flow.rotation.z = step * 0.06
+        legs.forEach(({ side, thigh, knee }) => {
+          thigh.rotation.x = step * side * 0.42
+          knee.rotation.x = Math.max(0, -side * Math.cos(phase)) * 0.55 * shown
+        })
+        arms.forEach(({ side, arm }) => {
+          arm.rotation.x = -step * side * (man ? 0.38 : 0.3)
         })
       })
-      walker.scale.setScalar(1.15)
+      walker.scale.setScalar(1 / 9)
       return walker
     }
 
-    // Her sun hat on the sand beside the towel
-    if (!boy) {
-      const straw = toon('#f1d38a')
-      const brim = mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.0025, 20), straw)
-      brim.position.set(-0.052, 0.0013, 0.056)
-      g.add(brim)
-      const top = mesh(new THREE.CylinderGeometry(0.0105, 0.0115, 0.009, 16), straw)
-      top.position.set(-0.052, 0.0068, 0.056)
-      g.add(top)
-      const ribbon = mesh(new THREE.CylinderGeometry(0.0117, 0.0117, 0.0028, 16), suit, { outline: false })
-      ribbon.position.set(-0.052, 0.004, 0.056)
-      g.add(ribbon)
+    // --- Sunbathing: lie back on the towel, along x with the head toward -x ---
+    pelvis.position.set(0, hipRadii[2] + 0.035, 0)
+    pelvis.rotation.x = -Math.PI / 2
+    const raised = man ? -1 : 1
+    legs.forEach(({ side, thigh, knee }) => {
+      thigh.rotation.x = side === raised ? -0.95 : 0.1
+      knee.rotation.x = side === raised ? 1.75 : 0
+    })
+    if (man) {
+      // Flat on his back, head on a rolled towel, arms resting out by his sides
+      torso.rotation.x = 0.1
+      head.rotation.x = 0.25
+      arms.forEach(({ side, arm, elbow }) => {
+        arm.rotation.set(0.06, 0, side * 0.32)
+        elbow.rotation.set(0.05, 0, -side * 0.12)
+      })
+    } else {
+      // Propped up on her elbows, forearms flat on the towel, head tipped back to the sun, her
+      // hair falling behind her
+      torso.rotation.x = 0.35
+      head.rotation.x = -0.32
+      flow.rotation.x = 0.9
+      arms.forEach(({ side, arm, elbow }) => {
+        arm.rotation.set(1.3, 0, side * 0.32)
+        elbow.rotation.set(-1.45, 0, 0)
+      })
     }
-    // Her own beach umbrella, planted behind the towel, when the beach has none to lie under
+    const lyingFigure = new THREE.Group()
+    lyingFigure.rotation.y = Math.PI / 2
+    lyingFigure.add(walker)
+
+    const scene = new THREE.Group()
+    scene.add(lyingFigure)
+    const towelColor = (man ? ['#3f7be0', '#2fb38a', '#ff7a45'] : [P.accent, '#ff5b8a', '#4f8cff'])[v]
+    const towel = mesh(new THREE.BoxGeometry(2.07, 0.03, 0.83), toon('#ffffff', { map: stripeTexture([towelColor, '#ffffff'], 7, true) }), { cast: false, receive: true, outline: false })
+    towel.position.y = 0.015
+    scene.add(towel)
+    if (man) {
+      const pillow = mesh(new THREE.CapsuleGeometry(0.075, 0.42, 4, 12), toon('#ffffff'))
+      pillow.rotation.x = Math.PI / 2
+      pillow.position.set(-0.8, 0.105, 0)
+      scene.add(pillow)
+    }
+    // Flip-flops at the foot of the towel
+    for (const side of [-1, 1]) {
+      const sole = mesh(new THREE.CapsuleGeometry(0.05, 0.1, 3, 8), toon(thongColor), { outline: false })
+      sole.rotation.set(Math.PI / 2, 0, Math.PI / 2 + side * 0.25)
+      sole.scale.set(1, 1, 0.3)
+      sole.position.set(1.12, 0.015, side * 0.12)
+      scene.add(sole)
+    }
+    if (sunHat) {
+      sunHat.position.set(-0.55, 0.006, 0.62)
+      scene.add(sunHat)
+    }
+    // Their own beach umbrella, planted behind the towel, when the beach has none to lie under
     if (prop.umbrella) {
       const shade = builders.umbrella()
-      shade.scale.setScalar(1 / 1.15)
-      shade.position.set(-0.012, 0, -0.074)
-      g.add(shade)
+      shade.scale.setScalar(9)
+      shade.position.set(-0.12, 0, -0.77)
+      scene.add(shade)
     }
-    // A touch larger than life, so the figure reads at globe size
-    g.scale.setScalar(1.15)
-    return g
+    // Gently alive: the raised knee rocks, the head turns a little to the sun
+    const offset = random().range(0, Math.PI * 2)
+    const knee = legs.find((leg) => leg.side === raised).thigh
+    animators.push((time) => {
+      knee.rotation.z = Math.sin(time * 0.7 + offset) * 0.14
+      head.rotation.y = Math.sin(time * 0.23 + offset) * 0.2
+    })
+    scene.scale.setScalar(1 / 9)
+    return scene
   }
 
   // A logo planted in the beach like a sign: the bottom fifth sunk into a little mound of sand,
@@ -1133,10 +1259,10 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
       return g
     },
     // --- Decor only (HupGlobeDecor) ---
-    beachWoman: (prop) => sunbatherFigure(prop, false, true),
-    beachMan: (prop) => sunbatherFigure(prop, true, true),
-    sunbather: (prop) => sunbatherFigure(prop, false),
-    sunbatherBoy: (prop) => sunbatherFigure(prop, true),
+    beachWoman: (prop) => beachFigure(prop),
+    beachMan: (prop) => beachFigure(prop, { man: true }),
+    sunbather: (prop) => beachFigure(prop, { pose: 'sunbathe' }),
+    sunbatherBoy: (prop) => beachFigure(prop, { man: true, pose: 'sunbathe' }),
     upLogo: (prop) => plantedMark(prop, upMarkShapes(), 0.0023, '#8296f2', true),
     luksoLogo: (prop) => plantedMark(prop, luksoMarkShapes(), 0.0045, '#fe005b', false),
     flamingo: () => {
