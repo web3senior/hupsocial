@@ -34,6 +34,16 @@ const SWIM_LIFT = 0.3
 const MAX_PITCH = 1.15
 // Stepping down further than this is a fall (off a deck into the sea, say), not a step
 const DROP = 0.6
+// How far the legs turn (radians of stride) per metre covered: walking, the same tempo as everyone
+// else on the island (People's 9 a second at walking pace); running, longer strides rather than
+// frantic ones; swimming, a slow kick
+const STRIDE_WALK = 9 / WALK_SPEED
+const STRIDE_RUN = 1.45
+const STRIDE_SWIM = 2.2
+// How quickly the body and the camera settle onto the ground's height, so a bump or a deck's edge is
+// a step rather than a jolt, and how quickly the body turns to face the way it walks
+const SETTLE = 25
+const TURN = 12
 const MAP_VIEW = new THREE.Vector3(72, 165, 190)
 // What a walker holds while a panel has the keyboard
 const NO_KEYS = new Set()
@@ -254,9 +264,8 @@ function AwayBadge() {
   )
 }
 
-// How far a leg swings either side of straight down, walking: the foot then travels about as far as
-// the body does in a step, so it doesn't slide
-const STRIDE = 0.54
+// How far a leg swings either side of straight down, walking
+const STRIDE = 0.6
 // How far the body dips as the legs spread to change feet (lowest with both feet down)
 const DIP = 0.06
 
@@ -460,7 +469,7 @@ export function Walker({ mode, reset, inputRef, active, name, seed, gender = nul
   const follow = useCallback(
     (camera) => {
       const p = pose.current
-      const y = p.y + p.air
+      const y = (p.view ?? p.y) + p.air
       // A swimmer sits low, so look down on them from higher up, eased in as they enter the water
       const pitch = p.pitch + (MAX_PITCH - p.pitch) * SWIM_LIFT * (stride.current.swim ?? 0)
       target.set(p.x, y + 1.4, p.z)
@@ -476,7 +485,7 @@ export function Walker({ mode, reset, inputRef, active, name, seed, gender = nul
   const placeBody = useCallback(() => {
     const p = pose.current
     if (!body.current) return
-    body.current.position.set(p.x, p.y + p.air, p.z)
+    body.current.position.set(p.x, (p.view ?? p.y) + p.air, p.z)
     body.current.rotation.set(0, p.facing, 0)
     // Out of the way while decorating: the plot is the subject then
     body.current.visible = mode !== 'edit'
@@ -594,7 +603,7 @@ export function Walker({ mode, reset, inputRef, active, name, seed, gender = nul
       const z = SPAWN.z + (Math.random() - 0.5) * 6
       const ground = groundAt(x, z)
       if (ground === undefined || ground < 0) continue
-      Object.assign(p, { x, z, y: ground, swim: false })
+      Object.assign(p, { x, z, y: ground, view: null, swim: false })
       break
     }
     placeBody()
@@ -606,7 +615,7 @@ export function Walker({ mode, reset, inputRef, active, name, seed, gender = nul
     const begin = startPose(reset.to)
     // An exact spot may be in the water (beside a swimmer): stand, or swim, as the footing there says
     const footing = typeof reset.to?.facing === 'number' ? footingAt(begin.x, begin.z) : null
-    Object.assign(pose.current, { x: begin.x, z: begin.z, y: footing?.y ?? groundAt(begin.x, begin.z) ?? 0, swim: footing?.swim ?? false, facing: begin.facing, yaw: begin.facing + Math.PI, pitch: 0.32, air: 0, rise: 0 })
+    Object.assign(pose.current, { x: begin.x, z: begin.z, y: footing?.y ?? groundAt(begin.x, begin.z) ?? 0, view: null, swim: footing?.swim ?? false, facing: begin.facing, yaw: begin.facing + Math.PI, pitch: 0.32, air: 0, rise: 0 })
     placeBody()
   }, [reset, placeBody])
 
@@ -622,9 +631,9 @@ export function Walker({ mode, reset, inputRef, active, name, seed, gender = nul
   useFrame(({ camera, clock }, delta) => {
     const p = pose.current
     const s = stride.current
-    s.amount = Math.max(0, s.amount - delta * 4)
     s.swim = THREE.MathUtils.damp(s.swim ?? 0, Number(p.swim), 6, delta)
     if (mode !== 'walk') {
+      s.amount = Math.max(0, s.amount - delta * 4)
       // Dragging an object in the editor shouldn't spin the camera too
       if (orbit.current) orbit.current.enabled = !dragRef?.current.dragging
       placeBody()
@@ -660,11 +669,14 @@ export function Walker({ mode, reset, inputRef, active, name, seed, gender = nul
       }
       // Off the edge of a deck or a rock: fall the rest of the way instead of snapping down
       if (before - p.y > DROP) p.air = before - p.y
-      p.facing = Math.atan2(dx, dz)
-      s.phase += step * (p.swim ? 2.2 : 3.4)
-      s.amount = 1
+      p.facing += turnBetween(p.facing, Math.atan2(dx, dz)) * Math.min(1, delta * TURN)
+      s.phase += step * (p.swim ? STRIDE_SWIM : run ? STRIDE_RUN : STRIDE_WALK)
       moving = true
     }
+    // Easing into the stride and out of it, as the others do
+    s.amount = moving ? Math.min(1, s.amount + delta * 6) : Math.max(0, s.amount - delta * 4)
+    // The body and camera follow the ground's height closely but not rigidly; a trip snaps
+    p.view = p.view == null || Math.abs(p.y - p.view) > 2 ? p.y : THREE.MathUtils.damp(p.view, p.y, SETTLE, delta)
     if ((keys.has('Space') || inputRef.current.jump) && !p.swim && p.air <= 0 && p.rise <= 0) p.rise = JUMP
     inputRef.current.jump = false
     if (p.rise > 0 || p.air > 0) {
