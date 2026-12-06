@@ -373,3 +373,71 @@ $accent: #d9487a;
   position: static;
   min-height: 2.3rem;
 }
+
+// The compass: the last item of the top row, pushed to its right end. CompassWatch sets --heading
+// on the dial each frame; the letters turn back by the same angle so they always read upright
+.compass {
+  --size: 2.6rem;
+
+  position: relative;
+  flex-shrink: 0;
+  width: var(--size);
+  height: var(--size);
+  margin-left: auto;
+  border: 1px solid rgb(255 255 255 / 70%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 82%);
+  box-shadow: 0 4px 14px rgb(60 30 50 / 14%);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+
+  &__dial {
+    --heading: 0rad;
+
+    position: absolute;
+    inset: 0;
+    transform: rotate(var(--heading));
+  }
+
+  &__point {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 1rem;
+    margin: -0.5rem 0 0 -0.5rem;
+    color: #6b5f70;
+    font-size: 0.62rem;
+    font-weight: 800;
+    line-height: 1rem;
+    text-align: center;
+
+    &--north {
+      color: $accent;
+      transform: translateY(calc(var(--size) * -0.34)) rotate(calc(var(--heading) * -1));
+    }
+
+    &--east {
+      transform: translateX(calc(var(--size) * 0.34)) rotate(calc(var(--heading) * -1));
+    }
+
+    &--south {
+      transform: translateY(calc(var(--size) * 0.34)) rotate(calc(var(--heading) * -1));
+    }
+
+    &--west {
+      transform: translateX(calc(var(--size) * -0.34)) rotate(calc(var(--heading) * -1));
+    }
+  }
+
+  // A small diamond in the middle, its north half in the accent
+  &__needle {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 0.3rem;
+    height: 0.9rem;
+    margin: -0.45rem 0 0 -0.15rem;
+    border-radius: 999px;
+    background: linear-gradient(180deg, $accent 50%, #b9adbd 50%);
+  }
+}

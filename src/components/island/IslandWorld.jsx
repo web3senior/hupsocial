@@ -96,6 +96,51 @@ function HoldKey({ code, inputRef, className, label, children }) {
   )
 }
 
+const COMPASS_POINTS = [
+  { label: 'N', name: 'north' },
+  { label: 'E', name: 'east' },
+  { label: 'S', name: 'south' },
+  { label: 'W', name: 'west' },
+]
+
+/**
+ * Turns the on-screen compass with the camera, straight on the DOM (no React render per frame).
+ * North is world -z and east is +x, so the camera's heading is measured clockwise from -z and the
+ * dial turns the other way to keep N pointing north on screen.
+ */
+function CompassWatch({ dialRef }) {
+  const look = useMemo(() => new THREE.Vector3(), [])
+  const last = useRef(null)
+  useFrame(({ camera }) => {
+    const dial = dialRef.current
+    if (!dial) return
+    camera.getWorldDirection(look)
+    // Looking straight down there's no heading to read: keep the last one
+    if (Math.hypot(look.x, look.z) < 1e-4) return
+    const heading = Math.atan2(look.x, -look.z)
+    if (last.current !== null && Math.abs(heading - last.current) < 0.002) return
+    last.current = heading
+    dial.style.setProperty('--heading', `${-heading}rad`)
+  })
+  return null
+}
+
+/** A small compass rose, fixed on screen; CompassWatch turns its dial. */
+function Compass({ dialRef }) {
+  return (
+    <div className={styles.compass} role="img" aria-label="Compass: N marks north">
+      <div ref={dialRef} className={styles.compass__dial}>
+        {COMPASS_POINTS.map((point) => (
+          <span key={point.label} className={clsx(styles.compass__point, styles[`compass__point--${point.name}`])}>
+            {point.label}
+          </span>
+        ))}
+        <span className={styles.compass__needle} aria-hidden="true" />
+      </div>
+    </div>
+  )
+}
+
 export default function IslandWorld() {
   const config = useConfig()
   const { address, chain } = useConnection()
@@ -127,6 +172,7 @@ export default function IslandWorld() {
   // Where DigHud puts its digs and jackpot pills: in the top row, beside the view bar
   const [hudSlot, setHudSlot] = useState(null)
   const dragRef = useRef({ dragging: false })
+  const compassRef = useRef(null)
   const { world, refresh: refreshWorld } = useIslandWorld()
   const { inventory, refresh: refreshInventory } = useIslandInventory(address)
   const [plotHere, setPlotHere] = useState(null)
@@ -311,6 +357,7 @@ export default function IslandWorld() {
         <People roster={presence.roster} peopleRef={presence.peopleRef} champion={champion} />
         <DigSpots spots={digging.spots} privateSpots={digging.me?.privateSpots} chest={digging.me?.chest} jackpot={digging.season?.chest} />
         <DigWatch spots={digging.spots} privateSpots={digging.me?.privateSpots} chest={digging.me?.chest} jackpot={digging.season?.chest} onNear={setDigNear} onTrader={setAtTrader} />
+        <CompassWatch dialRef={compassRef} />
       </Canvas>
 
       {/* The top row: the view bar, then your digs and the jackpot (DigHud portals them into the
@@ -402,6 +449,8 @@ export default function IslandWorld() {
             )}
           </div>
         )}
+        {/* Last in the row, pushed to its right end: which way is north, turning with the view */}
+        <Compass dialRef={compassRef} />
       </div>
 
       {mode === 'walk' && plotHere && (
