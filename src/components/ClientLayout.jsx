@@ -45,6 +45,8 @@ const SPLASH_FADE_MS = 900
 export default function ClientLayout({ children }) {
   const pathname = usePathname()
   const isTokenTradePage = /^\/launchpad\/0x[a-fA-F0-9]{40}\/?$/.test(pathname ?? '')
+  // Hup Island's 3D world takes the whole window: no sidebar rail, only the drawer its menu opens
+  const hidesAside = pathname === '/islands'
   const [isBooting, setIsBooting] = useState(true)
 
   useEffect(() => {
@@ -63,8 +65,8 @@ export default function ClientLayout({ children }) {
       <WagmiContext>
         <Header />
         <div className={clsx(styles.shell, pathname === '/' && styles['shell--home'], hidesBottomNav(pathname) && styles['shell--no-bottom-nav'])}>
-          <Aside inLayoutGrid hideFloatingActions={isTokenTradePage} />
-          <main className={clsx(styles.main, styles['main--grid'], pathname === '/' && styles['main--home'], pathname === '/islands' && styles['main--bleed'], pathname === '/shorts' && styles['main--shorts'])}>
+          <Aside inLayoutGrid hideFloatingActions={isTokenTradePage || hidesAside} drawerOnly={hidesAside} />
+          <main className={clsx(styles.main, styles['main--grid'], pathname === '/' && styles['main--home'], pathname === '/islands' && styles['main--bleed'], hidesAside && styles['main--full'], pathname === '/shorts' && styles['main--shorts'])}>
             {/* Lets a feed open a post in place, X-style, with no server roundtrip */}
             <PostOverlayHost>{children}</PostOverlayHost>
           </main>

@@ -58,6 +58,21 @@ export default function PlotEditor({ plot, draft, onChange, dragRef }) {
     })
   }
 
+  // The disc lies flat at the plot's height, but the ground falls away towards its rim, so a low
+  // thing set out there (a canoe) sits under it. A press on the disc goes to whatever it covers
+  const press = (event) => {
+    for (const hit of event.intersections) {
+      for (let node = hit.object; node; node = node.parent) {
+        if (node.userData.decor !== undefined) {
+          pick(node.userData.decor)(event)
+          return
+        }
+      }
+    }
+    event.stopPropagation()
+    onChange((current) => ({ ...current, selected: null }))
+  }
+
   const drop = () => {
     dragging.current = null
     dragRef.current.dragging = false
@@ -72,21 +87,15 @@ export default function PlotEditor({ plot, draft, onChange, dragRef }) {
         onPointerMove={move}
         onPointerUp={drop}
         onPointerLeave={drop}
-        onPointerDown={(event) => {
-          event.stopPropagation()
-          onChange((current) => ({ ...current, selected: null }))
-        }}
+        onPointerDown={press}
       >
         <circleGeometry args={[PLOT_RADIUS, 48]} />
         <meshBasicMaterial color="#ffffff" transparent opacity={0.22} depthWrite={false} />
       </mesh>
       {draft.objects.map((object, index) => (
-        <DecorObject
-          key={index}
-          object={{ ...object, y: heightAt(plot.x + object.x, plot.z + object.z) - plot.y }}
-          selected={draft.selected === index}
-          onPointerDown={pick(index)}
-        />
+        <group key={index} userData={{ decor: index }}>
+          <DecorObject object={{ ...object, y: heightAt(plot.x + object.x, plot.z + object.z) - plot.y }} selected={draft.selected === index} onPointerDown={pick(index)} />
+        </group>
       ))}
     </group>
   )

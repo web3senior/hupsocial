@@ -6,7 +6,9 @@
  * coin amount at the USD price of the moment, the buyer sends it to the treasury in one plain
  * transfer (from a wallet or a Universal Profile), and confirming the order checks that transfer
  * onchain (lib/onchainPayment.js) and grants the islands. While a quote is open its islands are held
- * for it, so two buyers can't pay for the same one. Confirming is safe to repeat.
+ * for it, so two buyers can't pay for the same one; the hold never stands in its own buyer's way (a
+ * retry gets their open quote back), and a buyer who declines in their wallet lets it go at once
+ * (releaseIslandOrder). Confirming is safe to repeat.
  *
  * Layouts are saved by the island owner's signature over lib/islandLayout's message, using the
  * free starter kit. Plot numbers are config/islandPlots.js's, so they can become NFTs on the same ids.
@@ -15,12 +17,16 @@
 import { randomBytes } from 'node:crypto'
 import { isEvmAddress, normalizeAddress } from '@/lib/address'
 import { SHOVELS, SHOVEL_PACKS, findShovel, findTreasure } from '@/config/islandDig'
-import { MAX_PLOTS_PER_ORDER, findPlot, plotPrice } from '@/config/islandPlots'
+import { MAX_PLOTS_PER_ORDER, PLOTS, findPlot, plotPrice } from '@/config/islandPlots'
 import { addSaleToJackpot, creditShovelLevel, creditShovels, diamondCount, shovelLevel, treasureCounts } from '@/lib/islandDig'
 import { LAYOUT_SIGNATURE_TTL, LayoutError, islandLayoutMessage, normalizeLayout, normalizePlotName, normalizeSound } from '@/lib/islandLayout'
 import { blockTime, coinPrice, isTxHash, paymentChain, readPayment } from '@/lib/onchainPayment'
+import { fillBowl, readPayee } from '@/lib/islandDogShop'
+import { DOG_TREAT_PACKS } from '@/components/island/dogWorld'
 
 const QUOTE_TTL_SECONDS = 15 * 60
+// A retry gets the buyer's own open quote back while it has at least this long to run
+const QUOTE_REUSE_SECONDS = 5 * 60
 const CLOCK_SKEW_SECONDS = 60
 const MICRO_COIN = 10n ** 12n
 const ORDER_ID_RE = /^[a-f0-9]{32}$/
@@ -36,11 +42,20 @@ export const islandTablesMissing = (error) => {
   return new LayoutError('Hup Island is not set up on this deployment yet', 503)
 }
 
-const treasury = () => {
+/** The island treasury from the deployment's env, or null when it has none. */
+export const islandTreasury = () => {
   const address = normalizeAddress(process.env.ISLAND_TREASURY_ADDRESS || process.env.DECORATIONS_TREASURY_ADDRESS || '')
-  if (!isEvmAddress(address)) throw new LayoutError('Hup Island sales are not set up on this deployment', 503)
+  return isEvmAddress(address) ? address : null
+}
+
+const treasury = () => {
+  const address = islandTreasury()
+  if (!address) throw new LayoutError('Hup Island sales are not set up on this deployment', 503)
   return address
 }
+
+/** Where an order of this kind pays: treat packs to the address set in the admin, if any. */
+const payeeFor = async (db, kind) => (kind === 'treats' && (await readPayee(db))) || treasury()
 
 // --- Reads ---
 
@@ -70,25 +85,76 @@ export async function readInventory(db, address) {
   return { plots: plots.map((row) => ({ id: row.plot_id, name: row.name })) }
 }
 
+/**
+ * Every island owner for the admin, most islands first: each one's islands (number, sign, tier,
+ * how many things stand on it, when it was bought), with how many islands are sold of all there are.
+ */
+export async function listIslandOwners(db) {
+  const [rows] = await db.execute(
+    `SELECT p.plot_id, p.owner_address, p.name, p.acquired_at, l.objects, l.signed_at
+     FROM island_plots p LEFT JOIN island_layouts l ON l.plot_id = p.plot_id
+     ORDER BY p.acquired_at, p.plot_id`,
+  )
+  const owners = new Map()
+  for (const row of rows) {
+    const plot = findPlot(row.plot_id)
+    const owner = owners.get(row.owner_address) ?? { wallet: row.owner_address, plots: [], firstAt: null, lastAt: null, valueUsd: 0 }
+    const acquiredAt = Number(row.acquired_at) * 1000
+    owner.plots.push({
+      id: Number(row.plot_id),
+      name: row.name,
+      tier: plot?.tier ?? null,
+      objects: row.objects ? JSON.parse(row.objects).length : 0,
+      decoratedAt: row.signed_at ? Number(row.signed_at) * 1000 : null,
+      acquiredAt,
+    })
+    owner.firstAt ??= acquiredAt
+    owner.lastAt = acquiredAt
+    owner.valueUsd += plot ? plotPrice(plot) : 0
+    owners.set(row.owner_address, owner)
+  }
+  return {
+    sold: rows.length,
+    total: PLOTS.length,
+    owners: [...owners.values()].sort((a, b) => b.plots.length - a.plots.length || a.firstAt - b.firstAt),
+  }
+}
+
 // --- Orders ---
 
-/** Islands held by quotes still open (unpaid, unexpired). */
-async function heldByOpenQuotes(db) {
-  const [rows] = await db.execute("SELECT items FROM island_orders WHERE kind = 'plot' AND tx_hash IS NULL AND expires_at > ?", [now()])
+/**
+ * Islands held for other buyers by quotes still open (unpaid, unexpired). A buyer's own open quotes
+ * don't count: someone who declined in their wallet and tries again was being told their own hold
+ * was "someone else" buying the island.
+ */
+async function heldByOpenQuotes(db, buyer) {
+  const [rows] = await db.execute("SELECT items FROM island_orders WHERE kind = 'plot' AND tx_hash IS NULL AND expires_at > ? AND buyer_address <> ?", [now(), buyer])
   return new Set(rows.flatMap((row) => String(row.items).split(',').filter(Boolean).map(Number)))
+}
+
+/** The same order again for a buyer who already has it open: the same islands, on the same network, with time to run. */
+async function openQuoteFor(db, buyer, ids, networkId) {
+  const wanted = [...ids].sort((a, b) => a - b).join(',')
+  const [rows] = await db.execute(
+    "SELECT id, items, amount_wei, price_usd, expires_at FROM island_orders WHERE kind = 'plot' AND buyer_address = ? AND network_id = ? AND tx_hash IS NULL AND expires_at > ? ORDER BY created_at DESC",
+    [buyer, networkId, now() + QUOTE_REUSE_SECONDS],
+  )
+  const same = rows.find((row) => String(row.items).split(',').filter(Boolean).map(Number).sort((a, b) => a - b).join(',') === wanted)
+  return same ? { orderId: same.id, amountWei: String(same.amount_wei), priceUsd: Number(same.price_usd), expiresAt: Number(same.expires_at) } : null
 }
 
 /**
  * Prices islands, a dig pack or a shovel upgrade for a buyer and opens one order for them.
- * @param {Object} body `{ buyer, kind: 'plot'|'shovels'|'upgrade', items, chainId }`: island numbers,
- *   one dig pack id (config/islandDig's SHOVEL_PACKS) or one shovel id ('iron', 'golden', 'diamond').
+ * @param {Object} body `{ buyer, kind: 'plot'|'shovels'|'upgrade'|'treats', items, chainId }`: island
+ *   numbers, one dig pack id (config/islandDig's SHOVEL_PACKS), one shovel id ('iron', 'golden',
+ *   'diamond') or one treat pack id for Coco (components/island/dogWorld's DOG_TREAT_PACKS).
  */
 export async function quoteIslandOrder(db, body) {
-  const to = treasury()
   const buyer = normalizeAddress(body?.buyer)
   if (!isEvmAddress(buyer)) throw new LayoutError('A valid wallet address is required')
-  const kind = ['plot', 'shovels', 'upgrade'].includes(body?.kind) ? body.kind : null
+  const kind = ['plot', 'shovels', 'upgrade', 'treats'].includes(body?.kind) ? body.kind : null
   if (!kind) throw new LayoutError('Choose something to buy')
+  const to = await payeeFor(db, kind)
   let priceUsd
   let items
   if (kind === 'upgrade') {
@@ -96,11 +162,17 @@ export async function quoteIslandOrder(db, body) {
     if (!shovel?.priceUsd) throw new LayoutError('Choose a shovel to buy')
     if ((await shovelLevel(db, buyer)) >= shovel.level) throw new LayoutError('Your shovel is already as good as that')
     if (shovel.supply) {
-      const [[open]] = await db.execute("SELECT COUNT(*) AS n FROM island_orders WHERE kind = 'upgrade' AND items = ? AND tx_hash IS NULL AND expires_at > ?", [shovel.id, now()])
+      // Other buyers' open quotes are held against the supply; the buyer's own aren't counted twice
+      const [[open]] = await db.execute("SELECT COUNT(*) AS n FROM island_orders WHERE kind = 'upgrade' AND items = ? AND tx_hash IS NULL AND expires_at > ? AND buyer_address <> ?", [shovel.id, now(), buyer])
       if ((await diamondCount(db)) + Number(open.n) >= shovel.supply) throw new LayoutError(`All ${shovel.supply} ${shovel.name}s are taken`, 409)
     }
     priceUsd = shovel.priceUsd
     items = [shovel.id]
+  } else if (kind === 'treats') {
+    const pack = DOG_TREAT_PACKS[Array.isArray(body?.items) ? body.items[0] : null]
+    if (!pack) throw new LayoutError('Choose a treat pack')
+    priceUsd = pack.priceUsd
+    items = [pack.id]
   } else if (kind === 'shovels') {
     const pack = SHOVEL_PACKS[Array.isArray(body?.items) ? body.items[0] : null]
     if (!pack) throw new LayoutError('Choose a shovel pack')
@@ -114,9 +186,12 @@ export async function quoteIslandOrder(db, body) {
     if (plots.some((plot) => !plot)) throw new LayoutError('That island does not exist')
     const [taken] = await db.query('SELECT plot_id FROM island_plots WHERE plot_id IN (?)', [ids])
     if (taken.length) throw new LayoutError(`Island #${taken[0].plot_id} is already taken`, 409)
-    const held = await heldByOpenQuotes(db)
+    const held = await heldByOpenQuotes(db, buyer)
     const reserved = ids.find((id) => held.has(id))
     if (reserved) throw new LayoutError(`Island #${reserved} is being bought by someone right now, try another`, 409)
+    const chain = paymentChain(body?.chainId)
+    const again = await openQuoteFor(db, buyer, ids, chain.id)
+    if (again) return { ...again, to, chainId: chain.id, symbol: chain.nativeCurrency.symbol }
     priceUsd = plots.reduce((total, plot) => total + plotPrice(plot), 0)
     items = ids.map(String)
   }
@@ -128,11 +203,25 @@ export async function quoteIslandOrder(db, body) {
   const createdAt = now()
   const expiresAt = createdAt + QUOTE_TTL_SECONDS
   await db.execute(
-    `INSERT INTO island_orders (id, kind, buyer_address, items, network_id, amount_wei, price_usd, coin_usd_price, created_at, expires_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [id, kind, buyer, items.join(','), chain.id, amountWei.toString(), priceUsd, usdPrice, createdAt, expiresAt],
+    `INSERT INTO island_orders (id, kind, buyer_address, items, network_id, pay_to, amount_wei, price_usd, coin_usd_price, created_at, expires_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, kind, buyer, items.join(','), chain.id, to, amountWei.toString(), priceUsd, usdPrice, createdAt, expiresAt],
   )
   return { orderId: id, to, chainId: chain.id, amountWei: amountWei.toString(), symbol: chain.nativeCurrency.symbol, priceUsd, expiresAt }
+}
+
+/**
+ * Lets go of an unpaid order its buyer won't pay after all (they declined in their wallet, or the
+ * transfer never went out), so whatever it held is free for anyone at once instead of in 15
+ * minutes. Asked with the order's id, which only its buyer was given, and their address; a paid
+ * order is left alone. Confirming doesn't check expiry, so a payment that did go out still lands.
+ */
+export async function releaseIslandOrder(db, body) {
+  const buyer = normalizeAddress(body?.buyer)
+  if (!ORDER_ID_RE.test(String(body?.orderId)) || !isEvmAddress(buyer)) throw new LayoutError('An order and its buyer are required')
+  const at = now()
+  const [released] = await db.execute('UPDATE island_orders SET expires_at = ? WHERE id = ? AND buyer_address = ? AND tx_hash IS NULL AND expires_at > ?', [at - 1, body.orderId, buyer, at])
+  return { released: released.affectedRows > 0 }
 }
 
 /**
@@ -140,7 +229,6 @@ export async function quoteIslandOrder(db, body) {
  * now the money has moved, and honouring a real payment beats refusing it over minutes of drift.
  */
 export async function confirmIslandOrder(db, body) {
-  const to = treasury()
   if (!ORDER_ID_RE.test(String(body?.orderId)) || !isTxHash(body?.txHash)) throw new LayoutError('An order and its transaction are required')
   const txHash = body.txHash.toLowerCase()
   const [[order]] = await db.execute('SELECT * FROM island_orders WHERE id = ?', [body.orderId])
@@ -153,6 +241,8 @@ export async function confirmIslandOrder(db, body) {
     throw new LayoutError('That order is already paid by another transfer', 409)
   }
 
+  // The address the order was quoted to pay (older orders: the treasury)
+  const to = isEvmAddress(order.pay_to || '') ? order.pay_to : treasury()
   const chain = paymentChain(order.network_id)
   const { paid, blockNumber, provider } = await readPayment(chain, txHash, order.buyer_address, to)
   if (paid <= 0n) throw new LayoutError('That transfer is not a payment from this wallet to Hup')
@@ -177,6 +267,11 @@ export async function confirmIslandOrder(db, body) {
     } else if (order.kind === 'upgrade') {
       const shovel = findShovel(items[0]) ?? SHOVELS[0]
       await creditShovelLevel(connection, order.buyer_address, shovel.level)
+    } else if (order.kind === 'treats') {
+      // Coco's treat pack: its price fills her food bowl, its treats are the buyer's to give her
+      const pack = DOG_TREAT_PACKS[items[0]]
+      if (!pack) throw new LayoutError('That treat pack no longer exists. Contact Hup support for a refund.', 409)
+      await fillBowl(connection, { wallet: order.buyer_address, kind: 'pack', usd: Number(order.price_usd), treats: pack.treats, networkId: Number(order.network_id), txHash })
     } else {
       for (const plotId of items) {
         // The quote held the island, so a clash here means a hold expired and someone else paid first

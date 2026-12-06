@@ -197,7 +197,7 @@ const NavLink = ({ item, label, unreadText, isActive, isCompact, showTooltip, un
   )
 }
 
-export default function Aside({ inLayoutGrid = false, hideFloatingActions = false }) {
+export default function Aside({ inLayoutGrid = false, hideFloatingActions = false, drawerOnly = false }) {
   const pathname = usePathname()
   const isAgentsPage = isActivePath(pathname, '/agents')
   // Identity follows the active network (hooks/useActiveWallet): profile link, avatar and
@@ -274,7 +274,9 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
       : [{ id: 'primary', items: [profileItem] }]
   }, [navLinks, profileItem])
 
-  const isMobileLayout = !isWideScreen
+  // drawerOnly (Hup Island's full-window world): no rail at any width, just the drawer its own
+  // menu button opens
+  const isMobileLayout = !isWideScreen || drawerOnly
   const isExpanded = isMobileLayout || (!isTablet && isMenuOpen)
   const isCompact = !isExpanded
   // Only the desktop rail is the viewer's choice: tablet is always compact and mobile is the drawer.

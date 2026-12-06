@@ -2,6 +2,8 @@
 $ink: #1b1b24;
 $accent: #d9487a;
 $gold: #e6b84a;
+// The page's top row label size (IslandWorld's $hud-font): every pill there reads the same
+$hud-font: 0.8125rem;
 
 // Your digs and coins (and, when you're out, when more come): bottom left above the people count.
 // On a phone, a narrow window or any touch screen the bottom corners belong to the arrow pad and
@@ -38,7 +40,7 @@ $gold: #e6b84a;
     border-radius: 999px;
     background: rgb(27 27 36 / 78%);
     color: #fff;
-    font-size: 0.78rem;
+    font-size: $hud-font;
     font-weight: 600;
     backdrop-filter: blur(8px);
 
@@ -89,8 +91,8 @@ $gold: #e6b84a;
     background: rgb(255 255 255 / 85%);
     color: $ink;
     font: inherit;
-    font-size: 0.82rem;
-    font-weight: 700;
+    font-size: $hud-font;
+    font-weight: 600;
     cursor: pointer;
     backdrop-filter: blur(8px);
 
@@ -116,8 +118,8 @@ $gold: #e6b84a;
     background: rgb(255 255 255 / 85%);
     color: #b8860b;
     font: inherit;
-    font-size: 0.8rem;
-    font-weight: 800;
+    font-size: $hud-font;
+    font-weight: 700;
     cursor: pointer;
     backdrop-filter: blur(8px);
   }
@@ -135,12 +137,13 @@ $gold: #e6b84a;
   background: linear-gradient(135deg, #fff3c4, #ffe0ec);
   color: $ink;
   font: inherit;
-  font-size: 0.8rem;
+  font-size: $hud-font;
+  font-weight: 600;
   box-shadow: 0 0 0 2px $gold, 0 6px 18px rgb(230 184 74 / 30%);
   cursor: pointer;
 
   &__pot {
-    font-weight: 800;
+    font-weight: 700;
   }
 
   &__pieces,
@@ -163,10 +166,10 @@ $gold: #e6b84a;
     }
   }
 
+  // Only "Follow the golden beam!" shows here; the countdown is in the button's title and the dialog
   &__left {
     margin-left: 0.25rem;
-    color: rgb(27 27 36 / 60%);
-    font-size: 0.72rem;
+    color: rgb(27 27 36 / 70%);
   }
 }
 
@@ -174,7 +177,8 @@ $gold: #e6b84a;
 .trade {
   position: absolute;
   z-index: 2;
-  bottom: 3rem;
+  // Over the talk bar, which holds the bottom middle
+  bottom: 4.6rem;
   left: 50%;
   display: inline-flex;
   align-items: center;
@@ -203,7 +207,8 @@ $gold: #e6b84a;
 .dig {
   position: absolute;
   z-index: 2;
-  bottom: 2.6rem;
+  // Over the talk bar, which holds the bottom middle
+  bottom: 4.4rem;
   left: 50%;
   display: grid;
   width: 5.5rem;
@@ -986,7 +991,6 @@ $gold: #e6b84a;
   .season {
     gap: 0.35rem;
     padding-inline: 0.6rem;
-    font-size: 0.74rem;
     box-shadow: 0 0 0 1.5px $gold, 0 4px 12px rgb(230 184 74 / 25%);
 
     &__left {
@@ -1006,7 +1010,6 @@ $gold: #e6b84a;
   .status__open {
     gap: 0.45rem;
     padding-inline: 0.6rem;
-    font-size: 0.76rem;
 
     span {
       gap: 0.2rem;
@@ -1016,7 +1019,6 @@ $gold: #e6b84a;
   .status__board {
     min-width: 2.1rem;
     padding-inline: 0.5rem;
-    font-size: 0.74rem;
   }
 }
 

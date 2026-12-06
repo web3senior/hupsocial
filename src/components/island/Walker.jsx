@@ -45,6 +45,9 @@ const STRIDE_SWIM = 2.2
 const SETTLE = 25
 const TURN = 12
 const MAP_VIEW = new THREE.Vector3(72, 165, 190)
+// A press on the map counts as a tap (go there) when it's this quick and moves no further, in ms and px
+const TAP_MS = 450
+const TAP_SLOP = 6
 // What a walker holds while a panel has the keyboard
 const NO_KEYS = new Set()
 
@@ -54,6 +57,8 @@ const hash = (text) => [...String(text)].reduce((h, c) => (h * 31 + c.charCodeAt
 // The body tips flat around the hips to swim
 const HIP = 1.1
 const SWIM_TILT = 1.25
+// How high the hip rests over the ground lying on their back
+const LIE_HIP = 0.14
 /** The shortest turn from angle a to angle b. */
 const turnBetween = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
 
@@ -67,9 +72,10 @@ const AWAY = '#fbbf24'
 /**
  * A small name tag drawn once to a canvas, as a sprite that always faces the camera: a status dot
  * (green here, amber away), the name, and "Away" after it while they are. It fades out with
- * distance, so a crowd far off isn't a wall of names.
+ * distance, so a crowd far off isn't a wall of names. `y` is its height over the feet (Coco's
+ * is lower).
  */
-function NameTag({ name, away = false }) {
+export function NameTag({ name, away = false, y = 2.2 }) {
   const sprite = useRef(null)
   const here = useMemo(() => new THREE.Vector3(), [])
   useFrame(({ camera }) => {
@@ -120,7 +126,7 @@ function NameTag({ name, away = false }) {
   }, [name, away])
   useEffect(() => () => texture.map.dispose(), [texture])
   return (
-    <sprite ref={sprite} position-y={2.2} scale={[TAG_HEIGHT * texture.aspect, TAG_HEIGHT, 1]} renderOrder={10}>
+    <sprite ref={sprite} position-y={y} scale={[TAG_HEIGHT * texture.aspect, TAG_HEIGHT, 1]} renderOrder={10}>
       <spriteMaterial map={texture.map} depthTest={false} transparent />
     </sprite>
   )
@@ -158,8 +164,8 @@ function wrapLine(context, text, width, rows) {
   return kept
 }
 
-/** A speech bubble over the head: white, with a tail pointing down at the name tag. */
-function SpeechBubble({ text }) {
+/** A speech bubble over the head: white, with a tail pointing down at the name tag (its tip at `y`). */
+export function SpeechBubble({ text, y = 2.33 }) {
   const texture = useMemo(() => {
     const canvas = document.createElement('canvas')
     const scale = 2
@@ -193,14 +199,14 @@ function SpeechBubble({ text }) {
   useEffect(() => () => texture.map.dispose(), [texture])
   // Anchored by its bottom (the tail's tip), just above the name tag
   return (
-    <sprite position-y={2.33} center={[0.5, 0]} scale={[texture.width * PX * 2, texture.height * PX * 2, 1]} renderOrder={11}>
+    <sprite position-y={y} center={[0.5, 0]} scale={[texture.width * PX * 2, texture.height * PX * 2, 1]} renderOrder={11}>
       <spriteMaterial map={texture.map} depthTest={false} transparent />
     </sprite>
   )
 }
 
-/** An emote's emoji, floating up beside the head and fading as the emote ends. */
-function EmoteBadge({ emoji, at, seconds }) {
+/** An emote's emoji, floating up beside the head (from `x`, `y`) and fading as the emote ends. */
+export function EmoteBadge({ emoji, at, seconds, x = 0.5, y = 2.0 }) {
   const sprite = useRef(null)
   const texture = useMemo(() => {
     const canvas = document.createElement('canvas')
@@ -220,11 +226,11 @@ function EmoteBadge({ emoji, at, seconds }) {
     if (!sprite.current) return
     const t = Math.max(0, (Date.now() - at) / 1000)
     const k = Math.min(1, t / seconds)
-    sprite.current.position.y = 2.0 + k * 0.5
+    sprite.current.position.y = y + k * 0.5
     sprite.current.material.opacity = Math.min(1, t * 6, (seconds - t) * 3)
   })
   return (
-    <sprite ref={sprite} position={[0.5, 2.0, 0]} scale={[0.5, 0.5, 1]} renderOrder={12}>
+    <sprite ref={sprite} position={[x, y, 0]} scale={[0.5, 0.5, 1]} renderOrder={12}>
       <spriteMaterial map={texture} depthTest={false} transparent />
     </sprite>
   )
@@ -233,8 +239,8 @@ function EmoteBadge({ emoji, at, seconds }) {
 // How long one 💤 takes to drift up and fade, over someone who's away
 const DOZE_SECONDS = 2.6
 
-/** A 💤 drifting up beside the head, over and over, while someone is away. */
-function AwayBadge() {
+/** A 💤 drifting up beside the head (from `x`, `y`), over and over, while someone is away or asleep. */
+export function AwayBadge({ x = -0.42, y = 2.05 }) {
   const sprite = useRef(null)
   const texture = useMemo(() => {
     const canvas = document.createElement('canvas')
@@ -253,12 +259,12 @@ function AwayBadge() {
   useFrame(({ clock }) => {
     if (!sprite.current) return
     const k = (clock.elapsedTime % DOZE_SECONDS) / DOZE_SECONDS
-    sprite.current.position.y = 2.05 + k * 0.4
-    sprite.current.position.x = -0.42 - Math.sin(k * Math.PI * 2) * 0.05
+    sprite.current.position.y = y + k * 0.4
+    sprite.current.position.x = x - Math.sin(k * Math.PI * 2) * 0.05
     sprite.current.material.opacity = Math.sin(k * Math.PI)
   })
   return (
-    <sprite ref={sprite} position={[-0.42, 2.05, 0]} scale={[0.36, 0.36, 1]} renderOrder={12}>
+    <sprite ref={sprite} position={[x, y, 0]} scale={[0.36, 0.36, 1]} renderOrder={12}>
       <spriteMaterial map={texture} depthTest={false} transparent />
     </sprite>
   )
@@ -285,7 +291,7 @@ const footAngle = (u) => 0.6 * Math.max(0, u) ** 3 - 0.22 * Math.max(0, -u) ** 2
  * on pointed toes, front crawl) and an emote's arms (`act` playing for `t` seconds, eased in by
  * `w`). Outside the component, so the figure React holds isn't changed in its body.
  */
-function poseIslander({ root, rig }, { phase, amount, swim, time, delta, act, t, w, doze }) {
+function poseIslander({ root, rig }, { phase, amount, swim, time, delta, act, t, w, doze, lie = 0 }) {
   const { legs, arms, pelvis, torso, head, flow, woman } = rig
   const dry = 1 - swim
   const walking = amount * dry
@@ -334,6 +340,12 @@ function poseIslander({ root, rig }, { phase, amount, swim, time, delta, act, t,
   arms.forEach(({ arm, elbow }, i) => {
     // Elbows bend a little more at a run, straighten for the crawl
     elbow.rotation.x = THREE.MathUtils.damp(elbow.rotation.x, swim > 0.5 ? -0.1 : -0.2 - 0.35 * amount, 10, delta)
+    // An emote lifts the arms out to the side (i 0 is the left arm, 1 the right)
+    const side = i ? 1 : -1
+    const hug = act === 'hug' ? w : 0
+    // A hug: both forearms curl in toward the middle, round someone in front, squeezing gently
+    // (only while hugging: with no emote `t` is Infinity, and sin(Infinity) would poison the elbow)
+    elbow.rotation.z = hug ? -side * (1.25 + Math.sin(t * 5) * 0.08) * hug : 0
     const reach = woman ? 0.42 : 0.5
     let aim = i ? swing * reach : -swing * reach
     if (swim > 0.5) {
@@ -341,15 +353,50 @@ function poseIslander({ root, rig }, { phase, amount, swim, time, delta, act, t,
       // they paddle under the chest
       aim = amount > 0.05 ? phase + i * Math.PI : -Math.PI * 0.55 + Math.sin(time * 3 + i * Math.PI) * 0.35
     }
-    // An emote lifts the arms out to the side (i 0 is the left arm, 1 the right)
-    const side = i ? 1 : -1
     let raise = 0
     if (act === 'wave' && i === 1) raise = 2.7 + Math.sin(t * 12) * 0.35
     else if (act === 'cheer') raise = 2.6 + Math.sin(t * 10 + i) * 0.15
     else if (act === 'dance') raise = 1.3 + Math.sin(t * 8 + i * Math.PI) * 0.9
+    // A hug holds both arms out in front, drawn a little in at the shoulders
+    else if (hug) raise = -0.3
     aim *= 1 - (raise ? w : 0)
+    if (hug) aim += -1.35 * hug
     arm.rotation.x += turnBetween(arm.rotation.x, aim) * 0.35
     arm.rotation.z = THREE.MathUtils.damp(arm.rotation.z, side * raise * w, 14, delta)
+  })
+  if (lie > 0.001) sunbathe(rig, time, lie)
+}
+
+const mix = (from, to, k) => from + (to - from) * k
+// How far a sunbather's forearm folds back towards the head, along the ground (by arm side)
+const ELBOW_FOLD = 2.3
+
+/**
+ * Sunbathing, blended in by `lie` (0 to 1) over whatever pose the frame had: on their back (Person
+ * tips the figure flat), hands folded behind the head, one knee raised and swaying lazily side to
+ * side, the other leg long with the toes pointed, the chin tipped up to the sun.
+ */
+function sunbathe({ legs, arms, pelvis, torso, head, woman }, time, lie) {
+  const sway = Math.sin(time * 0.55)
+  legs.forEach(({ side, thigh, knee, ankle }) => {
+    const raised = side === 1
+    thigh.rotation.x = mix(thigh.rotation.x, raised ? -1.05 : -0.04, lie)
+    thigh.rotation.z = mix(thigh.rotation.z, raised ? -0.12 + sway * 0.22 : side * -0.06, lie)
+    knee.rotation.x = mix(knee.rotation.x, raised ? 1.85 : 0.08, lie)
+    ankle.rotation.x = mix(ankle.rotation.x, raised ? -0.55 : 0.85, lie)
+  })
+  // Hips rolled a touch towards the raised knee, the chest lifted
+  pelvis.rotation.set(0, mix(pelvis.rotation.y, 0, lie), mix(pelvis.rotation.z, (woman ? 0.12 : 0.06) + sway * 0.04, lie))
+  torso.rotation.set(mix(torso.rotation.x, -0.08, lie), mix(torso.rotation.y, 0, lie), mix(torso.rotation.z, -0.05, lie))
+  head.rotation.set(mix(head.rotation.x, -0.22, lie), mix(head.rotation.y, 0.15 + sway * 0.05, lie), mix(head.rotation.z, 0, lie))
+  arms.forEach(({ arm, elbow }, i) => {
+    const side = i ? 1 : -1
+    // Raised up past the head, and folded at the elbow flat along the ground (an elbow bent the
+    // usual way would bring the hands over the face), so the hands meet under the head
+    arm.rotation.x = mix(arm.rotation.x, 0.12, lie)
+    arm.rotation.z = mix(arm.rotation.z, side * 2.75, lie)
+    elbow.rotation.x = mix(elbow.rotation.x, -0.15, lie)
+    elbow.rotation.z = ELBOW_FOLD * side * lie
   })
 }
 
@@ -365,11 +412,15 @@ function poseIslander({ root, rig }, { phase, amount, swim, time, delta, act, t,
  * the head; `say` ({ text }) shows a speech bubble. `onPick` makes them tappable (others, not
  * yourself). `showName` puts a small name tag over them (others; you know who you are).
  */
-export function Person({ name, seed = name, gender = null, away = false, body, stride, objectName = 'visitor', crown = false, emote = null, say = null, onPick = null, showName = true }) {
+export function Person({ name, seed = name, gender = null, style = null, adult = false, away = false, body, stride, objectName = 'visitor', crown = false, emote = null, say = null, onPick = null, showName = true, hidden = false }) {
   const tilt = useRef(null)
   // Eases into and out of dozing, so going away (or coming back) isn't a jolt
   const doze = useRef(0)
-  const figure = useMemo(() => buildIslander(islanderLook(seed, gender), { crown }), [seed, gender, crown])
+  // Eases down onto the ground to sunbathe and back up. Walking (or swimming) off ends that
+  // sunbathe for good: `gotUp` holds which one, so stopping again doesn't lay them back down
+  const lie = useRef(0)
+  const gotUp = useRef(null)
+  const figure = useMemo(() => buildIslander(islanderLook(seed, gender, style, adult), { crown }), [seed, gender, style, adult, crown])
   useEffect(() => () => figure.dispose(), [figure])
   const bob = useMemo(() => (hash(seed) % 628) / 100, [seed])
   const emoteInfo = emote ? findEmote(emote.e) : null
@@ -382,14 +433,18 @@ export function Person({ name, seed = name, gender = null, away = false, body, s
     const act = t < seconds ? emoteInfo.move : null
     const w = act ? Math.max(0, Math.min(1, t * 5, (seconds - t) * 5)) * (1 - swim) : 0
     const hop = act === 'cheer' ? Math.abs(Math.sin(t * 6)) * 0.22 : act === 'dance' ? Math.abs(Math.sin(t * 8)) * 0.1 : act === 'hop' && t < 1.2 ? Math.abs(Math.sin(t * 7.5)) * 0.14 : 0
+    if (act === 'lie' && (amount > 0.05 || swim > 0.1)) gotUp.current = emote.at
+    lie.current = THREE.MathUtils.damp(lie.current, act === 'lie' && gotUp.current !== emote.at ? 1 : 0, 3.5, delta)
+    const flat = lie.current
     if (tilt.current) {
-      tilt.current.rotation.x = swim * SWIM_TILT
-      tilt.current.position.y = HIP + Math.sin(time * 2.4) * 0.05 * swim + hop * w
+      // Sunbathing tips them onto their back round the hip, laid down to rest on the ground
+      tilt.current.rotation.x = swim * SWIM_TILT - flat * (Math.PI / 2)
+      tilt.current.position.y = HIP - (HIP - LIE_HIP) * flat + Math.sin(time * 2.4) * 0.05 * swim + hop * w
       tilt.current.rotation.z = act === 'dance' ? Math.sin(t * 8) * 0.18 * w : 0
       tilt.current.rotation.y = act === 'dance' ? Math.sin(t * 3) * 0.7 * w : 0
     }
     doze.current = THREE.MathUtils.damp(doze.current, away && !act ? 1 : 0, 3, delta)
-    poseIslander(figure, { phase, amount, swim, time, delta, act, t, w, doze: doze.current })
+    poseIslander(figure, { phase, amount, swim, time, delta, act, t, w: act === 'lie' ? 0 : w, doze: doze.current, lie: flat })
   })
   // Leaving while hovered mustn't leave the page with a pointer cursor
   useEffect(() => {
@@ -416,7 +471,7 @@ export function Person({ name, seed = name, gender = null, away = false, body, s
       }
     : {}
   return (
-    <group ref={body} name={objectName} {...handlers}>
+    <group ref={body} name={objectName} visible={!hidden} {...handlers}>
       <group ref={tilt} position-y={HIP}>
         {/* The figure, its feet on the ground under the hip pivot it tips round to swim */}
         <group position-y={-HIP}>
@@ -426,7 +481,7 @@ export function Person({ name, seed = name, gender = null, away = false, body, s
       {showName && <NameTag name={name} away={away} />}
       {away && !emoteInfo && <AwayBadge />}
       {say && <SpeechBubble key={say.at} text={say.text} />}
-      {emoteInfo && <EmoteBadge key={emote.at} emoji={emoteInfo.emoji} at={emote.at} seconds={emoteSeconds(emoteInfo.id)} />}
+      {emoteInfo && <EmoteBadge key={emote.at} emoji={emoteInfo.emoji} at={emote.at} seconds={Math.min(3, emoteSeconds(emoteInfo.id))} />}
     </group>
   )
 }
@@ -443,6 +498,8 @@ export function Person({ name, seed = name, gender = null, away = false, body, s
  * @param {boolean} props.active false while a panel takes the keyboard
  * @param {string} props.name the visitor's name tag
  * @param {(pose: { x: number, y: number, z: number, f: number, m: boolean }) => void} [props.onMove]
+ * @param {() => void} [props.onPick] a tap on your own figure (IslandWorld opens the emote wheel)
+ * @param {boolean} [props.hidden] keeps your figure out of sight (until the island knows who you are)
  */
 /** Where a walk starts: the arrival beach, or just inside a plot's ring looking across it. */
 const startPose = (plot) => {
@@ -454,7 +511,7 @@ const startPose = (plot) => {
   return { x, z, facing: out + Math.PI }
 }
 
-export function Walker({ mode, reset, inputRef, active, name, seed, gender = null, away = false, crown = false, onMove, focus = null, dragRef = null, start = null, onTravel = null, emote = null, say = null }) {
+export function Walker({ mode, reset, inputRef, active, name, seed, gender = null, style = null, adult = false, away = false, crown = false, onMove, focus = null, dragRef = null, start = null, onTravel = null, emote = null, say = null, onPick = null, hidden = false }) {
   const { get, size } = useThree()
   const pose = useRef(null)
   if (pose.current == null) {
@@ -516,8 +573,20 @@ export function Walker({ mode, reset, inputRef, active, name, seed, gender = nul
       }
       controls.maxPolarAngle = Math.PI * 0.46
       controls.update()
-      // On the map, a double-click walks you there: the click's ray is marched down to the first
-      // land, deck or sea surface it meets, and if you could stand there you're put there
+      // On the map, a click or a tap walks you there: the click's ray is marched down to the first
+      // land, deck or sea surface it meets, and if you could stand there you're put there. Only a
+      // press that stayed put counts, so dragging to turn the map never moves you. (It was a
+      // double-click, which phones and many trackpads never send to the canvas.)
+      let press = null
+      const pressed = (event) => {
+        press = event.isPrimary ? { x: event.clientX, y: event.clientY, at: event.timeStamp } : null
+      }
+      const released = (event) => {
+        const was = press
+        press = null
+        if (!was || !event.isPrimary || event.timeStamp - was.at > TAP_MS || Math.hypot(event.clientX - was.x, event.clientY - was.y) > TAP_SLOP) return
+        travel(event)
+      }
       const travel = (event) => {
         if (mode !== 'map') return
         const rect = canvas.getBoundingClientRect()
@@ -537,9 +606,11 @@ export function Walker({ mode, reset, inputRef, active, name, seed, gender = nul
           return
         }
       }
-      canvas.addEventListener('dblclick', travel)
+      canvas.addEventListener('pointerdown', pressed)
+      canvas.addEventListener('pointerup', released)
       return () => {
-        canvas.removeEventListener('dblclick', travel)
+        canvas.removeEventListener('pointerdown', pressed)
+        canvas.removeEventListener('pointerup', released)
         controls.dispose()
         orbit.current = null
       }
@@ -696,5 +767,5 @@ export function Walker({ mode, reset, inputRef, active, name, seed, gender = nul
     }
   })
 
-  return <Person name={name} seed={seed} gender={gender} away={away} body={body} stride={stride} crown={crown} emote={emote} say={say} showName={false} />
+  return <Person name={name} seed={seed} gender={gender} style={style} adult={adult} away={away} body={body} stride={stride} crown={crown} emote={emote} say={say} showName={false} onPick={onPick} hidden={hidden} />
 }

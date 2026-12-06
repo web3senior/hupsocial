@@ -21,18 +21,31 @@
 // Girl or boy: a walker may choose the figure they walk as (`gender` in hello, or `look`). It goes
 // out with their position (`b`), left out for anyone who hasn't chosen (their id picks for them).
 // Like away, it belongs to the person: the latest choice wins and every connection hears it (`you`).
+// Their own look (skin, hair, outfit; components/island/islanderFigure's style text) travels the
+// same way: `style` in hello or `look`, out with their position as `st`.
+//
+// Coco the island dog lives here too (islandDog.mjs): one brain everyone shares. Where he is and
+// what he's doing go out as `dog` whenever it changes (on its own, so a moving dog doesn't resend
+// everyone's positions). Anyone standing on the island may pet him or throw his ball; a signed-in
+// walker may also give him treats, and he hears what's said near him and answers in a bubble of his
+// own (`say` and `emote` with id 'dog'). How each person stands with him comes to them alone
+// (`dogyou`), and so does why he couldn't do what they asked (`dognote`).
 //
 // Protocol (JSON): client → { t: 'hello', token?, guest?, away?, visible?, gender? }, { t: 'move', x, y, z, f, m },
 //                           { t: 'emote', e }, { t: 'say', text }, { t: 'away', on }, { t: 'tab', visible },
-//                           { t: 'look', gender }
-//                  server → { t: 'welcome', you, people }, { t: 'people', list }, { t: 'gone', id },
-//                           { t: 'emote', id, e }, { t: 'say', id, text }, { t: 'you', away, gender }
+//                           { t: 'look', gender?, style? }, { t: 'pet' }, { t: 'throw' }, { t: 'treat' }, { t: 'fed' }
+//                  server → { t: 'welcome', you, people, dog, diary, bowl }, { t: 'people', list }, { t: 'gone', id },
+//                           { t: 'emote', id, e }, { t: 'say', id, text }, { t: 'you', away, gender, style },
+//                           { t: 'dog', d: { x, z, f, a, c?, ball?, l?, j, e, h } }, { t: 'ball', by, from, to },
+//                           { t: 'dogyou', name, affection, hearts, pets, fetches, treats, talks, notes, treatsLeft, met },
+//                           { t: 'dognote', text }, { t: 'diary', day, entry }, { t: 'bowl', usd, level, chatsLeft }
 // Run: node server/islandPresence.mjs (pnpm island-presence)
 
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { WebSocketServer } from 'ws'
+import { createDog } from './islandDog.mjs'
 
 // The same settings files as the site; variables already set win
 for (const file of ['.env.production.local', '.env.local', '.env']) {
@@ -59,7 +72,7 @@ const MOVES_PER_SECOND = 14
 // The walkable world reaches 175 m from the middle; anything far past it is junk
 const FAR = 400
 // The emotes a walker can play (the client draws them); anything else is dropped
-const EMOTES = new Set(['wave', 'dance', 'cheer', 'heart', 'laugh', 'thumbs'])
+const EMOTES = new Set(['wave', 'dance', 'cheer', 'hug', 'heart', 'laugh', 'thumbs', 'sunbathe'])
 const EMOTE_GAP_MS = 1200
 // Speech: short lines, a few at a time
 const SAY_MAX = 100
@@ -72,6 +85,9 @@ const AWAY_GAP_MS = 500
 const LOOK_GAP_MS = 500
 // The figures a walker may choose (the client draws them)
 const GENDERS = new Set(['girl', 'boy'])
+// A look: short key=value pairs (islanderFigure's STYLE_PATTERN); '' clears it
+const STYLE = /^([a-z]=[a-zA-Z0-9]{1,10};?){0,8}$/
+const validStyle = (style) => typeof style === 'string' && style.length <= 120 && STYLE.test(style)
 // Control and direction-override characters: nothing to draw, and a way to scramble the line
 // eslint-disable-next-line no-control-regex
 const UNPRINTABLE = /[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/g
@@ -90,6 +106,8 @@ const people = new Map()
 const away = new Set()
 /** The figure each person chose (by the same id), for as long as any connection of theirs is open. */
 const genders = new Map()
+/** The look each person chose, likewise. */
+const styles = new Map()
 let dirty = false
 
 const send = (client, message) => {
@@ -104,7 +122,7 @@ const awayNow = () => {
 /** Everyone walking, as the others see them: where, which figure, and whether they're away. */
 const listOf = () => {
   const isAway = awayNow()
-  return [...people.values()].map(({ id, wallet, x, y, z, f, m }) => ({ id, wallet, x, y, z, f, m, b: genders.get(id), a: isAway(id) ? 1 : undefined }))
+  return [...people.values()].map(({ id, wallet, x, y, z, f, m }) => ({ id, wallet, x, y, z, f, m, b: genders.get(id), st: styles.get(id) || undefined, a: isAway(id) ? 1 : undefined }))
 }
 const finite = (value, max) => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= max
 const round = (value) => Math.round(value * 100) / 100
@@ -129,9 +147,22 @@ function remove(id) {
 /** Every open connection of one person. */
 const connectionsOf = (id) => [...clients].filter((client) => client.id === id)
 
+/** Coco: told to everyone on the island, or to one person's connections. */
+const dog = createDog({
+  people,
+  awayNow,
+  cleanLine,
+  broadcast: (message) => {
+    for (const client of clients) if (client.id) send(client, message)
+  },
+  tell: (id, message) => {
+    for (const client of connectionsOf(id)) send(client, message)
+  },
+})
+
 /** Tells every connection of one person how they stand: away by their say or not, and their figure. */
 const tellSelf = (id) => {
-  for (const client of connectionsOf(id)) send(client, { t: 'you', away: away.has(id), gender: genders.get(id) ?? null })
+  for (const client of connectionsOf(id)) send(client, { t: 'you', away: away.has(id), gender: genders.get(id) ?? null, style: styles.get(id) ?? null })
 }
 
 /** Marks a person away by their own say, or back; the others see it with the next round of positions. */
@@ -148,6 +179,16 @@ function setAway(id, on) {
 function setGender(id, gender) {
   if (genders.get(id) !== gender) {
     genders.set(id, gender)
+    if (people.has(id)) dirty = true
+  }
+  tellSelf(id)
+}
+
+/** Sets the look a person chose ('' for none); the others see it with the next round of positions. */
+function setStyle(id, style) {
+  if ((styles.get(id) ?? '') !== style) {
+    if (style) styles.set(id, style)
+    else styles.delete(id)
     if (people.has(id)) dirty = true
   }
   tellSelf(id)
@@ -194,22 +235,30 @@ async function handle(client, message) {
     if (gone !== away.has(client.id)) setAway(client.id, gone)
     // A figure this browser chose is the latest too; with none, the one their other tabs chose holds
     if (GENDERS.has(message.gender) && message.gender !== genders.get(client.id)) setGender(client.id, message.gender)
+    if (validStyle(message.style) && message.style !== (styles.get(client.id) ?? '')) setStyle(client.id, message.style)
     send(client, {
       t: 'welcome',
-      you: { id: client.id, wallet, away: gone, gender: genders.get(client.id) ?? null },
+      you: { id: client.id, wallet, away: gone, gender: genders.get(client.id) ?? null, style: styles.get(client.id) ?? null },
       people: listOf().filter((person) => person.id !== client.id),
+      dog: dog.snapshot(),
+      diary: dog.diary(),
+      bowl: dog.bowl(),
     })
+    dog.welcome({ id: client.id, wallet })
     return
   }
   if (message.t === 'look') {
     if (!client.id) return
     const now = Date.now()
-    if (now - client.lookedAt < LOOK_GAP_MS || !GENDERS.has(message.gender)) {
+    const gender = GENDERS.has(message.gender) ? message.gender : null
+    const style = validStyle(message.style) ? message.style : null
+    if (now - client.lookedAt < LOOK_GAP_MS || (!gender && style === null)) {
       tellSelf(client.id)
       return
     }
     client.lookedAt = now
-    setGender(client.id, message.gender)
+    if (gender) setGender(client.id, gender)
+    if (style !== null) setStyle(client.id, style)
     return
   }
   if (message.t === 'away') {
@@ -243,6 +292,13 @@ async function handle(client, message) {
     dirty = true
     return
   }
+  // Someone fed Coco (a treat pack the site has counted): she reads her bowl again and thanks them
+  if (message.t === 'fed') {
+    if (!client.id || Date.now() - (client.fedAt ?? 0) < 5000) return
+    client.fedAt = Date.now()
+    dog.fed({ id: client.id, wallet: client.wallet })
+    return
+  }
   // Only someone standing on the island emotes or talks
   if (!client.id || !people.has(client.id)) return
   const now = Date.now()
@@ -252,6 +308,10 @@ async function handle(client, message) {
     relay(client.id, { t: 'emote', id: client.id, e: message.e })
     return
   }
+  // Coco: he keeps his own gaps between pats, throws and treats for each person
+  if (message.t === 'pet') return dog.pet(people.get(client.id), now)
+  if (message.t === 'throw') return dog.throwBall(people.get(client.id), now)
+  if (message.t === 'treat') return dog.treat(people.get(client.id), now)
   if (message.t === 'say') {
     if (!client.wallet || now - client.saidAt < SAY_GAP_MS) return
     client.said = client.said.filter((at) => now - at < SAY_BURST_MS)
@@ -261,6 +321,7 @@ async function handle(client, message) {
     client.saidAt = now
     client.said.push(now)
     relay(client.id, { t: 'say', id: client.id, text })
+    dog.heard(people.get(client.id), text, now)
   }
 }
 
@@ -292,6 +353,8 @@ wss.on('connection', (socket, request) => {
       remove(client.id)
       away.delete(client.id)
       genders.delete(client.id)
+      styles.delete(client.id)
+      dog.left(client.id)
     } else if (people.has(client.id)) {
       dirty = true
     }
@@ -299,11 +362,12 @@ wss.on('connection', (socket, request) => {
 })
 
 // Positions go out ten times a second, only when something changed; walkers idle a minute time
-// out, away ones half an hour
+// out, away ones half an hour. Coco moves on with the same beat
 setInterval(() => {
   const now = Date.now()
   const isAway = awayNow()
   for (const person of people.values()) if (now - person.at > (isAway(person.id) ? AWAY_IDLE_MS : IDLE_MS)) remove(person.id)
+  dog.tick(now)
   if (!dirty) return
   dirty = false
   const list = listOf()
@@ -323,3 +387,13 @@ setInterval(() => {
 }, 30_000)
 
 http.listen(PORT, () => console.log(`[island-presence] listening on ${PORT}, site ${SITE}`))
+
+// Stopping (PM2 restarts, Ctrl+C): what Coco learned since the last save is saved first
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => {
+    dog
+      .flush()
+      .catch((error) => console.error('[island-presence]', error))
+      .finally(() => process.exit(0))
+  })
+}

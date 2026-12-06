@@ -9,15 +9,17 @@ export const EMOTES = [
   { id: 'wave', emoji: '👋', label: 'Wave', move: 'wave' },
   { id: 'dance', emoji: '💃', label: 'Dance', move: 'dance' },
   { id: 'cheer', emoji: '🎉', label: 'Cheer', move: 'cheer' },
+  { id: 'hug', emoji: '🤗', label: 'Hug', move: 'hug' },
   { id: 'heart', emoji: '❤️', label: 'Love', move: 'hop' },
   { id: 'laugh', emoji: '😂', label: 'Laugh', move: 'hop' },
   { id: 'thumbs', emoji: '👍', label: 'Thumbs up', move: 'hop' },
+  { id: 'sunbathe', emoji: '☀️', label: 'Sunbathe', move: 'lie' },
 ]
 
 export const findEmote = (id) => EMOTES.find((emote) => emote.id === id) ?? null
 
-/** Seconds an emote plays. */
-export const emoteSeconds = (id) => (id === 'dance' ? 4 : 2.6)
+/** Seconds an emote plays. Sunbathing lasts a good while (walking off gets you up sooner). */
+export const emoteSeconds = (id) => (id === 'sunbathe' ? 120 : id === 'dance' ? 4 : id === 'hug' ? 3.5 : 2.6)
 
 /** The figures a player can choose to walk as (the server takes only these). */
 export const GENDERS = ['girl', 'boy']

@@ -98,6 +98,13 @@
   }
 }
 
+// Pages with no sidebar (Hup Island) take every column, the left track included
+.main--full {
+  @media (min-width: 768px) {
+    grid-column: 1 / -1;
+  }
+}
+
 // Shorts centres its video in the space beside the sidebar, not in the feed track (which sits
 // off-centre whenever the left track grows wider than the rail, as it does with the rail
 // collapsed). main takes every column; the sidebar, sticky in the left track and painted above

@@ -1,18 +1,19 @@
-// The talk bar: bottom left on wide screens (the middle is the Dig and Trade buttons'), under the
-// digs column; on phones two round buttons between the touch pad and the run/jump keys, and the
-// full line over them while typing
+// The talk bar: bottom middle on wide screens (the Dig and Trade buttons stand just above it); on
+// phones a round button between the touch pad and the run/jump keys, and the full line over
+// them while typing
 $accent: #d9487a;
 $compact: '(max-width: 767px), (any-pointer: coarse)';
 
 .talk {
   position: absolute;
   bottom: 0.75rem;
-  left: 0.75rem;
+  left: 50%;
   z-index: 2;
   display: flex;
   align-items: center;
   gap: 0.35rem;
   width: min(360px, calc(100% - 1.5rem));
+  transform: translateX(-50%);
   padding: 0.3rem;
   border-radius: 999px;
   background: rgb(255 255 255 / 82%);
@@ -125,29 +126,41 @@ $compact: '(max-width: 767px), (any-pointer: coarse)';
   }
 }
 
-// The emote picker (the popover only places it; its look is ours)
-.emotes {
-  display: grid;
-  grid-template-columns: repeat(3, 2.75rem);
+// The latest lines, over the talk box while typing on a phone (the keyboard hides the bubbles);
+// wide screens see the bubbles, so it stays hidden there
+.feed {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 0.4rem);
+  left: 0;
+  display: none;
+  flex-direction: column;
   gap: 0.25rem;
-  padding: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
 
-  &__item {
-    display: grid;
-    width: 2.75rem;
-    height: 2.75rem;
-    place-items: center;
-    padding: 0;
-    border: 0;
-    border-radius: 0.6rem;
-    background: none;
-    font-size: 1.5rem;
-    line-height: 1;
-    cursor: pointer;
+  @media #{$compact} {
+    display: flex;
+  }
 
-    &:hover,
-    &:focus-visible {
-      background: var(--hover);
+  &__line {
+    align-self: flex-start;
+    max-width: 100%;
+    padding: 0.35rem 0.7rem;
+    overflow-wrap: anywhere;
+    border-radius: 1rem;
+    background: rgb(20 24 32 / 62%);
+    color: #fff;
+    font-size: 0.85rem;
+    line-height: 1.3;
+    backdrop-filter: blur(6px);
+
+    strong {
+      margin-right: 0.25rem;
+      color: #ffd2e4;
+      font-weight: 700;
     }
   }
 }

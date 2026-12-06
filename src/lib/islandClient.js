@@ -32,6 +32,37 @@ function connectedAccount(config, expected) {
 }
 const CONFIRM_ATTEMPTS = 4
 const CONFIRM_RETRY_MS = 3000
+const CHAIN_SETTLE_MS = 6000
+const CHAIN_POLL_MS = 200
+const RECONNECT_WAIT_MS = 1500
+
+/**
+ * Puts the wallet on the paying chain and waits until it really reports it. The chain the caller
+ * saw may be stale, so the connector is asked now; and a wallet that resolves the switch before its
+ * provider has settled would otherwise get the payment request mid-reconnect.
+ */
+async function ensureChain(config, chainId, hint) {
+  const current = getAccount(config).chainId ?? hint
+  if (current === chainId) return
+  await switchChain(config, { chainId })
+  const deadline = Date.now() + CHAIN_SETTLE_MS
+  while (getAccount(config).chainId !== chainId && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, CHAIN_POLL_MS))
+  }
+}
+
+/** Whether a send failed because the wallet's connection to the page dropped, not because of the person. */
+const DROPPED_PATTERN = /reset|disconnect|connection (was )?(lost|closed)|not connected|no provider|stream/i
+const droppedConnection = (error) => {
+  if (declined(error)) return false
+  let link = error
+  for (let depth = 0; link && depth < 8; depth += 1) {
+    if (link.code === 4900 || link.code === 4901 || link.name === 'ProviderDisconnectedError' || link.name === 'ChainDisconnectedError') return true
+    if (DROPPED_PATTERN.test(`${link.shortMessage || ''} ${link.details || ''} ${link.message || ''}`)) return true
+    link = link.cause
+  }
+  return false
+}
 
 const readPending = () => {
   try {
@@ -99,8 +130,27 @@ export async function buyIsland({ config, address, walletChainId, chainId, kind,
   const { orderId, to, amountWei, chainId: payChainId } = quote.data
 
   onStep('Confirm in wallet…')
-  if (walletChainId !== payChainId) await switchChain(config, { chainId: payChainId })
-  const txHash = await sendTransaction(config, { to, value: BigInt(amountWei), chainId: payChainId })
+  let txHash
+  try {
+    await ensureChain(config, payChainId, walletChainId)
+    const send = () => sendTransaction(config, { to, value: BigInt(amountWei), chainId: payChainId })
+    try {
+      txHash = await send()
+    } catch (error) {
+      // Mobile wallet browsers drop the page's provider connection while they switch networks, so
+      // the payment request dies with it. Give the wallet a moment to come back, then ask once more
+      if (!droppedConnection(error)) throw error
+      await new Promise((resolve) => setTimeout(resolve, RECONNECT_WAIT_MS))
+      connectedAccount(config, buyer)
+      await ensureChain(config, payChainId)
+      txHash = await send()
+    }
+  } catch (error) {
+    // Nothing was sent (declined, or the wallet failed): let the order's hold go, so the island is
+    // free again for anyone, this buyer included, instead of held for 15 minutes
+    postJson('/api/v1/islands/quote/release', { orderId, buyer: normalizeAddress(buyer) }).catch(() => {})
+    throw error
+  }
 
   // Paid from here on: remember the order before anything else can fail
   const order = { orderId, txHash }
@@ -148,4 +198,8 @@ export const declined = (error) => /reject|denied|cancel/i.test(`${error?.shortM
  * (locked, or switched to another account or profile) gets the plain explanation; anything else
  * (the server’s own messages, like being out of digs) shows as it is.
  */
-export const islandError = (error) => (isUnauthorizedAccount(error) ? describeWalletError(error) : error?.shortMessage || error?.message || 'Something went wrong')
+export const islandError = (error) => {
+  if (isUnauthorizedAccount(error)) return describeWalletError(error)
+  if (droppedConnection(error)) return 'Your wallet dropped its connection while switching networks. Switch it to the paying network yourself, reload the page and try again.'
+  return error?.shortMessage || error?.message || 'Something went wrong'
+}

@@ -113,6 +113,11 @@
     }
   }
 
+  // Page numbers under a table
+  &__pages {
+    justify-self: center;
+  }
+
   &__actions {
     display: flex;
     flex-wrap: wrap;

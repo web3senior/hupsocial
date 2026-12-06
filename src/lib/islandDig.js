@@ -446,6 +446,22 @@ export async function readDigLog(db, { wallet = null, limit = 50 } = {}) {
   return rows.map(shapeLogEntry)
 }
 
+// Digs on one page of the admin's log of everyone's digs
+const LOG_PAGE_SIZE = 50
+
+/**
+ * One page of everyone's digs for the admin, newest first, with how many pages there are.
+ * @param {number} page From 1; past the last page reads as the last.
+ */
+export async function readDigLogPage(db, page = 1) {
+  const [[{ total }]] = await db.execute('SELECT COUNT(*) AS total FROM island_dig_log')
+  const pages = Math.max(1, Math.ceil(Number(total) / LOG_PAGE_SIZE))
+  const current = Math.min(pages, Math.max(1, Math.floor(Number(page)) || 1))
+  // Whole numbers in the SQL, as in readDigLog
+  const [rows] = await db.execute(`SELECT * FROM island_dig_log ORDER BY id DESC LIMIT ${LOG_PAGE_SIZE} OFFSET ${(current - 1) * LOG_PAGE_SIZE}`)
+  return { entries: rows.map(shapeLogEntry), page: current, pages, total: Number(total) }
+}
+
 // --- The trading post ---
 
 /** How many of each legendary find stand on a wallet's islands. */

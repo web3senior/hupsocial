@@ -10,7 +10,8 @@
  * Several tabs (or devices) of one person are one walker: the server keys it by wallet, or by this
  * browser's own id for a visitor without one, and each tab hides that walker as itself.
  * `setAway(true)` shows you as away to everyone, for this visit; you're also shown away while none
- * of your tabs is in front (each tab tells the server when it's hidden). The server's word on it
+ * of your tabs is in front (each tab tells the server when it's hidden, or when its window has been
+ * left for another app or window for a few seconds). The server's word on it
  * (`you`) is taken over, so the latest choice on any of your tabs or devices is what every switch
  * shows. `setGender('girl' | 'boy')` chooses the figure you walk as, kept in this browser for next
  * time and shared the same way; `gender` is null until you choose (your id picks meanwhile).
@@ -23,8 +24,11 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { clearChatToken, ensureChatSession, readChatToken, subscribeChatToken } from '@/lib/chatApi'
 import { GENDERS, SAY_MAX, emoteSeconds, findEmote, saySeconds } from './islandSocial'
+import { DOG_FEELINGS, DOG_ID } from './dogWorld'
+import { STYLE_PATTERN } from './islanderFigure'
 
 const HEARTBEAT_MS = 5000
+const LINES_KEPT = 4
 const SEND_MS = 100
 const GUEST_KEY = 'hup:island-guest'
 /**
@@ -67,6 +71,12 @@ const keptSetting = (key, parse) => {
 
 /** The figure you chose to walk as, 'girl' or 'boy'; null until you choose. */
 const genderSetting = keptSetting('hup:island-gender', (text) => (GENDERS.includes(text) ? text : null))
+/** Your own look (islanderFigure's style text); null while your id picks it all. */
+const styleSetting = keptSetting('hup:island-style', (text) => (text && text.length <= 120 && STYLE_PATTERN.test(text) ? text : null))
+/** Whether you said you're 18+ and want adult looks (nude) shown, yours and others'; off by default. */
+const adultSetting = keptSetting('hup:island-adult', (text) => text === '1')
+// Choosing a look sends it once you pause, so trying colours doesn't trip the server's gap
+const STYLE_SEND_MS = 700
 
 /** The id this browser walks under when no wallet is signed in, so its tabs are one islander. */
 const guestId = () => {
@@ -84,9 +94,17 @@ const guestId = () => {
 
 /** The figure someone else walks as, from the server's list; null when they haven't chosen. */
 const genderOf = (person) => (GENDERS.includes(person.b) ? person.b : null)
+/** Their own look, from the server's list; null when they haven't chosen one. */
+const styleOf = (person) => (typeof person.st === 'string' && STYLE_PATTERN.test(person.st) ? person.st : null)
+
+// Leaving the window for another app or window counts as away only after this long, so signing
+// in a wallet popup or a glance elsewhere doesn't flicker your figure
+const BLUR_AWAY_MS = 10_000
 
 /** Whether this tab is the one in front. */
 const tabVisible = () => document.visibilityState === 'visible'
+/** Whether you're on the island right now: its tab in front, and its window the one in use. */
+const inFront = () => tabVisible() && document.hasFocus()
 
 const socketUrl = () => {
   if (process.env.NEXT_PUBLIC_ISLAND_WS_URL) return process.env.NEXT_PUBLIC_ISLAND_WS_URL
@@ -107,10 +125,32 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
   // Who is emoting or talking: id (or 'me') → { emote?: { e, at }, say?: { text, at } }
   const [shows, setShows] = useState(() => new Map())
   const timers = useRef(new Set())
+  // The last few lines said on the island (yours too), for the feed over the talk box while you
+  // type on a phone, where the keyboard hides the speech bubbles
+  const [lines, setLines] = useState([])
+  const logLine = useCallback((id, wallet, text) => {
+    const at = Date.now()
+    setLines((current) => [...current.slice(-(LINES_KEPT - 1)), { key: `${at}:${id}`, id, wallet, text, at }])
+  }, [])
   // Away by your own say, for this visit (the ref is what a reconnect tells the server)
   const [away, setAwayState] = useState(false)
   const awayRef = useRef(false)
+  // Whether this tab last told the server it's in front (what a reconnect says too)
+  const frontRef = useRef(true)
   const gender = useSyncExternalStore(genderSetting.subscribe, genderSetting.read, () => null)
+  const style = useSyncExternalStore(styleSetting.subscribe, styleSetting.read, () => null)
+  const adult = useSyncExternalStore(adultSetting.subscribe, adultSetting.read, () => false)
+  const styleTimer = useRef(null)
+  // Coco the dog: where he is and what he's doing (`target`, ten times a second, read by
+  // IslandDog each frame without re-rendering) and his ball in the air (`flight`); how you stand
+  // with him, his diary, and the last thing he couldn't do for you (each a render)
+  const dogRef = useRef({ target: null, flight: null })
+  const [dogHere, setDogHere] = useState(false)
+  const [dogYou, setDogYou] = useState(null)
+  const [diary, setDiary] = useState(null)
+  const [dogNote, setDogNote] = useState(null)
+  // Her food bowl (her AI credit): { usd, level, chatsLeft }, as the presence server last said
+  const [bowl, setBowl] = useState(null)
 
   /** Puts an emote or a line over someone's head, and takes it down when it has played. */
   const show = useCallback((id, kind, value, seconds) => {
@@ -151,10 +191,10 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
   // Who's around changed: re-render the roster only when someone came, went, changed figure or
   // went away or came back
   const syncRoster = useCallback(() => {
-    const next = [...peopleRef.current.entries()].map(([id, person]) => ({ id, wallet: person.wallet, gender: person.gender, away: person.away }))
+    const next = [...peopleRef.current.entries()].map(([id, person]) => ({ id, wallet: person.wallet, gender: person.gender, style: person.style, away: person.away }))
     setRoster((current) =>
       current.length === next.length &&
-      current.every((entry, i) => entry.id === next[i].id && entry.wallet === next[i].wallet && entry.gender === next[i].gender && entry.away === next[i].away)
+      current.every((entry, i) => entry.id === next[i].id && entry.wallet === next[i].wallet && entry.gender === next[i].gender && entry.style === next[i].style && entry.away === next[i].away)
         ? current
         : next,
     )
@@ -170,6 +210,8 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
       setAwayState(you.away)
     }
     if (GENDERS.includes(you.gender)) genderSetting.write(you.gender)
+    // A look chosen on another tab or device; while you're choosing here (a send pending), yours stands
+    if (typeof you.style === 'string' && you.style && !styleTimer.current) styleSetting.write(you.style)
   }, [])
 
   // The connection, opened again (with a growing wait) whenever it drops, and anew when the token changes
@@ -178,6 +220,7 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
     let retry = null
     let wait = 1000
     const people = peopleRef.current
+    const dog = dogRef.current
     const connect = () => {
       let ws
       try {
@@ -189,7 +232,7 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
       ws.onopen = () => {
         wait = 1000
         ws.send(
-          JSON.stringify({ t: 'hello', token: token || undefined, guest: guestId(), away: awayRef.current || undefined, visible: tabVisible(), gender: genderSetting.read() || undefined }),
+          JSON.stringify({ t: 'hello', token: token || undefined, guest: guestId(), away: awayRef.current || undefined, visible: frontRef.current, gender: genderSetting.read() || undefined, style: styleSetting.read() || undefined }),
         )
       }
       ws.onmessage = (event) => {
@@ -205,8 +248,14 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
           setOnline(true)
           takeSelf(message.you)
           people.clear()
-          for (const person of message.people) people.set(person.id, { wallet: person.wallet, gender: genderOf(person), away: person.a === 1, target: person, seen: Date.now() })
+          for (const person of message.people) people.set(person.id, { wallet: person.wallet, gender: genderOf(person), style: styleOf(person), away: person.a === 1, target: person, seen: Date.now() })
           syncRoster()
+          if (message.dog) {
+            dogRef.current.target = message.dog
+            setDogHere(true)
+          }
+          if (message.diary?.entry) setDiary(message.diary)
+          if (message.bowl) setBowl(message.bowl)
           // Show up where you stand right away
           last.current.sent = ''
           if (last.current.pose) ws.send(JSON.stringify({ t: 'move', ...last.current.pose }))
@@ -215,7 +264,7 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
           for (const person of message.list) {
             if (person.id === myId.current) continue
             const known = people.get(person.id)
-            const entry = { wallet: person.wallet, gender: genderOf(person), away: person.a === 1, target: person, seen: now }
+            const entry = { wallet: person.wallet, gender: genderOf(person), style: styleOf(person), away: person.a === 1, target: person, seen: now }
             if (known) Object.assign(known, entry)
             else people.set(person.id, entry)
           }
@@ -226,10 +275,34 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
           people.delete(message.id)
           syncRoster()
         } else if (message.t === 'emote') {
-          if (people.has(message.id) && findEmote(message.e)) show(message.id, 'emote', { e: message.e }, emoteSeconds(message.e))
+          if (message.id === DOG_ID && DOG_FEELINGS[message.e]) show(DOG_ID, 'emote', { e: message.e }, 2.6)
+          else if (people.has(message.id) && findEmote(message.e)) show(message.id, 'emote', { e: message.e }, emoteSeconds(message.e))
         } else if (message.t === 'say') {
           const text = typeof message.text === 'string' ? message.text.slice(0, SAY_MAX) : ''
-          if (people.has(message.id) && text) show(message.id, 'say', { text }, saySeconds(text))
+          if (message.id === DOG_ID && text) {
+            show(DOG_ID, 'say', { text }, saySeconds(text))
+            logLine(DOG_ID, null, text)
+          } else if (people.has(message.id) && text) {
+            show(message.id, 'say', { text }, saySeconds(text))
+            logLine(message.id, people.get(message.id).wallet, text)
+          }
+        } else if (message.t === 'dog') {
+          if (message.d && Number.isFinite(message.d.x) && Number.isFinite(message.d.z)) {
+            dogRef.current.target = message.d
+            setDogHere(true)
+          }
+        } else if (message.t === 'ball') {
+          if (Array.isArray(message.from) && Array.isArray(message.to)) dogRef.current.flight = { by: message.by, from: message.from, to: message.to, at: performance.now() }
+        } else if (message.t === 'dogyou') {
+          const { t: _type, ...standing } = message
+          setDogYou(standing)
+        } else if (message.t === 'dognote') {
+          if (typeof message.text === 'string' && message.text) setDogNote({ text: message.text, at: Date.now() })
+        } else if (message.t === 'bowl') {
+          const { t: _type, ...state } = message
+          setBowl(state)
+        } else if (message.t === 'diary') {
+          if (message.entry) setDiary({ day: message.day, entry: message.entry })
         }
       }
       ws.onclose = () => {
@@ -248,18 +321,42 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
       people.clear()
       setRoster([])
       setMe(null)
+      dog.target = null
+      setDogHere(false)
+      setDogYou(null)
     }
-  }, [token, syncRoster, show, takeSelf])
+  }, [token, syncRoster, show, takeSelf, logLine])
 
-  // Away while this tab is behind others (or the window is minimised): the server shows you away
-  // only when none of your tabs is in front
+  // Away while this tab is behind others or the window is minimised (at once), or while you're in
+  // another app or window (after a short grace). Back the moment you return. The server shows you
+  // away only when none of your tabs is in front
   useEffect(() => {
-    const onVisibility = () => {
+    let grace = null
+    const report = () => {
+      window.clearTimeout(grace)
+      grace = null
+      const front = inFront()
+      if (front === frontRef.current) return
+      frontRef.current = front
       const ws = socket.current
-      if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'tab', visible: tabVisible() }))
+      if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'tab', visible: front }))
     }
-    document.addEventListener('visibilitychange', onVisibility)
-    return () => document.removeEventListener('visibilitychange', onVisibility)
+    const onBlur = () => {
+      // Hidden is reported by visibilitychange; a window merely left waits out the grace first
+      window.clearTimeout(grace)
+      grace = window.setTimeout(report, BLUR_AWAY_MS)
+    }
+    frontRef.current = tabVisible()
+    if (!document.hasFocus()) onBlur()
+    document.addEventListener('visibilitychange', report)
+    window.addEventListener('focus', report)
+    window.addEventListener('blur', onBlur)
+    return () => {
+      window.clearTimeout(grace)
+      document.removeEventListener('visibilitychange', report)
+      window.removeEventListener('focus', report)
+      window.removeEventListener('blur', onBlur)
+    }
   }, [])
 
   // A heartbeat keeps you on the island while you stand still or look at the map. Only from a tab
@@ -313,6 +410,26 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
     if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'look', gender: next }))
   }, [])
 
+  /**
+   * Your own look (a style text, '' for none: your id picks it all again). Kept for next time and
+   * shown on your figure at once; told to the server once you pause choosing.
+   */
+  const setStyle = useCallback((next) => {
+    const text = typeof next === 'string' && next.length <= 120 && (next === '' || STYLE_PATTERN.test(next)) ? next : null
+    if (text === null) return
+    styleSetting.write(text || null)
+    window.clearTimeout(styleTimer.current)
+    styleTimer.current = window.setTimeout(() => {
+      styleTimer.current = null
+      const ws = socket.current
+      if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'look', style: text }))
+    }, STYLE_SEND_MS)
+  }, [])
+  useEffect(() => () => window.clearTimeout(styleTimer.current), [])
+
+  /** Says you're 18+ (adult looks shown) or takes it back. Kept on this device. */
+  const setAdult = useCallback((on) => adultSetting.write(on ? '1' : null), [])
+
   /** Plays an emote over your walker, and over it for everyone else. */
   const emote = useCallback(
     (id) => {
@@ -334,11 +451,25 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
       const ws = socket.current
       if (!text || !me?.wallet || ws?.readyState !== 1) return false
       show('me', 'say', { text }, saySeconds(text))
+      logLine('me', me.wallet, text)
       ws.send(JSON.stringify({ t: 'say', text }))
       return true
     },
-    [show, me],
+    [show, me, logLine],
   )
 
-  return { peopleRef, roster, me, move, showName, emote, say, shows, online, away, setAway, gender, setGender }
+  /** Pets Coco, throws his ball or gives him a treat; the server says why if he can't (`dogNote`). */
+  const dogAction = useCallback((kind) => {
+    if (!['pet', 'throw', 'treat'].includes(kind)) return
+    const ws = socket.current
+    if (ws?.readyState === 1) ws.send(JSON.stringify({ t: kind }))
+  }, [])
+
+  /** Tells Coco she was just fed (a treat pack the site counted): she reads her bowl again and thanks you. */
+  const dogFed = useCallback(() => {
+    const ws = socket.current
+    if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'fed' }))
+  }, [])
+
+  return { peopleRef, roster, me, move, showName, emote, say, shows, lines, online, away, setAway, gender, setGender, style, setStyle, adult, setAdult, dogRef, dogHere, dogYou, diary, dogNote, dogAction, bowl, dogFed }
 }

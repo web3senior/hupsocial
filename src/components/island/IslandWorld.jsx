@@ -4,7 +4,7 @@
  * @file components/island/IslandWorld.jsx
  * @description Hup Island as one place to walk: a summer island ringed by mini islands on bridges,
  * a pier, a lighthouse and boats in an open sea. Walk mode follows your beach-goer from behind; Map
- * mode shows the whole island to orbit and zoom (double-click to walk somewhere). Everyone on the
+ * mode shows the whole island to orbit and zoom (click or tap to walk somewhere). Everyone on the
  * island sees everyone else walking (useIslandPresence). Mini islands are bought offchain
  * (lib/islandClient.js); standing on one shows its panel, and an owner decorates theirs with the
  * free starter kit and an uploaded sound, saving with a signature. Islanders emote and talk in
@@ -18,7 +18,7 @@ import { Canvas, useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { lukso } from 'wagmi/chains'
 import { useConfig, useConnection, useSignMessage } from 'wagmi'
-import { ArrowCounterClockwiseIcon, ArrowFatUpIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpIcon, ClockIcon, DotsThreeIcon, HouseLineIcon, ListIcon, MapTrifoldIcon, MoonIcon, PersonSimpleRunIcon, PersonSimpleWalkIcon, SunIcon } from '@phosphor-icons/react'
+import { ArrowCounterClockwiseIcon, ArrowFatUpIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpIcon, ClockIcon, DotsThreeIcon, HouseLineIcon, ListIcon, MapTrifoldIcon, MoonIcon, PersonSimpleRunIcon, PersonSimpleWalkIcon, QuestionIcon, SunIcon } from '@phosphor-icons/react'
 import { findPlot } from '@/config/islandPlots'
 import { findStarter } from '@/config/islandDecor'
 import { TREASURE_KIT, findTreasure } from '@/config/islandDig'
@@ -41,7 +41,12 @@ import People from './People'
 import IslandRoster from './IslandRoster'
 import { defaultGender } from './islanderFigure'
 import IslanderCard from './IslanderCard'
+import IslandDog from './IslandDog'
+import DogCard from './DogCard'
+import { DOG_ID } from './dogWorld'
 import IslandTalk from './IslandTalk'
+import EmoteWheel from './EmoteWheel'
+import LookEditor from './LookEditor'
 import { footingAt } from './terrain'
 import useIslandDig from './useIslandDig'
 import DigSpots, { DigWatch } from './DigSpots'
@@ -51,6 +56,7 @@ import { Walker } from './Walker'
 import styles from './IslandWorld.module.scss'
 
 const TIME_KEY = 'hup:island-time'
+const ME_WAIT_MS = 4000
 const TIME_LABEL = { auto: 'your clock', day: 'Day', night: 'Night' }
 const clockFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 
@@ -221,7 +227,7 @@ export default function IslandWorld() {
   const sold = useMemo(() => new Map(world.plots.map((plot) => [plot.id, plot])), [world.plots])
 
   const onPlot = useCallback((plot) => setPlotHere(plot), [])
-  // A double-click on the map puts the walker there; this drops back into walking
+  // A click or tap on the map puts the walker there; this drops back into walking
   const walkHere = useCallback(() => setMode('walk'), [])
 
   const buyPlot = async (plotId) => {
@@ -321,6 +327,35 @@ export default function IslandWorld() {
     const person = presence.peopleRef.current.get(id)
     if (person) setPicked({ id, wallet: person.wallet })
   }
+  // Coco's card, opened by tapping him; what he was doing when you tapped
+  const [dogCard, setDogCard] = useState(null)
+  const pickDog = () => setDogCard({ act: presence.dogRef.current.target?.a ?? null })
+  // Why he couldn't do what you asked (too far, napping, out of treats…)
+  const dogNote = presence.dogNote
+  useEffect(() => {
+    if (dogNote) toast(dogNote.text, 'info')
+  }, [dogNote])
+  // Filling her food bowl from her card: a treat pack, paid like an island
+  const [dogBusy, setDogBusy] = useState(null)
+  const [dogShopRead, setDogShopRead] = useState(0)
+  const fedDog = (message) => {
+    presence.dogFed()
+    setDogShopRead((n) => n + 1)
+    toast(message, 'success')
+  }
+  const buyTreats = async (pack) => {
+    if (!address) return openConnect()
+    try {
+      const paidChain = config.chains.find((item) => item.id === chain?.id && !item.testnet) ? chain.id : lukso.id
+      const result = await buyIsland({ config, address, walletChainId: chain?.id, chainId: paidChain, kind: 'treats', items: [pack], onStep: setDogBusy })
+      if (!result) toast('Payment sent. Your treats will arrive shortly.', 'info')
+      else fedDog('Thank you! Your treats are ready and Coco’s bowl is fuller.')
+    } catch (error) {
+      toast(declined(error) ? 'You declined in the wallet' : islandError(error), 'error')
+    } finally {
+      setDogBusy(null)
+    }
+  }
   // Talkers whose speech bubbles you hid, for you only, until you leave the page
   const [muted, setMuted] = useState(() => new Set())
   const toggleMute = (id) =>
@@ -331,6 +366,11 @@ export default function IslandWorld() {
       return next
     })
   const myShow = presence.shows.get('me')
+  // A tap on yourself opens the emote wheel
+  const [wheel, setWheel] = useState(false)
+  const [lookOpen, setLookOpen] = useState(false)
+  // DigHud's How to play, opened from the ⋯ menu
+  const digHud = useRef(null)
   const talkNeeds = !address ? 'connect' : presence.me && !presence.me.wallet ? 'name' : null
   const unlockTalk = () => {
     if (talkNeeds === 'connect') openConnect()
@@ -341,6 +381,14 @@ export default function IslandWorld() {
   // or the one your id picks until you do
   const mySeed = presence.me?.wallet ?? presence.me?.id
   const myGender = presence.gender ?? defaultGender(mySeed ?? name)
+  // Until the island says who you are, your figure would be someone else's (picked from your name)
+  // and change in front of you, so it waits, a few seconds at most if the island can't be reached
+  const [waitedForMe, setWaitedForMe] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setWaitedForMe(true), ME_WAIT_MS)
+    return () => window.clearTimeout(timer)
+  }, [])
+  const meKnown = Boolean(presence.me) || waitedForMe
   // My island: walk straight onto your own; with several, each tap goes on to the next
   const goHome = () => {
     const mine = inventory.plots.map((held) => held.id)
@@ -402,8 +450,9 @@ export default function IslandWorld() {
         {draft && editingPlot && <PlotEditor plot={editingPlot} draft={draft} onChange={setDraft} dragRef={dragRef} />}
         <PlotWatch onPlot={onPlot} />
         <SoundWatch sounds={sounds} onSound={setEarshot} />
-        <Walker mode={mode} reset={reset} inputRef={inputRef} active={visible && !draft} name={name} seed={mySeed} gender={myGender} away={presence.away} crown={Boolean(champion) && sameAddress(champion, address)} onMove={presence.move} focus={editingPlot} dragRef={dragRef} start={startPlot} onTravel={walkHere} emote={myShow?.emote ?? null} say={myShow?.say ?? null} />
-        <People roster={presence.roster} peopleRef={presence.peopleRef} champion={champion} shows={presence.shows} muted={muted} onPick={mode === 'walk' && !draft ? pickPerson : null} />
+        <Walker mode={mode} reset={reset} inputRef={inputRef} active={visible && !draft} name={name} seed={mySeed} gender={myGender} style={presence.style} adult={presence.adult} away={presence.away} crown={Boolean(champion) && sameAddress(champion, address)} onMove={presence.move} focus={editingPlot} dragRef={dragRef} start={startPlot} onTravel={walkHere} emote={myShow?.emote ?? null} say={myShow?.say ?? null} onPick={mode === 'walk' && !draft ? () => setWheel(true) : null} hidden={!meKnown} />
+        <People roster={presence.roster} peopleRef={presence.peopleRef} adult={presence.adult} champion={champion} shows={presence.shows} muted={muted} onPick={mode === 'walk' && !draft ? pickPerson : null} />
+        {presence.dogHere && <IslandDog dogRef={presence.dogRef} peopleRef={presence.peopleRef} me={presence.me} show={presence.shows.get(DOG_ID)} mode={mode} onPick={mode === 'walk' && !draft ? pickDog : null} />}
         <DigSpots spots={digging.spots} privateSpots={digging.me?.privateSpots} chest={digging.me?.chest} jackpot={digging.season?.chest} />
         <DigWatch spots={digging.spots} privateSpots={digging.me?.privateSpots} chest={digging.me?.chest} jackpot={digging.season?.chest} onNear={setDigNear} onTrader={setAtTrader} />
         <CompassWatch dialRef={compassRef} />
@@ -413,8 +462,8 @@ export default function IslandWorld() {
           slot), then who is here, wrapping onto a second row only when the screen runs out */}
       <div className={styles.world__top}>
         <div className={styles.world__bar}>
-          {/* The app header (and its menu button) stays off the island, so phones get the menu here */}
-          <button type="button" className={clsx(styles.world__icon, styles.world__menu)} onClick={openMobileMenu} aria-label="Open menu" title="Menu" data-mobile-menu-trigger>
+          {/* The app header and sidebar rail stay off the island, so the menu (the sidebar as a drawer) opens here */}
+          <button type="button" className={styles.world__icon} onClick={openMobileMenu} aria-label="Open menu" title="Menu" data-mobile-menu-trigger>
             <ListIcon size={16} weight="bold" aria-hidden="true" />
           </button>
           <div className={styles.world__modes} role="group" aria-label="View">
@@ -427,53 +476,40 @@ export default function IslandWorld() {
               <span className={styles.world__label}>Map</span>
             </button>
           </div>
-          <button type="button" className={clsx(styles.world__icon, styles.world__wide)} onClick={backToPier} aria-label="Back to the pier" title="Back to the pier">
-            <ArrowCounterClockwiseIcon size={16} weight="bold" aria-hidden="true" />
-          </button>
-          <button type="button" className={styles.world__icon} onClick={sound.toggle} aria-pressed={sound.on} aria-label={sound.on ? 'Turn island sound off' : 'Turn island sound on'} title={sound.on ? 'Sound on' : 'Sound off'}>
-            <sound.Icon size={16} weight="bold" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className={clsx(styles.world__link, styles.world__wide)}
-            onClick={cycleTime}
-            aria-label={`Island time: ${TIME_LABEL[timeSetting]}. Tap to change`}
-            title="Island time: your clock, day or night"
-          >
-            {timeSetting === 'day' ? <SunIcon size={16} weight="bold" aria-hidden="true" /> : timeSetting === 'night' ? <MoonIcon size={16} weight="bold" aria-hidden="true" /> : <ClockIcon size={16} weight="bold" aria-hidden="true" />}
-            {timeSetting === 'auto' ? clockLabel : TIME_LABEL[timeSetting]}
-          </button>
-          {inventory.plots.length > 0 && (
-            <button type="button" className={clsx(styles.world__link, styles.world__wide)} onClick={goHome}>
-              <HouseLineIcon size={16} weight="bold" aria-hidden="true" />
-              {inventory.plots.length > 1 ? 'My islands' : 'My island'}
-            </button>
-          )}
-          {/* Phones: the rest in one menu, so the bar stays a single short row of icons */}
+          {/* Everything used now and then in one menu, so the bar stays short at every width */}
           <NativePopover
             placement="bottom-start"
             trigger={
-              <button type="button" className={clsx(styles.world__icon, styles.world__narrow)} aria-label="More" title="More">
+              <button type="button" className={styles.world__icon} aria-label="More" title="More">
                 <DotsThreeIcon size={18} weight="bold" aria-hidden="true" />
               </button>
             }
           >
             {({ close }) => (
               <div className={styles.menu}>
-                <button type="button" className={styles.menu__row} onClick={() => { backToPier(); close() }}>
-                  <ArrowCounterClockwiseIcon size={16} weight="bold" aria-hidden="true" />
-                  Back to the pier
-                </button>
-                <button type="button" className={styles.menu__row} onClick={cycleTime}>
-                  {timeSetting === 'day' ? <SunIcon size={16} weight="bold" aria-hidden="true" /> : timeSetting === 'night' ? <MoonIcon size={16} weight="bold" aria-hidden="true" /> : <ClockIcon size={16} weight="bold" aria-hidden="true" />}
-                  Island time: {timeSetting === 'auto' ? `${clockLabel} (yours)` : TIME_LABEL[timeSetting]}
-                </button>
                 {inventory.plots.length > 0 && (
                   <button type="button" className={styles.menu__row} onClick={() => { goHome(); close() }}>
                     <HouseLineIcon size={16} weight="bold" aria-hidden="true" />
                     {inventory.plots.length > 1 ? 'Next of my islands' : 'My island'}
                   </button>
                 )}
+                <button type="button" className={styles.menu__row} onClick={() => { backToPier(); close() }}>
+                  <ArrowCounterClockwiseIcon size={16} weight="bold" aria-hidden="true" />
+                  Back to the pier
+                </button>
+                <button type="button" className={styles.menu__row} onClick={sound.toggle} aria-pressed={sound.on}>
+                  <sound.Icon size={16} weight="bold" aria-hidden="true" />
+                  {sound.on ? 'Sound on' : 'Sound off'}
+                </button>
+                <button type="button" className={styles.menu__row} onClick={cycleTime}>
+                  {timeSetting === 'day' ? <SunIcon size={16} weight="bold" aria-hidden="true" /> : timeSetting === 'night' ? <MoonIcon size={16} weight="bold" aria-hidden="true" /> : <ClockIcon size={16} weight="bold" aria-hidden="true" />}
+                  Island time: {timeSetting === 'auto' ? `${clockLabel} (yours)` : TIME_LABEL[timeSetting]}
+                </button>
+                <button type="button" className={styles.menu__row} onClick={() => { digHud.current?.howTo(); close() }}>
+                  <QuestionIcon size={16} weight="bold" aria-hidden="true" />
+                  How to play
+                </button>
+                <p className={styles.menu__note}>WASD or arrows to walk or swim · Shift to run · Space to jump · Enter to talk · drag to look around</p>
               </div>
             )}
           </NativePopover>
@@ -484,7 +520,7 @@ export default function IslandWorld() {
           <div className={styles.world__people} aria-label={`${hereCount} on the island`}>
             {/* The full line on wide screens; just the count on compact ones, beside the digs row.
                 A tap opens who is here, Walk as and the I'm away switch */}
-            <IslandRoster roster={presence.roster} wallet={address} gender={myGender} onGender={presence.setGender} away={presence.away} onAway={presence.setAway} onGo={goTo} className={styles.world__count}>
+            <IslandRoster roster={presence.roster} wallet={address} away={presence.away} onAway={presence.setAway} onGo={goTo} className={styles.world__count}>
               <span className={styles['world__people-long']}>
                 {presence.roster.length ? `${hereCount} on the island` : 'Just you here'}
               </span>
@@ -492,19 +528,6 @@ export default function IslandWorld() {
                 👥 {hereCount}
               </span>
             </IslandRoster>
-            {/* Away in one tap: everyone sees you dozing under a 💤 with "Away" on your name tag,
-                until you tap it again */}
-            <button
-              type="button"
-              className={clsx(styles.world__away, presence.away && styles['world__away--on'])}
-              aria-pressed={presence.away}
-              aria-label="Away"
-              title={presence.away ? 'You’re shown as away. Tap when you’re back' : 'Show everyone you’re away'}
-              onClick={() => presence.setAway(!presence.away)}
-            >
-              <span aria-hidden="true">💤</span>
-              <span className={styles['world__people-long']}>Away</span>
-            </button>
             {address && presence.me && !presence.me.wallet && (
               <button type="button" className={styles.world__name} onClick={() => presence.showName().catch((error) => !declined(error) && toast(islandError(error), 'error'))} title="Show my name to others">
                 <span className={styles['world__people-long']}>Show my name</span>
@@ -534,14 +557,13 @@ export default function IslandWorld() {
         <PlotEditorPanel draft={draft} treasures={treasures} busy={busy} onAdd={addObject} onChange={setDraft} onSave={savePlot} onCancel={stopEditing} />
       )}
 
-      <DigHud digging={digging} near={digNear} atTrader={atTrader} active={mode === 'walk' && !draft} statusSlot={hudSlot} />
+      <DigHud ref={digHud} digging={digging} near={digNear} atTrader={atTrader} active={mode === 'walk' && !draft} statusSlot={hudSlot} />
 
 
-      {mode === 'map' && <p className={styles.world__help}>Double-click anywhere to go there · drag to turn · scroll to zoom</p>}
+      {mode === 'map' && <p className={styles.world__help}>Tap anywhere to go there · drag to turn · scroll to zoom</p>}
 
       {mode === 'walk' && (
         <>
-          <p className={clsx(styles.world__help, presence.online && !draft && styles['world__help--talk'])}>WASD or arrows to walk or swim · Shift to run · Space to jump · Enter to talk · drag to look around</p>
           <div className={styles.pad} role="group" aria-label="Movement">
             {PAD.map((key) => (
               <HoldKey key={key.code} code={key.code} label={key.label} inputRef={inputRef} className={clsx(styles.pad__key, styles[`pad__key--${key.area}`])}>
@@ -557,9 +579,14 @@ export default function IslandWorld() {
               <ArrowFatUpIcon size={20} weight="bold" aria-hidden="true" />
             </HoldKey>
           </div>
-          {presence.online && !draft && <IslandTalk canTalk={!talkNeeds && Boolean(presence.me?.wallet)} needs={talkNeeds} onEmote={presence.emote} onSay={presence.say} onUnlock={unlockTalk} />}
+          {presence.online && !draft && <IslandTalk canTalk={!talkNeeds && Boolean(presence.me?.wallet)} needs={talkNeeds} onSay={presence.say} onUnlock={unlockTalk} lines={presence.lines} muted={muted} />}
         </>
       )}
+
+      <EmoteWheel open={wheel} onEmote={presence.emote} onCustomize={() => setLookOpen(true)} away={presence.away} onAway={presence.online ? presence.setAway : null} onExited={() => setWheel(false)} />
+      <LookEditor open={lookOpen} seed={mySeed ?? name} gender={myGender} onGender={presence.setGender} style={presence.style} adult={presence.adult} onAdult={presence.setAdult} onStyle={presence.setStyle} onExited={() => setLookOpen(false)} />
+
+      <DogCard open={Boolean(dogCard)} act={dogCard?.act ?? null} you={presence.dogYou} diary={presence.diary} bowl={presence.bowl} signedIn={Boolean(presence.me?.wallet)} busy={dogBusy} refresh={dogShopRead} onAction={presence.dogAction} onBuy={buyTreats} onExited={() => setDogCard(null)} />
 
       <IslanderCard
         person={picked}

@@ -66,17 +66,6 @@
     font-weight: 500;
   }
 
-  // Walk as a boy or a girl: the first of the two rows about how the others see you
-  &__look {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    flex-shrink: 0;
-    padding: 0.6rem 1rem;
-    border-bottom: 1px solid var(--border);
-  }
-
   // I'm away: the switch, tinted amber while it's on
   &__status {
     display: flex;

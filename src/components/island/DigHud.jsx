@@ -10,13 +10,13 @@
  * is useIslandDig's; dig packs and shovels are paid like the islands (lib/islandClient's buyIsland).
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import { Rise } from 'cube-motion/react'
 import { lukso } from 'wagmi/chains'
 import { useConfig, useConnection } from 'wagmi'
-import { QuestionIcon, ShovelIcon, StorefrontIcon, TrophyIcon, XIcon } from '@phosphor-icons/react'
+import { ShovelIcon, StorefrontIcon, TrophyIcon, XIcon } from '@phosphor-icons/react'
 import NativeDialog from '@/components/ui/NativeDialog'
 import Profile from '@/components/Profile'
 import { Spinner } from '@/components/Loading'
@@ -90,7 +90,7 @@ const prizeText = (prize) => `${prize.digs} digs${prize.shovel ? ` + ${SHOVELS[p
  * @param {boolean} props.atTrader whether you're standing at the trader's stall
  * @param {boolean} props.active false while a panel (or the map) has the screen
  */
-export default function DigHud({ digging, near, atTrader, active, statusSlot = null }) {
+export default function DigHud({ ref, digging, near, atTrader, active, statusSlot = null }) {
   const config = useConfig()
   const { address, chain } = useConnection()
   const { me, season, board, signedIn, signIn, startDig, finishDig, trade, refresh } = digging
@@ -115,6 +115,8 @@ export default function DigHud({ digging, near, atTrader, active, statusSlot = n
   const [boardTab, setBoardTab] = useState('week')
   const howto = useRef(null)
   const timer = useRef(null)
+  // How to play opens from the page's ⋯ menu, so it needn't be a button in the crowded top row
+  useImperativeHandle(ref, () => ({ howTo: () => howto.current?.open() }), [])
 
   const shovel = SHOVELS[me?.level ?? 0]
   // A dig in progress belongs to the spot it started at: walking away abandons it
@@ -252,7 +254,7 @@ export default function DigHud({ digging, near, atTrader, active, statusSlot = n
       <div className={clsx(styles.status, statusSlot && styles['status--top'])}>
         {/* The season's LYX jackpot: your golden jackpot pieces, and who found it */}
         {season && (season.active || season.winner) && (
-          <button type="button" className={clsx(styles.season, season.winner && styles['season--won'])} onClick={() => treasure.current?.open()} title="Season jackpot">
+          <button type="button" className={clsx(styles.season, season.winner && styles['season--won'])} onClick={() => treasure.current?.open()} title={season.active && !season.winner ? `Season jackpot · ends ${until(season.endsAt)}${season.progress ? ` · ${count.format(season.progress.found)} found` : ''}` : 'Season jackpot'}>
             <span className={styles.season__pot}>
               🏴‍☠️ {lyx.format(season.jackpotLyx)} LYX
               {season.active && season.potShare > 0 ? ' ↑' : ''}
@@ -266,7 +268,7 @@ export default function DigHud({ digging, near, atTrader, active, statusSlot = n
                 {GOLDEN_PIECES.map((piece) => (
                   <span key={piece.id} className={clsx(styles.season__piece, season.pieces.includes(piece.id) && styles['season__piece--found'])} title={piece.name} />
                 ))}
-                <span className={styles.season__left}>{season.chest ? 'Follow the golden beam!' : `ends ${until(season.endsAt)}${season.progress ? ` · ${count.format(season.progress.found)} found` : ''}`}</span>
+                {season.chest && <span className={styles.season__left}>Follow the golden beam!</span>}
               </span>
             )}
           </button>
@@ -289,9 +291,6 @@ export default function DigHud({ digging, near, atTrader, active, statusSlot = n
               <span title="Coins">🪙 {me ? count.format(me.coins) : '…'}</span>
             </button>
           )}
-          <button type="button" className={styles.status__board} onClick={() => howto.current?.open()} aria-label="How to play" title="How to play">
-            <QuestionIcon size={16} weight="bold" aria-hidden="true" />
-          </button>
           <button type="button" className={styles.status__board} onClick={() => leaderboard.current?.open()} aria-label="Weekly treasure leaderboard" title="Leaderboard">
             <TrophyIcon size={16} weight="fill" aria-hidden="true" />
             {board?.me?.rank ? <span>#{board.me.rank}</span> : null}
@@ -671,7 +670,7 @@ export default function DigHud({ digging, near, atTrader, active, statusSlot = n
               <span aria-hidden="true">🚶</span>
               <div>
                 <strong>Walk the island</strong>
-                <p>Use WASD or the arrow keys (or the pad on your phone). Switch to Map to see everything, and double-click anywhere to walk there. Everyone online is here with you.</p>
+                <p>Use WASD or the arrow keys (or the pad on your phone). Switch to Map to see everything, and tap anywhere to go there. Everyone online is here with you.</p>
               </div>
             </li>
             <li>

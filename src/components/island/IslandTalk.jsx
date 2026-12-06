@@ -2,26 +2,42 @@
 
 /**
  * @file components/island/IslandTalk.jsx
- * @description Talking on Hup Island, at the bottom of the walk view: an emote picker and a line to
- * say, shown as a speech bubble over your walker for everyone near enough to read it. Enter on the
+ * @description Talking on Hup Island, at the bottom of the walk view: a line to say (emotes live in
+ * the emote wheel, from a tap on your own figure), shown as a speech bubble over your walker for everyone near enough to read it. Enter on the
  * island starts typing and Enter sends, keeping the line open for the next one; Esc (or Enter on an
  * empty line, or a tap on the island) goes back to walking. Only a walker shown under a wallet
  * can talk, so the line offers to connect, or to show your name, first. On phones the line opens
- * from a button, over the touch pad (the keyboard is up while you type anyway).
+ * from a button, over the touch pad (the keyboard is up while you type anyway), with the last few
+ * lines said on the island just above it: the keyboard hides most of the view, and the speech
+ * bubbles with it.
  */
 
 import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { ChatCircleIcon, PaperPlaneRightIcon, SmileyIcon } from '@phosphor-icons/react'
-import NativePopover from '@/components/ui/NativePopover'
-import { EMOTES, SAY_MAX } from './islandSocial'
+import { ChatCircleIcon, PaperPlaneRightIcon } from '@phosphor-icons/react'
+import { useProfile } from '@/hooks/useProfile'
+import { SAY_MAX } from './islandSocial'
+import { DOG_ID, DOG_NAME } from './dogWorld'
 import styles from './IslandTalk.module.scss'
 
+/** One line in the feed: who said it (their profile name), and what. */
+function FeedLine({ line }) {
+  const { profile } = useProfile(line.wallet || undefined)
+  const name = line.id === 'me' ? 'You' : line.id === DOG_ID ? DOG_NAME : line.wallet ? profile?.username || profile?.name || `${line.wallet.slice(0, 6)}…${line.wallet.slice(-4)}` : 'Islander'
+  return (
+    <li className={styles.feed__line}>
+      <strong>{name}</strong> {line.text}
+    </li>
+  )
+}
+
 /**
- * @param {{ canTalk: boolean, needs: 'connect'|'name'|null, onEmote: (id: string) => void, onSay: (text: string) => boolean, onUnlock: () => void }} props
+ * @param {{ canTalk: boolean, needs: 'connect'|'name'|null, onSay: (text: string) => boolean, onUnlock: () => void, lines?: Array<{ key: string, id: string, wallet: string|null, text: string }>, muted?: Set<string> }} props
  * `needs` says what stands between the visitor and talking: a wallet, or showing their name.
+ * `lines` are the latest said on the island (useIslandPresence), shown over the line while typing
+ * on a phone; anyone you muted is left out.
  */
-export default function IslandTalk({ canTalk, needs, onEmote, onSay, onUnlock }) {
+export default function IslandTalk({ canTalk, needs, onSay, onUnlock, lines = [], muted = new Set() }) {
   const input = useRef(null)
   const [text, setText] = useState('')
   const [open, setOpen] = useState(false)
@@ -67,34 +83,15 @@ export default function IslandTalk({ canTalk, needs, onEmote, onSay, onUnlock })
 
   return (
     <form className={clsx(styles.talk, open && styles['talk--open'])} onSubmit={submit} role="group" aria-label="Talk">
-      <NativePopover
-        placement="top-start"
-        trigger={
-          <button type="button" className={styles.talk__icon} aria-label="Emotes" title="Emotes">
-            <SmileyIcon size={20} weight="bold" aria-hidden="true" />
-          </button>
-        }
-      >
-        {({ close }) => (
-          <div className={styles.emotes} role="group" aria-label="Emotes">
-            {EMOTES.map((emote) => (
-              <button
-                key={emote.id}
-                type="button"
-                className={styles.emotes__item}
-                aria-label={emote.label}
-                title={emote.label}
-                onClick={() => {
-                  onEmote(emote.id)
-                  close()
-                }}
-              >
-                <span aria-hidden="true">{emote.emoji}</span>
-              </button>
+      {open && lines.some((line) => !muted.has(line.id)) && (
+        <ul className={styles.feed} aria-label="Latest on the island" aria-live="polite">
+          {lines
+            .filter((line) => !muted.has(line.id))
+            .map((line) => (
+              <FeedLine key={line.key} line={line} />
             ))}
-          </div>
-        )}
-      </NativePopover>
+        </ul>
+      )}
       {/* Phones: the line opens from here */}
       <button
         type="button"

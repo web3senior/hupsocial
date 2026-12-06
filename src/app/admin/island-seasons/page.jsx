@@ -12,17 +12,35 @@ import PageTitle from '@/components/PageTitle'
 import Profile from '@/components/Profile'
 import { ContentSpinner, Spinner } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
+import Pagination from '@/components/ui/Pagination'
 import SegmentedControl from '@/components/ui/SegmentedControl'
 import { digHaul, digPaid, digPlace, digShovel, roundLabel } from '@/components/island/digLog'
 import { DIG_PERIOD_HOURS, SHOVELS } from '@/config/islandDig'
+import { PLOT_TIERS } from '@/config/islandPlots'
 import { ADMIN_PASS_HEADER, encodeAdminPass } from '@/lib/adminPass'
 import useAdminPass from '../_components/useAdminPass'
 import styles from './page.module.scss'
 
 const ADMIN_WALLET = process.env.NEXT_PUBLIC_ADMIN_WALLET_ADDRESS?.toLowerCase()
 const ADMIN_KEY = '/api/v1/admin/island-seasons'
+const DOG_KEY = '/api/v1/admin/island-dog'
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 const lyx = new Intl.NumberFormat('en', { maximumFractionDigits: 4 })
+const usd = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
+// Rows on one page of the rounds and owners tables, and of one wallet's digs
+const PAGE_SIZE = 25
+
+/**
+ * One page of rows already in the browser. The page is held to the last one when the rows shrink;
+ * callers send it back to 1 with `setPage` when what the rows mean changes (another round, filter).
+ */
+function usePaged(rows, size = PAGE_SIZE) {
+  const [page, setPage] = useState(1)
+  const list = rows ?? []
+  const pages = Math.max(1, Math.ceil(list.length / size))
+  const current = Math.min(page, pages)
+  return { rows: list.slice((current - 1) * size, current * size), page: current, pages, setPage }
+}
 
 /** A datetime-local value for a date. */
 const localInput = (date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
@@ -176,6 +194,9 @@ export default function IslandSeasonsAdminPage() {
         </form>
 
         <DiggingCard adminPass={adminPass} />
+
+        <OwnersCard adminPass={adminPass} />
+        <CocoCard adminPass={adminPass} />
 
         <section className={styles.admin__card}>
           <h2 className={styles.admin__heading}>Seasons</h2>
@@ -333,7 +354,9 @@ function DiggingCard({ adminPass }) {
   const [wallet, setWallet] = useState('')
   // The wallet whose digs the log shows, or null for everyone's latest
   const [lookup, setLookup] = useState(null)
-  const logKey = lookup ? `${ADMIN_KEY}?digs=1&wallet=${encodeURIComponent(lookup)}` : `${ADMIN_KEY}?digs=1`
+  // The page of everyone's digs (the server pages it); one wallet's digs page in the browser
+  const [logPage, setLogPage] = useState(1)
+  const logKey = lookup ? `${ADMIN_KEY}?digs=1&wallet=${encodeURIComponent(lookup)}` : `${ADMIN_KEY}?digs=1&page=${logPage}`
   const typed = wallet.trim().toLowerCase()
   const validWallet = /^0x[0-9a-f]{40}$/.test(typed)
 
@@ -415,8 +438,105 @@ function DiggingCard({ adminPass }) {
           setLookup(address)
         }}
       />
-      <DigLog adminPass={adminPass} logKey={logKey} wallet={lookup} onEveryone={() => setLookup(null)} />
+      <DigLog key={lookup ?? 'everyone'} adminPass={adminPass} logKey={logKey} wallet={lookup} onPage={setLogPage} onEveryone={() => setLookup(null)} />
     </>
+  )
+}
+
+const money = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' })
+
+/**
+ * Coco the island dog: her food bowl (the AI credit her chats spend), what they've cost, treat packs
+ * sold, and where pack payments go. Leaving the address empty sends them to the island treasury.
+ */
+function CocoCard({ adminPass }) {
+  const { data, error, mutate } = useSWR(DOG_KEY, adminPass.adminFetch)
+  const [address, setAddress] = useState(null)
+  const [busy, setBusy] = useState(false)
+  // What the field shows: the admin's typing, else the saved payee
+  const typed = address ?? data?.payee ?? ''
+  const clean = typed.trim().toLowerCase()
+  const valid = !clean || /^0x[0-9a-f]{40}$/.test(clean)
+  const changed = clean !== (data?.payee ?? '')
+
+  const save = async (next) => {
+    setBusy(true)
+    try {
+      const response = await fetch(DOG_KEY, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', [ADMIN_PASS_HEADER]: encodeAdminPass(adminPass.pass) },
+        body: JSON.stringify({ action: 'payee', address: next }),
+      })
+      const result = await response.json()
+      if (!result.success) throw new Error(result.error || 'Could not save')
+      await mutate(result.data, { revalidate: false })
+      setAddress(null)
+      toast(result.data.payee ? 'Treat packs now pay that address' : 'Treat packs now pay the island treasury', 'success')
+    } catch (failure) {
+      toast(failure.message, 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className={styles.admin__card}>
+      <h2 className={styles.admin__heading}>Coco the dog</h2>
+      {error ? (
+        <p className={styles.admin__error}>{error.message}</p>
+      ) : !data ? (
+        <ContentSpinner />
+      ) : (
+        <>
+          <div className={styles.admin__stats}>
+            <div className={styles.admin__stat}>
+              <strong>{money.format(data.bowl.usd)}</strong>
+              <span>in her bowl (about {data.bowl.chatsLeft} chats)</span>
+            </div>
+            <div className={styles.admin__stat}>
+              <strong>{money.format(data.spent.usd)}</strong>
+              <span>spent on {data.spent.chats} AI chats</span>
+            </div>
+            <div className={styles.admin__stat}>
+              <strong>{money.format(data.sold.usd)}</strong>
+              <span>
+                {data.sold.packs} treat packs from {data.sold.feeders} people
+              </span>
+            </div>
+          </div>
+          <p className={styles.admin__lead}>
+            Treat pack payments go to {data.payee ? 'the address below' : data.treasury ? `the island treasury (${data.treasury})` : 'the island treasury, which isn’t set on this deployment'}. Set an
+            address to send them somewhere else, such as Coco&apos;s own profile; leave it empty for the treasury. Purchases already started keep paying the address they were quoted.
+          </p>
+          <form
+            className={styles.admin__actions}
+            style={{ justifyContent: 'flex-start' }}
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (valid && changed) save(clean)
+            }}
+          >
+            <input
+              className={clsx(styles.admin__input, styles['admin__input--wallet'])}
+              value={typed}
+              onChange={(event) => setAddress(event.target.value)}
+              placeholder={data.treasury ?? 'Payment address (0x…)'}
+              aria-label="Treat pack payment address"
+              spellCheck={false}
+            />
+            <button type="submit" className={styles.admin__primary} disabled={busy || !valid || !changed}>
+              {busy ? <><Spinner size={14} label="Saving" /> Saving…</> : 'Save'}
+            </button>
+            {data.payee && (
+              <button type="button" className={styles.admin__secondary} disabled={busy} onClick={() => save('')}>
+                Use the treasury
+              </button>
+            )}
+          </form>
+          {!valid && <p className={styles.admin__error}>That isn&apos;t an address (0x and 40 hex characters).</p>}
+        </>
+      )}
+    </section>
   )
 }
 
@@ -449,6 +569,7 @@ function RoundsCard({ adminPass, onWallet }) {
   const [filter, setFilter] = useState('dug')
   const { data, error } = useSWR(`${ADMIN_KEY}?rounds=${round ?? 'now'}`, adminPass.adminFetch, { refreshInterval: 30_000, keepPreviousData: true })
   const label = data ? roundLabel(data.start) : null
+  const paged = usePaged(data ? (filter === 'dug' ? data.dug : data.missed) : null)
 
   return (
     <section className={styles.admin__card}>
@@ -458,7 +579,10 @@ function RoundsCard({ adminPass, onWallet }) {
           <select
             className={styles.admin__input}
             value={data.round}
-            onChange={(event) => setRound(event.target.value === data.now ? null : event.target.value)}
+            onChange={(event) => {
+              setRound(event.target.value === data.now ? null : event.target.value)
+              paged.setPage(1)
+            }}
             aria-label="Round"
           >
             {data.rounds.map((entry) => (
@@ -485,7 +609,10 @@ function RoundsCard({ adminPass, onWallet }) {
               { value: 'missed', label: `Didn’t dig (${data.missed.length})` },
             ]}
             value={filter}
-            onChange={setFilter}
+            onChange={(value) => {
+              setFilter(value)
+              paged.setPage(1)
+            }}
             label="Show"
             size="sm"
           />
@@ -510,7 +637,7 @@ function RoundsCard({ adminPass, onWallet }) {
                       </tr>
                     </thead>
                     <tbody>
-                      {data.dug.map((row) => (
+                      {paged.rows.map((row) => (
                         <tr key={row.wallet}>
                           <td>
                             <WalletButton wallet={row.wallet} onWallet={onWallet} />
@@ -546,7 +673,7 @@ function RoundsCard({ adminPass, onWallet }) {
                       </tr>
                     </thead>
                     <tbody>
-                      {data.missed.map((row) => (
+                      {paged.rows.map((row) => (
                         <tr key={row.wallet}>
                           <td>
                             <WalletButton wallet={row.wallet} onWallet={onWallet} />
@@ -569,6 +696,7 @@ function RoundsCard({ adminPass, onWallet }) {
               </table>
             </div>
           )}
+          <Pagination page={paged.page} pages={paged.pages} onChange={paged.setPage} label="Players" className={styles.admin__pages} />
         </>
       )}
     </section>
@@ -586,15 +714,18 @@ const dayLabel = (date) => utcDay.format(Date.UTC(Number(date.slice(0, 4)), Numb
  * are local, with UTC on hover; rounds are the 12-hour periods ('YYYYMMDD-0' from 00:00 UTC, '-1'
  * from 12:00). Digs from before the log was kept show no free or bought, shovel or coin amount.
  */
-function DigLog({ adminPass, logKey, wallet, onEveryone }) {
-  const { data, error } = useSWR(logKey, adminPass.adminFetch, { refreshInterval: 15_000 })
+function DigLog({ adminPass, logKey, wallet, onPage, onEveryone }) {
+  const { data, error } = useSWR(logKey, adminPass.adminFetch, { refreshInterval: 15_000, keepPreviousData: true })
   const me = data?.me
+  // One wallet's 200 digs page here; everyone's come a page at a time from the server
+  const walletPage = usePaged(wallet ? data?.entries : null, 50)
+  const entries = wallet ? walletPage.rows : (data?.entries ?? [])
   const shovel = me ? SHOVELS[me.level] : null
 
   return (
     <section className={styles.admin__card}>
       <div className={styles.admin__actions} style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-        <h2 className={styles.admin__heading}>{wallet ? 'Digs for' : 'Latest digs'}</h2>
+        <h2 className={styles.admin__heading}>{wallet ? 'Digs for' : `Latest digs${data?.total ? ` (${data.total})` : ''}`}</h2>
         {wallet && (
           <>
             <span className={styles['admin__log-wallet']}>
@@ -706,7 +837,7 @@ function DigLog({ adminPass, logKey, wallet, onEveryone }) {
               )}
             </>
           )}
-          {!data.entries.length ? (
+          {!entries.length ? (
             <p className={styles.admin__lead}>No digs yet.</p>
           ) : (
             <div className={styles['admin__table-wrap']}>
@@ -724,7 +855,7 @@ function DigLog({ adminPass, logKey, wallet, onEveryone }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.entries.map((entry) => {
+                  {entries.map((entry) => {
                     const used = digShovel(entry)
                     return (
                       <tr key={entry.id}>
@@ -747,6 +878,116 @@ function DigLog({ adminPass, logKey, wallet, onEveryone }) {
               </table>
             </div>
           )}
+          {wallet ? (
+            <Pagination page={walletPage.page} pages={walletPage.pages} onChange={walletPage.setPage} label="Digs" className={styles.admin__pages} />
+          ) : (
+            data.pages > 1 && <Pagination page={data.page} pages={data.pages} onChange={onPage} label="Digs" className={styles.admin__pages} />
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
+/**
+ * Who owns the mini islands: one row per owner, most islands first, with each island's number,
+ * sign, tier and how many things stand on it, what their islands list at and when they bought.
+ * The filter matches a wallet, an island number or a sign.
+ */
+function OwnersCard({ adminPass }) {
+  const { data, error } = useSWR(`${ADMIN_KEY}?owners=1`, adminPass.adminFetch, { refreshInterval: 60_000 })
+  const [query, setQuery] = useState('')
+  const term = query.trim().toLowerCase().replace(/^#/, '')
+  const matches = (owner) =>
+    !term || owner.wallet.includes(term) || owner.plots.some((plot) => String(plot.id) === term || plot.name.toLowerCase().includes(term))
+  const shown = data?.owners.filter(matches)
+  const paged = usePaged(shown)
+  const total = shown?.length ?? 0
+
+  return (
+    <section className={styles.admin__card}>
+      <div className={styles.admin__actions} style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+        <h2 className={styles.admin__heading}>Island owners</h2>
+        <input
+          className={clsx(styles.admin__input, styles['admin__input--wallet'])}
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value)
+            paged.setPage(1)
+          }}
+          placeholder="Wallet, island # or name"
+          aria-label="Filter owners"
+          spellCheck={false}
+        />
+      </div>
+      {error ? (
+        <p className={styles.admin__error}>{error.message}</p>
+      ) : !data ? (
+        <ContentSpinner />
+      ) : (
+        <>
+          <div className={styles.admin__stats}>
+            <div className={styles.admin__stat}>
+              <strong>
+                {data.sold} of {data.total}
+              </strong>
+              <span>islands sold</span>
+            </div>
+            <div className={styles.admin__stat}>
+              <strong>{data.owners.length}</strong>
+              <span>owners</span>
+            </div>
+          </div>
+          {!total ? (
+            <p className={styles.admin__lead}>{data.owners.length ? 'No owner matches that.' : 'No islands sold yet.'}</p>
+          ) : (
+            <div className={styles['admin__table-wrap']}>
+              <table className={styles.admin__table}>
+                <thead>
+                  <tr>
+                    <th>Owner</th>
+                    <th>Islands (sign · tier · things placed)</th>
+                    <th>Listed at</th>
+                    <th>First bought</th>
+                    <th>Last bought</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {paged.rows.map((owner) => (
+                    <tr key={owner.wallet}>
+                      <td>
+                        <span className={styles['admin__log-wallet']}>
+                          <Profile creator={owner.wallet} variant="compact" size={18} fingerprint={false} minimal badgeSize="xs" />
+                          <code className={styles.admin__muted} title={owner.wallet}>
+                            {owner.wallet.slice(0, 6)}…{owner.wallet.slice(-4)}
+                          </code>
+                        </span>
+                      </td>
+                      <td>
+                        {owner.plots.map((plot) => (
+                          <div key={plot.id} title={`Bought ${utcStamp(plot.acquiredAt)}${plot.decoratedAt ? `, decorated ${utcStamp(plot.decoratedAt)}` : ''}`}>
+                            <strong>#{plot.id}</strong> {plot.name || <span className={styles.admin__muted}>no sign</span>}
+                            <span className={styles.admin__muted}>
+                              {' '}
+                              · {PLOT_TIERS[plot.tier]?.name ?? 'Island'} · {plot.objects}
+                            </span>
+                          </div>
+                        ))}
+                      </td>
+                      <td className={styles.admin__muted}>{usd.format(owner.valueUsd)}</td>
+                      <td>
+                        <When at={owner.firstAt} />
+                      </td>
+                      <td>
+                        <When at={owner.lastAt} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <Pagination page={paged.page} pages={paged.pages} onChange={paged.setPage} label="Owners" className={styles.admin__pages} />
         </>
       )}
     </section>

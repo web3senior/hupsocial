@@ -24,7 +24,7 @@ const SNAP = 12
 /** The shortest turn from angle a to angle b. */
 const turnBetween = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
 
-function OtherPerson({ id, wallet, gender, away, peopleRef, crown, emote, say, onPick }) {
+function OtherPerson({ id, wallet, gender, style, adult, away, peopleRef, crown, emote, say, onPick }) {
   const { profile } = useProfile(wallet || undefined)
   const name = wallet ? profile?.username || profile?.name || `${wallet.slice(0, 6)}…${wallet.slice(-4)}` : 'Islander'
   const body = useRef(null)
@@ -54,13 +54,13 @@ function OtherPerson({ id, wallet, gender, away, peopleRef, crown, emote, say, o
     body.current.rotation.set(0, p.f, 0)
   })
 
-  return <Person name={name} seed={wallet ?? id} gender={gender} away={away} body={body} stride={stride} objectName={`person:${id}`} crown={crown} emote={emote} say={say} onPick={onPick ? pick : null} />
+  return <Person name={name} seed={wallet ?? id} gender={gender} style={style} adult={adult} away={away} body={body} stride={stride} objectName={`person:${id}`} crown={crown} emote={emote} say={say} onPick={onPick ? pick : null} />
 }
 
 /**
- * @param {{ roster: Array<{ id: string, wallet: string|null, gender: string|null, away: boolean }>, peopleRef: object, champion: string|null, shows?: Map, muted?: Set<string>, onPick?: (id: string) => void }} props
+ * @param {{ roster: Array<{ id: string, wallet: string|null, gender: string|null, style: string|null, away: boolean }>, peopleRef: object, champion: string|null, shows?: Map, muted?: Set<string>, onPick?: (id: string) => void }} props
  */
-export default function People({ roster, peopleRef, champion = null, shows = new Map(), muted = new Set(), onPick = null }) {
+export default function People({ roster, peopleRef, adult = false, champion = null, shows = new Map(), muted = new Set(), onPick = null }) {
   return roster.map((person) => {
     const show = shows.get(person.id)
     return (
@@ -69,6 +69,8 @@ export default function People({ roster, peopleRef, champion = null, shows = new
         id={person.id}
         wallet={person.wallet}
         gender={person.gender}
+        style={person.style}
+        adult={adult}
         away={person.away}
         peopleRef={peopleRef}
         crown={Boolean(champion && person.wallet === champion)}

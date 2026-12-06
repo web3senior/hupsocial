@@ -6,7 +6,7 @@
  * modal (the same shape as the Chat dock's "online now"). Islanders signed in under a wallet are
  * listed by profile, you first, each with Go to stand beside them; visitors walking without a name
  * are summed in one line; anyone away (by their say, or with their tab in the background) is
- * marked Away. On top, how the others see you: walking as a boy or a girl, and the I'm away switch.
+ * marked Away. On top, the I'm away switch (how you look is in the emote wheel's Customize).
  */
 
 import { useId, useMemo, useRef, useState } from 'react'
@@ -15,22 +15,16 @@ import { NavigationArrowIcon, XIcon } from '@phosphor-icons/react'
 import { sameAddress } from '@/lib/address'
 import Profile from '@/components/Profile'
 import NativeDialog from '@/components/ui/NativeDialog'
-import SegmentedControl from '@/components/ui/SegmentedControl'
 import ToggleSwitch from '@/components/ui/ToggleSwitch'
 import styles from './IslandRoster.module.scss'
 
 const compactCount = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 0 })
-const FIGURES = [
-  { value: 'boy', label: 'Boy' },
-  { value: 'girl', label: 'Girl' },
-]
 
 /**
- * @param {{ roster: Array<{ id: string, wallet: string|null, away: boolean }>, wallet: string|undefined, gender: 'girl'|'boy', onGender: (gender: 'girl'|'boy') => void, away: boolean, onAway: (on: boolean) => void, onGo?: (id: string) => void, className: string, children: React.ReactNode }} props
- * `gender` is the figure you walk as now: the one you chose, or the one your id picked. `away` is
- * whether you said you're away.
+ * @param {{ roster: Array<{ id: string, wallet: string|null, away: boolean }>, wallet: string|undefined, away: boolean, onAway: (on: boolean) => void, onGo?: (id: string) => void, className: string, children: React.ReactNode }} props
+ * `away` is whether you said you're away.
  */
-export default function IslandRoster({ roster, wallet, gender, onGender, away, onAway, onGo, className, children }) {
+export default function IslandRoster({ roster, wallet, away, onAway, onGo, className, children }) {
   const dialogRef = useRef(null)
   const switchId = useId()
   const [isOpen, setIsOpen] = useState(false)
@@ -75,10 +69,6 @@ export default function IslandRoster({ roster, wallet, gender, onGender, away, o
             <XIcon size={16} weight="bold" />
           </button>
         </header>
-        <div className={styles.roster__look}>
-          <span className={styles['roster__setting-title']}>Walk as</span>
-          <SegmentedControl options={FIGURES} value={gender} onChange={onGender} label="Walk as" size="sm" />
-        </div>
         <div className={clsx(styles.roster__status, away && styles['roster__status--away'])}>
           <label htmlFor={switchId} className={styles['roster__setting-label']}>
             <span className={styles['roster__setting-title']}>I&rsquo;m away</span>

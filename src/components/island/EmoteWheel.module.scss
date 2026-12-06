@@ -1,0 +1,141 @@
+// The emote wheel (NativeDialog centres, animates and backs it; the look is ours): a disc of frosted
+// glass over the island, cut into wedges by fine bright lines, an emote in each, the wedge you're on
+// lit up, and a glass bead of a close button in the middle
+$size: min(320px, calc(100vw - 2rem));
+$text: #fff;
+
+.wheel {
+  position: relative;
+  width: $size;
+  height: $size;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 50%;
+  // A smoky tint keeps white labels readable over bright sand as well as the sea
+  background:
+    radial-gradient(circle at 30% 20%, rgb(255 255 255 / 28%), transparent 55%),
+    rgb(22 34 46 / 34%);
+  box-shadow:
+    0 24px 60px rgb(5 15 25 / 40%),
+    inset 0 0 0 1px rgb(255 255 255 / 38%),
+    inset 0 1px 1px rgb(255 255 255 / 55%),
+    inset 0 -14px 30px rgb(0 0 0 / 12%);
+  color: $text;
+  backdrop-filter: blur(18px) saturate(170%);
+
+  &[open] {
+    display: block;
+  }
+
+  &::backdrop {
+    background: rgb(10 20 30 / 14%);
+  }
+
+  // The hairlines between wedges, fading in from the middle
+  &__face {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: repeating-conic-gradient(from -0.3deg, rgb(255 255 255 / 45%) 0 0.6deg, transparent 0.6deg var(--slice));
+    mask: radial-gradient(circle, transparent 0 27%, rgb(0 0 0 / 30%) 32%, #000 70%, rgb(0 0 0 / 40%) 99%);
+    pointer-events: none;
+  }
+
+  // The wedge you're on: a soft glow from its edge inwards
+  &__lit {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: conic-gradient(from var(--from), rgb(255 255 255 / 22%) 0 var(--slice), transparent var(--slice));
+    mask: radial-gradient(circle, transparent 0 27%, #000 34%);
+    pointer-events: none;
+    animation: wheel-lit 0.15s ease-out;
+  }
+
+  &__item {
+    position: absolute;
+    top: var(--y);
+    left: var(--x);
+    display: grid;
+    width: 4.3rem;
+    height: 4.3rem;
+    place-items: center;
+    align-content: center;
+    gap: 0.2rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    transform: translate(-50%, -50%);
+    transition: transform 0.15s;
+
+    @media (hover: hover) {
+      &:hover {
+        transform: translate(-50%, -50%) scale(1.1);
+      }
+    }
+
+    &:focus-visible {
+      outline: none;
+    }
+  }
+
+  &__emoji {
+    font-size: 1.9rem;
+    line-height: 1;
+    filter: drop-shadow(0 3px 4px rgb(0 0 0 / 30%));
+  }
+
+  &__label {
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    text-shadow: 0 1px 3px rgb(0 0 0 / 55%);
+  }
+
+  &__close {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: grid;
+    width: 27%;
+    height: 27%;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background:
+      radial-gradient(circle at 35% 25%, rgb(255 255 255 / 55%), transparent 50%),
+      rgb(255 255 255 / 16%);
+    box-shadow:
+      0 6px 18px rgb(5 15 25 / 30%),
+      inset 0 0 0 1px rgb(255 255 255 / 45%),
+      inset 0 -6px 12px rgb(0 0 0 / 10%);
+    color: $text;
+    cursor: pointer;
+    transform: translate(-50%, -50%);
+    backdrop-filter: blur(6px);
+    transition: transform 0.15s, background-color 0.15s;
+
+    @media (hover: hover) {
+      &:hover {
+        transform: translate(-50%, -50%) scale(1.06);
+      }
+    }
+
+    &:focus-visible {
+      outline: 2px solid rgb(255 255 255 / 85%);
+      outline-offset: 3px;
+    }
+  }
+}
+
+@keyframes wheel-lit {
+  from {
+    opacity: 0;
+  }
+}

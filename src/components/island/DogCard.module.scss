@@ -1,0 +1,310 @@
+// Coco's card, tapped on the island (NativeDialog places and animates it)
+$accent: #d9487a;
+$gold: #d99a4e;
+
+.dog {
+  width: min(360px, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1rem;
+  overflow-y: auto;
+  color: var(--text);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--global-border-radius);
+  box-shadow: var(--shadow-md);
+
+  &[open] {
+    display: flex;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-width: 0;
+  }
+
+  &__avatar {
+    display: grid;
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    background: color-mix(in srgb, $gold 22%, transparent);
+    border-radius: 50%;
+    font-size: 1.6rem;
+    line-height: 1;
+  }
+
+  &__who {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+  }
+
+  &__name {
+    font-size: var(--font-size-14);
+  }
+
+  &__doing {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+  }
+
+  &__close {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    color: var(--text-muted);
+    background: none;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+
+    @media (hover: hover) {
+      &:hover {
+        color: var(--text);
+        background-color: var(--hover);
+      }
+    }
+  }
+
+  &__bond {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+
+  &__hearts {
+    display: inline-flex;
+    gap: 0.1rem;
+  }
+
+  &__heart {
+    color: var(--text-muted);
+
+    &--on {
+      color: $accent;
+    }
+  }
+
+  &__fondness {
+    font-size: 0.86rem;
+    font-weight: 600;
+  }
+
+  &__note,
+  &__hint {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.82rem;
+    line-height: 1.45;
+  }
+
+  &__hint--busy {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  &__actions {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.5rem;
+  }
+
+  &__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    min-height: 2.4rem;
+    padding: 0.45rem 0.6rem;
+    color: var(--text);
+    background: var(--hover);
+    border: 0;
+    border-radius: 999px;
+    font: inherit;
+    font-size: 0.84rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+
+    &--primary {
+      color: #fff;
+      background: $accent;
+    }
+  }
+
+  &__count {
+    display: inline-grid;
+    min-width: 1.15rem;
+    height: 1.15rem;
+    place-items: center;
+    padding: 0 0.25rem;
+    color: #fff;
+    background: $gold;
+    border-radius: 999px;
+    font-size: 0.7rem;
+  }
+
+  &__packs {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.5rem;
+  }
+
+  &__section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  &__notes {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin: 0;
+    padding-left: 1.1rem;
+    font-size: 0.84rem;
+  }
+
+  &__words {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    li {
+      padding: 0.15rem 0.55rem;
+      background: var(--hover);
+      border-radius: 999px;
+      font-size: 0.78rem;
+    }
+  }
+
+  &__diary {
+    margin: 0;
+    padding: 0.6rem 0.75rem;
+    background: color-mix(in srgb, $gold 12%, transparent);
+    border-left: 3px solid $gold;
+    border-radius: 0.4rem;
+    font-size: 0.84rem;
+    font-style: italic;
+    line-height: 1.45;
+  }
+}
+
+// Her food bowl: how full, as a bar that turns red when it's empty
+.bowl {
+  height: 0.6rem;
+  overflow: hidden;
+  background: var(--hover);
+  border-radius: 999px;
+
+  &__fill {
+    display: block;
+    height: 100%;
+    background: linear-gradient(90deg, #f0b45a, $gold);
+    border-radius: inherit;
+    transition: width 0.4s ease;
+
+    &--empty {
+      background: var(--danger-500, #e5484d);
+    }
+  }
+}
+
+// Who fed her most: this week, or ever
+.board {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  &__tabs {
+    display: inline-flex;
+    gap: 0.15rem;
+    padding: 0.15rem;
+    background: var(--hover);
+    border-radius: 999px;
+  }
+
+  &__tab {
+    padding: 0.2rem 0.6rem;
+    color: var(--text-muted);
+    background: none;
+    border: 0;
+    border-radius: 999px;
+    font: inherit;
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    &--on {
+      color: var(--text);
+      background: var(--surface);
+    }
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.35rem 0.5rem;
+    background: var(--hover);
+    border-radius: 0.6rem;
+    font-size: 0.84rem;
+  }
+
+  &__rank {
+    width: 1.1rem;
+    color: var(--text-muted);
+    font-weight: 700;
+    text-align: center;
+  }
+
+  &__name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__amount {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+}
