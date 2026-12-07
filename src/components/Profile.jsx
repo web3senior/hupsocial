@@ -21,6 +21,7 @@ import Shimmer from './ui/Shimmer'
 import { Identicon } from './ui/UniversalIdentity/Identicon'
 import NativePopover from './ui/NativePopover'
 import IntentLink from './ui/IntentLink'
+import { useLinkTarget } from './ui/NewTabLinks'
 import clsx from 'clsx'
 import { CaretRightIcon, UsersThreeIcon } from '@phosphor-icons/react'
 import UPlogo from '@/../public/up.png'
@@ -31,6 +32,7 @@ export default function Profile({ creator, createdAt, networkId, variant = 'full
   // the byline paints with it at once and the fetched profile replaces it
   const { profile } = useProfile(creator, fallback)
   const [popoverOpened, setPopoverOpened] = useState(false)
+  const linkTarget = useLinkTarget()
 
   // Derived check for layout variations sharing the full metadata sub-row
   const isFullLike = variant === 'full' || variant === 'fullWithoutTime' || variant === 'stacked'
@@ -145,13 +147,13 @@ export default function Profile({ creator, createdAt, networkId, variant = 'full
   // Intent-only prefetch: visible links re-prefetch on every router cache invalidation,
   // which looped the chat's sender names into a render per link per second
   const nameLink = (
-    <IntentLink href={profileHref} className={styles.name} onClick={(e) => e.stopPropagation()}>
+    <IntentLink href={profileHref} className={styles.name} onClick={(e) => e.stopPropagation()} {...linkTarget}>
       {displayName}
     </IntentLink>
   )
 
   const Container = linkBox ? IntentLink : 'div'
-  const containerProps = linkBox ? { href: profileHref, onClick: onNavigate } : {}
+  const containerProps = linkBox ? { href: profileHref, onClick: onNavigate, ...linkTarget } : {}
 
   return (
     <Container {...containerProps} className={clsx(styles.profile, linkBox && styles['profile--linked'], 'flex', className)} style={avatarBox}>
@@ -164,6 +166,7 @@ export default function Profile({ creator, createdAt, networkId, variant = 'full
           href={profileHref}
           className={styles.imageWrapper}
           onClick={(e) => e.stopPropagation()}
+          {...linkTarget}
           aria-label={`Open the profile of ${profile.name}`}
         >
           {picture}
@@ -173,6 +176,7 @@ export default function Profile({ creator, createdAt, networkId, variant = 'full
           href={profileHref}
           className={styles.imageWrapper}
           onClick={(e) => e.stopPropagation()}
+          {...linkTarget}
           aria-label={`Open the profile of ${profile.name}`}
         >
           {picture}
@@ -263,12 +267,14 @@ export default function Profile({ creator, createdAt, networkId, variant = 'full
 // on screen is a live membership claim and not a remembered one: leaving the community (or being
 // banned from it) drops the pill on the next load without anything being written.
 export const CommunityBadge = ({ badge, size = 'sm', iconOnly = false, linked = true }) => {
+  const linkTarget = useLinkTarget()
   if (!badge?.tag) return null
 
   const Tag = linked ? Link : 'span'
   const linkProps = linked ? {
     href: `/communities/${badge.networkId}/${badge.communityId}`,
     onClick: (event) => event.stopPropagation(),
+    ...linkTarget,
   } : {}
 
   return (
@@ -297,6 +303,7 @@ const fetchFollowerTotal = (url) =>
     .then((body) => (body?.success ? Number(body.meta.total) : 0))
 
 const ProfileHoverCard = ({ creator, profile, displayName, profileHref }) => {
+  const linkTarget = useLinkTarget()
   const {
     data: followerCount,
     isLoading: isFollowerCountLoading,
@@ -333,7 +340,7 @@ const ProfileHoverCard = ({ creator, profile, displayName, profileHref }) => {
       <div className={styles.hoverCard__header}>
         <div className={styles.hoverCard__identity}>
           <span className={styles.hoverCard__nameRow}>
-            <IntentLink href={profileHref} className={styles.hoverCard__name}>
+            <IntentLink href={profileHref} className={styles.hoverCard__name} {...linkTarget}>
               {cardName}
             </IntentLink>
             <PremiumBadge premium={profile.premium} />
@@ -351,7 +358,7 @@ const ProfileHoverCard = ({ creator, profile, displayName, profileHref }) => {
             </span>
           )}
         </div>
-        <IntentLink href={profileHref} className={styles.hoverCard__avatar} aria-label={`Open the profile of ${cardName}`}>
+        <IntentLink href={profileHref} className={styles.hoverCard__avatar} aria-label={`Open the profile of ${cardName}`} {...linkTarget}>
           <Avatar className="rounded-full" alt={cardName} src={profile.profileImage} size={72} decorations={profile.decorations} />
         </IntentLink>
       </div>

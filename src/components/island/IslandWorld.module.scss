@@ -176,6 +176,37 @@ $hud-font: 0.8125rem;
     }
   }
 
+  // Reset zoom: shown only while the walk camera is zoomed, top right under the bar (on compact
+  // screens under the people count, which moves up there)
+  &__zoom {
+    position: absolute;
+    top: calc(var(--island-top) + 3.4rem);
+    right: 0.75rem;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.4rem 0.8rem;
+    border: 0;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 82%);
+    color: #1b1b24;
+    font: inherit;
+    font-size: $hud-font;
+    font-weight: 600;
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+
+    @media (max-width: 767px), (any-pointer: coarse) {
+      top: calc(var(--island-top) + 6rem);
+    }
+
+    &:active {
+      background: $accent;
+      color: #ffffff;
+    }
+  }
+
   &__help {
     position: absolute;
     right: 0;
@@ -330,8 +361,14 @@ $hud-font: 0.8125rem;
     text-align: left;
     cursor: pointer;
 
-    &:hover {
+    &:hover:not(:disabled) {
       background: var(--hover);
+    }
+
+    // Reset zoom while the view is already at its usual distance
+    &:disabled {
+      opacity: 0.45;
+      cursor: default;
     }
   }
 

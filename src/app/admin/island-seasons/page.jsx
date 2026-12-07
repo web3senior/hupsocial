@@ -4,10 +4,11 @@
 import { useState } from 'react'
 import useSWR, { mutate as globalMutate } from 'swr'
 import clsx from 'clsx'
-import { parseEther } from 'viem'
+import { formatEther, parseEther } from 'viem'
 import { lukso } from 'wagmi/chains'
 import { useConfig, useConnection } from 'wagmi'
-import { sendTransaction, switchChain, waitForTransactionReceipt } from 'wagmi/actions'
+import { deployContract, sendTransaction, switchChain, waitForTransactionReceipt, writeContract } from 'wagmi/actions'
+import marketArtifact from '@/abis/HupIslandMarket.deploy.json'
 import PageTitle from '@/components/PageTitle'
 import Profile from '@/components/Profile'
 import { ContentSpinner, Spinner } from '@/components/Loading'
@@ -24,6 +25,9 @@ import styles from './page.module.scss'
 const ADMIN_WALLET = process.env.NEXT_PUBLIC_ADMIN_WALLET_ADDRESS?.toLowerCase()
 const ADMIN_KEY = '/api/v1/admin/island-seasons'
 const DOG_KEY = '/api/v1/admin/island-dog'
+const MARKET_KEY = '/api/v1/admin/island-market'
+// The market contract's fee to start with, in percent of the price
+const DEFAULT_MARKET_FEE = '5'
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 const lyx = new Intl.NumberFormat('en', { maximumFractionDigits: 4 })
 const usd = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
@@ -197,6 +201,7 @@ export default function IslandSeasonsAdminPage() {
 
         <OwnersCard adminPass={adminPass} />
         <CocoCard adminPass={adminPass} />
+        <MarketCard adminPass={adminPass} config={config} address={address} chain={chain} />
 
         <section className={styles.admin__card}>
           <h2 className={styles.admin__heading}>Seasons</h2>
@@ -567,6 +572,188 @@ function CocoCard({ adminPass }) {
             </span>
             <button type="button" className={styles.admin__primary} disabled={Boolean(busy) || !knowledgeChanged || knowledgeLong} onClick={saveKnowledge}>
               {busy === 'knowledge' ? <><Spinner size={14} label="Saving" /> Saving…</> : 'Save what she knows'}
+            </button>
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
+
+/**
+ * The island real estate market: the HupIslandMarket contract players pay through (seller and Hup's
+ * fee in one transaction, on LUKSO). Deploy it from this wallet (which becomes its owner) or point
+ * at one already deployed; then its fee and treasury, set onchain from the owner wallet, and sales
+ * so far. The address is saved in the database, so buying works as soon as it's set.
+ */
+function MarketCard({ adminPass, config, address, chain }) {
+  const { data, error, mutate } = useSWR(MARKET_KEY, adminPass.adminFetch)
+  const [busy, setBusy] = useState(null)
+  const [fee, setFee] = useState(DEFAULT_MARKET_FEE)
+  const [treasury, setTreasury] = useState(null)
+  const [existing, setExisting] = useState('')
+  const [newFee, setNewFee] = useState('')
+  const [newTreasury, setNewTreasury] = useState('')
+  const deployTreasury = (treasury ?? data?.treasury ?? '').trim()
+  const feeBps = Math.round(Number(fee) * 100)
+  const feeValid = Number.isFinite(feeBps) && feeBps >= 0 && feeBps <= 1000
+  const isOwner = data?.contract && address?.toLowerCase() === data.contract.owner
+
+  const saveAddress = async (next) => {
+    const response = await fetch(MARKET_KEY, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', [ADMIN_PASS_HEADER]: encodeAdminPass(adminPass.pass) },
+      body: JSON.stringify({ action: 'address', address: next }),
+    })
+    const result = await response.json()
+    if (!result.success) throw new Error(result.error || 'Could not save')
+    await mutate(result.data, { revalidate: false })
+  }
+
+  const run = async (label, work, done) => {
+    setBusy(label)
+    try {
+      await work()
+      toast(done, 'success')
+    } catch (failure) {
+      toast(failure?.shortMessage || failure?.message || 'Something went wrong', 'error')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const onLukso = async () => {
+    if (chain?.id !== lukso.id) await switchChain(config, { chainId: lukso.id })
+  }
+
+  const deploy = () =>
+    run(
+      'deploy',
+      async () => {
+        await onLukso()
+        const hash = await deployContract(config, { abi: marketArtifact.abi, bytecode: marketArtifact.bytecode, args: [address, deployTreasury, feeBps], chainId: lukso.id })
+        const receipt = await waitForTransactionReceipt(config, { chainId: lukso.id, hash })
+        if (!receipt.contractAddress) throw new Error('The deploy did not create a contract')
+        await saveAddress(receipt.contractAddress)
+      },
+      'Market deployed. Island buying is open.',
+    )
+
+  const call = (label, functionName, args, done) =>
+    run(
+      label,
+      async () => {
+        await onLukso()
+        const hash = await writeContract(config, { address: data.address, abi: marketArtifact.abi, functionName, args, chainId: lukso.id })
+        await waitForTransactionReceipt(config, { chainId: lukso.id, hash })
+        await mutate()
+      },
+      done,
+    )
+
+  return (
+    <section className={styles.admin__card}>
+      <h2 className={styles.admin__heading}>Island real estate</h2>
+      {error ? (
+        <p className={styles.admin__error}>{error.message}</p>
+      ) : !data ? (
+        <ContentSpinner />
+      ) : !data.address ? (
+        <>
+          <p className={styles.admin__lead}>
+            Players buy islands from each other through the HupIslandMarket contract on LUKSO: it pays the seller and Hup&apos;s fee in one transaction. Listing and offers already work; buying opens once
+            the contract is set. Deploying makes this wallet its owner (it alone can change the fee, at most 10%, and the treasury).
+          </p>
+          <div className={styles.admin__grid}>
+            <label className={styles.admin__field}>
+              Fee (%)
+              <input className={styles.admin__input} inputMode="decimal" value={fee} onChange={(event) => setFee(event.target.value)} />
+            </label>
+            <label className={styles.admin__field}>
+              Treasury (gets the fee)
+              <input className={clsx(styles.admin__input, styles['admin__input--wallet'])} value={treasury ?? data.treasury ?? ''} onChange={(event) => setTreasury(event.target.value)} placeholder="0x…" spellCheck={false} />
+            </label>
+          </div>
+          <div className={styles.admin__actions} style={{ justifyContent: 'flex-start' }}>
+            <button type="button" className={styles.admin__primary} disabled={Boolean(busy) || !feeValid || !/^0x[0-9a-fA-F]{40}$/.test(deployTreasury)} onClick={deploy}>
+              {busy === 'deploy' ? <><Spinner size={14} label="Deploying" /> Deploying…</> : 'Deploy on LUKSO'}
+            </button>
+          </div>
+          {!feeValid && <p className={styles.admin__error}>The fee is between 0 and 10%.</p>}
+          <form
+            className={styles.admin__actions}
+            style={{ justifyContent: 'flex-start' }}
+            onSubmit={(event) => {
+              event.preventDefault()
+              run('existing', () => saveAddress(existing.trim()), 'Market contract set. Island buying is open.')
+            }}
+          >
+            <input className={clsx(styles.admin__input, styles['admin__input--wallet'])} value={existing} onChange={(event) => setExisting(event.target.value)} placeholder="Or an already deployed contract (0x…)" spellCheck={false} aria-label="Market contract" />
+            <button type="submit" className={styles.admin__secondary} disabled={Boolean(busy) || !/^0x[0-9a-fA-F]{40}$/.test(existing.trim())}>
+              Use it
+            </button>
+          </form>
+        </>
+      ) : (
+        <>
+          <div className={styles.admin__stats}>
+            <div className={styles.admin__stat}>
+              <strong>{data.stats.sales}</strong>
+              <span>sales ({data.stats.islands} islands)</span>
+            </div>
+            <div className={styles.admin__stat}>
+              <strong>{lyx.format(Number(formatEther(BigInt(data.stats.volumeWei))))} LYX</strong>
+              <span>traded</span>
+            </div>
+            <div className={styles.admin__stat}>
+              <strong>{data.stats.listed}</strong>
+              <span>listed now</span>
+            </div>
+            <div className={styles.admin__stat}>
+              <strong>{data.stats.signed}</strong>
+              <span>signed actions kept</span>
+            </div>
+          </div>
+          <p className={styles.admin__lead}>
+            Contract {data.address}
+            {data.contract
+              ? ` (v${data.contract.version}): fee ${data.contract.feeBps / 100}%, paid to ${data.contract.treasury}. Owner ${data.contract.owner}${isOwner ? ' (this wallet)' : ''}.`
+              : ': could not be read from LUKSO right now.'}
+          </p>
+          {data.contract && (
+            <div className={styles.admin__grid}>
+              <form
+                className={styles.admin__actions}
+                style={{ justifyContent: 'flex-start' }}
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  call('fee', 'setFee', [Math.round(Number(newFee) * 100)], 'Fee changed')
+                }}
+              >
+                <input className={styles.admin__input} inputMode="decimal" value={newFee} onChange={(event) => setNewFee(event.target.value)} placeholder={`Fee % (now ${data.contract.feeBps / 100})`} aria-label="New fee in percent" />
+                <button type="submit" className={styles.admin__secondary} disabled={Boolean(busy) || !isOwner || !(Number(newFee) >= 0 && Number(newFee) <= 10) || newFee === ''}>
+                  {busy === 'fee' ? <Spinner size={14} label="Saving" /> : 'Set fee'}
+                </button>
+              </form>
+              <form
+                className={styles.admin__actions}
+                style={{ justifyContent: 'flex-start' }}
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  call('treasury', 'setTreasury', [newTreasury.trim()], 'Treasury changed')
+                }}
+              >
+                <input className={clsx(styles.admin__input, styles['admin__input--wallet'])} value={newTreasury} onChange={(event) => setNewTreasury(event.target.value)} placeholder="New treasury (0x…)" spellCheck={false} aria-label="New treasury" />
+                <button type="submit" className={styles.admin__secondary} disabled={Boolean(busy) || !isOwner || !/^0x[0-9a-fA-F]{40}$/.test(newTreasury.trim())}>
+                  {busy === 'treasury' ? <Spinner size={14} label="Saving" /> : 'Set treasury'}
+                </button>
+              </form>
+            </div>
+          )}
+          {data.contract && !isOwner && <p className={styles.admin__muted}>Connect the owner wallet to change the fee or treasury.</p>}
+          <div className={styles.admin__actions} style={{ justifyContent: 'flex-start' }}>
+            <button type="button" className={styles.admin__secondary} disabled={Boolean(busy)} onClick={() => run('off', () => saveAddress(''), 'Island buying is off')}>
+              Turn buying off
             </button>
           </div>
         </>

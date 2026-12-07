@@ -235,10 +235,11 @@ const darker = (hex, amount) => `#${new THREE.Color(hex).multiplyScalar(amount).
 // Unit spheres every ellipsoid scales from, finer for bigger parts: an eye's glint needs a few
 // dozen faces, a head a few hundred (never disposed: merging copies them)
 const spheres = new Map()
-const sphere = (size) => {
-  const detail = size < 0.012 ? 0 : size < 0.06 ? 1 : 2
+// `fine` for the big shapes others cut into (the hips): coarse facets there show as a jagged seam
+const sphere = (size, fine = false) => {
+  const detail = fine ? 3 : size < 0.012 ? 0 : size < 0.06 ? 1 : 2
   if (!spheres.has(detail)) {
-    const geometry = new THREE.SphereGeometry(1, [8, 14, 20][detail], [6, 10, 14][detail])
+    const geometry = new THREE.SphereGeometry(1, [8, 14, 20, 40][detail], [6, 10, 14, 28][detail])
     geometry.userData.shared = true
     spheres.set(detail, geometry)
   }
@@ -472,8 +473,8 @@ export function buildIslander(look, { crown = false } = {}) {
     return part
   }
   const quiet = { line: false, cast: false }
-  const ellipsoid = (parent, radii, at, material, { coarse = false, ...options } = {}) => {
-    const part = add(parent, sphere(coarse ? 0 : Math.max(...radii)), material, options)
+  const ellipsoid = (parent, radii, at, material, { coarse = false, fine = false, ...options } = {}) => {
+    const part = add(parent, sphere(coarse ? 0 : Math.max(...radii), fine), material, options)
     part.scale.set(...radii)
     part.position.set(...at)
     return part
@@ -491,13 +492,14 @@ export function buildIslander(look, { crown = false } = {}) {
   }
   const rod = (parent, from, to, radius, material) => taper(parent, from, to, radius, radius, material, { cap: false, line: false, cast: false })
   // A limb from `from` to `to` shaped by a [t, r] profile (BUILD's thighShape, shinShape), capped round at the far end
-  const limb = (parent, from, to, shape, material = skin) => {
+  // `segments` round it: more on the thighs, whose tops cut into the hips and show any facets as a jagged seam
+  const limb = (parent, from, to, shape, material = skin, segments = 16) => {
     const a = new THREE.Vector3(...from)
     const b = new THREE.Vector3(...to)
     const length = a.distanceTo(b)
     // The lathe stands on the far end and reaches back up to the near one
     const points = shape.map(([t, r]) => new THREE.Vector2(r, length * (1 - t))).reverse()
-    const part = add(parent, new THREE.LatheGeometry(points, 16), material)
+    const part = add(parent, new THREE.LatheGeometry(points, segments), material)
     part.position.copy(b)
     part.quaternion.setFromUnitVectors(UP, a.clone().sub(b).normalize())
     // A touch wider than the limb, so the next one's open end stays inside it as the joint bends,
@@ -520,20 +522,75 @@ export function buildIslander(look, { crown = false } = {}) {
     return part
   }
 
-  // A bare foot in a flip-flop: toes, a foot-shaped sole in two layers (a lighter footbed on a
-  // thicker base, its edges rounded), a toe post between the first two toes and a strap from it
-  // over the foot to either side of the sole
+  // Toenails: painted on her (in her swimwear's colour, or its print's fruit), natural on him
+  const nailMat = toon(woman ? (look.print ? look.print[1] : look.swim) : `#${new THREE.Color(look.skin).lerp(new THREE.Color('#fff2ee'), 0.5).getHexString()}`)
+  // Each toe as [across toward the big toe, size] in the foot's width; the big toe is its own shape
+  const TOES = [[-0.08, 1], [0.17, 0.92], [0.41, 0.84], [0.63, 0.74]]
+
+  // A bare foot in a flip-flop: a heel, an instep sloping from the ankle to the ball, the ankle bones,
+  // five toes (each a knuckle and a pad, with a nail) stepping back from the big toe, a foot-shaped
+  // sole in two layers (a lighter footbed on a thicker base, its edges rounded), a toe post between
+  // the first two toes and a strap from it over the foot to either side of the sole
   const flipFlop = (foot, side, footY, base) => {
     const [fx, fy, fz] = woman ? [0.034, 0.028, 0.085] : [0.04, 0.032, 0.1]
     const footZ = 0.045
     // Toward the big toe: the inner side of this foot
     const inner = -side
-    ellipsoid(foot, [fx, fy, fz], [0, footY, footZ], skin)
-    ellipsoid(foot, [fx * 0.3, fy * 0.36, fz * 0.17], [inner * fx * 0.42, footY - fy * 0.36, footZ + fz * 0.9], skin, quiet)
-    for (let k = 0; k < 4; k++) {
-      const shrink = 1 - k * 0.1
-      ellipsoid(foot, [fx * 0.17 * shrink, fy * 0.27 * shrink, fz * 0.12 * shrink], [inner * fx * (0.06 - 0.2 * k), footY - fy * 0.46, footZ + fz * (0.86 - 0.09 * k)], skin, quiet)
+    // Where the foot stands on the footbed
+    const soleTop = footY - fy * 0.78
+
+    // The foot's body, inked as one shape. Each part is kept ([centre, radii, tilt]) so the strap can
+    // find the top of the foot under it
+    const body = []
+    const mass = (radii, at, tilt = 0) => {
+      const part = ellipsoid(foot, radii, at, skin)
+      part.rotation.x = tilt
+      body.push([at, radii, tilt])
+      return part
     }
+    // The heel, a little behind the leg; the instep, highest at the ankle and tipping forward to the
+    // ball; the ball, the foot's widest, leaning toward the big toe
+    mass([fx * 0.74, fy * 0.62, fz * 0.36], [0, soleTop + fy * 0.55, footZ - fz * 0.6])
+    mass([fx * 0.86, fy * 0.95, fz * 0.62], [0, soleTop + fy * 0.95, footZ - fz * 0.1], 0.32)
+    const ball = { x: inner * fx * 0.06, z: footZ + fz * 0.42, rx: fx, rz: fz * 0.42 }
+    mass([ball.rx, fy * 0.5, ball.rz], [ball.x, soleTop + fy * 0.42, ball.z])
+    // How far forward the ball reaches at `x`, where a toe starts
+    const ballFront = (x) => ball.z + ball.rz * Math.sqrt(Math.max(0, 1 - ((x - ball.x) / ball.rx) ** 2))
+    /** The top of the foot's body over (x, z), or null where none of it is. */
+    const topAt = (x, z) => {
+      let top = null
+      for (const [[cx, cy, cz], [rx, ry, rz], tilt] of body) {
+        const dx = x - cx
+        const dz = z - cz
+        const c = Math.cos(tilt)
+        const s = Math.sin(tilt)
+        // The line straight down through (x, z) against the tilted ellipsoid, solved for the height
+        const a = (c / ry) ** 2 + (s / rz) ** 2
+        const b = 2 * dz * c * s * (1 / ry ** 2 - 1 / rz ** 2)
+        const k = dz ** 2 * ((s / ry) ** 2 + (c / rz) ** 2) + (dx / rx) ** 2 - 1
+        const reach = b * b - 4 * a * k
+        if (reach >= 0) top = Math.max(top ?? -Infinity, cy + (-b + Math.sqrt(reach)) / (2 * a))
+      }
+      return top
+    }
+
+    // The ankle bones, the inner one higher and further forward
+    const shin = woman ? 0.03 : 0.035
+    const bone = woman ? [0.007, 0.01, 0.009] : [0.008, 0.011, 0.01]
+    ellipsoid(foot, bone, [inner * shin * 0.95, footY + 0.026, -0.004], skin, quiet)
+    ellipsoid(foot, bone, [-inner * shin * 0.97, footY + 0.016, -0.012], skin, quiet)
+
+    // A toe: a knuckle rising out of the ball, then a pad resting on the footbed with its nail on top
+    const toe = (x, [rx, ry, rz]) => {
+      const front = ballFront(x)
+      ellipsoid(foot, [rx * 1.05, ry * 1.1, rz * 0.8], [x, soleTop + ry * 1.35, front - rz * 0.2], skin, quiet)
+      const pad = [x, soleTop + ry * 0.98, front + rz * 0.55]
+      ellipsoid(foot, [rx, ry, rz], pad, skin, quiet)
+      const nail = ellipsoid(foot, [rx * 0.66, ry * 0.2, rz * 0.52], [x, pad[1] + ry * 0.84, pad[2] + rz * 0.4], nailMat, quiet)
+      nail.rotation.x = 0.3
+    }
+    toe(inner * fx * 0.5, [fx * 0.26, fy * 0.34, fz * 0.18])
+    for (const [across, size] of TOES) toe(-inner * fx * across, [fx * 0.13 * size, fy * 0.22 * size, fz * 0.12 * size])
 
     // The sole's outline: narrow at the heel, widest across the ball, its tip leaning to the big toe
     const half = [fx * 1.22, fz * 1.24]
@@ -545,7 +602,6 @@ export function buildIslander(look, { crown = false } = {}) {
       edge.push(new THREE.Vector2(half[0] * Math.sin(a) * width + inner * half[0] * 0.12 * Math.max(0, u) ** 2, half[1] * u))
     }
     const shape = new THREE.Shape(edge)
-    const soleTop = footY - fy * 0.78
     const layer = (depth, top, material) => {
       const geometry = new THREE.ExtrudeGeometry(shape, { depth, curveSegments: 1, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.0022, bevelSegments: 2 })
       const part = add(foot, geometry, material, { cast: false })
@@ -556,21 +612,27 @@ export function buildIslander(look, { crown = false } = {}) {
     layer(0.006, soleTop, toon(darker(look.shoeColor, 1.22)))
     layer(0.01, soleTop - 0.008, base)
 
-    // The toe post, then the strap: round over the top of the foot and down to the sole's sides
+    // The toe post up between the first two toes to a little plug, then the strap: back over the top
+    // of the foot, hugging it, and down to the sole's sides
     const strap = toon(darker(look.shoeColor, 0.8))
     const radius = woman ? 0.0048 : 0.0056
-    const postX = inner * fx * 0.24
-    const postZ = footZ + fz * 0.74
-    rod(foot, [postX, soleTop, postZ], [postX, footY + fy * 0.4, postZ], radius * 0.8, strap)
+    const postX = inner * fx * 0.225
+    const postZ = footZ + fz * 0.88
+    const postTop = Math.max(topAt(postX, postZ) ?? -Infinity, soleTop + fy * 0.6) + radius * 0.3
+    rod(foot, [postX, soleTop, postZ], [postX, postTop, postZ], radius * 0.8, strap)
+    ellipsoid(foot, [radius * 1.8, radius * 1.3, radius * 2.1], [postX, postTop, postZ], strap, quiet)
+    const over = (x, z, lift, low) => new THREE.Vector3(x, (topAt(x, z) ?? low) + lift, z)
     for (const way of [-1, 1]) {
+      const anchor = [way * fx * 1.08, soleTop + 0.002, footZ - fz * 0.04]
       const curve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(postX, footY + fy * 0.4, postZ),
-        new THREE.Vector3(way * fx * 0.6, footY + fy * 0.74 + radius, footZ + fz * 0.36),
-        new THREE.Vector3(way * fx * 1.0, footY + fy * 0.12 + radius, footZ + fz * 0.02),
-        new THREE.Vector3(way * fx * 1.08, soleTop + 0.002, footZ - fz * 0.04),
+        new THREE.Vector3(postX, postTop, postZ),
+        over(postX * 0.5 + way * fx * 0.3, footZ + fz * 0.62, radius * 0.9, soleTop + fy * 0.6),
+        over(way * fx * 0.62, footZ + fz * 0.3, radius * 0.9, soleTop + fy * 0.5),
+        over(way * fx * 0.84, footZ + fz * 0.08, radius * 0.8, soleTop + fy * 0.3),
+        new THREE.Vector3(...anchor),
       ])
-      add(foot, new THREE.TubeGeometry(curve, 14, radius, 6, false), strap, { cast: false })
-      ellipsoid(foot, [radius * 1.5, radius, radius * 1.5], [way * fx * 1.08, soleTop + 0.002, footZ - fz * 0.04], strap, quiet)
+      add(foot, new THREE.TubeGeometry(curve, 16, radius, 6, false), strap, { cast: false })
+      ellipsoid(foot, [radius * 1.5, radius, radius * 1.5], anchor, strap, quiet)
     }
   }
 
@@ -582,14 +644,14 @@ export function buildIslander(look, { crown = false } = {}) {
   pelvis.position.y = D.pelvisY
   root.add(pelvis)
   const hips = D.hips
-  ellipsoid(pelvis, hips, [0, 0, -0.006], skin)
+  ellipsoid(pelvis, hips, [0, 0, -0.006], skin, { fine: true })
   // A point on the hips' surface (a touch outside it), front (+1) or back (-1)
   const onHips = (x, y, face = 1, grow = 1.04) => face * hips[2] * grow * Math.sqrt(Math.max(0, 1 - (x / hips[0]) ** 2 - (y / hips[1]) ** 2)) - 0.006
   // The seat: two glutes behind the hips, worn over by bottoms and swimwear like the hips; full and
   // round on her, smaller and firmer on him
   const glutes = [-1, 1].map((side) => (woman ? { side, at: [side * 0.074, -0.055, -0.06], radii: [0.09, 0.096, 0.09] } : { side, at: [side * 0.054, -0.05, -0.04], radii: [0.074, 0.08, 0.064] }))
   // His sit flush in the hips with no ink of their own, so the seat reads as one body, not stuck-on parts
-  for (const { at, radii } of glutes) ellipsoid(pelvis, radii, at, skin, { line: woman })
+  for (const { at, radii } of glutes) ellipsoid(pelvis, radii, at, skin, { line: woman, fine: true })
   // A point on a glute's surface (a touch outside it)
   const onGlute = ({ at, radii }, x, y, grow = 1.05) => at[2] - radii[2] * grow * Math.sqrt(Math.max(0, 1 - ((x - at[0]) / radii[0]) ** 2 - ((y - at[1]) / radii[1]) ** 2))
   // A garment over the hips and her seat: `keep(x, y, z)` in the pelvis's frame (a distance inside its
@@ -677,6 +739,41 @@ export function buildIslander(look, { crown = false } = {}) {
     taper(pelvis, [0, -0.07, groinZ - 0.004], [0, -0.132, groinZ + 0.014], 0.018, 0.016, skin, { line: false })
   }
 
+  // Nude (18+) on a woman: the same simple, toon-smooth anatomy. Behind, the cleft between her glutes
+  // and a fold under each, so the seat reads as two cheeks and not one blob; in front, a short cleft
+  if (woman && look.top === 'nude') {
+    // Soft: a shade darker than the skin and fine, so the creases read as shadows, not drawn lines
+    const crease = toon(darker(look.skin, 0.84))
+    const width = 0.002
+    /** How far out an ellipsoid ([centre], [radii]) reaches at (x, y), front (+1) or back (-1); null off it. */
+    const reach = ([cx, cy, cz], [rx, ry, rz], x, y, face) => {
+      const inside = 1 - ((x - cx) / rx) ** 2 - ((y - cy) / ry) ** 2
+      return inside > 0 ? cz + face * rz * Math.sqrt(inside) : null
+    }
+    // The back of the seat at (x, y): whichever of the hips and the glutes stands out further
+    const seatBack = (x, y) => {
+      let z = reach([0, 0, -0.006], hips, x, y, -1) ?? 0
+      for (const { at, radii } of glutes) z = Math.min(z, reach(at, radii, x, y, -1) ?? 0)
+      return new THREE.Vector3(x, y, z + width * 0.4)
+    }
+    const groove = (points) => add(pelvis, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), points.length * 3, width, 6, false), crease, quiet)
+
+    // The cleft, from the top of the glutes down to under the seat
+    groove(Array.from({ length: 9 }, (_, k) => seatBack(0, -0.01 - k * 0.0145)))
+    // A fold under each glute: a shallow smile from the cleft out toward the hip
+    for (const { side, at: [gx, gy], radii: [rx, ry] } of glutes) {
+      groove(Array.from({ length: 9 }, (_, k) => {
+        const u = -0.75 + (1.35 * k) / 8
+        return seatBack(gx + side * u * rx, gy - ry * 0.8 * Math.sqrt(1 - u * u))
+      }))
+    }
+
+    // In front, a short cleft down between the thighs, flush on the hips: a raised mound reads as a
+    // stuck-on lump under toon shading
+    const seatFront = (y) => new THREE.Vector3(0, y, (reach([0, 0, -0.006], hips, 0, y, 1) ?? 0) - width * 0.4)
+    groove([-0.1, -0.108, -0.116, -0.123, -0.129].map(seatFront))
+  }
+
   // --- Legs: thighs, knees, and what's on the feet ---
   const legs = []
   const [thighLength] = D.thigh
@@ -688,7 +785,7 @@ export function buildIslander(look, { crown = false } = {}) {
     const thigh = new THREE.Group()
     thigh.position.set(side * D.thighX, -0.02, 0)
     pelvis.add(thigh)
-    limb(thigh, [0, 0.02, 0], [-side * 0.016, -thighLength, 0], D.thighShape)
+    limb(thigh, [0, 0.02, 0], [-side * 0.016, -thighLength, 0], D.thighShape, skin, 40)
     if (shortsLength) {
       // The shorts' leg, wider than the thigh, with a frayed hem (denim) or a turned-up cuff (chinos)
       const t = shortsLength / thighLength
@@ -826,6 +923,13 @@ export function buildIslander(look, { crown = false } = {}) {
       ellipsoid(bust, [bustRadius, bustRadius, bustRadius], [0, 0, 0], skin, { line: false })
       if (bare) {
         ellipsoid(bust, [0.011, 0.011, 0.005], [0, -0.004, bustRadius * 0.97], toon(darker(look.skin, 0.74)), quiet)
+        ellipsoid(bust, [0.0045, 0.0045, 0.005], [0, -0.004, bustRadius * 1.02], toon(darker(look.skin, 0.66)), quiet)
+        // The crease under it, round its lower curve where it meets the chest
+        const under = Array.from({ length: 9 }, (_, k) => {
+          const a = -Math.PI * (0.12 + (0.76 * k) / 8)
+          return new THREE.Vector3(Math.cos(a) * bustRadius * 0.97, Math.sin(a) * bustRadius * 0.97, 0.016)
+        })
+        add(bust, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(under), 24, 0.0024, 6, false), toon(darker(look.skin, 0.8)), quiet)
         continue
       }
       const r = bustRadius * 1.07
@@ -845,6 +949,15 @@ export function buildIslander(look, { crown = false } = {}) {
     if (look.top === 'crop' || look.top === 'tee') ellipsoid(torso, [0.05, 0.05, 0.03], [0, 0.302, 0.086], topMat, quiet)
     if (look.top === 'swimsuit') strap(0.07, 0.34, topMat, 0.007)
     if (look.top !== 'tee' && look.top !== 'swimsuit') ellipsoid(torso, [0.006, 0.008, 0.004], [0, 0.11, front(0.11) + 0.004], shade, quiet)
+    if (bare) {
+      // Faint lines on a bare body: the spine down the middle of her back, and her collarbones
+      const faint = toon(darker(look.skin, 0.86))
+      const line = (points) => add(torso, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), points.length * 3, 0.0019, 6, false), faint, quiet)
+      line([0.32, 0.26, 0.2, 0.14, 0.08, 0.04].map((y) => new THREE.Vector3(0, y, -front(y) - 0.012)))
+      for (const side of [-1, 1]) {
+        line([[0.024, 0.462], [0.05, 0.458], [0.08, 0.464], [0.108, 0.474]].map(([x, y]) => new THREE.Vector3(side * x, y, front(y, x) + 0.001)))
+      }
+    }
   } else {
     // Pecs (under the shirt, or bare), and abs and a navel on a bare front
     const clothed = look.top === 'tee' || look.top === 'tank'
@@ -1088,18 +1201,54 @@ export function buildIslander(look, { crown = false } = {}) {
     rod(head, [-0.008, 0.092, 0.07], [0.008, 0.092, 0.07], 0.003, lens)
   }
 
-  // Last week's treasure champion: a gold crown on top
+  // Last week's treasure champion: a gold crown worn at a slight tilt. A band flaring a little toward
+  // its top between two rolled rims, five tall blade points each tipped with a pearl and five small
+  // ones between them, a cut gem (ruby, sapphire, emerald in turn) in a bezel under each tall point,
+  // and a red velvet cap inside with a gold orb on top
   if (crown) {
+    const crownGold = toon('#ffd23f', { emissive: '#4a3000' })
+    const crownRim = toon('#e0a92a', { emissive: '#3a2400' })
+    const pearl = toon('#fff7e6')
+    const gems = ['#ff2d5f', '#2f7dff', '#22c983'].map((color) => toon(color, { emissive: darker(color, 0.35), flat: true }))
     const band = new THREE.Group()
     band.position.y = crownAt
+    band.rotation.set(-0.06, 0, 0.1)
     head.add(band)
-    add(band, new THREE.CylinderGeometry(0.075, 0.07, 0.04, 16, 1, true), toon('#ffd84a', { side: THREE.DoubleSide }), { line: false })
-    for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * Math.PI * 2
-      const point = add(band, new THREE.ConeGeometry(0.018, 0.05, 6), toon('#ffd84a'))
-      point.position.set(Math.cos(a) * 0.07, 0.04, Math.sin(a) * 0.07)
-      ellipsoid(band, [0.008, 0.008, 0.008], [Math.cos(a) * 0.073, 0.004, Math.sin(a) * 0.073], toon('#ff4f7e', { emissive: '#5a0a1a' }), quiet)
+    const [low, high, height] = [0.07, 0.08, 0.042]
+    lathe(band, [[low, 0], [low + 0.002, height * 0.5], [high, height]], 1, [0, 0, 0], toon('#ffd23f', { side: THREE.DoubleSide, emissive: '#4a3000' }), { segments: 28, line: false, cast: false })
+    ring(band, low + 0.002, 0.0065, [0, 0.002, 0], [Math.PI / 2, 0, 0], crownRim)
+    ring(band, high + 0.001, 0.005, [0, height, 0], [Math.PI / 2, 0, 0], crownRim)
+    // The velvet cap, rising out of the band to the orb
+    ellipsoid(band, [low * 0.98, 0.045, low * 0.98], [0, height * 0.55, 0], toon('#b8203f'), { line: false })
+    for (let k = 0; k < 10; k++) {
+      const a = (k / 10) * Math.PI * 2
+      const tall = k % 2 === 0
+      // Each point stands on the top rim, leaning out with the flare, flat across like a blade
+      const point = new THREE.Group()
+      point.position.set(Math.sin(a) * high, height, Math.cos(a) * high)
+      point.rotation.set(0, a, 0)
+      band.add(point)
+      const length = tall ? 0.052 : 0.026
+      const blade = add(point, new THREE.ConeGeometry(tall ? 0.017 : 0.011, length, 4), crownGold)
+      // A four-sided cone has its corners on x and z: squashed in z it's a blade, edge on to the sides
+      blade.scale.z = 0.45
+      blade.rotation.x = 0.12
+      blade.position.set(0, length / 2, length * 0.06)
+      if (tall) {
+        ellipsoid(point, [0.0085, 0.0085, 0.0085], [0, length + 0.004, length * 0.12], pearl, { cast: false })
+        // The gem in its bezel on the band below
+        const setting = new THREE.Group()
+        setting.position.set(Math.sin(a) * (low + 0.006), height * 0.5, Math.cos(a) * (low + 0.006))
+        setting.rotation.y = a
+        band.add(setting)
+        ring(setting, 0.0105, 0.0026, [0, 0, 0], [0, 0, 0], crownRim)
+        const gem = add(setting, new THREE.OctahedronGeometry(0.0105), gems[(k / 2) % gems.length], quiet)
+        gem.scale.set(0.9, 1.15, 0.55)
+      }
     }
+    // The orb on top of the cap: gold, with a pearl on it
+    ellipsoid(band, [0.012, 0.012, 0.012], [0, height * 0.55 + 0.045 + 0.008, 0], crownGold, { cast: false })
+    ellipsoid(band, [0.006, 0.006, 0.006], [0, height * 0.55 + 0.045 + 0.023, 0], pearl, quiet)
   }
 
   bake(root)

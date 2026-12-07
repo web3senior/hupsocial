@@ -319,7 +319,7 @@ export default function IslandDog({ dogRef, peopleRef, me, show, mode, onPick })
         <group ref={zzz} visible={false}>
           <AwayBadge x={-0.3} y={0.95} />
         </group>
-        {show?.says?.length > 0 && <SpeechStack lines={show.says} y={1.3} />}
+        {show?.says?.length > 0 && <SpeechStack lines={show.says} y={1.3} variant="dog" />}
         {feeling && <EmoteBadge key={show.emote.at} emoji={feeling} at={show.emote.at} seconds={2.6} x={0.55} y={0.7} />}
       </group>
       {mode === 'map' && <MapPin follow={root} />}

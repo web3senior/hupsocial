@@ -59,13 +59,22 @@ const payeeFor = async (db, kind) => (kind === 'treats' && (await readPayee(db))
 
 // --- Reads ---
 
-/** Owners, names and layouts of every sold plot: what the island shows everyone. */
+/**
+ * Owners, names and layouts of every sold plot, and the price of those listed on the island market
+ * (`forSale`, LYX in wei): what the island shows everyone.
+ */
 export async function readIslandWorld(db) {
-  const [[plots], [layouts]] = await Promise.all([
+  const [[plots], [layouts], [listings]] = await Promise.all([
     db.execute('SELECT plot_id, owner_address, name FROM island_plots'),
     db.execute('SELECT plot_id, objects, sound_url FROM island_layouts'),
+    // Before the market's migration there's nothing listed, not a broken island
+    db.execute('SELECT plot_id, seller_address, price_wei FROM island_listings').catch((error) => {
+      if (error?.code === 'ER_NO_SUCH_TABLE') return [[]]
+      throw error
+    }),
   ])
   const layoutOf = new Map(layouts.map((row) => [row.plot_id, row]))
+  const listingOf = new Map(listings.map((row) => [row.plot_id, row]))
   return {
     plots: plots.map((row) => ({
       id: row.plot_id,
@@ -73,6 +82,7 @@ export async function readIslandWorld(db) {
       name: row.name,
       objects: layoutOf.has(row.plot_id) ? JSON.parse(layoutOf.get(row.plot_id).objects) : [],
       sound: layoutOf.get(row.plot_id)?.sound_url || null,
+      forSale: listingOf.get(row.plot_id)?.seller_address === row.owner_address ? listingOf.get(row.plot_id).price_wei : null,
     })),
   }
 }

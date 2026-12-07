@@ -13,9 +13,15 @@
  * of your tabs is in front (each tab tells the server when it's hidden, or when its window has been
  * left for another app or window for a few seconds). The server's word on it
  * (`you`) is taken over, so the latest choice on any of your tabs or devices is what every switch
- * shows. `setGender('girl' | 'boy')` chooses the figure you walk as, kept in this browser for next
- * time and shared the same way; `gender` is null until you choose (your id picks meanwhile).
+ * shows. `setGender('girl' | 'boy')` chooses the figure you walk as and `setStyle` your look,
+ * shared the same way; `gender` is null until you choose (your id picks meanwhile). Signed in, both
+ * are saved under your wallet by the server and come back on every device (what's saved wins over
+ * this browser's copy); this browser keeps a copy too, which is all a visitor without a wallet has.
  * Everyone's figure and away state come with the roster.
+ * `eatMushroom()` eats from the magic mushroom patch you stand at; the server rolls what it does and
+ * everyone sees it play over the eater (`shows`' `effect`: { e, at, until }, `me` for you). `ate` is
+ * your latest bite, `bare` the patches you ate bare (patch → when it regrows, ms) and `shroomNote`
+ * why the server wouldn't let you eat.
  *
  * NEXT_PUBLIC_ISLAND_WS_URL points at the server; by default it's the site's own /island-ws (the
  * proxy forwards it), or port 3012 on this machine in development.
@@ -25,6 +31,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { clearChatToken, ensureChatSession, readChatToken, subscribeChatToken } from '@/lib/chatApi'
 import { GENDERS, SAY_MAX, SAY_STACK, emoteSeconds, findEmote, saySeconds } from './islandSocial'
 import { DOG_FEELINGS, DOG_ID } from './dogWorld'
+import { findMushroomEffect } from './mushroomWorld'
 import { STYLE_PATTERN } from './islanderFigure'
 
 const HEARTBEAT_MS = 5000
@@ -71,7 +78,7 @@ const keptSetting = (key, parse) => {
 
 /** The figure you chose to walk as, 'girl' or 'boy'; null until you choose. */
 const genderSetting = keptSetting('hup:island-gender', (text) => (GENDERS.includes(text) ? text : null))
-/** Your own look (islanderFigure's style text); null while your id picks it all. */
+/** Your own look (islanderFigure's style text); null while your id picks it all. A copy: signed in, the server's saved one wins. */
 const styleSetting = keptSetting('hup:island-style', (text) => (text && text.length <= 120 && STYLE_PATTERN.test(text) ? text : null))
 /** Whether you said you're 18+ and want adult looks (nude) shown, yours and others'; off by default. */
 const adultSetting = keptSetting('hup:island-adult', (text) => text === '1')
@@ -151,6 +158,13 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
   const [dogNote, setDogNote] = useState(null)
   // Her food bowl (her AI credit): { usd, level, chatsLeft }, as the presence server last said
   const [bowl, setBowl] = useState(null)
+  // Magic mushrooms: your latest bite ({ e, at }), the patches you ate bare (patch → regrows at, ms),
+  // why you couldn't eat, and who the island has shown under one until when (so the list repeating
+  // it doesn't start it over)
+  const [ate, setAte] = useState(null)
+  const [bare, setBare] = useState(() => new Map())
+  const [shroomNote, setShroomNote] = useState(null)
+  const effectsSeen = useRef(new Map())
 
   /** Puts an emote or a line over someone's head, and takes it down when it has played. */
   const show = useCallback((id, kind, value, seconds) => {
@@ -200,6 +214,17 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
     timers.current.add(timer)
   }, [])
 
+  /** Plays a mushroom's effect over someone (`me` for you) for the seconds it has left. */
+  const showEffect = useCallback(
+    (id, e, seconds) => {
+      if (!findMushroomEffect(e) || !(seconds > 0)) return
+      const until = Date.now() + seconds * 1000
+      effectsSeen.current.set(id, until)
+      show(id, 'effect', { e, until }, seconds)
+    },
+    [show],
+  )
+
   useEffect(() => {
     const pending = timers.current
     return () => {
@@ -231,7 +256,9 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
 
   /**
    * How you stand, as the server has it (the latest choice of any of your tabs or devices): away
-   * or not, and your figure. No figure there means none was chosen anywhere, so yours here stays.
+   * or not, your figure and your look (for a signed-in wallet, what's saved for it). No figure or
+   * look there (null) means none was chosen anywhere, so yours here stays; an empty look means it
+   * was reset, so it's reset here too.
    */
   const takeSelf = useCallback((you) => {
     if (typeof you.away === 'boolean') {
@@ -240,7 +267,7 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
     }
     if (GENDERS.includes(you.gender)) genderSetting.write(you.gender)
     // A look chosen on another tab or device; while you're choosing here (a send pending), yours stands
-    if (typeof you.style === 'string' && you.style && !styleTimer.current) styleSetting.write(you.style)
+    if (typeof you.style === 'string' && !styleTimer.current) styleSetting.write(you.style || null)
   }, [])
 
   // The connection, opened again (with a growing wait) whenever it drops, and anew when the token changes
@@ -277,7 +304,10 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
           setOnline(true)
           takeSelf(message.you)
           people.clear()
-          for (const person of message.people) people.set(person.id, { wallet: person.wallet, gender: genderOf(person), style: styleOf(person), away: person.a === 1, target: person, seen: Date.now() })
+          for (const person of message.people) {
+            people.set(person.id, { wallet: person.wallet, gender: genderOf(person), style: styleOf(person), away: person.a === 1, target: person, seen: Date.now() })
+            if (person.fx) showEffect(person.id, person.fx, person.fs)
+          }
           syncRoster()
           if (message.dog) {
             dogRef.current.target = message.dog
@@ -296,6 +326,8 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
             const entry = { wallet: person.wallet, gender: genderOf(person), style: styleOf(person), away: person.a === 1, target: person, seen: now }
             if (known) Object.assign(known, entry)
             else people.set(person.id, entry)
+            // Under a mushroom the island hasn't shown yet (they ate before you came)
+            if (person.fx && !((effectsSeen.current.get(person.id) ?? 0) > now)) showEffect(person.id, person.fx, person.fs)
           }
           syncRoster()
         } else if (message.t === 'you') {
@@ -315,6 +347,14 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
             showSay(message.id, text)
             logLine(message.id, people.get(message.id).wallet, text)
           }
+        } else if (message.t === 'shroom') {
+          if (message.id === myId.current) {
+            showEffect('me', message.e, message.s)
+            setAte({ e: message.e, at: Date.now() })
+            if (Number.isInteger(message.p) && message.r > 0) setBare((current) => new Map(current).set(message.p, Date.now() + message.r * 1000))
+          } else if (people.has(message.id)) showEffect(message.id, message.e, message.s)
+        } else if (message.t === 'shroomnote') {
+          if (typeof message.text === 'string' && message.text) setShroomNote({ text: message.text, at: Date.now() })
         } else if (message.t === 'dog') {
           if (message.d && Number.isFinite(message.d.x) && Number.isFinite(message.d.z)) {
             dogRef.current.target = message.d
@@ -354,7 +394,7 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
       setDogHere(false)
       setDogYou(null)
     }
-  }, [token, syncRoster, show, showSay, takeSelf, logLine])
+  }, [token, syncRoster, show, showSay, showEffect, takeSelf, logLine])
 
   // Away while this tab is behind others or the window is minimised (at once), or while you're in
   // another app or window (after a short grace). Back the moment you return. The server shows you
@@ -500,5 +540,11 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
     if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'fed' }))
   }, [])
 
-  return { peopleRef, roster, me, move, showName, emote, say, shows, lines, online, away, setAway, gender, setGender, style, setStyle, adult, setAdult, dogRef, dogHere, dogYou, diary, dogNote, dogAction, bowl, dogFed }
+  /** Eats a mushroom from the patch you stand at; the server decides whether you can and what it does. */
+  const eatMushroom = useCallback(() => {
+    const ws = socket.current
+    if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'shroom' }))
+  }, [])
+
+  return { eatMushroom, ate, bare, shroomNote, peopleRef, roster, me, move, showName, emote, say, shows, lines, online, away, setAway, gender, setGender, style, setStyle, adult, setAdult, dogRef, dogHere, dogYou, diary, dogNote, dogAction, bowl, dogFed }
 }

@@ -257,6 +257,19 @@ export const TRADER = {
   facing: Math.atan2(Math.cos(TRADER_ANGLE), Math.sin(TRADER_ANGLE)),
 }
 
+// The real estate office, where islands are bought and sold between players: up the beach from where
+// visitors arrive, past the price boards and clear of Coco's kennel and the banana grove, on a patch no seeded prop
+// stands on (so placing it moved nothing), its counter facing the arrival point
+const OFFICE_ANGLE = PIER_ANGLE - 0.55
+const OFFICE_INLAND = 13
+const officeX = Math.cos(OFFICE_ANGLE) * (MAIN_RADIUS(OFFICE_ANGLE) - OFFICE_INLAND)
+const officeZ = Math.sin(OFFICE_ANGLE) * (MAIN_RADIUS(OFFICE_ANGLE) - OFFICE_INLAND)
+export const OFFICE = {
+  x: officeX,
+  z: officeZ,
+  facing: Math.atan2(SPAWN.x - officeX, SPAWN.z - officeZ),
+}
+
 // --- Props, from a fixed seed ---
 
 const seeded = (seed) => {
@@ -295,8 +308,9 @@ function scatter(random, count, { minInland, maxInland, spacing, taken = [], att
     if (!clearOfDecks(x, z, 2.5)) continue
     // Keep the arrival beach open, so nobody lands with a palm in their face
     if (Math.hypot(x - SPAWN.x, z - SPAWN.z) < 14) continue
-    // and the trader's stall clear of clutter
+    // and the trader's stall and the real estate office clear of clutter
     if (Math.hypot(x - TRADER.x, z - TRADER.z) < 7) continue
+    if (Math.hypot(x - OFFICE.x, z - OFFICE.z) < 6) continue
     // Plots are their owners' to fill
     if (!clearOfPlots(x, z, 1.2)) continue
     if ([...taken, ...spots].some((spot) => Math.hypot(spot.x - x, spot.z - z) < spacing)) continue

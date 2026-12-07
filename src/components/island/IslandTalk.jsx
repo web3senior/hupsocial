@@ -26,8 +26,8 @@ function FeedLine({ line }) {
   const { profile } = useProfile(line.wallet || undefined)
   const name = line.id === 'me' ? 'You' : line.id === DOG_ID ? DOG_NAME : line.wallet ? profile?.username || profile?.name || `${line.wallet.slice(0, 6)}…${line.wallet.slice(-4)}` : 'Islander'
   return (
-    <Rise as="li" className={styles.feed__line}>
-      <strong>{name}</strong> {line.text}
+    <Rise as="li" className={clsx(styles.feed__line, line.id === DOG_ID && styles['feed__line--dog'])}>
+      <strong>{line.id === DOG_ID && <span aria-hidden="true">🐾 </span>}{name}</strong> {line.text}
     </Rise>
   )
 }

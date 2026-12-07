@@ -9,7 +9,9 @@
  * (lib/islandClient.js); standing on one shows its panel, and an owner decorates theirs with the
  * free starter kit and an uploaded sound, saving with a signature. Islanders emote and talk in
  * speech bubbles (IslandTalk), tap each other to see who they are (IslanderCard), and go stand
- * beside anyone from that card or the list of who's here. The page stops drawing while it's hidden.
+ * beside anyone from that card or the list of who's here. At a glowing meadow patch anyone can eat
+ * a magic mushroom (MushroomEffect), magic or poison, for a short show everyone sees. The page stops
+ * drawing while it's hidden.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -18,7 +20,7 @@ import { Canvas, useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { lukso } from 'wagmi/chains'
 import { useConfig, useConnection, useSignMessage } from 'wagmi'
-import { ArrowCounterClockwiseIcon, ArrowFatUpIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpIcon, ClockIcon, DotsThreeIcon, HouseLineIcon, ListIcon, MapTrifoldIcon, MoonIcon, PersonSimpleRunIcon, PersonSimpleWalkIcon, QuestionIcon, SunIcon } from '@phosphor-icons/react'
+import { ArrowCounterClockwiseIcon, ArrowFatUpIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpIcon, ClockIcon, DotsThreeIcon, HouseLineIcon, ListIcon, MapTrifoldIcon, MoonIcon, PersonSimpleRunIcon, PersonSimpleWalkIcon, MagnifyingGlassMinusIcon, QuestionIcon, StorefrontIcon, SunIcon } from '@phosphor-icons/react'
 import { findPlot } from '@/config/islandPlots'
 import { findStarter } from '@/config/islandDecor'
 import { TREASURE_KIT, findTreasure } from '@/config/islandDig'
@@ -41,16 +43,21 @@ import People from './People'
 import IslandRoster from './IslandRoster'
 import { defaultGender } from './islanderFigure'
 import IslanderCard from './IslanderCard'
+import OwnerCard from './OwnerCard'
 import IslandDog from './IslandDog'
 import DogCard from './DogCard'
 import { DOG_ID } from './dogWorld'
 import IslandTalk from './IslandTalk'
+import IslandMarket from './IslandMarket'
 import EmoteWheel from './EmoteWheel'
 import LookEditor from './LookEditor'
 import { footingAt } from './terrain'
 import useIslandDig from './useIslandDig'
 import DigSpots, { DigWatch } from './DigSpots'
 import DigHud from './DigHud'
+import { OfficeButton, OfficeWatch, RealEstateOffice } from './RealEstateOffice'
+import { MushroomHud, MushroomWatch } from './MushroomEffect'
+import { findMushroomEffect } from './mushroomWorld'
 import { TIME_SETTINGS } from './daylight'
 import { Walker } from './Walker'
 import styles from './IslandWorld.module.scss'
@@ -163,6 +170,10 @@ export default function IslandWorld() {
   const digging = useIslandDig(address, signMessageAsync, chain?.id)
   const [digNear, setDigNear] = useState(null)
   const [atTrader, setAtTrader] = useState(false)
+  // Standing at the real estate office's counter
+  const [atOffice, setAtOffice] = useState(false)
+  // The magic mushroom patch you stand at (-1 for none)
+  const [shroomNear, setShroomNear] = useState(-1)
   // Last week's treasure champion wears the crown
   const champion = digging.board?.champion ?? null
   const name = address ? profile?.username || profile?.name || 'You' : 'You'
@@ -189,6 +200,10 @@ export default function IslandWorld() {
   const [plotHere, setPlotHere] = useState(null)
   const [draft, setDraft] = useState(null)
   const [busy, setBusy] = useState(null)
+  // The island market, open (`focus`: the island it was opened on, if any) or null
+  const [market, setMarket] = useState(null)
+  // The island owner card, open on { wallet, island } (tapped from a sign or the island pill) or null
+  const [ownerCard, setOwnerCard] = useState(null)
   // A shared link straight to a mini island: /islands?island=12 lands you on it
   const [startPlot] = useState(() => (typeof window === 'undefined' ? null : findPlot(new URLSearchParams(window.location.search).get('island'))))
 
@@ -225,6 +240,13 @@ export default function IslandWorld() {
   }, [refreshWorld, refreshInventory])
 
   const sold = useMemo(() => new Map(world.plots.map((plot) => [plot.id, plot])), [world.plots])
+  const openOwner = useCallback(
+    (plotId) => {
+      const held = sold.get(plotId)
+      if (held) setOwnerCard({ wallet: held.owner, island: held.name ? `${held.name} · #${plotId}` : `Island #${plotId}` })
+    },
+    [sold],
+  )
 
   const onPlot = useCallback((plot) => setPlotHere(plot), [])
   // A click or tap on the map puts the walker there; this drops back into walking
@@ -366,8 +388,20 @@ export default function IslandWorld() {
       return next
     })
   const myShow = presence.shows.get('me')
+  // A bite of mushroom: what it did, or why you couldn't eat
+  const ate = presence.ate
+  useEffect(() => {
+    const effect = ate ? findMushroomEffect(ate.e) : null
+    if (effect) toast(`${effect.emoji} ${effect.note}`, effect.kind === 'magic' ? 'success' : 'info')
+  }, [ate])
+  const shroomNote = presence.shroomNote
+  useEffect(() => {
+    if (shroomNote) toast(shroomNote.text, 'info')
+  }, [shroomNote])
   // A tap on yourself opens the emote wheel
   const [wheel, setWheel] = useState(false)
+  // The walk camera is zoomed off its usual distance: a Reset zoom button shows
+  const [zoomed, setZoomed] = useState(false)
   const [lookOpen, setLookOpen] = useState(false)
   // DigHud's How to play, opened from the ⋯ menu
   const digHud = useRef(null)
@@ -398,6 +432,13 @@ export default function IslandWorld() {
     setMode('walk')
     setReset((current) => ({ n: current.n + 1, to: findPlot(next) }))
   }
+  // Walk to an island (from the market's Visit)
+  const visitPlot = (plotId) => {
+    setDraft(null)
+    setMode('walk')
+    setReset((current) => ({ n: current.n + 1, to: findPlot(plotId) }))
+  }
+  const plotNames = useMemo(() => new Map(world.plots.filter((plot) => plot.name).map((plot) => [plot.id, plot.name])), [world.plots])
   const here = mode === 'walk' && plotHere ? sold.get(plotHere) : null
   // Owners' sounds by island (while decorating, your draft's sound stands in for your saved one)
   const sounds = useMemo(() => {
@@ -446,15 +487,18 @@ export default function IslandWorld() {
       >
         <DayNight mode={mode} setting={timeSetting} />
         <Scenery />
-        <Plots sold={sold} wallet={address} editing={draft?.plot ?? null} sounds={sounds} playing={sound.live && !hushed && earshot.level > 0 ? earshot.plot : null} paused={paused} onSpeaker={tapSpeaker} />
+        <Plots sold={sold} wallet={address} editing={draft?.plot ?? null} sounds={sounds} playing={sound.live && !hushed && earshot.level > 0 ? earshot.plot : null} paused={paused} onSpeaker={tapSpeaker} onOwner={mode === 'walk' && !draft ? openOwner : undefined} />
         {draft && editingPlot && <PlotEditor plot={editingPlot} draft={draft} onChange={setDraft} dragRef={dragRef} />}
         <PlotWatch onPlot={onPlot} />
         <SoundWatch sounds={sounds} onSound={setEarshot} />
-        <Walker mode={mode} reset={reset} inputRef={inputRef} peopleRef={presence.peopleRef} active={visible && !draft} name={name} seed={mySeed} gender={myGender} style={presence.style} adult={presence.adult} away={presence.away} crown={Boolean(champion) && sameAddress(champion, address)} onMove={presence.move} focus={editingPlot} dragRef={dragRef} start={startPlot} onTravel={walkHere} emote={myShow?.emote ?? null} says={myShow?.says ?? null} onPick={mode === 'walk' && !draft ? () => setWheel(true) : null} hidden={!meKnown} />
+        <Walker mode={mode} reset={reset} inputRef={inputRef} peopleRef={presence.peopleRef} active={visible && !draft} name={name} seed={mySeed} gender={myGender} style={presence.style} adult={presence.adult} away={presence.away} crown={Boolean(champion) && sameAddress(champion, address)} onMove={presence.move} focus={editingPlot} dragRef={dragRef} start={startPlot} onTravel={walkHere} emote={myShow?.emote ?? null} says={myShow?.says ?? null} effect={myShow?.effect ?? null} onPick={mode === 'walk' && !draft ? () => setWheel(true) : null} hidden={!meKnown} onZoomed={setZoomed} />
         <People roster={presence.roster} peopleRef={presence.peopleRef} adult={presence.adult} champion={champion} shows={presence.shows} muted={muted} onPick={mode === 'walk' && !draft ? pickPerson : null} />
         {presence.dogHere && <IslandDog dogRef={presence.dogRef} peopleRef={presence.peopleRef} me={presence.me} show={presence.shows.get(DOG_ID)} mode={mode} onPick={mode === 'walk' && !draft ? pickDog : null} />}
         <DigSpots spots={digging.spots} privateSpots={digging.me?.privateSpots} chest={digging.me?.chest} jackpot={digging.season?.chest} />
         <DigWatch spots={digging.spots} privateSpots={digging.me?.privateSpots} chest={digging.me?.chest} jackpot={digging.season?.chest} onNear={setDigNear} onTrader={setAtTrader} />
+        <RealEstateOffice />
+        <OfficeWatch onOffice={setAtOffice} />
+        <MushroomWatch onNear={setShroomNear} />
         <CompassWatch dialRef={compassRef} />
       </Canvas>
 
@@ -493,10 +537,20 @@ export default function IslandWorld() {
                     {inventory.plots.length > 1 ? 'Next of my islands' : 'My island'}
                   </button>
                 )}
+                <button type="button" className={styles.menu__row} onClick={() => { setMarket({ focus: null }); close() }}>
+                  <StorefrontIcon size={16} weight="bold" aria-hidden="true" />
+                  Real estate
+                </button>
                 <button type="button" className={styles.menu__row} onClick={() => { backToPier(); close() }}>
                   <ArrowCounterClockwiseIcon size={16} weight="bold" aria-hidden="true" />
                   Back to the pier
                 </button>
+                {mode === 'walk' && (
+                  <button type="button" className={styles.menu__row} onClick={() => { inputRef.current.resetZoom = true; close() }} disabled={!zoomed}>
+                    <MagnifyingGlassMinusIcon size={16} weight="bold" aria-hidden="true" />
+                    Reset zoom
+                  </button>
+                )}
                 <button type="button" className={styles.menu__row} onClick={sound.toggle} aria-pressed={sound.on}>
                   <sound.Icon size={16} weight="bold" aria-hidden="true" />
                   {sound.on ? 'Sound on' : 'Sound off'}
@@ -509,7 +563,7 @@ export default function IslandWorld() {
                   <QuestionIcon size={16} weight="bold" aria-hidden="true" />
                   How to play
                 </button>
-                <p className={styles.menu__note}>WASD or arrows to walk or swim · Shift to run · Space to jump · Enter to talk · drag to look around</p>
+                <p className={styles.menu__note}>WASD or arrows to walk or swim · Shift to run · Space to jump · Enter to talk · drag to look around · scroll or + and − to zoom, 0 to reset</p>
               </div>
             )}
           </NativePopover>
@@ -550,6 +604,8 @@ export default function IslandWorld() {
           onBuy={() => buyPlot(plotHere)}
           onConnect={() => openConnect()}
           onDecorate={() => startEditing(plotHere)}
+          onMarket={() => setMarket({ focus: plotHere })}
+          onOwner={() => openOwner(plotHere)}
         />
       )}
 
@@ -558,12 +614,24 @@ export default function IslandWorld() {
       )}
 
       <DigHud ref={digHud} digging={digging} near={digNear} atTrader={atTrader} active={mode === 'walk' && !draft} statusSlot={hudSlot} />
+      {/* At the real estate office, unless there's a spot to dig right there */}
+      {mode === 'walk' && !draft && atOffice && digNear === null && !market && <OfficeButton onOpen={() => setMarket({ focus: null })} />}
+      {/* At a mushroom patch (unless there's a spot to dig right there), and while one you ate lasts */}
+      {mode === 'walk' && !draft && presence.online && !atOffice && digNear === null && (
+        <MushroomHud near={shroomNear} effect={myShow?.effect ?? null} bare={presence.bare} onEat={presence.eatMushroom} />
+      )}
 
 
       {mode === 'map' && <p className={styles.world__help}>Tap anywhere to go there · drag to turn · scroll to zoom</p>}
 
       {mode === 'walk' && (
         <>
+          {zoomed && (
+            <button type="button" className={styles.world__zoom} onClick={() => { inputRef.current.resetZoom = true }} title="Back to the usual view (0)">
+              <MagnifyingGlassMinusIcon size={16} weight="bold" aria-hidden="true" />
+              Reset zoom
+            </button>
+          )}
           <div className={styles.pad} role="group" aria-label="Movement">
             {PAD.map((key) => (
               <HoldKey key={key.code} code={key.code} label={key.label} inputRef={inputRef} className={clsx(styles.pad__key, styles[`pad__key--${key.area}`])}>
@@ -586,7 +654,26 @@ export default function IslandWorld() {
       <EmoteWheel open={wheel} onEmote={presence.emote} onCustomize={() => setLookOpen(true)} away={presence.away} onAway={presence.online ? presence.setAway : null} onExited={() => setWheel(false)} />
       <LookEditor open={lookOpen} seed={mySeed ?? name} gender={myGender} onGender={presence.setGender} style={presence.style} adult={presence.adult} onAdult={presence.setAdult} onStyle={presence.setStyle} onExited={() => setLookOpen(false)} />
 
+      {/* Mounted while open, so each opening starts on the right tab with empty fields */}
+      {market && (
+        <IslandMarket
+          open
+          focus={market.focus}
+          address={address}
+          config={config}
+          chainId={chain?.id}
+          myPlots={inventory.plots}
+          names={plotNames}
+          onChanged={() => Promise.all([refreshWorld(), refreshInventory()])}
+          onVisit={visitPlot}
+          onConnect={() => openConnect()}
+          onExited={() => setMarket(null)}
+        />
+      )}
+
       <DogCard open={Boolean(dogCard)} act={dogCard?.act ?? null} you={presence.dogYou} diary={presence.diary} bowl={presence.bowl} signedIn={Boolean(presence.me?.wallet)} busy={dogBusy} refresh={dogShopRead} onAction={presence.dogAction} onBuy={buyTreats} onExited={() => setDogCard(null)} />
+
+      <OwnerCard owner={ownerCard} onExited={() => setOwnerCard(null)} />
 
       <IslanderCard
         person={picked}

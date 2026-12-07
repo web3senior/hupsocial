@@ -4,14 +4,15 @@
  * @file components/island/PlotPanels.jsx
  * @description The page-side panels for plots on Hup Island:
  *   PlotPanel        the plot you're standing on: for sale (price, buy) or owned (name, owner, and
- *                    Decorate when it's yours)
+ *                    Decorate and Sell when it's yours; its market price, or Make offer, when not)
  *   PlotEditorPanel  decorating your island: the starter kit to add from, turn, size or remove the
  *                    selected one, its name and sound, save (signed) or cancel
  */
 
 import { useState } from 'react'
 import clsx from 'clsx'
-import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, MinusIcon, MusicNotesIcon, PaintBrushIcon, PlusIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
+import { formatEther } from 'viem'
+import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, MinusIcon, MusicNotesIcon, PaintBrushIcon, PlusIcon, StorefrontIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
 import { PLOT_NAME_MAX, PLOT_TIERS, MAX_PLOT_OBJECTS, findPlot } from '@/config/islandPlots'
 import { STARTER_KIT } from '@/config/islandDecor'
 import { Spinner } from '@/components/Loading'
@@ -22,26 +23,52 @@ import { normalizeIpfsUri } from '@/lib/storageHelper'
 import styles from './PlotPanels.module.scss'
 
 const usd = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 })
+const lyxFormat = new Intl.NumberFormat('en', { maximumFractionDigits: 2 })
 
 /**
  * @param {number} props.plotId
- * @param {{ owner: string, name: string } | undefined} props.held
+ * @param {{ owner: string, name: string, forSale: string|null } | undefined} props.held `forSale` is
+ *   its island market price (LYX in wei) when its owner has listed it
  * @param {boolean} props.mine
  * @param {string|undefined} props.wallet
  * @param {string|null} props.busy what's in progress, shown on the button
+ * @param {() => void} [props.onOwner] opens the owner's card; the owner stays a link to their profile
+ *   for a middle-click or a new tab
  */
-export function PlotPanel({ plotId, held, mine, wallet, busy, onBuy, onConnect, onDecorate }) {
+export function PlotPanel({ plotId, held, mine, wallet, busy, onBuy, onConnect, onDecorate, onMarket, onOwner }) {
   const plot = findPlot(plotId)
   const tier = PLOT_TIERS[plot.tier]
   // One small pill: the island's name (and owner), with a little Decorate or Buy button
   return (
     <section className={styles.panel} aria-label={`Island ${plotId}`} title={held ? tier.name : `${tier.name}: ${tier.blurb}`}>
       <span className={styles.panel__name}>{held?.name || `Island #${plotId}`}</span>
-      {held && !mine && <Profile creator={held.owner} variant="compact" size={14} fingerprint={false} minimal badgeSize="xs" />}
+      {held && !mine && (
+        <Profile
+          creator={held.owner}
+          variant="compact"
+          size={14}
+          fingerprint={false}
+          minimal
+          badgeSize="xs"
+          linkBox={Boolean(onOwner)}
+          onNavigate={(event) => {
+            // A plain tap opens the card; a modified click still opens the profile in a new tab
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
+            event.preventDefault()
+            onOwner()
+          }}
+        />
+      )}
       {mine && (
         <button type="button" className={styles.panel__action} onClick={onDecorate}>
           <PaintBrushIcon size={12} weight="bold" aria-hidden="true" />
           Decorate
+        </button>
+      )}
+      {held && onMarket && (
+        <button type="button" className={styles.panel__action} onClick={onMarket} title={mine ? 'Sell or give away this island' : held.forSale ? 'Buy this island' : 'Offer to buy this island'}>
+          <StorefrontIcon size={12} weight="bold" aria-hidden="true" />
+          {mine ? (held.forSale ? `For sale · ${lyxFormat.format(Number(formatEther(BigInt(held.forSale))))} LYX` : 'Sell') : held.forSale ? `${lyxFormat.format(Number(formatEther(BigInt(held.forSale))))} LYX` : 'Make offer'}
         </button>
       )}
       {!held &&

@@ -1,0 +1,17 @@
+// A QR code on a white tile: white in every theme, since the code is drawn dark-on-white for scanners
+.qr {
+  flex: none;
+  box-sizing: content-box;
+  width: var(--qr-size);
+  aspect-ratio: 1;
+  padding: 0.75rem;
+  border-radius: var(--radius-12);
+  background: #ffffff;
+
+  &__image {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 4px;
+  }
+}

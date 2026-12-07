@@ -376,6 +376,11 @@
       // 0.25%, capped at 100 in the contract). One per chain: Base (8453) and Robinhood Chain (4663).
       // feeTokens takes a comma-separated list. After deploying, set NEXT_PUBLIC_STOCK_ROUTER_<chainId>.
       { id: "HupStockRouter", group: "Stocks", label: "HupStockRouter (direct stock trades via Aerodrome CL — Base / Robinhood Chain)", file: "HupStockRouter.json", signerArgs: ["owner_", "feeRecipient_"], verificationInput: "../contracts/v2/for-verification/base-mainnet/HupStockRouter.json" },
+      // Hup Island real estate: pays the seller of an island (less the fee) and the treasury in one
+      // call. Built by deploy-artifacts/build-island-market.cjs (also writes its verification input and
+      // src/abis/HupIslandMarket.deploy.json). feeBps_ 500 = 5%, capped at 1000. LUKSO only. After
+      // deploying, paste the address under "Island real estate" on /admin/island-seasons.
+      { id: "HupIslandMarket", group: "Hup Island", label: "HupIslandMarket · island real estate payments in LYX (LUKSO; feeBps_ 500 = 5%)", file: "HupIslandMarket.json", signerArgs: ["owner_"], identifier: "island/HupIslandMarket.sol:HupIslandMarket" },
       { id: "HupOffers", group: "Extensions", label: "HupOffers (escrowed offers / OTC)", file: "HupOffers.json" },
       { id: "HupSell", group: "Extensions", label: "HupSell (gated content sales, escrowed until the key is granted)", file: "HupSell.json" },
       { id: "HupFund", group: "Extensions", label: "HupFund (fundraising campaigns, escrowed — admin only)", file: "HupFund.json" },
@@ -591,6 +596,10 @@
         8453: ["0xf60a2F3D2644f2f9D57878e031603672DfD8bAF1"], // predicted HupDrops engine on Base
         42161: ["0x144eCAb60429Cf1b6BF55C21BF0FbdF3B56963cD"], // predicted HupDrops engine on Arbitrum
         42220: ["0x52900b137403a52402CE0D83E6C96c54708f6B42"], // predicted HupDrops engine on Celo
+      },
+      // owner_ (wallet), treasury_ (DECORATIONS_TREASURY_ADDRESS, where island sales already pay), feeBps_
+      HupIslandMarket: {
+        42: ["", "0xD38265f15EF14Dff8aE7b8fA8D1E62d5f3d96135", "500"],
       },
       // One argument, deliberately: HupOffers takes no Hup core reference and no forwarder. It
       // credits msg.sender and nothing else, so there is no address to point it at but the admin.

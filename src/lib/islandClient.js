@@ -5,6 +5,8 @@
  * @description The browser's side of Hup Island's offchain shop and island saves:
  *   buyIsland     price islands, dig packs or shovels (quote), pay the treasury in one transfer, confirm it
  *   saveLayout    sign an island's layout, name and sound with the owner's wallet and save it
+ *   signMarketAction  sign and send one island market action (list, offer, accept, gift…)
+ *   payIslandTrade    buy an island from another player through the market contract on LUKSO
  * Both act for the account the wallet has connected right now (never an address remembered from
  * earlier), the way the rest of the app does: a wallet refuses to act for any other account
  * ("the requested account has not been authorized"), say after switching profiles.
@@ -12,9 +14,10 @@
  * browser and confirmed on the next visit, so nobody pays without getting what they bought.
  */
 
-import { getAccount, sendTransaction, signMessage, switchChain, waitForTransactionReceipt } from 'wagmi/actions'
+import { getAccount, sendTransaction, signMessage, switchChain, waitForTransactionReceipt, writeContract } from 'wagmi/actions'
 import { normalizeAddress, sameAddress } from '@/lib/address'
 import { islandLayoutMessage, normalizePlotName, normalizeSound } from '@/lib/islandLayout'
+import { islandMarketMessage } from '@/lib/islandMarketMessage'
 import { describeWalletError, isUnauthorizedAccount } from '@/lib/walletErrors'
 
 const PENDING_KEY = 'hup:island-orders'
@@ -88,11 +91,14 @@ export const postJson = async (url, body) => {
   return { ok: Boolean(result?.success), status: response.status, data: result?.data, error: result?.error }
 }
 
-/** Confirms a paid order, retrying while the transfer may still be settling. */
-const confirm = async (order) => {
+/**
+ * Confirms a paid order, retrying while the transfer may still be settling. Island market
+ * purchases carry their own confirm `url`; shop orders go to the shop's.
+ */
+const confirm = async ({ url = '/api/v1/islands/confirm', ...order }) => {
   let last = null
   for (let attempt = 0; attempt < CONFIRM_ATTEMPTS; attempt += 1) {
-    last = await postJson('/api/v1/islands/confirm', order)
+    last = await postJson(url, order)
     if (last.ok) return { ok: true, data: last.data }
     if (last.status !== 404 && last.status < 500) return { ok: false, error: last.error }
     await new Promise((resolve) => setTimeout(resolve, CONFIRM_RETRY_MS))
@@ -188,6 +194,74 @@ export async function saveLayout({ config, address, chainId, plot, objects, name
   const saved = await postJson('/api/v1/islands/layout', { address: signer, plot, objects: tidy, name: cleanName, sound: cleanSound, signedAt, signature, chainId })
   if (!saved.ok) throw new Error(saved.error || 'Could not save your island')
   return saved.data
+}
+
+// --- Island market ---
+
+// Prices are in LYX: island trades are paid on LUKSO
+const MARKET_CHAIN_ID = 42
+const MARKET_CONFIRM_URL = '/api/v1/islands/market/confirm'
+const MARKET_PAY_ABI = [
+  {
+    type: 'function',
+    name: 'pay',
+    stateMutability: 'payable',
+    inputs: [
+      { name: 'orderId', type: 'bytes32' },
+      { name: 'seller', type: 'address' },
+    ],
+    outputs: [],
+  },
+]
+
+/**
+ * Signs one island market action with the connected wallet and sends it.
+ * @param {{ config: object, address: string, chainId?: number, action: string, plot?: number, priceWei?: string, to?: string, offer?: number }} params
+ */
+export async function signMarketAction({ config, address, chainId, action, plot, priceWei, to, offer }) {
+  const signer = normalizeAddress(connectedAccount(config, address))
+  const signedAt = Math.floor(Date.now() / 1000)
+  const target = to ? normalizeAddress(to) : undefined
+  const message = islandMarketMessage({ action, address: signer, signedAt, plot, priceWei, to: target, offer })
+  const signature = await signMessage(config, { message })
+  const result = await postJson('/api/v1/islands/market', { action, address: signer, signedAt, signature, chainId, plot, priceWei, to: target, offer })
+  if (!result.ok) throw new Error(result.error || 'Could not do that')
+  return result.data
+}
+
+/**
+ * Buys an island from another player: a listed one (`plot`) or the buyer's accepted offer
+ * (`offer`). Quote, pay through the market contract on LUKSO (the seller and Hup's fee in one
+ * transaction), confirm. A payment sent but not confirmed yet is remembered and confirmed later.
+ * @returns {Promise<{ plot: number, owner: string } | null>} null when paid but not confirmed yet
+ */
+export async function payIslandTrade({ config, address, walletChainId, plot, offer, onStep = () => {} }) {
+  const buyer = normalizeAddress(connectedAccount(config, address))
+  onStep('Getting ready…')
+  const quote = await postJson('/api/v1/islands/market/quote', offer ? { buyer, offer } : { buyer, plot })
+  if (!quote.ok) throw new Error(quote.error || 'Could not price that island')
+  const { orderId, market, seller, priceWei } = quote.data
+
+  onStep('Confirm in wallet…')
+  let txHash
+  try {
+    await ensureChain(config, MARKET_CHAIN_ID, walletChainId)
+    txHash = await writeContract(config, { address: market, abi: MARKET_PAY_ABI, functionName: 'pay', args: [orderId, seller], value: BigInt(priceWei), chainId: MARKET_CHAIN_ID })
+  } catch (error) {
+    // Nothing was paid: a listing's hold goes at once (an accepted offer keeps its day to pay)
+    if (!offer) postJson('/api/v1/islands/market/release', { orderId, buyer }).catch(() => {})
+    throw error
+  }
+
+  const order = { url: MARKET_CONFIRM_URL, orderId, txHash }
+  writePending([...readPending(), order])
+  onStep('Confirming…')
+  await waitForTransactionReceipt(config, { chainId: MARKET_CHAIN_ID, hash: txHash })
+  const result = await confirm(order)
+  if (result.retry) return null
+  writePending(readPending().filter((entry) => entry.orderId !== orderId))
+  if (!result.ok) throw new Error(result.error || 'Could not confirm that purchase')
+  return result.data
 }
 
 /** Whether an error is the person declining in their wallet. */

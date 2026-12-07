@@ -107,12 +107,38 @@ const signShapes = { post: new THREE.CylinderGeometry(0.08, 0.08, 1.2, 8), board
 const SIGN_RADIUS = 7
 const SIGN_TURN = 0.6
 
-function Sign({ lines, lift }) {
+/** An island's sign; an owned island's opens its owner's card when tapped (`onPick`). */
+function Sign({ lines, lift, onPick = null }) {
   const text = lines.join('|')
   const map = useMemo(() => signTexture(text.split('|')), [text])
   useEffect(() => () => map.dispose(), [map])
+  const gl = useThree((state) => state.gl)
+  const pointer = (cursor) => (event) => {
+    event.stopPropagation()
+    gl.domElement.style.cursor = cursor
+  }
+  const handlers = onPick
+    ? {
+        onClick: (event) => {
+          event.stopPropagation()
+          // A drag to turn the view that ends over the sign is not a tap on it
+          if (event.delta > 8) return
+          onPick()
+        },
+        onPointerOver: pointer('pointer'),
+        onPointerOut: pointer(''),
+      }
+    : {}
+  // Back to the plain cursor if the sign stops being tappable (or goes) while pointed at
+  const tappable = Boolean(onPick)
+  useEffect(() => {
+    if (!tappable) return undefined
+    return () => {
+      gl.domElement.style.cursor = ''
+    }
+  }, [tappable, gl])
   return (
-    <group position={[0, lift, SIGN_RADIUS]}>
+    <group position={[0, lift, SIGN_RADIUS]} {...handlers}>
       <mesh geometry={signShapes.post} material={toon(PALETTE.woodDark)} position-y={0.6} castShadow />
       <mesh geometry={signShapes.board} material={toon(PALETTE.wood)} position-y={1.55} castShadow />
       <mesh geometry={signShapes.board} material={outline(PALETTE.wood)} position-y={1.55} />
@@ -249,8 +275,9 @@ const SPEAKER_SIDE = 1.35
  * @param {number|null} [props.playing] the island whose sound you're hearing now
  * @param {Set<number>} [props.paused] islands whose sound you paused by tapping their speaker
  * @param {(plotId: number) => void} [props.onSpeaker] a tap on an island's speaker
+ * @param {(plotId: number) => void} [props.onOwner] a tap on an owned island's sign
  */
-export default function Plots({ sold, wallet, editing, sounds, playing = null, paused, onSpeaker }) {
+export default function Plots({ sold, wallet, editing, sounds, playing = null, paused, onSpeaker, onOwner }) {
   // The rim palms of the islands still for sale; a sold island is its owner's to plant
   const rimPalms = useMemo(() => RIM_PALMS.filter((palm) => !sold.has(palm.plot)), [sold])
   return (
@@ -266,7 +293,7 @@ export default function Plots({ sold, wallet, editing, sounds, playing = null, p
           <group key={plot.id} position={[plot.x, plot.y, plot.z]}>
             <Ring plot={plot} color={mine ? '#d9487a' : held ? '#ff9cc2' : '#ffffff'} dashed={!held} />
             <group rotation-y={facing}>
-              <Sign lines={lines} lift={lift} />
+              <Sign lines={lines} lift={lift} onPick={held && onOwner ? () => onOwner(plot.id) : null} />
               {sounds?.has(plot.id) && (
                 <group
                   position={[

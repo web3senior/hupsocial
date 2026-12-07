@@ -6,6 +6,7 @@ import ambassadorMark from '@/../public/ambassadors.webp'
 import { ROLES } from '@/lib/roles'
 import styles from './AmbassadorBadge.module.scss'
 import { nameBadgePixels } from '@/components/ui/nameBadgeSize'
+import { useLinkTarget } from '@/components/ui/NewTabLinks'
 
 /**
  * Ambassador Badge
@@ -26,6 +27,8 @@ import { nameBadgePixels } from '@/components/ui/nameBadgeSize'
  * @param {string} [props.className]
  */
 export default function AmbassadorBadge({ roles, size = 'sm', linked = true, className }) {
+  // A new tab where the surface asks for one (NewTabLinks), the same tab elsewhere
+  const linkTarget = useLinkTarget()
   if (!roles?.includes('ambassador')) return null
 
   const { label, description } = ROLES.ambassador
@@ -52,6 +55,7 @@ export default function AmbassadorBadge({ roles, size = 'sm', linked = true, cla
       aria-label={`${label} — learn about ${label}s`}
       // A post card opens the post on click; the mark is its own destination
       onClick={(event) => event.stopPropagation()}
+      {...linkTarget}
     >
       {mark}
     </Link>

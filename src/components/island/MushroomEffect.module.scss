@@ -1,0 +1,61 @@
+// The mushroom button (and its pills) at a meadow patch: where the real estate office's button sits
+// (the two are never in reach at once)
+.shroom {
+  position: absolute;
+  z-index: 2;
+  // Over the talk bar, which holds the bottom middle
+  bottom: 4.6rem;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0.75rem 1.2rem;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #9b5cff, #ff4d6d);
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  box-shadow: 0 8px 24px rgb(80 30 120 / 35%);
+  cursor: pointer;
+  transform: translateX(-50%);
+
+  @media (any-pointer: coarse), (max-width: 767px) {
+    bottom: calc(max(0.5rem, env(safe-area-inset-bottom)) + 96px);
+    left: auto;
+    right: max(0.5rem, env(safe-area-inset-right));
+    transform: none;
+    padding: 0.5rem 0.75rem;
+  }
+
+  &__time {
+    min-width: 2.4em;
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    background: rgb(0 0 0 / 22%);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+
+  // Under an effect, or at a patch you ate bare: a status, not something to press
+  &--pill,
+  &--bare {
+    cursor: default;
+    pointer-events: none;
+  }
+
+  &--magic {
+    background: linear-gradient(135deg, #1fc8c0, #9b5cff);
+  }
+
+  &--poison {
+    background: linear-gradient(135deg, #4d9a2a, #2f5d1c);
+    box-shadow: 0 8px 24px rgb(30 70 20 / 40%);
+  }
+
+  &--bare {
+    background: rgb(30 24 40 / 72%);
+    font-weight: 700;
+  }
+}

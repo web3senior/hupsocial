@@ -7,7 +7,7 @@
  * still look like smooth walking, legs swinging while they move, and anyone down at swimming depth
  * drawn swimming, as the girl or boy they chose to be, dozing under a 💤 while they're away.
  * Names come from their profile; an islander who hasn't signed in shows as "Islander". Their
- * emotes and speech bubbles play over them (a muted islander's bubbles don't), and a tap on one
+ * emotes, speech bubbles and magic mushrooms play over them (a muted islander's bubbles don't), and a tap on one
  * opens who they are (`onPick`).
  */
 
@@ -24,7 +24,7 @@ const SNAP = 12
 /** The shortest turn from angle a to angle b. */
 const turnBetween = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
 
-function OtherPerson({ id, wallet, gender, style, adult, away, peopleRef, crown, emote, says, onPick }) {
+function OtherPerson({ id, wallet, gender, style, adult, away, peopleRef, crown, emote, says, effect, onPick }) {
   const { profile } = useProfile(wallet || undefined)
   const name = wallet ? profile?.username || profile?.name || `${wallet.slice(0, 6)}…${wallet.slice(-4)}` : 'Islander'
   const body = useRef(null)
@@ -54,7 +54,7 @@ function OtherPerson({ id, wallet, gender, style, adult, away, peopleRef, crown,
     body.current.rotation.set(0, p.f, 0)
   })
 
-  return <Person name={name} seed={wallet ?? id} gender={gender} style={style} adult={adult} away={away} body={body} stride={stride} objectName={`person:${id}`} crown={crown} emote={emote} says={says} onPick={onPick ? pick : null} />
+  return <Person name={name} seed={wallet ?? id} gender={gender} style={style} adult={adult} away={away} body={body} stride={stride} objectName={`person:${id}`} crown={crown} emote={emote} says={says} effect={effect} onPick={onPick ? pick : null} />
 }
 
 /**
@@ -76,6 +76,7 @@ export default function People({ roster, peopleRef, adult = false, champion = nu
         crown={Boolean(champion && person.wallet === champion)}
         emote={show?.emote ?? null}
         says={muted.has(person.id) ? null : (show?.says ?? null)}
+        effect={show?.effect ?? null}
         onPick={onPick}
       />
     )

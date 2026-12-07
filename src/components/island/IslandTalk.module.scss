@@ -162,5 +162,15 @@ $compact: '(max-width: 767px), (any-pointer: coarse)';
       color: #ffd2e4;
       font-weight: 700;
     }
+
+    // Coco the dog: honey, like her bubbles over her head, so her lines never pass for a player's
+    &--dog {
+      background: rgb(255 214 140 / 92%);
+      color: #4a2a08;
+
+      strong {
+        color: #8a4b0f;
+      }
+    }
   }
 }

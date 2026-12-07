@@ -8,7 +8,9 @@
  *   map   an overview of the whole island to orbit, pan and zoom
  * Movement asks `footingAt` for every step: decks, land and shallow water carry you, deeper water
  * you swim (slower, no jumping, and a deck is too high to climb back onto from the sea), and the
- * edge of the world stops you. `Person` is the avatar, shared with other walkers.
+ * edge of the world stops you. `Person` is the avatar, shared with other walkers. A magic mushroom
+ * (mushroomWorld) changes how you move while it lasts: your size, pace and jump, steering you off
+ * course or swapping the controls.
  */
 
 import { useCallback, useEffect, useMemo, useRef } from 'react'
@@ -18,6 +20,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { SPAWN, deckAt, footingAt, groundAt, heightAt } from './terrain'
 import { emoteSeconds, findEmote } from './islandSocial'
 import { buildIslander, islanderLook } from './islanderFigure'
+import { effectMotion, findMushroomEffect } from './mushroomWorld'
+import { EffectShow } from './MushroomEffect'
 
 const MOVEMENT = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space'])
 const WALK_SPEED = 4.2
@@ -25,6 +29,16 @@ const RUN = 2.2
 const GRAVITY = 18
 const JUMP = 6.5
 const FOLLOW = 6
+// How close and how far the follow camera zooms (wheel, pinch, + and -), in metres, and what it looks
+// at: the head from the usual distance, sinking toward the waist as it closes in, so the whole figure
+// (down to the flip-flops) stays in reach
+const FOLLOW_NEAR = 1.3
+const FOLLOW_FAR = 16
+const LOOK_HEIGHT = 1.4
+const LOOK_HEIGHT_NEAR = 0.8
+// + and - zoom in and out; 0 goes back to the usual distance
+const ZOOM_KEYS = { Equal: -1, NumpadAdd: -1, Minus: 1, NumpadSubtract: 1 }
+const zoomed = (distance, factor) => Math.max(FOLLOW_NEAR, Math.min(FOLLOW_FAR, distance * factor))
 // Swimming is slower than walking, and Shift is a sprint stroke rather than a run
 const SWIM_SPEED = 0.7
 const SWIM_SPRINT = 1.5
@@ -66,6 +80,11 @@ const SWIM_TILT = 1.25
 const LIE_HIP = 0.14
 /** The shortest turn from angle a to angle b. */
 const turnBetween = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
+/** The mushroom effect someone is under right now (`effect` as presence has it), or null once it's worn off. */
+const effectNow = (effect) => (effect && Date.now() < effect.until ? findMushroomEffect(effect.e) : null)
+// A hiccup: a little hop this often (seconds), lasting this long
+const HICCUP_EVERY = 2.4
+const HICCUP_HOP = 0.35
 
 // Name tags: small, just over the head, fading out between these distances from the camera
 const TAG_HEIGHT = 0.17
@@ -175,22 +194,30 @@ const BUBBLE_GAP = 0.05
 const OLDER_BUBBLE_OPACITY = 0.82
 
 /** Draws one speech bubble: white and rounded, with a tail pointing down under it when `tail`. */
-function drawBubble(text, withTail) {
+// How each kind of speaker's bubble looks: islanders in white, Coco the dog in warm honey with a
+// paw before her words, so nobody mistakes her lines for another player's
+const BUBBLE_LOOKS = {
+  person: { fill: 'rgba(255, 255, 255, 0.96)', ink: '#1b1b24', prefix: '', weight: 500 },
+  dog: { fill: 'rgba(255, 220, 150, 0.97)', ink: '#4a2a08', prefix: '🐾 ', weight: 600 },
+}
+
+function drawBubble(text, withTail, variant = 'person') {
+  const look = BUBBLE_LOOKS[variant] ?? BUBBLE_LOOKS.person
   const canvas = document.createElement('canvas')
   const scale = 2
-  const font = `500 ${16 * scale}px system-ui, sans-serif`
+  const font = `${look.weight} ${16 * scale}px system-ui, sans-serif`
   const context = canvas.getContext('2d')
   context.font = font
   const pad = 13 * scale
   const lineHeight = 21 * scale
   const tail = withTail ? 8 * scale : 0
-  const lines = wrapLine(context, text, 240 * scale, 4)
+  const lines = wrapLine(context, `${look.prefix}${text}`, 240 * scale, 4)
   const width = Math.ceil(Math.max(...lines.map((line) => context.measureText(line).width))) + pad * 2
   const boxHeight = lines.length * lineHeight + pad * 1.3
   canvas.width = width
   canvas.height = boxHeight + tail
   context.font = font
-  context.fillStyle = 'rgba(255, 255, 255, 0.96)'
+  context.fillStyle = look.fill
   context.beginPath()
   context.roundRect(0, 0, width, boxHeight, 15 * scale)
   if (tail) {
@@ -202,7 +229,7 @@ function drawBubble(text, withTail) {
     context.closePath()
   }
   context.fill()
-  context.fillStyle = '#1b1b24'
+  context.fillStyle = look.ink
   context.textBaseline = 'middle'
   context.textAlign = 'center'
   lines.forEach((line, i) => context.fillText(line, width / 2, pad * 0.65 + lineHeight * (i + 0.5) + scale))
@@ -248,12 +275,13 @@ function Bubble({ bubble, y }) {
 /**
  * Someone's recent lines over their head, oldest first in `lines` ([{ text, at, until }]): the
  * newest sits just above the name tag with its tail pointing down (its tip at `y`), older ones
- * stacked above it, a little faded, until each one's time is up.
+ * stacked above it, a little faded, until each one's time is up. `variant` is who's talking:
+ * 'person', or 'dog' for Coco's own look.
  */
-export function SpeechStack({ lines, y = 2.33 }) {
+export function SpeechStack({ lines, y = 2.33, variant = 'person' }) {
   const bubbles = useMemo(
-    () => (lines ?? []).map((line, i, all) => ({ at: line.at, until: line.until, newest: i === all.length - 1, ...drawBubble(line.text, i === all.length - 1) })),
-    [lines],
+    () => (lines ?? []).map((line, i, all) => ({ at: line.at, until: line.until, newest: i === all.length - 1, ...drawBubble(line.text, i === all.length - 1, variant) })),
+    [lines, variant],
   )
   useEffect(() => () => bubbles.forEach((bubble) => bubble.map.dispose()), [bubbles])
   // From the newest up: each sits on top of the one below it
@@ -471,10 +499,17 @@ function sunbathe({ legs, arms, pelvis, torso, head, woman }, time, lie) {
  * (0 to 1) tips them flat in the water: a front crawl while they move, sculling and bobbing while
  * they tread water. `emote` ({ e, at }) plays a wave, a dance, a cheer or a hop with its emoji beside
  * the head; `says` ([{ text, at }]) shows their recent lines as stacked speech bubbles. `onPick` makes them tappable (others, not
- * yourself). `showName` puts a small name tag over them (others; you know who you are).
+ * yourself). `showName` puts a small name tag over them (others; you know who you are). `effect`
+ * ({ e, at, until }) is a magic mushroom they ate: it grows or shrinks them (eased), rocks them,
+ * nods them off or makes them hiccup, with its emoji circling their head and any glow round them.
  */
-export function Person({ name, seed = name, gender = null, style = null, adult = false, away = false, body, stride, objectName = 'visitor', crown = false, emote = null, says = null, onPick = null, showName = true, hidden = false }) {
+export function Person({ name, seed = name, gender = null, style = null, adult = false, away = false, body, stride, objectName = 'visitor', crown = false, emote = null, says = null, effect = null, onPick = null, showName = true, hidden = false }) {
   const tilt = useRef(null)
+  // A mushroom's size, eased in and out: the figure grows round its feet, and what floats over the
+  // head rises and sinks with it
+  const grow = useRef(null)
+  const size = useRef(1)
+  const overhead = useRef(null)
   // Eases into and out of dozing, so going away (or coming back) isn't a jolt
   const doze = useRef(0)
   // Eases down onto the ground to sunbathe and back up. Walking (or swimming) off ends that
@@ -497,14 +532,23 @@ export function Person({ name, seed = name, gender = null, style = null, adult =
     if (act === 'lie' && (amount > 0.05 || swim > 0.1)) gotUp.current = emote.at
     lie.current = THREE.MathUtils.damp(lie.current, act === 'lie' && gotUp.current !== emote.at ? 1 : 0, 3.5, delta)
     const flat = lie.current
+    const shroom = effectNow(effect)
+    size.current = THREE.MathUtils.damp(size.current, effectMotion(shroom).scale, 4, delta)
+    if (grow.current) grow.current.scale.setScalar(size.current)
+    if (overhead.current) overhead.current.position.y = (size.current - 1) * 2.1
+    // Dizzy rocks them round on their feet; hiccups hop them now and then
+    const sway = (shroom?.sway ?? 0) * (1 - swim)
+    const since = shroom ? (Date.now() - effect.at) / 1000 : 0
+    const beat = since % HICCUP_EVERY
+    const hiccup = shroom?.hiccup && beat < HICCUP_HOP ? Math.sin((beat / HICCUP_HOP) * Math.PI) * 0.28 * (1 - swim) : 0
     if (tilt.current) {
       // Sunbathing tips them onto their back round the hip, laid down to rest on the ground
-      tilt.current.rotation.x = swim * SWIM_TILT - flat * (Math.PI / 2)
-      tilt.current.position.y = HIP - (HIP - LIE_HIP) * flat + Math.sin(time * 2.4) * 0.05 * swim + hop * w
-      tilt.current.rotation.z = act === 'dance' ? Math.sin(t * 8) * 0.18 * w : 0
+      tilt.current.rotation.x = swim * SWIM_TILT - flat * (Math.PI / 2) + Math.sin(time * 1.7) * 0.09 * sway
+      tilt.current.position.y = HIP - (HIP - LIE_HIP) * flat + Math.sin(time * 2.4) * 0.05 * swim + hop * w + hiccup
+      tilt.current.rotation.z = (act === 'dance' ? Math.sin(t * 8) * 0.18 * w : 0) + Math.sin(time * 2.3) * 0.16 * sway
       tilt.current.rotation.y = act === 'dance' ? Math.sin(t * 3) * 0.7 * w : 0
     }
-    doze.current = THREE.MathUtils.damp(doze.current, away && !act ? 1 : 0, 3, delta)
+    doze.current = THREE.MathUtils.damp(doze.current, Math.max(away && !act ? 1 : 0, shroom?.doze ?? 0), 3, delta)
     poseIslander(figure, { phase, amount, swim, time, delta, act, t, w: act === 'lie' ? 0 : w, doze: doze.current, lie: flat })
   })
   // Leaving while hovered mustn't leave the page with a pointer cursor
@@ -533,16 +577,21 @@ export function Person({ name, seed = name, gender = null, style = null, adult =
     : {}
   return (
     <group ref={body} name={objectName} visible={!hidden} {...handlers}>
-      <group ref={tilt} position-y={HIP}>
-        {/* The figure, its feet on the ground under the hip pivot it tips round to swim */}
-        <group position-y={-HIP}>
-          <primitive object={figure.root} />
+      <group ref={grow}>
+        <group ref={tilt} position-y={HIP}>
+          {/* The figure, its feet on the ground under the hip pivot it tips round to swim */}
+          <group position-y={-HIP}>
+            <primitive object={figure.root} />
+          </group>
         </group>
       </group>
-      {showName && <NameTag name={name} away={away} />}
-      {away && !emoteInfo && <AwayBadge />}
-      {says?.length > 0 && <SpeechStack lines={says} />}
-      {emoteInfo && <EmoteBadge key={emote.at} emoji={emoteInfo.emoji} at={emote.at} seconds={Math.min(3, emoteSeconds(emoteInfo.id))} />}
+      {effect && <EffectShow key={effect.at} effect={effect} sizeRef={size} />}
+      <group ref={overhead}>
+        {showName && <NameTag name={name} away={away} />}
+        {away && !emoteInfo && <AwayBadge />}
+        {says?.length > 0 && <SpeechStack lines={says} />}
+        {emoteInfo && <EmoteBadge key={emote.at} emoji={emoteInfo.emoji} at={emote.at} seconds={Math.min(3, emoteSeconds(emoteInfo.id))} />}
+      </group>
     </group>
   )
 }
@@ -561,6 +610,7 @@ export function Person({ name, seed = name, gender = null, style = null, adult =
  * @param {(pose: { x: number, y: number, z: number, f: number, m: boolean }) => void} [props.onMove]
  * @param {() => void} [props.onPick] a tap on your own figure (IslandWorld opens the emote wheel)
  * @param {boolean} [props.hidden] keeps your figure out of sight (until the island knows who you are)
+ * @param {(away: boolean) => void} [props.onZoomed] the camera moved off its usual distance (true) or back to it (false); set `inputRef.current.resetZoom` to glide it back
  */
 /** Where a walk starts: the arrival beach, or just inside a plot's ring looking across it. */
 const startPose = (plot) => {
@@ -595,17 +645,35 @@ function keepApart(p, fromX, fromZ, people) {
   }
 }
 
-export function Walker({ mode, reset, inputRef, peopleRef = null, active, name, seed, gender = null, style = null, adult = false, away = false, crown = false, onMove, focus = null, dragRef = null, start = null, onTravel = null, emote = null, says = null, onPick = null, hidden = false }) {
+export function Walker({ mode, reset, inputRef, peopleRef = null, active, name, seed, gender = null, style = null, adult = false, away = false, crown = false, onMove, focus = null, dragRef = null, start = null, onTravel = null, emote = null, says = null, effect = null, onPick = null, hidden = false, onZoomed = null }) {
   const { get, size } = useThree()
   const pose = useRef(null)
   if (pose.current == null) {
     const begin = startPose(start)
-    pose.current = { ...begin, y: groundAt(begin.x, begin.z) ?? 0, swim: false, yaw: begin.facing + Math.PI, pitch: 0.32, air: 0, rise: 0, drag: null }
+    pose.current = { ...begin, y: groundAt(begin.x, begin.z) ?? 0, swim: false, yaw: begin.facing + Math.PI, pitch: 0.32, distance: FOLLOW, air: 0, rise: 0, drag: null, size: 1 }
   }
   const body = useRef(null)
   const stride = useRef({ phase: 0, amount: 0 })
   const orbit = useRef(null)
   const target = useMemo(() => new THREE.Vector3(), [])
+
+  // The follow camera's zoom. IslandWorld hears only when it moves off the usual distance or back
+  // (to show its Reset zoom button); `easing` is the glide back, which any zooming of yours cancels
+  const awayRef = useRef(false)
+  const onZoomedRef = useRef(onZoomed)
+  useEffect(() => {
+    onZoomedRef.current = onZoomed
+  }, [onZoomed])
+  const zoomTo = useCallback((distance, easing = false) => {
+    const p = pose.current
+    p.distance = distance
+    if (!easing) p.zoomBack = false
+    const away = Math.abs(distance - FOLLOW) > 0.05
+    if (away !== awayRef.current) {
+      awayRef.current = away
+      onZoomedRef.current?.(away)
+    }
+  }, [])
 
   const follow = useCallback(
     (camera) => {
@@ -613,8 +681,14 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, active, name, 
       const y = (p.view ?? p.y) + p.air
       // A swimmer sits low, so look down on them from higher up, eased in as they enter the water
       const pitch = p.pitch + (MAX_PITCH - p.pitch) * SWIM_LIFT * (stride.current.swim ?? 0)
-      target.set(p.x, y + 1.4, p.z)
-      camera.position.set(p.x + Math.sin(p.yaw) * Math.cos(pitch) * FOLLOW, Math.max(y + 0.5, y + 1.4 + Math.sin(pitch) * FOLLOW), p.z + Math.cos(p.yaw) * Math.cos(pitch) * FOLLOW)
+      const close = Math.max(0, Math.min(1, (FOLLOW - p.distance) / (FOLLOW - FOLLOW_NEAR)))
+      // Shrunk or grown by a mushroom, the camera looks at the head where it is now and stands off
+      // a little closer or further
+      const grown = p.size ?? 1
+      const distance = p.distance * (0.6 + 0.4 * grown)
+      const look = (LOOK_HEIGHT + (LOOK_HEIGHT_NEAR - LOOK_HEIGHT) * close) * grown
+      target.set(p.x, y + look, p.z)
+      camera.position.set(p.x + Math.sin(p.yaw) * Math.cos(pitch) * distance, Math.max(y + 0.5, y + look + Math.sin(pitch) * distance), p.z + Math.cos(p.yaw) * Math.cos(pitch) * distance)
       // Keep the camera above the water and the land
       const under = groundAt(camera.position.x, camera.position.z)
       camera.position.y = Math.max(camera.position.y, (under ?? 0) + 0.6)
@@ -703,22 +777,59 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, active, name, 
         orbit.current = null
       }
     }
+    // One finger (or the mouse) drags the camera round; two fingers pinch to zoom, and after a pinch
+    // the finger left down does nothing until it lifts, so the view doesn't jump as the pinch ends
+    const touches = new Map()
+    let pinch = null
+    const fingerGap = () => {
+      const [a, b] = [...touches.values()]
+      return Math.hypot(a[0] - b[0], a[1] - b[1]) || 1
+    }
     const down = (event) => {
       canvas.focus({ preventScroll: true })
       canvas.setPointerCapture(event.pointerId)
-      pose.current.drag = [event.clientX, event.clientY]
+      touches.set(event.pointerId, [event.clientX, event.clientY])
+      if (touches.size === 2) {
+        pose.current.drag = null
+        pinch = { gap: fingerGap(), distance: pose.current.distance }
+      } else if (touches.size === 1) pose.current.drag = [event.clientX, event.clientY]
     }
     const move = (event) => {
       const p = pose.current
+      if (touches.has(event.pointerId)) touches.set(event.pointerId, [event.clientX, event.clientY])
+      if (pinch && touches.size === 2) {
+        zoomTo(zoomed(pinch.distance, pinch.gap / fingerGap()))
+        return
+      }
       if (!p.drag) return
       p.yaw -= (event.clientX - p.drag[0]) * 0.005
       p.pitch = Math.max(0.05, Math.min(MAX_PITCH, p.pitch + (event.clientY - p.drag[1]) * 0.004))
       p.drag = [event.clientX, event.clientY]
     }
-    const up = () => {
+    const up = (event) => {
+      if (event?.pointerId !== undefined) touches.delete(event.pointerId)
+      else touches.clear()
+      if (touches.size < 2) pinch = null
       pose.current.drag = null
     }
+    // The wheel (and a trackpad's pinch, which arrives as a wheel with ctrl held) zooms; lines and
+    // pages are turned into pixels first
+    const wheel = (event) => {
+      event.preventDefault()
+      const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1)
+      zoomTo(zoomed(pose.current.distance, Math.exp(pixels * (event.ctrlKey ? 0.01 : 0.0015))))
+    }
     const keyDown = (event) => {
+      if (ZOOM_KEYS[event.code]) {
+        event.preventDefault()
+        zoomTo(zoomed(pose.current.distance, ZOOM_KEYS[event.code] > 0 ? 1.15 : 1 / 1.15))
+        return
+      }
+      if (event.code === 'Digit0' || event.code === 'Numpad0') {
+        event.preventDefault()
+        pose.current.zoomBack = true
+        return
+      }
       if (!MOVEMENT.has(event.code)) return
       event.preventDefault()
       input.keys.add(event.code)
@@ -733,6 +844,7 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, active, name, 
     canvas.addEventListener('pointermove', move)
     canvas.addEventListener('pointerup', up)
     canvas.addEventListener('pointercancel', up)
+    canvas.addEventListener('wheel', wheel, { passive: false })
     canvas.addEventListener('keydown', keyDown)
     canvas.addEventListener('keyup', keyUp)
     canvas.addEventListener('blur', clear)
@@ -743,13 +855,14 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, active, name, 
       canvas.removeEventListener('pointermove', move)
       canvas.removeEventListener('pointerup', up)
       canvas.removeEventListener('pointercancel', up)
+      canvas.removeEventListener('wheel', wheel)
       canvas.removeEventListener('keydown', keyDown)
       canvas.removeEventListener('keyup', keyUp)
       canvas.removeEventListener('blur', clear)
       window.removeEventListener('blur', clear)
       clear()
     }
-  }, [mode, get, inputRef, focus, onTravel])
+  }, [mode, get, inputRef, focus, onTravel, zoomTo])
 
   // Arrivals spread out a little along the beach, so visitors who land together don't stand inside each other
   const spread = useRef(false)
@@ -798,8 +911,21 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, active, name, 
       placeBody()
       return
     }
+    // Reset zoom (IslandWorld's button, or 0): glide back to the usual distance
+    if (inputRef.current.resetZoom) {
+      inputRef.current.resetZoom = false
+      p.zoomBack = true
+    }
+    if (p.zoomBack) {
+      const next = THREE.MathUtils.damp(p.distance, FOLLOW, 9, delta)
+      zoomTo(Math.abs(next - FOLLOW) < 0.01 ? FOLLOW : next, true)
+      if (p.distance === FOLLOW) p.zoomBack = false
+    }
     const keys = active ? inputRef.current.keys : NO_KEYS
     const run = keys.has('ShiftLeft') || keys.has('ShiftRight')
+    // A mushroom you ate: your size (eased, as Person shows it), pace, jump, and the controls
+    const motion = effectMotion(effectNow(effect))
+    p.size = THREE.MathUtils.damp(p.size ?? 1, motion.scale, 4, delta)
     let forward = Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown'))
     let side = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'))
     const length = Math.hypot(forward, side)
@@ -807,9 +933,21 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, active, name, 
     if (length) {
       forward /= length
       side /= length
+      if (motion.reverse) {
+        forward = -forward
+        side = -side
+      }
+      // Dizzy: the way you mean to go drifts one way and the other
+      if (motion.wobble) {
+        const t = clock.elapsedTime
+        const off = (Math.sin(t * 1.9) * 0.8 + Math.sin(t * 0.7) * 0.6) * motion.wobble
+        const turned = forward * Math.cos(off) - side * Math.sin(off)
+        side = forward * Math.sin(off) + side * Math.cos(off)
+        forward = turned
+      }
       // Wading through the shallows is slower than walking on sand, and swimming slower still
       const pace = p.swim ? SWIM_SPEED * (run ? SWIM_SPRINT : 1) : (run ? RUN : 1) * (p.y < -0.1 ? 0.55 : 1)
-      const step = Math.min(delta, 0.05) * WALK_SPEED * pace
+      const step = Math.min(delta, 0.05) * WALK_SPEED * pace * motion.speed
       const dx = (Math.cos(p.yaw) * side - Math.sin(p.yaw) * forward) * step
       const dz = (-Math.sin(p.yaw) * side - Math.cos(p.yaw) * forward) * step
       const before = p.y + p.air
@@ -842,18 +980,19 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, active, name, 
       // Off the edge of a deck or a rock: fall the rest of the way instead of snapping down
       if (before - p.y > DROP) p.air = before - p.y
       p.facing += turnBetween(p.facing, Math.atan2(dx, dz)) * Math.min(1, delta * TURN)
-      s.phase += step * (p.swim ? STRIDE_SWIM : run ? STRIDE_RUN : STRIDE_WALK)
+      // Short legs patter, long ones stride
+      s.phase += (step * (p.swim ? STRIDE_SWIM : run ? STRIDE_RUN : STRIDE_WALK)) / p.size
       moving = true
     }
     // Easing into the stride and out of it, as the others do
     s.amount = moving ? Math.min(1, s.amount + delta * 6) : Math.max(0, s.amount - delta * 4)
     // The body and camera follow the ground's height closely but not rigidly; a trip snaps
     p.view = p.view == null || Math.abs(p.y - p.view) > 2 ? p.y : THREE.MathUtils.damp(p.view, p.y, SETTLE, delta)
-    if ((keys.has('Space') || inputRef.current.jump) && !p.swim && p.air <= 0 && p.rise <= 0) p.rise = JUMP
+    if ((keys.has('Space') || inputRef.current.jump) && !p.swim && p.air <= 0 && p.rise <= 0) p.rise = JUMP * motion.jump
     inputRef.current.jump = false
     if (p.rise > 0 || p.air > 0) {
       const dt = Math.min(delta, 0.05)
-      p.rise -= GRAVITY * dt
+      p.rise -= GRAVITY * motion.gravity * dt
       p.air = Math.max(0, p.air + p.rise * dt)
       if (p.air === 0 && p.rise < 0) p.rise = 0
     }
@@ -868,5 +1007,5 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, active, name, 
     }
   })
 
-  return <Person name={name} seed={seed} gender={gender} style={style} adult={adult} away={away} body={body} stride={stride} crown={crown} emote={emote} says={says} showName={false} onPick={onPick} hidden={hidden} />
+  return <Person name={name} seed={seed} gender={gender} style={style} adult={adult} away={away} body={body} stride={stride} crown={crown} emote={emote} says={says} effect={effect} showName={false} onPick={onPick} hidden={hidden} />
 }

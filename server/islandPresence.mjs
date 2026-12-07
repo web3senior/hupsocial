@@ -1,6 +1,7 @@
 // Hup Island live presence: everyone on the island sees everyone else walking. One small WebSocket
 // process beside the Next app (port ISLAND_PRESENCE_PORT, default 3012, path /island-ws), run by
-// PM2 in production behind the site's proxy. Positions live in memory only, nothing is stored.
+// PM2 in production behind the site's proxy. Positions live in memory only; the one thing stored is
+// how each signed-in walker looks (island_looks), so their look follows their wallet.
 //
 // Identity: a visitor may send the chat sign-in token they already hold (lib/chatApi); the server
 // checks it with the site (GET /api/v1/chat/me) and shows them under their wallet, so nobody can
@@ -22,7 +23,10 @@
 // out with their position (`b`), left out for anyone who hasn't chosen (their id picks for them).
 // Like away, it belongs to the person: the latest choice wins and every connection hears it (`you`).
 // Their own look (skin, hair, outfit; components/island/islanderFigure's style text) travels the
-// same way: `style` in hello or `look`, out with their position as `st`.
+// same way: `style` in hello or `look`, out with their position as `st`. A signed-in walker's figure
+// and look are saved under their wallet (island_looks) and read back on hello, so they follow them to
+// every device: what's saved wins over the browser's copy, which only fills in what was never saved
+// (looks chosen before they were saved). A walker without a wallet keeps theirs in their browser.
 //
 // Coco the island dog lives here too (islandDog.mjs): one brain everyone shares. Where he is and
 // what he's doing go out as `dog` whenever it changes (on its own, so a moving dog doesn't resend
@@ -31,21 +35,30 @@
 // own (`say` and `emote` with id 'dog'). How each person stands with him comes to them alone
 // (`dogyou`), and so does why he couldn't do what they asked (`dognote`).
 //
+// Magic mushrooms (components/island/mushroomWorld): anyone standing at a meadow patch may eat one
+// (`shroom`). The server checks they're really there, that the patch hasn't been eaten bare for them
+// and that they're not still under the last one, then rolls what it does (magic or poison) and tells
+// everyone (`shroom`, with the patch, so the eater knows it's bare for them now). While it lasts it
+// rides along in the list (`fx`, `fs` its seconds left), so anyone arriving meanwhile sees it too.
+// Why they couldn't eat comes to them alone (`shroomnote`).
+//
 // Protocol (JSON): client → { t: 'hello', token?, guest?, away?, visible?, gender? }, { t: 'move', x, y, z, f, m },
 //                           { t: 'emote', e }, { t: 'say', text }, { t: 'away', on }, { t: 'tab', visible },
-//                           { t: 'look', gender?, style? }, { t: 'pet' }, { t: 'throw' }, { t: 'treat' }, { t: 'fed' }
+//                           { t: 'look', gender?, style? }, { t: 'pet' }, { t: 'throw' }, { t: 'treat' }, { t: 'fed' }, { t: 'shroom' }
 //                  server → { t: 'welcome', you, people, dog, diary, bowl }, { t: 'people', list }, { t: 'gone', id },
 //                           { t: 'emote', id, e }, { t: 'say', id, text }, { t: 'you', away, gender, style },
 //                           { t: 'dog', d: { x, z, f, a, c?, ball?, l?, j, e, h } }, { t: 'ball', by, from, to },
 //                           { t: 'dogyou', name, affection, hearts, pets, fetches, treats, talks, notes, treatsLeft, met },
-//                           { t: 'dognote', text }, { t: 'diary', day, entry }, { t: 'bowl', usd, level, chatsLeft }
+//                           { t: 'dognote', text }, { t: 'diary', day, entry }, { t: 'bowl', usd, level, chatsLeft },
+//                           { t: 'shroom', id, e, s, p, r }, { t: 'shroomnote', text }
 // Run: node server/islandPresence.mjs (pnpm island-presence)
 
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomInt } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { WebSocketServer } from 'ws'
 import { createDog } from './islandDog.mjs'
+import { MUSHROOM_WEIGHT, PATCH_REGROW_SECONDS, effectForRoll, patchAt } from '../src/components/island/mushroomWorld.js'
 
 // The same settings files as the site; variables already set win
 for (const file of ['.env.production.local', '.env.local', '.env']) {
@@ -83,6 +96,10 @@ const SAY_BURST_MS = 20_000
 // flood everyone with figures to rebuild
 const AWAY_GAP_MS = 500
 const LOOK_GAP_MS = 500
+// Mushrooms: the server's idea of where you stand is a moment behind yours, so it allows a little more
+// reach; a swimmer can't reach the meadow; asking too often is ignored
+const SHROOM_SLACK = 1
+const SHROOM_GAP_MS = 1000
 // The figures a walker may choose (the client draws them)
 const GENDERS = new Set(['girl', 'boy'])
 // A look: short key=value pairs (islanderFigure's STYLE_PATTERN); '' clears it
@@ -106,9 +123,84 @@ const people = new Map()
 const away = new Set()
 /** The figure each person chose (by the same id), for as long as any connection of theirs is open. */
 const genders = new Map()
-/** The look each person chose, likewise. */
+/** The look each person chose, likewise ('' once they reset it to the one their id picks). */
 const styles = new Map()
+/** Each signed-in person's saved figure and look, read once while any connection of theirs is open. */
+const looksRead = new Map()
+/** Each signed-in person's latest save, so their saves land in the order they were made. */
+const looksSaving = new Map()
+/** The mushroom each person is under now: { e, until } (ms), by the same id; gone when it wears off. */
+const effects = new Map()
+/**
+ * Which patches each person ate bare, and when they regrow: id → Map(patch → ms). Kept past their
+ * leaving (pruned as patches regrow), so coming back doesn't regrow them early.
+ */
+const eaten = new Map()
 let dirty = false
+
+const unix = () => Math.floor(Date.now() / 1000)
+/** The wallet behind a person's id; null for an islander without one. */
+const walletOf = (id) => (id.startsWith('w:') ? id.slice(2) : null)
+
+/**
+ * The database pool (the site's own), opened on first use, once the settings files are loaded;
+ * null when there's none. One promise for every caller, so none sees "no pool" while it opens.
+ */
+let pool = null
+const database = () =>
+  (pool ??= import('../src/lib/db.js')
+    .then((loaded) => loaded.default)
+    .catch((error) => {
+      console.warn('[island-presence] no database: looks are kept for this run only', error.message)
+      return null
+    }))
+
+/**
+ * A wallet's saved figure and look: { gender, style } (each null when never chosen), or null when
+ * the database couldn't be asked.
+ */
+async function readLook(wallet) {
+  const db = await database()
+  if (!db) return null
+  try {
+    const [rows] = await db.query('SELECT gender, style FROM island_looks WHERE wallet_address = ?', [wallet])
+    const row = rows[0]
+    return {
+      gender: GENDERS.has(row?.gender) ? row.gender : null,
+      style: row?.style === '' || validStyle(row?.style) ? row.style : null,
+    }
+  } catch (error) {
+    console.warn('[island-presence] could not read a look', error.message)
+    return null
+  }
+}
+
+/**
+ * Saves a signed-in person's figure and look as they stand now. A null column keeps what's saved,
+ * so a figure or look this run doesn't know (its read failed) is never wiped.
+ */
+function saveLook(id) {
+  const wallet = walletOf(id)
+  if (!wallet) return
+  const row = [wallet, genders.get(id) ?? null, styles.get(id) ?? null, unix()]
+  const saving = (looksSaving.get(id) ?? Promise.resolve()).then(async () => {
+    const db = await database()
+    if (!db) return
+    try {
+      await db.query(
+        `INSERT INTO island_looks (wallet_address, gender, style, updated_at) VALUES (?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE gender = COALESCE(VALUES(gender), gender), style = COALESCE(VALUES(style), style), updated_at = VALUES(updated_at)`,
+        row,
+      )
+    } catch (error) {
+      console.warn('[island-presence] could not save a look', error.message)
+    }
+  })
+  looksSaving.set(id, saving)
+  saving.finally(() => {
+    if (looksSaving.get(id) === saving) looksSaving.delete(id)
+  })
+}
 
 const send = (client, message) => {
   if (client.socket.readyState === 1) client.socket.send(JSON.stringify(message))
@@ -122,7 +214,11 @@ const awayNow = () => {
 /** Everyone walking, as the others see them: where, which figure, and whether they're away. */
 const listOf = () => {
   const isAway = awayNow()
-  return [...people.values()].map(({ id, wallet, x, y, z, f, m }) => ({ id, wallet, x, y, z, f, m, b: genders.get(id), st: styles.get(id) || undefined, a: isAway(id) ? 1 : undefined }))
+  const now = Date.now()
+  return [...people.values()].map(({ id, wallet, x, y, z, f, m }) => {
+    const effect = effects.get(id)
+    return { id, wallet, x, y, z, f, m, b: genders.get(id), st: styles.get(id) || undefined, a: isAway(id) ? 1 : undefined, fx: effect?.e, fs: effect ? Math.ceil((effect.until - now) / 1000) : undefined }
+  })
 }
 const finite = (value, max) => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= max
 const round = (value) => Math.round(value * 100) / 100
@@ -175,21 +271,25 @@ function setAway(id, on) {
   tellSelf(id)
 }
 
-/** Sets the figure a person walks as; the others see it with the next round of positions. */
-function setGender(id, gender) {
+/**
+ * Sets the figure a person walks as; the others see it with the next round of positions. Saved
+ * under a signed-in person's wallet unless `save` is false.
+ */
+function setGender(id, gender, save = true) {
   if (genders.get(id) !== gender) {
     genders.set(id, gender)
     if (people.has(id)) dirty = true
+    if (save) saveLook(id)
   }
   tellSelf(id)
 }
 
-/** Sets the look a person chose ('' for none); the others see it with the next round of positions. */
-function setStyle(id, style) {
-  if ((styles.get(id) ?? '') !== style) {
-    if (style) styles.set(id, style)
-    else styles.delete(id)
+/** Sets the look a person chose ('' to reset it), likewise. */
+function setStyle(id, style, save = true) {
+  if (styles.get(id) !== style) {
+    styles.set(id, style)
     if (people.has(id)) dirty = true
+    if (save) saveLook(id)
   }
   tellSelf(id)
 }
@@ -219,6 +319,36 @@ async function walletFor(token) {
   return null
 }
 
+/** Tells every connection of one person why they couldn't eat a mushroom. */
+const shroomNote = (id, text) => {
+  for (const client of connectionsOf(id)) send(client, { t: 'shroomnote', text })
+}
+
+/**
+ * Someone eats a mushroom from the patch they stand at: refused (and told why) if there's none in
+ * reach, they're swimming, they're still under the last one or this patch is bare for them;
+ * otherwise what it does is rolled and everyone is told, the eater's other tabs too.
+ */
+function eatMushroom(client, now) {
+  if (now - (client.shroomAt ?? 0) < SHROOM_GAP_MS) return
+  client.shroomAt = now
+  const id = client.id
+  const person = people.get(id)
+  const patch = patchAt(person.x, person.z, SHROOM_SLACK)
+  if (patch < 0 || person.y < -0.5) return shroomNote(id, 'Stand right by a glowing patch to eat a mushroom')
+  const current = effects.get(id)
+  if (current && current.until > now) return shroomNote(id, 'You’re still feeling the last one. Wait for it to wear off')
+  const bare = eaten.get(id)?.get(patch)
+  if (bare && bare > now) return shroomNote(id, `You ate this patch bare. It regrows in ${Math.ceil((bare - now) / 60_000)} min, or find another one`)
+  const effect = effectForRoll(randomInt(MUSHROOM_WEIGHT))
+  const until = now + effect.seconds * 1000
+  effects.set(id, { e: effect.id, until })
+  if (!eaten.has(id)) eaten.set(id, new Map())
+  eaten.get(id).set(patch, now + PATCH_REGROW_SECONDS * 1000)
+  dirty = true
+  for (const other of clients) if (other.id) send(other, { t: 'shroom', id, e: effect.id, s: effect.seconds, p: patch, r: PATCH_REGROW_SECONDS })
+}
+
 async function handle(client, message) {
   if (message.t === 'hello') {
     if (client.greeted) return
@@ -228,14 +358,27 @@ async function handle(client, message) {
     // One walker per person: their wallet, or the id their browser keeps (a fresh one if it sent none)
     const guest = typeof message.guest === 'string' && /^[a-z0-9]{8,32}$/.test(message.guest) ? message.guest : randomBytes(6).toString('hex')
     client.id = wallet ? `w:${wallet}` : `g:${guest}`
+    // A signed-in person's saved look, read once for all their tabs; it fills in only what isn't
+    // known yet, so a change made on a tab meanwhile stands
+    let saved = null
+    if (wallet) {
+      if (!looksRead.has(client.id)) looksRead.set(client.id, readLook(wallet))
+      saved = await looksRead.get(client.id)
+      // Closed while reading: the close took everything of theirs away already
+      if (!clients.has(client)) return
+      if (saved?.gender && !genders.has(client.id)) genders.set(client.id, saved.gender)
+      if (saved?.style != null && !styles.has(client.id)) styles.set(client.id, saved.style)
+    }
     client.visible = message.visible !== false
     // Away or not as this tab has it: the latest word, so it holds for the person's other tabs too
     // (a new tab says not away: whoever opens one is back)
     const gone = message.away === true
     if (gone !== away.has(client.id)) setAway(client.id, gone)
-    // A figure this browser chose is the latest too; with none, the one their other tabs chose holds
-    if (GENDERS.has(message.gender) && message.gender !== genders.get(client.id)) setGender(client.id, message.gender)
-    if (validStyle(message.style) && message.style !== (styles.get(client.id) ?? '')) setStyle(client.id, message.style)
+    // A figure this browser chose: for a signed-in person, only where none is saved or chosen on
+    // another tab (then saved, once the database could say so); without a wallet it's the latest
+    const seed = saved !== null
+    if (GENDERS.has(message.gender) && (wallet ? !genders.has(client.id) : message.gender !== genders.get(client.id))) setGender(client.id, message.gender, seed)
+    if (validStyle(message.style) && (wallet ? !styles.has(client.id) : message.style !== (styles.get(client.id) ?? ''))) setStyle(client.id, message.style, seed)
     send(client, {
       t: 'welcome',
       you: { id: client.id, wallet, away: gone, gender: genders.get(client.id) ?? null, style: styles.get(client.id) ?? null },
@@ -312,6 +455,7 @@ async function handle(client, message) {
   if (message.t === 'pet') return dog.pet(people.get(client.id), now)
   if (message.t === 'throw') return dog.throwBall(people.get(client.id), now)
   if (message.t === 'treat') return dog.treat(people.get(client.id), now)
+  if (message.t === 'shroom') return eatMushroom(client, now)
   if (message.t === 'say') {
     if (!client.wallet || now - client.saidAt < SAY_GAP_MS) return
     client.said = client.said.filter((at) => now - at < SAY_BURST_MS)
@@ -354,6 +498,8 @@ wss.on('connection', (socket, request) => {
       away.delete(client.id)
       genders.delete(client.id)
       styles.delete(client.id)
+      looksRead.delete(client.id)
+      effects.delete(client.id)
       dog.left(client.id)
     } else if (people.has(client.id)) {
       dirty = true
@@ -368,14 +514,25 @@ setInterval(() => {
   const isAway = awayNow()
   for (const person of people.values()) if (now - person.at > (isAway(person.id) ? AWAY_IDLE_MS : IDLE_MS)) remove(person.id)
   dog.tick(now)
+  // A mushroom wearing off: everyone sees it go with this round of positions
+  for (const [id, effect] of effects) {
+    if (effect.until > now) continue
+    effects.delete(id)
+    if (people.has(id)) dirty = true
+  }
   if (!dirty) return
   dirty = false
   const list = listOf()
   for (const client of clients) if (client.id) send(client, { t: 'people', list })
 }, TICK_MS)
 
-// Dead connections are dropped
+// Dead connections are dropped, and patches that regrew are forgotten
 setInterval(() => {
+  const now = Date.now()
+  for (const [id, patches] of eaten) {
+    for (const [patch, until] of patches) if (until <= now) patches.delete(patch)
+    if (!patches.size) eaten.delete(id)
+  }
   for (const client of clients) {
     if (!client.alive) {
       client.socket.terminate()
@@ -388,12 +545,14 @@ setInterval(() => {
 
 http.listen(PORT, () => console.log(`[island-presence] listening on ${PORT}, site ${SITE}`))
 
-// Stopping (PM2 restarts, Ctrl+C): what Coco learned since the last save is saved first
+// Stopping (PM2 restarts, Ctrl+C): what Coco learned since the last save, and looks still being
+// saved, are saved first
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => {
-    dog
-      .flush()
-      .catch((error) => console.error('[island-presence]', error))
+    Promise.allSettled([dog.flush(), ...looksSaving.values()])
+      .then((results) => {
+        for (const result of results) if (result.status === 'rejected') console.error('[island-presence]', result.reason)
+      })
       .finally(() => process.exit(0))
   })
 }

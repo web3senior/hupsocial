@@ -142,7 +142,7 @@ export default function DogCard({ open, act, you, diary, bowl, signedIn, busy, r
                 </a>
               </span>
               <span className={styles.dog__doing}>{DOING[act] ?? 'Around the island'}</span>
-              <Link className={styles.dog__profile} href={profilePath(DOG_PROFILE, own?.username)} title={`${DOG_NAME}'s Universal Profile on LUKSO`}>
+              <Link className={styles.dog__profile} href={profilePath(DOG_PROFILE, own?.username)} title={`${DOG_NAME}'s Universal Profile on LUKSO`} target="_blank" rel="noopener noreferrer">
                 Universal Profile
                 <ArrowUpRightIcon size={11} weight="bold" aria-hidden="true" />
               </Link>
