@@ -19,6 +19,7 @@ import { BRIDGES, PIER, SPAWN, heightAt, islandProps, volcanoRadius } from './te
 import { PALETTE, gradientMap, outline, toon } from './toon'
 import { GlobeProp } from './DecorObject'
 import Boats from './Boats'
+import PirateShip from './PirateShip'
 import Gulls from './Gulls'
 import BeachPriceBoards from './BeachPriceBoards'
 import { makePalmFrond } from './palmFrond'
@@ -757,6 +758,7 @@ export default function Scenery() {
       <Deck deck={PIER} />
       <Lighthouse at={props.lighthouse} />
       <Boats />
+      <PirateShip />
       {/* Lying along the shore: a towel's length (its local x) turned onto the beach's tangent */}
       {props.sunbathers.map((spot) => (
         <group key={spot.seed} position={[spot.x, spot.y - 0.02, spot.z]} rotation-y={Math.atan2(-Math.cos(spot.angle), -Math.sin(spot.angle)) + (spot.turn - Math.PI) * 0.08}>
