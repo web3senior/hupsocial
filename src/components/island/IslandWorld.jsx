@@ -565,7 +565,7 @@ export default function IslandWorld() {
                   <QuestionIcon size={16} weight="bold" aria-hidden="true" />
                   How to play
                 </button>
-                <p className={styles.menu__note}>WASD or arrows to walk or swim · Shift to run · Space to jump · Enter to talk · drag to look around · scroll or + and − to zoom, 0 to reset</p>
+                <p className={styles.menu__note}>WASD or arrows to walk or swim · Shift to run · Space to jump · Enter to talk · H for a heart and the other keys on your emote wheel · drag to look around · scroll or + and − to zoom, 0 to reset</p>
               </div>
             )}
           </NativePopover>
@@ -653,7 +653,7 @@ export default function IslandWorld() {
         </>
       )}
 
-      <EmoteWheel open={wheel} onEmote={presence.emote} onCustomize={() => setLookOpen(true)} away={presence.away} onAway={presence.online ? presence.setAway : null} onExited={() => setWheel(false)} />
+      <EmoteWheel open={wheel} onEmote={presence.emote} onCustomize={() => setLookOpen(true)} away={presence.away} onAway={presence.online ? presence.setAway : null} hotkeys={mode === 'walk' && !draft} onExited={() => setWheel(false)} />
       <LookEditor open={lookOpen} seed={mySeed ?? name} gender={myGender} onGender={presence.setGender} style={presence.style} adult={presence.adult} onAdult={presence.setAdult} onStyle={presence.setStyle} onExited={() => setLookOpen(false)} />
 
       {/* Mounted while open, so each opening starts on the right tab with empty fields */}

@@ -97,6 +97,16 @@ $text: #fff;
     text-shadow: 0 1px 3px rgb(0 0 0 / 55%);
   }
 
+  // The letter in the label that picks the wedge, underlined like a menu's access key, only where
+  // there's a keyboard (a badge has no room: the wedges are tight and long labels overrun them)
+  &__key {
+    @media (hover: hover) and (pointer: fine) {
+      text-decoration-line: underline;
+      text-decoration-thickness: 0.14em;
+      text-underline-offset: 0.2em;
+    }
+  }
+
   &__close {
     position: absolute;
     top: 50%;
