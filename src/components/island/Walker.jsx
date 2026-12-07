@@ -668,6 +668,10 @@ export function Walker({ mode, reset, inputRef, active, name, seed, gender = nul
         canvas.removeEventListener('pointerdown', pressed)
         canvas.removeEventListener('pointerup', released)
         controls.dispose()
+        // Disposing writes an inline touch-action: auto onto the canvas, which beats the stylesheet's
+        // none: back in walk mode a phone then takes each drag as a page pan and cancels it a few
+        // pixels in, so looking around jerks and stops. Clear it so the stylesheet rules again
+        canvas.style.touchAction = ''
         orbit.current = null
       }
     }
