@@ -164,45 +164,101 @@ function wrapLine(context, text, width, rows) {
   return kept
 }
 
-/** A speech bubble over the head: white, with a tail pointing down at the name tag (its tip at `y`). */
-export function SpeechBubble({ text, y = 2.33 }) {
-  const texture = useMemo(() => {
-    const canvas = document.createElement('canvas')
-    const scale = 2
-    const font = `500 ${20 * scale}px system-ui, sans-serif`
-    const context = canvas.getContext('2d')
-    context.font = font
-    const pad = 16 * scale
-    const lineHeight = 26 * scale
-    const tail = 10 * scale
-    const lines = wrapLine(context, text, 240 * scale, 4)
-    const width = Math.ceil(Math.max(...lines.map((line) => context.measureText(line).width))) + pad * 2
-    const boxHeight = lines.length * lineHeight + pad * 1.3
-    canvas.width = width
-    canvas.height = boxHeight + tail
-    context.font = font
-    context.fillStyle = 'rgba(255, 255, 255, 0.96)'
-    context.beginPath()
-    context.roundRect(0, 0, width, boxHeight, 18 * scale)
-    context.moveTo(width / 2 - tail, boxHeight - 1)
+// Between stacked speech bubbles, in world units
+const BUBBLE_GAP = 0.05
+// An older line in a stack, a little faded so the newest reads first
+const OLDER_BUBBLE_OPACITY = 0.82
+
+/** Draws one speech bubble: white and rounded, with a tail pointing down under it when `tail`. */
+function drawBubble(text, withTail) {
+  const canvas = document.createElement('canvas')
+  const scale = 2
+  const font = `500 ${16 * scale}px system-ui, sans-serif`
+  const context = canvas.getContext('2d')
+  context.font = font
+  const pad = 13 * scale
+  const lineHeight = 21 * scale
+  const tail = withTail ? 8 * scale : 0
+  const lines = wrapLine(context, text, 240 * scale, 4)
+  const width = Math.ceil(Math.max(...lines.map((line) => context.measureText(line).width))) + pad * 2
+  const boxHeight = lines.length * lineHeight + pad * 1.3
+  canvas.width = width
+  canvas.height = boxHeight + tail
+  context.font = font
+  context.fillStyle = 'rgba(255, 255, 255, 0.96)'
+  context.beginPath()
+  context.roundRect(0, 0, width, boxHeight, 15 * scale)
+  if (tail) {
+    // The tail runs the same way round as the box (clockwise): drawn the other way, the strip
+    // where they overlap cancels out under the nonzero rule and shows as a see-through seam
+    context.moveTo(width / 2 + tail, boxHeight - 2)
     context.lineTo(width / 2, boxHeight + tail)
-    context.lineTo(width / 2 + tail, boxHeight - 1)
-    context.fill()
-    context.fillStyle = '#1b1b24'
-    context.textBaseline = 'middle'
-    context.textAlign = 'center'
-    lines.forEach((line, i) => context.fillText(line, width / 2, pad * 0.65 + lineHeight * (i + 0.5) + scale))
-    const map = new THREE.CanvasTexture(canvas)
-    map.colorSpace = THREE.SRGBColorSpace
-    return { map, width: canvas.width / scale, height: canvas.height / scale }
-  }, [text])
-  useEffect(() => () => texture.map.dispose(), [texture])
-  // Anchored by its bottom (the tail's tip), just above the name tag
+    context.lineTo(width / 2 - tail, boxHeight - 2)
+    context.closePath()
+  }
+  context.fill()
+  context.fillStyle = '#1b1b24'
+  context.textBaseline = 'middle'
+  context.textAlign = 'center'
+  lines.forEach((line, i) => context.fillText(line, width / 2, pad * 0.65 + lineHeight * (i + 0.5) + scale))
+  const map = new THREE.CanvasTexture(canvas)
+  map.colorSpace = THREE.SRGBColorSpace
+  return { map, width: (canvas.width / scale) * PX * 2, height: (canvas.height / scale) * PX * 2 }
+}
+
+// A bubble eases in over this long (fading, rising a little and growing from its tail), and fades
+// out over its last FADE_MS
+const APPEAR_MS = 320
+const FADE_MS = 450
+const APPEAR_RISE = 0.08
+const APPEAR_GROW = 0.12
+// How quickly a bubble glides to its new place when a newer line pushes it up (per second)
+const GLIDE_RATE = 10
+
+/** One bubble in a stack: eases in, glides when pushed up, fades out as its time runs out. */
+function Bubble({ bubble, y }) {
+  const sprite = useRef(null)
+  // Where it's drawn now: starts at its place and follows it there smoothly when that changes
+  const shownY = useRef(y)
+  useFrame((_, dt) => {
+    const node = sprite.current
+    if (!node) return
+    const now = Date.now()
+    const t = Math.min(1, Math.max(0, (now - bubble.at) / APPEAR_MS))
+    const ease = 1 - (1 - t) ** 3
+    const fade = bubble.until ? Math.min(1, Math.max(0, (bubble.until - now) / FADE_MS)) : 1
+    shownY.current += (y - shownY.current) * Math.min(1, dt * GLIDE_RATE)
+    const grow = 1 - APPEAR_GROW * (1 - ease)
+    node.position.y = shownY.current - APPEAR_RISE * (1 - ease)
+    node.scale.set(bubble.width * grow, bubble.height * grow, 1)
+    node.material.opacity = (bubble.newest ? 1 : OLDER_BUBBLE_OPACITY) * ease * fade
+  })
   return (
-    <sprite position-y={y} center={[0.5, 0]} scale={[texture.width * PX * 2, texture.height * PX * 2, 1]} renderOrder={11}>
-      <spriteMaterial map={texture.map} depthTest={false} transparent />
+    <sprite ref={sprite} position-y={y} center={[0.5, 0]} scale={[bubble.width, bubble.height, 1]} renderOrder={11}>
+      <spriteMaterial map={bubble.map} depthTest={false} transparent opacity={0} />
     </sprite>
   )
+}
+
+/**
+ * Someone's recent lines over their head, oldest first in `lines` ([{ text, at, until }]): the
+ * newest sits just above the name tag with its tail pointing down (its tip at `y`), older ones
+ * stacked above it, a little faded, until each one's time is up.
+ */
+export function SpeechStack({ lines, y = 2.33 }) {
+  const bubbles = useMemo(
+    () => (lines ?? []).map((line, i, all) => ({ at: line.at, until: line.until, newest: i === all.length - 1, ...drawBubble(line.text, i === all.length - 1) })),
+    [lines],
+  )
+  useEffect(() => () => bubbles.forEach((bubble) => bubble.map.dispose()), [bubbles])
+  // From the newest up: each sits on top of the one below it
+  let bottom = y
+  const placed = []
+  for (let i = bubbles.length - 1; i >= 0; i -= 1) {
+    placed.push({ bubble: bubbles[i], y: bottom })
+    bottom += bubbles[i].height + BUBBLE_GAP
+  }
+  return placed.map(({ bubble, y: at }) => <Bubble key={bubble.at} bubble={bubble} y={at} />)
 }
 
 /** An emote's emoji, floating up beside the head (from `x`, `y`) and fading as the emote ends. */
@@ -409,10 +465,10 @@ function sunbathe({ legs, arms, pelvis, torso, head, woman }, time, lie) {
  * they stand, a 💤 drifting up and "Away" on their name tag. `stride.current.swim`
  * (0 to 1) tips them flat in the water: a front crawl while they move, sculling and bobbing while
  * they tread water. `emote` ({ e, at }) plays a wave, a dance, a cheer or a hop with its emoji beside
- * the head; `say` ({ text }) shows a speech bubble. `onPick` makes them tappable (others, not
+ * the head; `says` ([{ text, at }]) shows their recent lines as stacked speech bubbles. `onPick` makes them tappable (others, not
  * yourself). `showName` puts a small name tag over them (others; you know who you are).
  */
-export function Person({ name, seed = name, gender = null, style = null, adult = false, away = false, body, stride, objectName = 'visitor', crown = false, emote = null, say = null, onPick = null, showName = true, hidden = false }) {
+export function Person({ name, seed = name, gender = null, style = null, adult = false, away = false, body, stride, objectName = 'visitor', crown = false, emote = null, says = null, onPick = null, showName = true, hidden = false }) {
   const tilt = useRef(null)
   // Eases into and out of dozing, so going away (or coming back) isn't a jolt
   const doze = useRef(0)
@@ -480,7 +536,7 @@ export function Person({ name, seed = name, gender = null, style = null, adult =
       </group>
       {showName && <NameTag name={name} away={away} />}
       {away && !emoteInfo && <AwayBadge />}
-      {say && <SpeechBubble key={say.at} text={say.text} />}
+      {says?.length > 0 && <SpeechStack lines={says} />}
       {emoteInfo && <EmoteBadge key={emote.at} emoji={emoteInfo.emoji} at={emote.at} seconds={Math.min(3, emoteSeconds(emoteInfo.id))} />}
     </group>
   )
@@ -511,7 +567,7 @@ const startPose = (plot) => {
   return { x, z, facing: out + Math.PI }
 }
 
-export function Walker({ mode, reset, inputRef, active, name, seed, gender = null, style = null, adult = false, away = false, crown = false, onMove, focus = null, dragRef = null, start = null, onTravel = null, emote = null, say = null, onPick = null, hidden = false }) {
+export function Walker({ mode, reset, inputRef, active, name, seed, gender = null, style = null, adult = false, away = false, crown = false, onMove, focus = null, dragRef = null, start = null, onTravel = null, emote = null, says = null, onPick = null, hidden = false }) {
   const { get, size } = useThree()
   const pose = useRef(null)
   if (pose.current == null) {
@@ -767,5 +823,5 @@ export function Walker({ mode, reset, inputRef, active, name, seed, gender = nul
     }
   })
 
-  return <Person name={name} seed={seed} gender={gender} style={style} adult={adult} away={away} body={body} stride={stride} crown={crown} emote={emote} say={say} showName={false} onPick={onPick} hidden={hidden} />
+  return <Person name={name} seed={seed} gender={gender} style={style} adult={adult} away={away} body={body} stride={stride} crown={crown} emote={emote} says={says} showName={false} onPick={onPick} hidden={hidden} />
 }

@@ -26,6 +26,11 @@
     line-height: 1.55;
   }
 
+  &__subheading {
+    margin-top: 0.5rem;
+    font-size: var(--font-size-14);
+  }
+
   &__grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
@@ -47,6 +52,13 @@
     color: var(--text);
     font: inherit;
     font-weight: 400;
+  }
+
+  &__textarea {
+    width: 100%;
+    min-height: 8rem;
+    line-height: 1.45;
+    resize: vertical;
   }
 
   &__primary,

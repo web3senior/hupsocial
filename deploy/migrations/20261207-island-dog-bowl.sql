@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS island_dog_bowl (
   spent_micro BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'USD millionths spent on the model, ever',
   chats INT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'model calls paid from it, ever',
   payee_address VARCHAR(42) NULL COMMENT 'where treat pack payments go (set in admin); NULL means the island treasury',
+  knowledge TEXT NULL COMMENT 'what she knows, written in the admin; added to her AI prompt',
   updated_at BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'unix seconds',
   PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='Hup Island: Coco the dog''s AI credit';

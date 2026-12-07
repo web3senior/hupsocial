@@ -28,4 +28,6 @@ export const GENDERS = ['girl', 'boy']
 export const SAY_MAX = 100
 
 /** Seconds a speech bubble stays: long enough to notice it, walk over and read it at ease. */
-export const saySeconds = (text) => Math.min(16, 6 + text.length * 0.1)
+export const saySeconds = (text) => Math.min(20, 9 + text.length * 0.12)
+// How many of someone's recent lines show over their head at once, stacked
+export const SAY_STACK = 3

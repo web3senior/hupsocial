@@ -15,19 +15,20 @@
 import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { ChatCircleIcon, PaperPlaneRightIcon } from '@phosphor-icons/react'
+import { Rise } from 'cube-motion/react'
 import { useProfile } from '@/hooks/useProfile'
 import { SAY_MAX } from './islandSocial'
 import { DOG_ID, DOG_NAME } from './dogWorld'
 import styles from './IslandTalk.module.scss'
 
-/** One line in the feed: who said it (their profile name), and what. */
+/** One line in the feed: who said it (their profile name), and what; it rises in as it arrives. */
 function FeedLine({ line }) {
   const { profile } = useProfile(line.wallet || undefined)
   const name = line.id === 'me' ? 'You' : line.id === DOG_ID ? DOG_NAME : line.wallet ? profile?.username || profile?.name || `${line.wallet.slice(0, 6)}…${line.wallet.slice(-4)}` : 'Islander'
   return (
-    <li className={styles.feed__line}>
+    <Rise as="li" className={styles.feed__line}>
       <strong>{name}</strong> {line.text}
-    </li>
+    </Rise>
   )
 }
 

@@ -24,7 +24,7 @@ const SNAP = 12
 /** The shortest turn from angle a to angle b. */
 const turnBetween = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
 
-function OtherPerson({ id, wallet, gender, style, adult, away, peopleRef, crown, emote, say, onPick }) {
+function OtherPerson({ id, wallet, gender, style, adult, away, peopleRef, crown, emote, says, onPick }) {
   const { profile } = useProfile(wallet || undefined)
   const name = wallet ? profile?.username || profile?.name || `${wallet.slice(0, 6)}…${wallet.slice(-4)}` : 'Islander'
   const body = useRef(null)
@@ -54,7 +54,7 @@ function OtherPerson({ id, wallet, gender, style, adult, away, peopleRef, crown,
     body.current.rotation.set(0, p.f, 0)
   })
 
-  return <Person name={name} seed={wallet ?? id} gender={gender} style={style} adult={adult} away={away} body={body} stride={stride} objectName={`person:${id}`} crown={crown} emote={emote} say={say} onPick={onPick ? pick : null} />
+  return <Person name={name} seed={wallet ?? id} gender={gender} style={style} adult={adult} away={away} body={body} stride={stride} objectName={`person:${id}`} crown={crown} emote={emote} says={says} onPick={onPick ? pick : null} />
 }
 
 /**
@@ -75,7 +75,7 @@ export default function People({ roster, peopleRef, adult = false, champion = nu
         peopleRef={peopleRef}
         crown={Boolean(champion && person.wallet === champion)}
         emote={show?.emote ?? null}
-        say={muted.has(person.id) ? null : (show?.say ?? null)}
+        says={muted.has(person.id) ? null : (show?.says ?? null)}
         onPick={onPick}
       />
     )

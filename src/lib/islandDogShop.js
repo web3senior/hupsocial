@@ -85,13 +85,26 @@ export async function setPayee(db, address) {
   return payee
 }
 
-/** What the admin sees: her bowl, where packs pay, and what's been sold. */
+// What the admin writes for her to know, at most (server/islandDog.mjs reads the same much)
+export const DOG_KNOWLEDGE_MAX = 2000
+
+/** Sets what she knows: the admin's notes, added to her AI prompt within half a minute. */
+export async function setKnowledge(db, text) {
+  const knowledge = String(text ?? '').replace(/\r\n?/g, '\n').trim()
+  if (knowledge.length > DOG_KNOWLEDGE_MAX) throw new LayoutError(`Keep it under ${DOG_KNOWLEDGE_MAX} characters`)
+  await db.execute('UPDATE island_dog_bowl SET knowledge = ?, updated_at = ? WHERE id = 1', [knowledge || null, now()])
+  return knowledge
+}
+
+/** What the admin sees: her bowl, where packs pay, what she knows, and what's been sold. */
 export async function readDogAdmin(db) {
   const [[bowl, payee], [[sold]]] = await Promise.all([Promise.all([readBowl(db), readPayee(db)]), db.execute('SELECT COUNT(*) AS packs, COALESCE(SUM(usd), 0) AS usd, COUNT(DISTINCT wallet_address) AS feeders FROM island_dog_feeds')])
-  const [[spent]] = await db.execute('SELECT spent_micro, chats FROM island_dog_bowl WHERE id = 1')
+  const [[spent]] = await db.execute('SELECT spent_micro, chats, knowledge FROM island_dog_bowl WHERE id = 1')
   return {
     bowl,
     payee,
+    knowledge: spent?.knowledge ?? '',
+    knowledgeMax: DOG_KNOWLEDGE_MAX,
     sold: { packs: Number(sold.packs), usd: Math.round(Number(sold.usd) * 100) / 100, feeders: Number(sold.feeders) },
     spent: { usd: Number(spent?.spent_micro ?? 0) / MICRO, chats: Number(spent?.chats ?? 0) },
   }

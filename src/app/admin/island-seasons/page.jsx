@@ -447,36 +447,49 @@ const money = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' }
 
 /**
  * Coco the island dog: her food bowl (the AI credit her chats spend), what they've cost, treat packs
- * sold, and where pack payments go. Leaving the address empty sends them to the island treasury.
+ * sold, where pack payments go (empty: the island treasury) and what she knows, which is added to
+ * her AI prompt.
  */
 function CocoCard({ adminPass }) {
   const { data, error, mutate } = useSWR(DOG_KEY, adminPass.adminFetch)
   const [address, setAddress] = useState(null)
-  const [busy, setBusy] = useState(false)
+  const [notes, setNotes] = useState(null)
+  const [busy, setBusy] = useState(null)
+  // What she knows: the admin's typing, else what's saved
+  const knowledge = notes ?? data?.knowledge ?? ''
+  const knowledgeChanged = knowledge.trim() !== (data?.knowledge ?? '').trim()
+  const knowledgeLong = data ? knowledge.trim().length > data.knowledgeMax : false
   // What the field shows: the admin's typing, else the saved payee
   const typed = address ?? data?.payee ?? ''
   const clean = typed.trim().toLowerCase()
   const valid = !clean || /^0x[0-9a-f]{40}$/.test(clean)
   const changed = clean !== (data?.payee ?? '')
 
-  const save = async (next) => {
-    setBusy(true)
+  const send = async (body, done) => {
+    setBusy(body.action)
     try {
       const response = await fetch(DOG_KEY, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', [ADMIN_PASS_HEADER]: encodeAdminPass(adminPass.pass) },
-        body: JSON.stringify({ action: 'payee', address: next }),
+        body: JSON.stringify(body),
       })
       const result = await response.json()
       if (!result.success) throw new Error(result.error || 'Could not save')
       await mutate(result.data, { revalidate: false })
-      setAddress(null)
-      toast(result.data.payee ? 'Treat packs now pay that address' : 'Treat packs now pay the island treasury', 'success')
+      toast(done(result.data), 'success')
+      return true
     } catch (failure) {
       toast(failure.message, 'error')
+      return false
     } finally {
-      setBusy(false)
+      setBusy(null)
     }
+  }
+  const save = async (next) => {
+    if (await send({ action: 'payee', address: next }, (saved) => (saved.payee ? 'Treat packs now pay that address' : 'Treat packs now pay the island treasury'))) setAddress(null)
+  }
+  const saveKnowledge = async () => {
+    if (await send({ action: 'knowledge', text: knowledge }, () => 'Saved. Coco knows it within half a minute')) setNotes(null)
   }
 
   return (
@@ -524,16 +537,38 @@ function CocoCard({ adminPass }) {
               aria-label="Treat pack payment address"
               spellCheck={false}
             />
-            <button type="submit" className={styles.admin__primary} disabled={busy || !valid || !changed}>
-              {busy ? <><Spinner size={14} label="Saving" /> Saving…</> : 'Save'}
+            <button type="submit" className={styles.admin__primary} disabled={Boolean(busy) || !valid || !changed}>
+              {busy === 'payee' ? <><Spinner size={14} label="Saving" /> Saving…</> : 'Save'}
             </button>
             {data.payee && (
-              <button type="button" className={styles.admin__secondary} disabled={busy} onClick={() => save('')}>
+              <button type="button" className={styles.admin__secondary} disabled={Boolean(busy)} onClick={() => save('')}>
                 Use the treasury
               </button>
             )}
           </form>
           {!valid && <p className={styles.admin__error}>That isn&apos;t an address (0x and 40 hex characters).</p>}
+
+          <h3 className={styles.admin__subheading}>What she knows</h3>
+          <p className={styles.admin__lead}>
+            Facts Coco can talk about, one per line: news on the island, Hup, LUKSO, events. They&apos;re added to her AI prompt and she says them in her own doggy words when they come up.
+            She already knows she&apos;s a golden retriever with her own Universal Profile on LUKSO.
+          </p>
+          <textarea
+            className={clsx(styles.admin__input, styles.admin__textarea)}
+            value={knowledge}
+            onChange={(event) => setNotes(event.target.value)}
+            rows={6}
+            placeholder={'Hup is a social app on LUKSO where people post, chat and play.\nThis weekend there is a treasure hunt on the island.'}
+            aria-label="What Coco knows"
+          />
+          <div className={styles.admin__actions} style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+            <span className={clsx(styles.admin__muted, knowledgeLong && styles.admin__error)}>
+              {knowledge.trim().length} / {data.knowledgeMax}
+            </span>
+            <button type="button" className={styles.admin__primary} disabled={Boolean(busy) || !knowledgeChanged || knowledgeLong} onClick={saveKnowledge}>
+              {busy === 'knowledge' ? <><Spinner size={14} label="Saving" /> Saving…</> : 'Save what she knows'}
+            </button>
+          </div>
         </>
       )}
     </section>

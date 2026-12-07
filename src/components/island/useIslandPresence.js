@@ -23,7 +23,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { clearChatToken, ensureChatSession, readChatToken, subscribeChatToken } from '@/lib/chatApi'
-import { GENDERS, SAY_MAX, emoteSeconds, findEmote, saySeconds } from './islandSocial'
+import { GENDERS, SAY_MAX, SAY_STACK, emoteSeconds, findEmote, saySeconds } from './islandSocial'
 import { DOG_FEELINGS, DOG_ID } from './dogWorld'
 import { STYLE_PATTERN } from './islanderFigure'
 
@@ -114,7 +114,7 @@ const socketUrl = () => {
 
 /**
  * @param {string|undefined} address the connected wallet, if any
- * @returns {{ peopleRef: object, roster: Array<{ id: string, wallet: string|null, gender: string|null, away: boolean }>, me: { id: string, wallet: string|null }|null, move: Function, showName: Function, emote: Function, say: Function, shows: Map<string, { emote?: { e: string, at: number }, say?: { text: string, at: number } }>, online: boolean, away: boolean, setAway: (on: boolean) => void, gender: 'girl'|'boy'|null, setGender: (gender: 'girl'|'boy') => void }}
+ * @returns {{ peopleRef: object, roster: Array<{ id: string, wallet: string|null, gender: string|null, away: boolean }>, me: { id: string, wallet: string|null }|null, move: Function, showName: Function, emote: Function, say: Function, shows: Map<string, { emote?: { e: string, at: number }, says?: Array<{ text: string, at: number, until: number }> }>, online: boolean, away: boolean, setAway: (on: boolean) => void, gender: 'girl'|'boy'|null, setGender: (gender: 'girl'|'boy') => void }}
  */
 export default function useIslandPresence(address, signMessageAsync, chainId) {
   // Everyone else, by id: { wallet, target: {x,y,z,f,m}, seen } — read by the scene each frame
@@ -164,6 +164,35 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
         const next = new Map(current)
         const { [kind]: _done, ...rest } = entry
         if (Object.keys(rest).length) next.set(id, rest)
+        else next.delete(id)
+        return next
+      })
+    }, seconds * 1000)
+    timers.current.add(timer)
+  }, [])
+
+  /**
+   * Adds a line to someone's speech bubbles: quick lines stack (the last SAY_STACK of them) instead
+   * of replacing each other, and each goes when its own time is up.
+   */
+  const showSay = useCallback((id, text) => {
+    const at = Date.now()
+    const seconds = saySeconds(text)
+    // `until` lets the bubble fade itself out just before it's taken away
+    setShows((current) => {
+      const entry = current.get(id)
+      return new Map(current).set(id, { ...entry, says: [...(entry?.says ?? []), { text, at, until: at + seconds * 1000 }].slice(-SAY_STACK) })
+    })
+    const timer = window.setTimeout(() => {
+      timers.current.delete(timer)
+      setShows((current) => {
+        const entry = current.get(id)
+        if (!entry?.says?.some((line) => line.at === at)) return current
+        const next = new Map(current)
+        const says = entry.says.filter((line) => line.at !== at)
+        const { says: _gone, ...rest } = entry
+        const kept = says.length ? { ...rest, says } : rest
+        if (Object.keys(kept).length) next.set(id, kept)
         else next.delete(id)
         return next
       })
@@ -280,10 +309,10 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
         } else if (message.t === 'say') {
           const text = typeof message.text === 'string' ? message.text.slice(0, SAY_MAX) : ''
           if (message.id === DOG_ID && text) {
-            show(DOG_ID, 'say', { text }, saySeconds(text))
+            showSay(DOG_ID, text)
             logLine(DOG_ID, null, text)
           } else if (people.has(message.id) && text) {
-            show(message.id, 'say', { text }, saySeconds(text))
+            showSay(message.id, text)
             logLine(message.id, people.get(message.id).wallet, text)
           }
         } else if (message.t === 'dog') {
@@ -325,7 +354,7 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
       setDogHere(false)
       setDogYou(null)
     }
-  }, [token, syncRoster, show, takeSelf, logLine])
+  }, [token, syncRoster, show, showSay, takeSelf, logLine])
 
   // Away while this tab is behind others or the window is minimised (at once), or while you're in
   // another app or window (after a short grace). Back the moment you return. The server shows you
@@ -450,12 +479,12 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
       const text = String(raw).replace(/\s+/g, ' ').trim().slice(0, SAY_MAX)
       const ws = socket.current
       if (!text || !me?.wallet || ws?.readyState !== 1) return false
-      show('me', 'say', { text }, saySeconds(text))
+      showSay('me', text)
       logLine('me', me.wallet, text)
       ws.send(JSON.stringify({ t: 'say', text }))
       return true
     },
-    [show, me, logLine],
+    [showSay, me, logLine],
   )
 
   /** Pets Coco, throws his ball or gives him a treat; the server says why if he can't (`dogNote`). */

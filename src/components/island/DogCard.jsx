@@ -4,17 +4,22 @@
  * @file components/island/DogCard.jsx
  * @description Coco's card, opened by tapping her on the island: how fond she is of you (hearts
  * out of five), what she's up to, Pet, Throw ball and Treat, what you've done together in a plain
- * sentence, and what she remembers about you. Her food bowl: her chats run on AI, paid from the
+ * sentence, and what she knows about you. She has her own Universal Profile on LUKSO: its picture is
+ * her avatar and the card links to it. Her food bowl: her chats run on AI, paid from the
  * credit in it, so the card shows how full it is and lets anyone fill it with a treat pack (the
  * treats are theirs to give her), and who fed her most this week and ever. Then the words she knows and her latest diary line.
  */
 
 import { useEffect, useRef, useState } from 'react'
+import Image from 'next/image'
+import Link from 'next/link'
 import clsx from 'clsx'
-import { HeartIcon, XIcon } from '@phosphor-icons/react'
+import { ArrowUpRightIcon, HeartIcon, XIcon } from '@phosphor-icons/react'
 import NativeDialog from '@/components/ui/NativeDialog'
-import { useProfile } from '@/hooks/useProfile'
-import { DOG_NAME, DOG_TREAT_PACKS, DOG_TREATS_PER_DAY, dogFondness } from './dogWorld'
+import { DEFAULT_PFP, useProfile } from '@/hooks/useProfile'
+import { profilePath } from '@/lib/username'
+import { DOG_NAME, DOG_PROFILE, DOG_TREAT_PACKS, DOG_TREATS_PER_DAY, dogFondness } from './dogWorld'
+import UPlogo from '@/../public/up.png'
 import styles from './DogCard.module.scss'
 
 const DOING = {
@@ -39,6 +44,13 @@ const WORDS = ['sit', 'stay', 'come', 'follow me', 'lie down', 'roll over', 'spi
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 const count = new Intl.NumberFormat('en-US')
+const dayFormat = new Intl.DateTimeFormat(undefined, { month: 'long', day: 'numeric', timeZone: 'UTC' })
+
+/** A diary day ('20261206', UTC) as a date people read ("December 6"); as it is if it isn't one. */
+const diaryDay = (day) => {
+  const match = /^(\d{4})(\d{2})(\d{2})$/.exec(String(day))
+  return match ? dayFormat.format(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))) : day
+}
 
 /** "5 times", "once". */
 const times = (n) => (n === 1 ? 'once' : `${count.format(n)} times`)
@@ -73,6 +85,9 @@ export default function DogCard({ open, act, you, diary, bowl, signedIn, busy, r
   const dialogRef = useRef(null)
   const [shop, setShop] = useState(null)
   const [board, setBoard] = useState('week')
+  const { profile: own } = useProfile(DOG_PROFILE)
+  // Her profile picture once it has one; her emoji until then
+  const picture = own?.profileImage && own.profileImage !== DEFAULT_PFP ? own.profileImage : null
 
   useEffect(() => {
     if (open) dialogRef.current?.open()
@@ -110,11 +125,27 @@ export default function DogCard({ open, act, you, diary, bowl, signedIn, busy, r
         <>
           <header className={styles.dog__head}>
             <span className={styles.dog__avatar} aria-hidden="true">
-              🐕
+              {picture ? (
+                // Her profile picture comes from IPFS gateways the image optimizer isn't set up for
+                // eslint-disable-next-line @next/next/no-img-element
+                <img className={styles.dog__picture} src={picture} alt="" />
+              ) : (
+                '🐕'
+              )}
             </span>
             <div className={styles.dog__who}>
-              <strong className={styles.dog__name}>{DOG_NAME}</strong>
+              <span className={styles['dog__title-row']}>
+                <strong className={styles.dog__name}>{DOG_NAME}</strong>
+                {/* The Universal Profile mark beside her name, as people's profiles carry it */}
+                <a className={styles.dog__up} href={`https://universaleverything.io/${DOG_PROFILE}`} target="_blank" rel="noopener noreferrer" title="Universal Profile" aria-label={`${DOG_NAME} on Universal Everything`}>
+                  <Image alt="" src={UPlogo} width={14} height={14} />
+                </a>
+              </span>
               <span className={styles.dog__doing}>{DOING[act] ?? 'Around the island'}</span>
+              <Link className={styles.dog__profile} href={profilePath(DOG_PROFILE, own?.username)} title={`${DOG_NAME}'s Universal Profile on LUKSO`}>
+                Universal Profile
+                <ArrowUpRightIcon size={11} weight="bold" aria-hidden="true" />
+              </Link>
             </div>
             <button type="button" className={styles.dog__close} onClick={close} aria-label="Close">
               <XIcon size={16} weight="bold" />
@@ -224,7 +255,7 @@ export default function DogCard({ open, act, you, diary, bowl, signedIn, busy, r
 
           {diary?.entry && (
             <section className={styles.dog__section}>
-              <h3 className={styles.dog__title}>Her diary{diary.day ? `, ${diary.day}` : ''}</h3>
+              <h3 className={styles.dog__title}>Her diary{diary.day ? `, ${diaryDay(diary.day)}` : ''}</h3>
               <p className={styles.dog__diary}>{diary.entry}</p>
             </section>
           )}

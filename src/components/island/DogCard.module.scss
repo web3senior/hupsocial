@@ -33,6 +33,7 @@ $gold: #d99a4e;
     height: 44px;
     place-items: center;
     background: color-mix(in srgb, $gold 22%, transparent);
+    overflow: hidden;
     border-radius: 50%;
     font-size: 1.6rem;
     line-height: 1;
@@ -46,13 +47,67 @@ $gold: #d99a4e;
     min-width: 0;
   }
 
+  &__title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    min-width: 0;
+  }
+
   &__name {
     font-size: var(--font-size-14);
+  }
+
+  &__up {
+    display: inline-flex;
+    flex-shrink: 0;
+    width: 14px;
+    height: 14px;
+    transition: opacity 0.15s ease;
+
+    img {
+      width: inherit;
+      height: inherit;
+    }
+
+    @media (hover: hover) {
+      &:hover {
+        opacity: 0.75;
+      }
+    }
   }
 
   &__doing {
     color: var(--text-muted);
     font-size: 0.8rem;
+  }
+
+  &__picture {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+
+  &__profile {
+    display: inline-flex;
+    align-self: flex-start;
+    align-items: center;
+    gap: 0.2rem;
+    margin-top: 0.15rem;
+    padding: 0.1rem 0.45rem;
+    color: $accent;
+    background: color-mix(in srgb, $accent 12%, transparent);
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-decoration: none;
+
+    @media (hover: hover) {
+      &:hover {
+        background: color-mix(in srgb, $accent 20%, transparent);
+      }
+    }
   }
 
   &__close {

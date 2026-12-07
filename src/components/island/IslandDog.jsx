@@ -19,7 +19,7 @@ import { BALL_FLIGHT, DOG_BED, DOG_BOWL, DOG_FEELINGS, DOG_HOME, DOG_NAME } from
 import { DOG_INK, HIPS, LEG_ROOTS, NECK, TAIL_ROOT, dogHome, dogParts, nameBoardTexture } from './dogFigure'
 import { heightAt } from './terrain'
 import { outline, toon } from './toon'
-import { AwayBadge, EmoteBadge, NameTag, SpeechBubble } from './Walker'
+import { AwayBadge, EmoteBadge, NameTag, SpeechStack } from './Walker'
 
 // Further than this in one update is a jump: snap instead of gliding
 const SNAP = 12
@@ -205,7 +205,7 @@ function poseDog(rig, { act, speed, joy, time, delta, s, lookYaw }) {
 }
 
 /**
- * @param {{ dogRef: object, peopleRef: object, me: { id: string }|null, show: { emote?: { e: string, at: number }, say?: { text: string, at: number } }|undefined, mode: string, onPick: (() => void)|null }} props
+ * @param {{ dogRef: object, peopleRef: object, me: { id: string }|null, show: { emote?: { e: string, at: number }, says?: Array<{ text: string, at: number }> }|undefined, mode: string, onPick: (() => void)|null }} props
  */
 export default function IslandDog({ dogRef, peopleRef, me, show, mode, onPick }) {
   const root = useRef(null)
@@ -319,7 +319,7 @@ export default function IslandDog({ dogRef, peopleRef, me, show, mode, onPick })
         <group ref={zzz} visible={false}>
           <AwayBadge x={-0.3} y={0.95} />
         </group>
-        {show?.say && <SpeechBubble key={show.say.at} text={show.say.text} y={1.3} />}
+        {show?.says?.length > 0 && <SpeechStack lines={show.says} y={1.3} />}
         {feeling && <EmoteBadge key={show.emote.at} emoji={feeling} at={show.emote.at} seconds={2.6} x={0.55} y={0.7} />}
       </group>
       {mode === 'map' && <MapPin follow={root} />}

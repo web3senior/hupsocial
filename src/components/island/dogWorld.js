@@ -9,6 +9,8 @@
 import { groundAt, mainInland, volcanoRadius } from './terrain.js'
 
 export const DOG_NAME = 'Coco'
+// Her own Universal Profile on LUKSO: her picture and the profile her card links to
+export const DOG_PROFILE = '0x2216CE1c81037ebDb6EEe8aC770cA8c15A0B9E12'
 /** His id wherever people's ids go: speech bubbles, emotes, who he's looking at. */
 export const DOG_ID = 'dog'
 
