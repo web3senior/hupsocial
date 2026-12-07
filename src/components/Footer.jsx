@@ -11,6 +11,7 @@ import {
   ChatCircleIcon,
   GearSixIcon,
   HouseIcon,
+  IslandIcon,
   MagnifyingGlassIcon,
   PlusIcon,
   SmileyIcon,
@@ -115,6 +116,8 @@ export default function Footer() {
   const navLinks = useMemo(() => [
     { name: 'Home', path: '/', icon: HouseIcon },
     { name: 'Search', path: '/search', icon: MagnifyingGlassIcon },
+    // The bar hides on /islands itself (lib/postRoute's hidesBottomNav), so this tab never lights up
+    { name: 'Island', path: '/islands', icon: IslandIcon },
     {
       name: 'Chat',
       action: () => (isChatOpen ? minimizeChat() : openChat()),
