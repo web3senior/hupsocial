@@ -41,12 +41,17 @@ const FROG_SIZES = [0.5, 0.68, 0.8]
 // where it is going and crouches; the hop itself is slow and low
 const SIT_MIN = 6
 const SIT_MAX = 15
-const TURN_S = 0.9
+// The turn takes longer the further round it goes: a little shuffle at least, and this long for a
+// half turn, so a frog turning to face behind it shuffles round instead of spinning
+const TURN_MIN_S = 0.6
+const TURN_HALF_S = 2.2
 const CROUCH_S = 0.35
 const HOP_S = 1.1
 const HOP_HEIGHT = 0.28
-// A frog only hops to a perch this close (metres), picking among the nearest few
+// A frog only hops to a perch this close (metres), picking among the best few: near ones, and
+// mostly ones roughly ahead of it (each radian it would have to turn counts as this many metres)
 const HOP_REACH = 2.6
+const TURN_COST = 0.8
 // Tapped: a happy little hop on the spot (seconds, metres), and a line said for a few seconds
 const HAPPY_S = 0.5
 const HAPPY_HEIGHT = 0.12
@@ -166,8 +171,9 @@ function Frogs({ perches, geometry }) {
       size,
       at: (i * 3) % perches.length,
       to: null,
-      // When the turn toward the next perch began; the crouch and hop follow it
+      // When the turn toward the next perch began, and how long it takes; the crouch and hop follow it
       started: 0,
+      turnS: TURN_MIN_S,
       next: SIT_MIN + random() * (SIT_MAX - SIT_MIN),
       facing: random() * Math.PI * 2,
       turnFrom: 0,
@@ -207,20 +213,26 @@ function Frogs({ perches, geometry }) {
       // A tap marks `happy` -1; the hop starts on this frame's clock
       if (frog.happy === -1) frog.happy = time
       if (frog.to === null && time >= frog.next) {
-        // A perch close by that no other frog is on or bound for, one of the nearest three
+        // A perch close by that no other frog is on or bound for: one of the best three, near and
+        // roughly ahead
         const from = perches[frog.at]
         const taken = new Set(state.flatMap((other) => [other.at, other.to]))
         const near = perches
-          .map((perch, k) => ({ k, d: Math.hypot(perch.x - from.x, perch.z - from.z) }))
-          .filter(({ k, d }) => !taken.has(k) && d < HOP_REACH)
-          .sort((a, b) => a.d - b.d)
+          .map((perch, k) => {
+            const d = Math.hypot(perch.x - from.x, perch.z - from.z)
+            const turn = turnBetween(frog.facing, Math.atan2(perch.x - from.x, perch.z - from.z))
+            return { k, d, turn, cost: d + Math.abs(turn) * TURN_COST }
+          })
+          .filter(({ k, d }) => !taken.has(k) && d > 0.05 && d < HOP_REACH)
+          .sort((a, b) => a.cost - b.cost)
           .slice(0, 3)
         if (near.length) {
-          frog.to = near[Math.floor(frog.random() * near.length)].k
+          const pick = near[Math.floor(frog.random() * near.length)]
+          frog.to = pick.k
           frog.started = time
-          const to = perches[frog.to]
           frog.turnFrom = frog.facing
-          frog.turnTo = frog.facing + turnBetween(frog.facing, Math.atan2(to.x - from.x, to.z - from.z))
+          frog.turnTo = frog.facing + pick.turn
+          frog.turnS = TURN_MIN_S + (Math.abs(pick.turn) / Math.PI) * (TURN_HALF_S - TURN_MIN_S)
         } else {
           frog.next = time + SIT_MIN
         }
@@ -241,17 +253,17 @@ function Frogs({ perches, geometry }) {
       } else {
         const to = perches[frog.to]
         const elapsed = time - frog.started
-        const hopAt = TURN_S + CROUCH_S
+        const hopAt = frog.turnS + CROUCH_S
         shape.scale.setScalar(frog.size)
-        if (elapsed < TURN_S) {
+        if (elapsed < frog.turnS) {
           // Turning on the spot to face the next perch
-          frog.facing = frog.turnFrom + (frog.turnTo - frog.turnFrom) * smooth(elapsed / TURN_S)
+          frog.facing = frog.turnFrom + (frog.turnTo - frog.turnFrom) * smooth(elapsed / frog.turnS)
           body.position.set(from.x, from.y, from.z)
           shape.scale.y *= 1 + breath
         } else if (elapsed < hopAt) {
           // Crouching, gathering for the hop
           frog.facing = frog.turnTo
-          const crouch = Math.sin(((elapsed - TURN_S) / CROUCH_S) * Math.PI * 0.5) * 0.16
+          const crouch = Math.sin(((elapsed - frog.turnS) / CROUCH_S) * Math.PI * 0.5) * 0.16
           body.position.set(from.x, from.y, from.z)
           shape.scale.y *= 1 - crouch
           shape.scale.x *= 1 + crouch * 0.4

@@ -45,6 +45,7 @@ import { defaultGender } from './islanderFigure'
 import IslanderCard from './IslanderCard'
 import OwnerCard from './OwnerCard'
 import IslandDog from './IslandDog'
+import { PirateMapPin } from './PirateShip'
 import DogCard from './DogCard'
 import { DOG_ID } from './dogWorld'
 import IslandTalk from './IslandTalk'
@@ -494,6 +495,7 @@ export default function IslandWorld() {
         <Walker mode={mode} reset={reset} inputRef={inputRef} peopleRef={presence.peopleRef} active={visible && !draft} name={name} seed={mySeed} gender={myGender} style={presence.style} adult={presence.adult} away={presence.away} crown={Boolean(champion) && sameAddress(champion, address)} onMove={presence.move} focus={editingPlot} dragRef={dragRef} start={startPlot} onTravel={walkHere} emote={myShow?.emote ?? null} says={myShow?.says ?? null} effect={myShow?.effect ?? null} onPick={mode === 'walk' && !draft ? () => setWheel(true) : null} hidden={!meKnown} onZoomed={setZoomed} />
         <People roster={presence.roster} peopleRef={presence.peopleRef} adult={presence.adult} champion={champion} shows={presence.shows} muted={muted} onPick={mode === 'walk' && !draft ? pickPerson : null} />
         {presence.dogHere && <IslandDog dogRef={presence.dogRef} peopleRef={presence.peopleRef} me={presence.me} show={presence.shows.get(DOG_ID)} mode={mode} onPick={mode === 'walk' && !draft ? pickDog : null} />}
+        {mode === 'map' && <PirateMapPin />}
         <DigSpots spots={digging.spots} privateSpots={digging.me?.privateSpots} chest={digging.me?.chest} jackpot={digging.season?.chest} />
         <DigWatch spots={digging.spots} privateSpots={digging.me?.privateSpots} chest={digging.me?.chest} jackpot={digging.season?.chest} onNear={setDigNear} onTrader={setAtTrader} />
         <RealEstateOffice />

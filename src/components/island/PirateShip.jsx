@@ -40,6 +40,12 @@ const NEAR = 90
  */
 const prowl = (t) => t - (PAUSE_EVERY / (Math.PI * 2)) * Math.sin((t * Math.PI * 2) / PAUSE_EVERY)
 
+/** Where on its loop the ship is at time t: its angle round the island and its spot on the water. */
+const shipAt = (t) => {
+  const angle = PHASE + SPEED * prowl(t)
+  return { angle, x: Math.cos(angle) * RADIUS, z: Math.sin(angle) * RADIUS }
+}
+
 // --- The ship's layout, in its own units (bow toward +z) ---
 
 const DECK = 0.93
@@ -654,8 +660,8 @@ export default function PirateShip() {
     const g = ship.current
     if (!g) return
     const t = clock.elapsedTime
-    const angle = PHASE + SPEED * prowl(t)
-    g.position.set(Math.cos(angle) * RADIUS, 0.05 + Math.sin(t * 1.1) * 0.14, Math.sin(angle) * RADIUS)
+    const { angle, x, z } = shipAt(t)
+    g.position.set(x, 0.05 + Math.sin(t * 1.1) * 0.14, z)
     // Bow along the loop, anticlockwise; a gentle pitch and roll on the swell
     g.rotation.set(Math.sin(t * 0.7) * 0.025, Math.atan2(-Math.sin(angle), Math.cos(angle)), Math.sin(t * 0.8) * 0.04)
     if (crew.current) crew.current.visible = camera.position.distanceTo(g.position) < CREW_FAR
@@ -673,5 +679,127 @@ export default function PirateShip() {
         <Lookout />
       </group>
     </group>
+  )
+}
+
+// --- On the map ---
+
+// The wake the map pin trails: this many dots, each this many seconds further back along the loop
+const WAKE_DOTS = 7
+const WAKE_STEP_S = 7
+// The map can't zoom out far enough to take in the whole loop, so while the ship is out of view its
+// pin waits at the edge of the screen, toward it: this far from the middle (in screen halves),
+// across and up and down, clear of the buttons along the top and bottom
+const EDGE_X = 0.9
+const EDGE_Y = 0.74
+// Pins keep one size on screen: this much of a metre for each metre from the camera
+const PIN_SCALE = 0.04
+// How far in front of the camera an edge pin is placed (any distance does; it keeps the same size)
+const EDGE_DEPTH = 100
+const onScreen = new THREE.Vector3()
+
+/** A round map badge: the Jolly Roger on the flag's black, ringed in gold. */
+function pinTexture() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 128
+  canvas.height = 128
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = FLAG
+  ctx.beginPath()
+  ctx.arc(64, 64, 58, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.lineWidth = 6
+  ctx.strokeStyle = GOLD
+  ctx.stroke()
+  drawJollyRoger(ctx, 64, 58, 38, FLAG)
+  const map = new THREE.CanvasTexture(canvas)
+  map.colorSpace = THREE.SRGBColorSpace
+  return map
+}
+
+/** One soft white dot of the wake. */
+function dotTexture() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 32
+  canvas.height = 32
+  const ctx = canvas.getContext('2d')
+  const glow = ctx.createRadialGradient(16, 16, 2, 16, 16, 15)
+  glow.addColorStop(0, 'rgba(255, 255, 255, 1)')
+  glow.addColorStop(1, 'rgba(255, 255, 255, 0)')
+  ctx.fillStyle = glow
+  ctx.fillRect(0, 0, 32, 32)
+  const map = new THREE.CanvasTexture(canvas)
+  map.colorSpace = THREE.SRGBColorSpace
+  return map
+}
+
+/**
+ * The ship on the map, like Coco's pin: a Jolly Roger badge over it, the same size on screen however
+ * far out the map is zoomed, trailing a fading wake of dots along the way it came, so you can see it
+ * moving and which way (the dots bunch up as it slows to look round). It follows the same clock as
+ * the ship, so it is always over it. While the ship is out of view the badge waits at the edge of
+ * the screen in its direction, sliding along as the ship sails, so it can always be found.
+ */
+export function PirateMapPin() {
+  const pin = useRef(null)
+  const dots = useRef([])
+  const drawn = useMemo(() => {
+    const dot = dotTexture()
+    return {
+      pin: pinTexture(),
+      dot,
+      wake: Array.from({ length: WAKE_DOTS }, (_, k) => new THREE.SpriteMaterial({ map: dot, depthTest: false, transparent: true, opacity: 0.85 * (1 - k / WAKE_DOTS) })),
+    }
+  }, [])
+  useEffect(
+    () => () => {
+      drawn.pin.dispose()
+      drawn.dot.dispose()
+      for (const material of drawn.wake) material.dispose()
+    },
+    [drawn],
+  )
+  useFrame(({ camera, clock }) => {
+    if (!pin.current) return
+    const t = clock.elapsedTime
+    const now = shipAt(t)
+    // Where the masthead falls on screen; behind the camera, the way to turn is the other way
+    onScreen.set(now.x, 9 * SIZE, now.z).project(camera)
+    const behind = onScreen.z > 1
+    let x = behind ? -onScreen.x : onScreen.x
+    let y = behind ? -onScreen.y : onScreen.y
+    const away = behind || Math.abs(x) > EDGE_X || Math.abs(y) > EDGE_Y
+    let size
+    if (away) {
+      // Pulled in along the line from the middle of the screen until it meets the edge
+      const pull = Math.min(EDGE_X / Math.max(Math.abs(x), 1e-6), EDGE_Y / Math.max(Math.abs(y), 1e-6))
+      x *= pull
+      y *= pull
+      onScreen.set(x, y, 0.5).unproject(camera).sub(camera.position).normalize()
+      size = EDGE_DEPTH * PIN_SCALE
+      pin.current.position.copy(camera.position).addScaledVector(onScreen, EDGE_DEPTH)
+    } else {
+      size = Math.max(5, Math.hypot(camera.position.x - now.x, camera.position.y - 9 * SIZE, camera.position.z - now.z) * PIN_SCALE)
+      pin.current.position.set(now.x, 9 * SIZE + size / 2, now.z)
+    }
+    pin.current.scale.set(size, size, 1)
+    dots.current.forEach((dot, k) => {
+      if (!dot) return
+      dot.visible = !away
+      const back = shipAt(t - (k + 1) * WAKE_STEP_S)
+      const dotSize = size * 0.34 * (1 - k / (WAKE_DOTS + 2))
+      dot.position.set(back.x, 0.6, back.z)
+      dot.scale.set(dotSize, dotSize, 1)
+    })
+  })
+  return (
+    <>
+      <sprite ref={pin} renderOrder={13}>
+        <spriteMaterial map={drawn.pin} depthTest={false} transparent />
+      </sprite>
+      {drawn.wake.map((material, k) => (
+        <sprite key={k} ref={(sprite) => (dots.current[k] = sprite)} material={material} renderOrder={12} />
+      ))}
+    </>
   )
 }
