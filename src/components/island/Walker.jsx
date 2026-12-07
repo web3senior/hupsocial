@@ -50,6 +50,11 @@ const TAP_MS = 450
 const TAP_SLOP = 6
 // What a walker holds while a panel has the keyboard
 const NO_KEYS = new Set()
+// How close two walkers' middles come before you bump (two bodies' worth, a little under so the
+// others' slightly late positions don't stop you short), and how far apart in height they must be
+// to pass over or under each other (a jump, a deck)
+const PERSONAL_SPACE = 0.6
+const OVERHEAD = 1.2
 
 // --- The avatar ---
 
@@ -567,7 +572,30 @@ const startPose = (plot) => {
   return { x, z, facing: out + Math.PI }
 }
 
-export function Walker({ mode, reset, inputRef, active, name, seed, gender = null, style = null, adult = false, away = false, crown = false, onMove, focus = null, dragRef = null, start = null, onTravel = null, emote = null, says = null, onPick = null, hidden = false }) {
+/**
+ * Keeps the visitor out of everyone else: for each walker the step from (`fromX`, `fromZ`) brought
+ * inside PERSONAL_SPACE, the part of it heading toward them is taken away, so you stop at them and
+ * slide round them. Moving away is always allowed, so starting inside someone (arriving beside
+ * them, or them walking into you) never traps you. Changes `p.x`/`p.z` in place.
+ */
+function keepApart(p, fromX, fromZ, people) {
+  if (!people?.size) return
+  const y = p.y + p.air
+  for (const { target } of people.values()) {
+    if (!target || Math.abs(target.y - y) > OVERHEAD) continue
+    const dx = p.x - target.x
+    const dz = p.z - target.z
+    const gap = Math.hypot(dx, dz)
+    if (gap >= PERSONAL_SPACE || gap < 1e-4) continue
+    const was = Math.hypot(fromX - target.x, fromZ - target.z)
+    if (gap >= was) continue
+    const keep = Math.min(PERSONAL_SPACE, was) / gap
+    p.x = target.x + dx * keep
+    p.z = target.z + dz * keep
+  }
+}
+
+export function Walker({ mode, reset, inputRef, peopleRef = null, active, name, seed, gender = null, style = null, adult = false, away = false, crown = false, onMove, focus = null, dragRef = null, start = null, onTravel = null, emote = null, says = null, onPick = null, hidden = false }) {
   const { get, size } = useThree()
   const pose = useRef(null)
   if (pose.current == null) {
@@ -785,6 +813,7 @@ export function Walker({ mode, reset, inputRef, active, name, seed, gender = nul
       const dx = (Math.cos(p.yaw) * side - Math.sin(p.yaw) * forward) * step
       const dz = (-Math.sin(p.yaw) * side - Math.cos(p.yaw) * forward) * step
       const before = p.y + p.air
+      const from = { x: p.x, y: p.y, z: p.z, swim: p.swim }
       // Each axis on its own, so you slide along a shoreline instead of sticking to it
       const fx = footingAt(p.x + dx, p.z)
       if (fx && fx.y - p.y < 0.9) {
@@ -797,6 +826,18 @@ export function Walker({ mode, reset, inputRef, active, name, seed, gender = nul
         p.z += dz
         p.y = fz.y
         p.swim = fz.swim
+      }
+      // Other walkers are solid: bump and slide round them, and if that leaves you somewhere you
+      // can't stand (a deck's edge, a cliff), don't take the step at all
+      const stepX = p.x
+      const stepZ = p.z
+      keepApart(p, from.x, from.z, peopleRef?.current)
+      if (p.x !== stepX || p.z !== stepZ) {
+        const footing = footingAt(p.x, p.z)
+        if (footing && footing.y - from.y < 0.9) {
+          p.y = footing.y
+          p.swim = footing.swim
+        } else Object.assign(p, from)
       }
       // Off the edge of a deck or a rock: fall the rest of the way instead of snapping down
       if (before - p.y > DROP) p.air = before - p.y
