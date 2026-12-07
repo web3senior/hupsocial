@@ -35,6 +35,7 @@ import { buildPayload, buildReactionPayload, foldReactions, lineSummary, openDmM
 import { DM_ATTACHMENT_MAX_BYTES } from '@/lib/dm/dmSignature'
 import { useChatDockStore } from '@/stores/useChatDockStore'
 import { useDmStore } from '@/stores/useDmStore'
+import { playCue } from '@/lib/uiSounds'
 import ImageViewer from './ImageViewer'
 import dock from './ChatDock.module.scss'
 import styles from './DmPanel.module.scss'
@@ -226,6 +227,11 @@ export default function DmPanel({ active, me, parts, onConnect }) {
   }, [reads])
   const topicsKey = conversations.flatMap((entry) => entry.rooms.map((room) => room.topic)).join(',')
   const conversationsRef = useRef(conversations)
+  const headsRef = useRef(null)
+  const peerRef = useRef(peer)
+  useEffect(() => {
+    peerRef.current = peer
+  }, [peer])
   useEffect(() => {
     conversationsRef.current = conversations
   }, [conversations])
@@ -235,7 +241,17 @@ export default function DmPanel({ active, me, parts, onConnect }) {
     )
     if (!asked.length) return
     const answered = await fetchDmHeads(asked)
-    setHeads(new Map(answered.map((head) => [head.topic, head])))
+    // A conversation's unread count growing is a new message from the other side. The open thread
+    // chimes from its own poll, and a conversation's first count is only what was already waiting
+    const before = headsRef.current
+    const open = new Set(
+      conversationsRef.current.filter((entry) => entry.address === peerRef.current).flatMap((entry) => entry.rooms.map((room) => room.topic))
+    )
+    const grew = (head) => !open.has(head.topic) && before?.has(head.topic) && head.unread > before.get(head.topic).unread
+    if (answered.some(grew)) playCue('receive')
+    const next = new Map(answered.map((head) => [head.topic, head]))
+    headsRef.current = next
+    setHeads(next)
   }, [])
   useEffect(() => {
     if (!topicsKey || !pageVisible) return undefined
@@ -687,6 +703,7 @@ function DmThread({ active, me, dmKey, peer, isSelf, peerKeys, lookupStatus, isR
           setLines((existing) => (existing ?? []).map((line) => (byId.has(line.id) && byId.get(line.id).digest !== line.digest ? byId.get(line.id) : line)))
         }
         if (arrived.length) setLines((existing) => mergeSorted(existing ?? [], arrived))
+        if (arrived.some((line) => line.kind !== 'reaction' && !sameAddress(line.sender, me))) playCue('receive')
       } catch {
         /* The next tick tries again */
       }

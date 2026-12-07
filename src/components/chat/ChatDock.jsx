@@ -433,12 +433,16 @@ export default function ChatDock({ embedded = false }) {
     // Also while the card shows private messages, so the Chat tab can say what it is holding
     if (hidden || roomActive || !pageVisible) return undefined
     let cancelled = false
+    // The first count is what was already waiting; only lines arriving after it chime
+    let heard = null
     const check = async () => {
       try {
         // Read at call time: a position taken in from the reply must not restart the poll
         const data = await fetchRoomUnread(useChatDockStore.getState().lastSeenId, { viewer: me, token })
         if (cancelled) return
         adoptReadCursor(data.lastReadId)
+        if (heard !== null && data.count > heard) playCue('receive')
+        heard = data.count
         setUnread(data.count)
         setRecentSenders(data.recentSenders ?? [])
         setMentionAlert({ count: data.mentions ?? 0, firstId: data.firstMentionId ?? 0 })
@@ -903,6 +907,7 @@ function Room({
         applyRemoved(data.removed)
         applyEdited(data.edited)
         if (data.messages.length) setMessages((current) => mergeSorted(current ?? [], data.messages))
+        if (data.messages.some((message) => !sameAddress(message.sender, me))) playCue('receive')
         applyViews(data.views)
         if (data.hasMore) {
           // More landed than one page holds (the card sat closed through a busy stretch). A
@@ -928,7 +933,7 @@ function Room({
       cancelled = true
       clearInterval(timer)
     }
-  }, [isLoaded, hasNewer, maxId, active, pageVisible, applyRemoved, applyEdited, applyPresence, applyViews])
+  }, [isLoaded, hasNewer, maxId, active, pageVisible, me, applyRemoved, applyEdited, applyPresence, applyViews])
 
   // A line counts as viewed once most of it has been on screen with the card open and the tab
   // in front; each line is sent once per page, and the server counts each reader once
