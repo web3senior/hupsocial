@@ -7,6 +7,8 @@
  *   Mine       your islands: list or reprice, delist, give away, and the offers on each (accept,
  *              decline)
  *   Offers     the offers you've made: withdraw, or pay once accepted (you have a day)
+ *   History    past deals, from each island's first sale to resales and gifts, with a price chart
+ *              (IslandHistory)
  * Opened on someone else's island (`focus`), it starts with that island: buy it if it's listed,
  * or offer a price. Every change is signed in the wallet; buying pays the seller through the market
  * contract on LUKSO, Hup's fee coming out of the price (lib/islandClient's payIslandTrade).
@@ -25,12 +27,14 @@ import { toast } from '@/components/NextToast'
 import { PLOT_TIERS, findPlot } from '@/config/islandPlots'
 import { isEvmAddress, sameAddress } from '@/lib/address'
 import { declined, islandError, payIslandTrade, signMarketAction } from '@/lib/islandClient'
+import IslandHistory from './IslandHistory'
 import styles from './IslandMarket.module.scss'
 
 const TABS = [
   { value: 'sale', label: 'For sale' },
   { value: 'mine', label: 'My islands' },
   { value: 'offers', label: 'My offers' },
+  { value: 'history', label: 'History' },
 ]
 
 const lyxFormat = new Intl.NumberFormat('en', { maximumFractionDigits: 4 })
@@ -63,6 +67,14 @@ const fetcher = async (url) => {
 }
 
 const islandName = (plot, names) => names?.get(plot) || `Island #${plot}`
+
+const usdFormat = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 })
+/** What happened in one recent deal, after the island's name. */
+const recentLine = (sale) => {
+  if (sale.kind === 'sale') return `sold for ${lyx(sale.priceWei)}`
+  if (sale.kind === 'first') return sale.priceUsd === null ? 'bought from Hup' : `bought from Hup for ${usdFormat.format(sale.priceUsd)}`
+  return 'given away'
+}
 const tierName = (plot) => PLOT_TIERS[findPlot(plot)?.tier]?.name ?? 'Island'
 
 /**
@@ -364,7 +376,19 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
           {focusSection()}
           <SegmentedControl options={tabs} value={tab} onChange={setTab} label="Real estate" as="tabs" size="sm" fullWidth />
           <div className={styles.market__body}>
-            {error ? <p className={styles.market__empty}>{error.message}</p> : !data ? <ContentSpinner /> : tab === 'sale' ? saleTab() : tab === 'mine' ? mineTab() : offersTab()}
+            {tab === 'history' ? (
+              <IslandHistory focus={focus} names={names} />
+            ) : error ? (
+              <p className={styles.market__empty}>{error.message}</p>
+            ) : !data ? (
+              <ContentSpinner />
+            ) : tab === 'sale' ? (
+              saleTab()
+            ) : tab === 'mine' ? (
+              mineTab()
+            ) : (
+              offersTab()
+            )}
           </div>
           {data && !market && <p className={styles.market__hint}>Buying opens soon: you can already list islands and make offers.</p>}
           {data?.sales?.length > 0 && tab === 'sale' && (
@@ -373,7 +397,7 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
               <ul className={styles['market__history-list']}>
                 {data.sales.slice(0, 6).map((sale, i) => (
                   <li key={`${sale.plot}:${sale.at}:${i}`} className={styles.market__muted}>
-                    {islandName(sale.plot, names)} {sale.kind === 'sale' ? `sold for ${lyx(sale.priceWei)}` : 'given away'}
+                    {islandName(sale.plot, names)} {recentLine(sale)}
                   </li>
                 ))}
               </ul>

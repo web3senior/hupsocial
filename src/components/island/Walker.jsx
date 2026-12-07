@@ -17,7 +17,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { SPAWN, deckAt, footingAt, groundAt, heightAt } from './terrain'
+import { SOLIDS, SPAWN, deckAt, footingAt, groundAt, heightAt } from './terrain'
 import { emoteSeconds, findEmote } from './islandSocial'
 import { buildIslander, islanderLook } from './islanderFigure'
 import { effectMotion, findMushroomEffect } from './mushroomWorld'
@@ -199,6 +199,7 @@ const OLDER_BUBBLE_OPACITY = 0.82
 const BUBBLE_LOOKS = {
   person: { fill: 'rgba(255, 255, 255, 0.96)', ink: '#1b1b24', prefix: '', weight: 500 },
   dog: { fill: 'rgba(255, 220, 150, 0.97)', ink: '#4a2a08', prefix: '🐾 ', weight: 600 },
+  frog: { fill: 'rgba(206, 236, 160, 0.97)', ink: '#2f4a12', prefix: '🐸 ', weight: 600 },
 }
 
 function drawBubble(text, withTail, variant = 'person') {
@@ -276,7 +277,7 @@ function Bubble({ bubble, y }) {
  * Someone's recent lines over their head, oldest first in `lines` ([{ text, at, until }]): the
  * newest sits just above the name tag with its tail pointing down (its tip at `y`), older ones
  * stacked above it, a little faded, until each one's time is up. `variant` is who's talking:
- * 'person', or 'dog' for Coco's own look.
+ * 'person', 'dog' for Coco's own look, or 'frog' for the pond's frogs.
  */
 export function SpeechStack({ lines, y = 2.33, variant = 'person' }) {
   const bubbles = useMemo(
@@ -645,6 +646,25 @@ function keepApart(p, fromX, fromZ, people) {
   }
 }
 
+/**
+ * Keeps the visitor out of the island's solid things (terrain SOLIDS: the waterfall's pool and cliff)
+ * the way keepApart keeps them out of people: only the part of a step heading inward is taken away,
+ * so you stop at the edge and slide along it, and stepping out is always allowed. Changes `p.x`/`p.z`.
+ */
+function keepOut(p, fromX, fromZ) {
+  for (const solid of SOLIDS) {
+    const dx = p.x - solid.x
+    const dz = p.z - solid.z
+    const gap = Math.hypot(dx, dz)
+    if (gap >= solid.r || gap < 1e-4) continue
+    const was = Math.hypot(fromX - solid.x, fromZ - solid.z)
+    if (gap >= was) continue
+    const keep = Math.min(solid.r, was) / gap
+    p.x = solid.x + dx * keep
+    p.z = solid.z + dz * keep
+  }
+}
+
 export function Walker({ mode, reset, inputRef, peopleRef = null, active, name, seed, gender = null, style = null, adult = false, away = false, crown = false, onMove, focus = null, dragRef = null, start = null, onTravel = null, emote = null, says = null, effect = null, onPick = null, hidden = false, onZoomed = null }) {
   const { get, size } = useThree()
   const pose = useRef(null)
@@ -965,11 +985,12 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, active, name, 
         p.y = fz.y
         p.swim = fz.swim
       }
-      // Other walkers are solid: bump and slide round them, and if that leaves you somewhere you
-      // can't stand (a deck's edge, a cliff), don't take the step at all
+      // Other walkers are solid, and so is the waterfall: bump and slide round them, and if that
+      // leaves you somewhere you can't stand (a deck's edge, a cliff), don't take the step at all
       const stepX = p.x
       const stepZ = p.z
       keepApart(p, from.x, from.z, peopleRef?.current)
+      keepOut(p, from.x, from.z)
       if (p.x !== stepX || p.z !== stepZ) {
         const footing = footingAt(p.x, p.z)
         if (footing && footing.y - from.y < 0.9) {

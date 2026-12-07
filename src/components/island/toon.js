@@ -122,3 +122,14 @@ export const PALETTE = {
   sky: '#a8dcff',
   haze: '#ffe8ee',
 }
+
+const LAND = Object.fromEntries(['sand', 'shore', 'grass', 'meadow', 'hill'].map((key) => [key, new THREE.Color(PALETTE[key])]))
+
+/** The ground's colour at a height: shore, sand, then grass greening to meadow and hill. Written into `out`. */
+export const landColor = (height, out) => {
+  if (height < 0.12) return out.copy(LAND.shore)
+  if (height < 0.75) return out.copy(LAND.sand)
+  if (height < 1.15) return out.copy(LAND.sand).lerp(LAND.grass, (height - 0.75) / 0.4)
+  if (height < 3.2) return out.copy(LAND.grass).lerp(LAND.meadow, (height - 1.15) / 2.05)
+  return out.copy(LAND.meadow).lerp(LAND.hill, Math.min(1, (height - 3.2) / 2))
+}

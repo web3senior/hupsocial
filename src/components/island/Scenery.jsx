@@ -6,7 +6,7 @@
  * shading in soft bands, an ink outline round every solid thing, the globes' pastel beach palette,
  * and the globes' sea (flat turquoise deepening to blue, a white lap of foam at the shore and
  * bands of wave lines rolling in). Props: ringed palms with arching fronds, round trees, striped
- * umbrellas and towels, straw huts, rocks, glowing magic mushrooms (MagicMushrooms), starfish, beach
+ * umbrellas and towels, straw huts, rocks, glowing magic mushrooms (MagicMushrooms), the waterfall (Waterfall), Fabian Vogelsteller's statue (VogelstellerStatue), starfish, beach
  * balls, wooden bridges and a pier, the lighthouse, and "hup.social" written in the sand where visitors arrive. Repeated props are
  * instanced, outlines included, so the island draws in a handful of calls.
  */
@@ -16,7 +16,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { loadIslandFont } from './islandFont'
 import { BRIDGES, PIER, SPAWN, heightAt, islandProps, volcanoRadius } from './terrain'
-import { PALETTE, gradientMap, outline, toon } from './toon'
+import { PALETTE, gradientMap, landColor, outline, toon } from './toon'
 import { GlobeProp } from './DecorObject'
 import Boats from './Boats'
 import PirateShip from './PirateShip'
@@ -27,6 +27,10 @@ import MagicMushrooms from './MagicMushrooms'
 import BananaGrove from './BananaGrove'
 import BeachWalkers from './BeachWalkers'
 import Farmstead from './Farmstead'
+import Waterfall from './Waterfall'
+import VogelstellerStatue from './VogelstellerStatue'
+import LighthouseBeam from './LighthouseBeam'
+import { lawnTexture } from './lawnTexture'
 import { SEA_UNIFORMS, SKY_UNIFORMS, SUN_DIRECTION } from './daylight'
 
 // --- Building blocks ---
@@ -96,16 +100,6 @@ const striped = (geometry, colors, segments) => {
 
 // --- Land ---
 
-const LAND = Object.fromEntries(['sand', 'shore', 'grass', 'meadow', 'hill'].map((key) => [key, new THREE.Color(PALETTE[key])]))
-
-const colorFor = (height, out) => {
-  if (height < 0.12) return out.copy(LAND.shore)
-  if (height < 0.75) return out.copy(LAND.sand)
-  if (height < 1.15) return out.copy(LAND.sand).lerp(LAND.grass, (height - 0.75) / 0.4)
-  if (height < 3.2) return out.copy(LAND.grass).lerp(LAND.meadow, (height - 1.15) / 2.05)
-  return out.copy(LAND.meadow).lerp(LAND.hill, Math.min(1, (height - 3.2) / 2))
-}
-
 const craterRock = new THREE.Color('#413733')
 const summitRock = new THREE.Color('#b86842')
 const forestGreen = new THREE.Color('#467d4b')
@@ -137,7 +131,34 @@ const SWASH_FRAGMENT = /* glsl */ `
       diffuseColor.rgb = mix(diffuseColor.rgb, uFoam, front * 0.85);
     }
   }
+  // The lawn, on the green only (sand and rock have no green lead over red and blue): fine blades
+  // from the painted tile, laid two ways (the second turned, swapped in by broad noise) so the
+  // tile never shows its repeat, under soft patches a shade lighter and warmer. Bright blade tips
+  // warm toward yellow, as sunlit grass does
+  {
+    vec2 p = vLandWorld.xz;
+    float green = smoothstep(0.015, 0.08, diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) * smoothstep(0.85, 1.2, vLandWorld.y);
+    float broad = valueNoise(p * 0.07 + 3.1) * 0.65 + valueNoise(p * 0.21 - 1.7) * 0.35;
+    float light = smoothstep(0.5, 0.64, broad);
+    vec2 tile = p / LAWN_TILE;
+    float first = texture2D(uLawn, tile).r;
+    float second = texture2D(uLawn, mat2(0.8, -0.6, 0.6, 0.8) * tile * 1.17 + 0.37).r;
+    float blade = mix(first, second, smoothstep(0.35, 0.65, valueNoise(p * 0.11 + 7.7))) * 2.0;
+    // A leaf green a little lighter than the trees' crowns, keeping some of the height's own tint
+    vec3 base = mix(diffuseColor.rgb, LAWN_GREEN, 0.75);
+    vec3 lawn = base * blade * mix(vec3(1.0), vec3(1.04, 1.03, 0.88), smoothstep(1.0, 1.5, blade));
+    lawn *= mix(vec3(0.95, 0.97, 0.94), vec3(1.07, 1.06, 0.95), light);
+    diffuseColor.rgb = mix(diffuseColor.rgb, lawn, green);
+  }
 `
+
+// How many metres one painted tile of lawn covers
+const LAWN_TILE = '2.2'
+// The lawn's green (linear), about #6ca652: near the trees' crowns, a shade lighter
+const LAWN_GREEN = (() => {
+  const { r, g, b } = new THREE.Color('#6ca652')
+  return `vec3(${r.toFixed(4)}, ${g.toFixed(4)}, ${b.toFixed(4)})`
+})()
 
 let land = null
 /** The land's toon material, with the swash and wet sand drawn in at the waterline. */
@@ -145,13 +166,16 @@ const landMaterial = () => {
   if (!land) {
     land = new THREE.MeshToonMaterial({ color: '#ffffff', vertexColors: true, gradientMap: gradientMap() })
     land.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, { uTime: SEA_UNIFORMS.uTime, uShallow: SEA_UNIFORMS.uShallow, uFoam: SEA_UNIFORMS.uFoam })
+      Object.assign(shader.uniforms, { uTime: SEA_UNIFORMS.uTime, uShallow: SEA_UNIFORMS.uShallow, uFoam: SEA_UNIFORMS.uFoam, uLawn: { value: lawnTexture() } })
       shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying vec3 vLandWorld;\nvoid main() {').replace('#include <project_vertex>', SWASH_VERTEX)
       shader.fragmentShader = shader.fragmentShader
-        .replace('void main() {', `uniform float uTime;\nuniform vec3 uShallow;\nuniform vec3 uFoam;\nvarying vec3 vLandWorld;\n${NOISE_GLSL}\nvoid main() {`)
+        .replace(
+          'void main() {',
+          `uniform float uTime;\nuniform vec3 uShallow;\nuniform vec3 uFoam;\nuniform sampler2D uLawn;\n#define LAWN_TILE ${LAWN_TILE}\n#define LAWN_GREEN ${LAWN_GREEN}\nvarying vec3 vLandWorld;\n${NOISE_GLSL}\nvoid main() {`,
+        )
         .replace('#include <color_fragment>', SWASH_FRAGMENT)
     }
-    land.customProgramCacheKey = () => 'hup-land-swash'
+    land.customProgramCacheKey = () => 'hup-land-swash-lawn'
   }
   return land
 }
@@ -166,7 +190,7 @@ function Land() {
     for (let i = 0; i < position.count; i++) {
       const height = heightAt(position.getX(i), position.getZ(i))
       position.setY(i, height)
-      colorFor(height, color)
+      landColor(height, color)
       const radius = volcanoRadius(position.getX(i), position.getZ(i))
       if (radius < 1) {
         color.lerp(forestGreen, 1 - THREE.MathUtils.smoothstep(radius, 0.65, 1))
@@ -634,10 +658,6 @@ function Deck({ deck }) {
 }
 
 function Lighthouse({ at }) {
-  const lamp = useRef(null)
-  useFrame(({ clock }) => {
-    if (lamp.current) lamp.current.rotation.y = clock.elapsedTime * 0.8
-  })
   const geometry = useMemo(
     () => ({
       bands: [0, 1, 2, 3].map((band) => new THREE.CylinderGeometry(1.25 - band * 0.16, 1.4 - band * 0.16, 2.6, 20)),
@@ -655,12 +675,7 @@ function Lighthouse({ at }) {
       ))}
       <mesh geometry={geometry.lamp} material={toon('#fff3b0', { emissive: '#ffd84a' })} position-y={11.9} />
       <Solid geometry={geometry.cap} color="#ff6b7a" position={[0, 13.1, 0]} />
-      <group ref={lamp} position-y={11.9}>
-        <mesh position-x={6} rotation-z={Math.PI / 2}>
-          <coneGeometry args={[1.4, 12, 16, 1, true]} />
-          <meshBasicMaterial color="#fff6c8" transparent opacity={0.18} depthWrite={false} side={THREE.DoubleSide} />
-        </mesh>
-      </group>
+      <LighthouseBeam at={at} lamp={11.9} />
     </group>
   )
 }
@@ -751,6 +766,8 @@ export default function Scenery() {
       <Rocks rocks={props.rocks} />
       <MagicMushrooms patches={props.mushrooms} />
       {props.farm && <Farmstead farm={props.farm} />}
+      <Waterfall />
+      <VogelstellerStatue />
       <Starfish spots={props.starfish} />
       <Balls spots={props.balls} />
       {props.huts.map((hut, i) => <Hut key={i} hut={hut} />)}

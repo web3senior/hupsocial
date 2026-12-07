@@ -25,7 +25,7 @@ import { PLOT_TIERS, findPlot } from '@/config/islandPlots'
 import { findTreasure } from '@/config/islandDig'
 import { LAYOUT_SIGNATURE_TTL, LayoutError } from '@/lib/islandLayout'
 import { MARKET_ACTIONS, islandMarketMessage } from '@/lib/islandMarketMessage'
-import { blockTime, isTxHash } from '@/lib/onchainPayment'
+import { blockTime, coinPrice, isTxHash, paymentChain } from '@/lib/onchainPayment'
 import { getServerProvider } from '@/lib/serverRpc'
 
 // LUKSO mainnet: prices are in LYX, so a Universal Profile seller is always paid where it exists
@@ -36,6 +36,10 @@ const CLOCK_SKEW_SECONDS = 60
 const MIN_PRICE_WEI = 10n ** 16n // 0.01 LYX
 const MAX_PRICE_WEI = 10n ** 27n // a billion LYX
 const SALES_SHOWN = 20
+// Most deals the history returns at once
+const DEALS_SHOWN = 200
+/** Who an island's first sale is from: Hup itself, written as the zero address. */
+export const FIRST_SELLER = ethers.ZeroAddress
 const TRADE_ID_RE = /^(0x)?[a-f0-9]{64}$/i
 const FEE_CACHE_MS = 5 * 60_000
 
@@ -122,6 +126,51 @@ const plotView = (plotId) => {
   return { plot: plotId, tier: plot?.tier ?? null, tierName: plot ? PLOT_TIERS[plot.tier]?.name : null }
 }
 
+/** One deal in an island's history, as the page gets it. */
+const dealView = (row) => ({
+  ...plotView(row.plot_id),
+  kind: row.kind,
+  from: row.from_address,
+  to: row.to_address,
+  priceWei: row.price_wei,
+  priceUsd: row.price_usd === null ? null : Number(row.price_usd),
+  networkId: row.network_id === null ? null : Number(row.network_id),
+  at: Number(row.created_at),
+})
+
+/**
+ * Every deal islands have been through, newest first (all islands, or `plot` alone), and for each
+ * tier its first price, last sale and how many sales: what the history tab lists and charts.
+ * First sales are priced in USD at the shop's price; resales in LYX, with their USD value then.
+ */
+export async function readDeals(db, { plot = null } = {}) {
+  const plotId = plot === null || plot === undefined || plot === '' ? null : Number(plot)
+  if (plotId !== null && !findPlot(plotId)) throw new LayoutError('There is no such island', 404)
+  const [rows] = await db.execute(
+    `SELECT plot_id, from_address, to_address, kind, price_wei, price_usd, network_id, created_at FROM island_plot_history
+     ${plotId === null ? '' : 'WHERE plot_id = ?'} ORDER BY created_at DESC, id DESC LIMIT ${DEALS_SHOWN}`,
+    plotId === null ? [] : [plotId],
+  )
+  const deals = rows.map(dealView)
+  const tiers = Object.fromEntries(
+    Object.entries(PLOT_TIERS).map(([tier, { name, priceUsd }]) => {
+      const sold = deals.filter((deal) => deal.tier === tier && deal.kind !== 'gift' && deal.priceUsd !== null)
+      const resales = sold.filter((deal) => deal.kind === 'sale')
+      return [tier, { name, firstPriceUsd: priceUsd, lastUsd: sold[0]?.priceUsd ?? null, sales: sold.length, resales: resales.length }]
+    }),
+  )
+  return { plot: plotId, deals, tiers }
+}
+
+/** LYX's USD price now, or null if it can't be had (the deal still goes through, unpriced in USD). */
+async function lyxUsd() {
+  try {
+    return await coinPrice(paymentChain(MARKET_CHAIN_ID))
+  } catch {
+    return null
+  }
+}
+
 /**
  * What the market shows: islands for sale, recent sales and gifts, the contract and its fee, and,
  * for `wallet`, the offers they've made and the ones on their islands.
@@ -138,7 +187,7 @@ export async function readMarket(db, wallet) {
        ORDER BY l.created_at DESC`,
       [at],
     ),
-    db.execute(`SELECT plot_id, from_address, to_address, kind, price_wei, created_at FROM island_plot_history ORDER BY created_at DESC LIMIT ${SALES_SHOWN}`),
+    db.execute(`SELECT plot_id, from_address, to_address, kind, price_wei, price_usd, network_id, created_at FROM island_plot_history ORDER BY created_at DESC, id DESC LIMIT ${SALES_SHOWN}`),
     readMarketContract(address),
   ])
   const result = {
@@ -158,7 +207,7 @@ export async function readMarket(db, wallet) {
       listedAt: Number(row.created_at),
       held: Number(row.held) > 0,
     })),
-    sales: sales.map((row) => ({ ...plotView(row.plot_id), from: row.from_address, to: row.to_address, kind: row.kind, priceWei: row.price_wei, at: Number(row.created_at) })),
+    sales: sales.map(dealView),
   }
 
   const me = normalizeAddress(wallet || '')
@@ -431,6 +480,9 @@ export async function confirmIslandTrade(db, body) {
     throw new LayoutError('That purchase is already paid by another transaction', 409)
   }
   await readPaid(trade, txHash)
+  // The sale's USD value today, for the history's chart; read before the transaction holds locks
+  const rate = await lyxUsd()
+  const priceUsd = rate === null ? null : Math.round(Number(ethers.formatEther(trade.price_wei)) * rate * 100) / 100
 
   const connection = await db.getConnection()
   try {
@@ -446,7 +498,7 @@ export async function confirmIslandTrade(db, body) {
     if ((await ownerOf(connection, trade.plot_id, { lock: true })) !== trade.seller_address) {
       throw new LayoutError('This island changed hands before your payment landed. Contact Hup support with your transaction.', 409)
     }
-    await transferPlot(connection, { plotId: trade.plot_id, from: trade.seller_address, to: trade.buyer_address, kind: 'sale', priceWei: trade.price_wei, txHash, offerId: trade.offer_id })
+    await transferPlot(connection, { plotId: trade.plot_id, from: trade.seller_address, to: trade.buyer_address, kind: 'sale', priceWei: trade.price_wei, priceUsd, txHash, offerId: trade.offer_id })
     await connection.commit()
   } catch (error) {
     await connection.rollback().catch(() => {})
@@ -463,7 +515,7 @@ export async function confirmIslandTrade(db, body) {
  * sale paid is done), legendary finds come off its layout (they stay the seller's), and the move is
  * kept in its history. Inside the caller's transaction when `db` is a connection.
  */
-async function transferPlot(db, { plotId, from, to, kind, priceWei = null, txHash = null, offerId = null }) {
+async function transferPlot(db, { plotId, from, to, kind, priceWei = null, priceUsd = null, txHash = null, offerId = null }) {
   const at = now()
   const [moved] = await db.execute('UPDATE island_plots SET owner_address = ?, acquired_at = ? WHERE plot_id = ? AND owner_address = ?', [to, at, plotId, from])
   if (!moved.affectedRows) throw new LayoutError('Only the island’s owner can do that', 403)
@@ -481,5 +533,8 @@ async function transferPlot(db, { plotId, from, to, kind, priceWei = null, txHas
     const kept = objects.filter((object) => !findTreasure(object?.item))
     if (kept.length !== objects.length) await db.execute('UPDATE island_layouts SET objects = ?, updated_by = ? WHERE plot_id = ?', [JSON.stringify(kept), to, plotId])
   }
-  await db.execute('INSERT INTO island_plot_history (plot_id, from_address, to_address, kind, price_wei, tx_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [plotId, from, to, kind, priceWei, txHash, at])
+  await db.execute(
+    'INSERT INTO island_plot_history (plot_id, from_address, to_address, kind, price_wei, price_usd, network_id, tx_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [plotId, from, to, kind, priceWei, priceUsd, priceWei === null ? null : MARKET_CHAIN_ID, txHash, at],
+  )
 }

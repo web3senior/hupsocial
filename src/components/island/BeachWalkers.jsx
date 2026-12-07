@@ -13,9 +13,11 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { buildGlobeProp, disposeGlobeProp } from './propKit'
-import { footingAt, mainInland } from './terrain'
+import { footingAt, insideSolid, mainInland } from './terrain'
 
 const COUNT = 12
+// Half a walker's width, kept between them and anything solid
+const WAIST = 0.35
 // Metres a second, matched to the stride so the feet don't slide
 const SPEED = 0.95
 // How far from home a walker strays
@@ -38,9 +40,13 @@ const seeded = (seed) => {
 /** The shortest turn from angle a to angle b. */
 const turnBetween = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
 
-/** Ground a walker may stand on: the main island, clear of the waterline and below the volcano's slopes. */
+/**
+ * Ground a walker may stand on: the main island, clear of the waterline, below the volcano's slopes
+ * and out of the island's solid things (the waterfall and its pool, the statue), which they walk round
+ * the way visitors do.
+ */
 const dryGround = (x, z) => {
-  if (mainInland(x, z) < 2.5) return null
+  if (mainInland(x, z) < 2.5 || insideSolid(x, z, WAIST)) return null
   const footing = footingAt(x, z)
   if (!footing || footing.swim || footing.y < 0.08 || footing.y > 3.5) return null
   return footing.y

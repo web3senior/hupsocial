@@ -22,6 +22,7 @@ import { addSaleToJackpot, creditShovelLevel, creditShovels, diamondCount, shove
 import { LAYOUT_SIGNATURE_TTL, LayoutError, islandLayoutMessage, normalizeLayout, normalizePlotName, normalizeSound } from '@/lib/islandLayout'
 import { blockTime, coinPrice, isTxHash, paymentChain, readPayment } from '@/lib/onchainPayment'
 import { fillBowl, readPayee } from '@/lib/islandDogShop'
+import { FIRST_SELLER } from '@/lib/islandMarket'
 import { DOG_TREAT_PACKS } from '@/components/island/dogWorld'
 
 const QUOTE_TTL_SECONDS = 15 * 60
@@ -283,9 +284,18 @@ export async function confirmIslandOrder(db, body) {
       if (!pack) throw new LayoutError('That treat pack no longer exists. Contact Hup support for a refund.', 409)
       await fillBowl(connection, { wallet: order.buyer_address, kind: 'pack', usd: Number(order.price_usd), treats: pack.treats, networkId: Number(order.network_id), txHash })
     } else {
+      // The order's coins in cents of its USD price, to split between its islands for their history
+      const orderCents = BigInt(Math.round(Number(order.price_usd) * 100))
       for (const plotId of items) {
         // The quote held the island, so a clash here means a hold expired and someone else paid first
         await connection.execute('INSERT INTO island_plots (plot_id, owner_address, order_id, acquired_at) VALUES (?, ?, ?, ?)', [Number(plotId), order.buyer_address, order.id, paidAt])
+        // Its first sale, from Hup, at the shop's price: the start of its real estate history
+        const priceUsd = plotPrice(findPlot(plotId))
+        const share = orderCents > 0n ? (BigInt(order.amount_wei) * BigInt(Math.round(priceUsd * 100))) / orderCents : 0n
+        await connection.execute(
+          "INSERT INTO island_plot_history (plot_id, from_address, to_address, kind, price_wei, price_usd, network_id, tx_hash, created_at) VALUES (?, ?, ?, 'first', ?, ?, ?, ?, ?)",
+          [Number(plotId), FIRST_SELLER, order.buyer_address, share.toString(), priceUsd, Number(order.network_id), txHash, paidAt],
+        )
       }
     }
     await connection.commit()

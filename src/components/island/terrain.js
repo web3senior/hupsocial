@@ -270,6 +270,48 @@ export const OFFICE = {
   facing: Math.atan2(SPAWN.x - officeX, SPAWN.z - officeZ),
 }
 
+// The waterfall: a rock outcrop on the meadow at the volcano's south-west foot, its water pouring
+// into a stone-rimmed pool and its face turned toward where visitors arrive. On flat ground no
+// seeded prop stands within 9 m of, so placing it moved nothing
+const FALLS_X = -24
+const FALLS_Z = 19.5
+export const FALLS = {
+  x: FALLS_X,
+  z: FALLS_Z,
+  facing: Math.atan2(SPAWN.x - FALLS_X, SPAWN.z - FALLS_Z),
+}
+/** How far from the pool's middle the waterfall and its cliff reach. */
+export const FALLS_REACH = 6.5
+
+// Fabian Vogelsteller's statue: him, painted and half again life size, on a low round base on the
+// grass just up from where visitors arrive (behind Coco's kennel), waving at them. No seeded prop stands
+// within 6 m of it, so placing it moved nothing
+const STATUE_X = -6
+const STATUE_Z = 37
+export const STATUE = {
+  x: STATUE_X,
+  z: STATUE_Z,
+  facing: Math.atan2(SPAWN.x - STATUE_X, SPAWN.z - STATUE_Z),
+}
+
+/** A point `ahead` metres out in front of the waterfall's pool (negative: behind it, toward the cliff). */
+const fallsAhead = (ahead) => ({ x: FALLS.x + Math.sin(FALLS.facing) * ahead, z: FALLS.z + Math.cos(FALLS.facing) * ahead })
+
+/**
+ * What a walker can't walk through, as circles on the ground: the waterfall's pool with its rim of
+ * stones, the cliff behind it, and the statue's base. Walker keeps visitors out of these as it
+ * keeps them out of each other; the island's own folk (the beach-goers, Coco) never step into them
+ * (insideSolid).
+ */
+export const SOLIDS = [
+  { ...fallsAhead(0), r: 4.25 },
+  { ...fallsAhead(-3.9), r: 4.1 },
+  { x: STATUE.x, z: STATUE.z, r: 1.15 },
+]
+
+/** Whether (x, z) is inside one of the SOLIDS, or within `pad` metres of one (half a body's width). */
+export const insideSolid = (x, z, pad = 0) => SOLIDS.some((solid) => Math.hypot(x - solid.x, z - solid.z) < solid.r + pad)
+
 // --- Props, from a fixed seed ---
 
 const seeded = (seed) => {
@@ -311,6 +353,7 @@ function scatter(random, count, { minInland, maxInland, spacing, taken = [], att
     // and the trader's stall and the real estate office clear of clutter
     if (Math.hypot(x - TRADER.x, z - TRADER.z) < 7) continue
     if (Math.hypot(x - OFFICE.x, z - OFFICE.z) < 6) continue
+    if (Math.hypot(x - FALLS.x, z - FALLS.z) < FALLS_REACH) continue
     // Plots are their owners' to fill
     if (!clearOfPlots(x, z, 1.2)) continue
     if ([...taken, ...spots].some((spot) => Math.hypot(spot.x - x, spot.z - z) < spacing)) continue

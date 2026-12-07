@@ -6,7 +6,7 @@
  * Pure, and loaded by plain Node too, so imports carry their file extension.
  */
 
-import { groundAt, mainInland, volcanoRadius } from './terrain.js'
+import { groundAt, insideSolid, mainInland, volcanoRadius } from './terrain.js'
 
 export const DOG_NAME = 'Coco'
 // Her own Universal Profile on LUKSO: her picture and the profile her card links to
@@ -35,9 +35,10 @@ export const DOG_BOWL = dogHomeAt(1.15, 0.75)
 
 /**
  * Whether Coco may stand at (x, z): the main island's dry land, sand included, but not out on
- * the bridges, the mini islands people own, the sea or the volcano's steep cone.
+ * the bridges, the mini islands people own, the sea, the volcano's steep cone or the island's solid
+ * things (the waterfall, its pool and the statue).
  */
-export const dogGround = (x, z) => mainInland(x, z) > 1.2 && volcanoRadius(x, z) > 0.7 && groundAt(x, z) !== undefined
+export const dogGround = (x, z) => mainInland(x, z) > 1.2 && volcanoRadius(x, z) > 0.7 && !insideSolid(x, z, 0.45) && groundAt(x, z) !== undefined
 
 /**
  * How fast he goes at each gait, in metres a second. A walker strolls at 4.2 and runs at over 9,

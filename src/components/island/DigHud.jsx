@@ -16,8 +16,9 @@ import clsx from 'clsx'
 import { Rise } from 'cube-motion/react'
 import { lukso } from 'wagmi/chains'
 import { useConfig, useConnection } from 'wagmi'
-import { ShovelIcon, StorefrontIcon, TrophyIcon, XIcon } from '@phosphor-icons/react'
+import { InfoIcon, ShovelIcon, StorefrontIcon, TrophyIcon, XIcon } from '@phosphor-icons/react'
 import NativeDialog from '@/components/ui/NativeDialog'
+import NativePopover from '@/components/ui/NativePopover'
 import Profile from '@/components/Profile'
 import { Spinner } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
@@ -227,6 +228,12 @@ export default function DigHud({ ref, digging, near, atTrader, active, statusSlo
   const allDug = digging.spots.length > 0 && digging.spots.every((spot) => spot.dug)
   // Free digs and spots come every DIG_PERIOD_HOURS; the cap resets at midnight UTC
   const nextIn = timeUntil(clock, capped ? nextMidnightUtc(clock || 0) : nextDigPeriodAt(clock || 0))
+  // What the "next" pill says, short, and what its popover explains
+  const nextNote = capped
+    ? { emoji: '⛏️', short: 'Daily limit', title: 'Daily limit reached', text: `You’ve dug ${cap} times today, the most anyone can, so no one can empty the island alone. It resets at midnight UTC.`, when: 'More digs in' }
+    : outOfDigs
+      ? { emoji: '⛏️', short: 'Out of digs', title: 'You’re out of digs', text: `You get ${me?.daily ?? FREE_DIGS} free digs every ${DIG_PERIOD_HOURS} hours. Dig packs give you more right away.`, when: 'Free digs and new spots in' }
+      : { emoji: '✨', short: 'Next spots', title: 'This round’s spots are all dug', text: `Every gold X on the island has been dug up. Fresh spots appear every ${DIG_PERIOD_HOURS} hours, first come, first served.`, when: 'New spots in' }
   const canAfford = (entry) => {
     if (!me) return false
     if (entry.give.coins) return me.coins >= entry.give.coins
@@ -296,26 +303,43 @@ export default function DigHud({ ref, digging, near, atTrader, active, statusSlo
             {board?.me?.rank ? <span>#{board.me.rank}</span> : null}
           </button>
         </div>
-        {/* Out of digs, at today's cap, or every spot dug: when the next come (digs and spots every
-            DIG_PERIOD_HOURS, the cap at midnight UTC) */}
+        {/* Out of digs, at today's cap, or every spot dug: a short pill with when the next come
+            (digs and spots every DIG_PERIOD_HOURS, the cap at midnight UTC); tapping it explains */}
         {me && (outOfDigs || allDug) && (
-          <div className={styles.status__next} role="status">
-            <span>
-              <span className={styles['status__next-long']}>
-                {capped ? `⛏️ You’ve dug ${cap} times today, the most anyone can` : outOfDigs ? '⛏️ Out of digs' : '✨ All of this round’s treasure is dug'} · {capped ? 'more' : outOfDigs ? `${me.daily} free digs and new X spots` : 'new X spots'} in{' '}
-              </span>
-              {/* Phones: just an icon and the time, with the full line for screen readers and on hover */}
-              <span className={styles['status__next-short']} aria-hidden="true" title={capped ? 'Daily limit reached. More digs in' : outOfDigs ? 'New digs and X spots in' : 'New X spots in'}>
-                {outOfDigs ? '⛏️' : '✨'} ⏳{' '}
-              </span>
-              <strong>{nextIn}</strong>
-            </span>
-            {outOfDigs && !capped && (
-              <button type="button" onClick={() => { setTab('digs'); treasure.current?.open() }}>
-                Get more
+          <NativePopover
+            placement="bottom-start"
+            className={styles.next}
+            trigger={
+              <button type="button" className={styles.status__next} aria-label={`${nextNote.title}. ${nextNote.when} ${nextIn}. More info`}>
+                <span aria-hidden="true">{nextNote.emoji}</span>
+                <span className={styles['status__next-label']}>{nextNote.short}</span>
+                <strong>{nextIn}</strong>
+                <InfoIcon size={14} weight="bold" aria-hidden="true" />
               </button>
+            }
+          >
+            {({ close }) => (
+              <div className={styles.next__body} role="status">
+                <strong className={styles.next__title}>
+                  {nextNote.emoji} {nextNote.title}
+                </strong>
+                <p>{nextNote.text}</p>
+                <p className={styles.next__when}>
+                  {nextNote.when} <strong>{nextIn}</strong>
+                </p>
+                {season?.winner ? (
+                  <p className={styles.next__season}>🏴‍☠️ This season’s {lyx.format(season.jackpotLyx)} LYX jackpot has been found. A new season brings a new one.</p>
+                ) : season?.active ? (
+                  <p className={styles.next__season}>🏴‍☠️ The LYX jackpot is separate: any dig can turn up one of its four golden pieces.</p>
+                ) : null}
+                {outOfDigs && !capped && (
+                  <button type="button" className={styles.next__more} onClick={() => { close(); setTab('digs'); treasure.current?.open() }}>
+                    Get more digs
+                  </button>
+                )}
+              </div>
             )}
-          </div>
+          </NativePopover>
         )}
       </div>,
       )}
