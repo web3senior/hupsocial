@@ -1,5 +1,7 @@
-// The island market (NativeDialog places, animates and backs it)
+// The island market (NativeDialog places, animates and backs it): one column on a phone, wide with
+// a side panel on a computer
 $accent: #2f8f6b;
+$wide: 960px;
 
 .market {
   width: min(460px, calc(100vw - 2rem));
@@ -8,6 +10,13 @@ $accent: #2f8f6b;
   gap: 0.8rem;
   padding: 1rem;
   overflow-y: auto;
+
+  @media (min-width: $wide) {
+    width: min(1100px, calc(100vw - 4rem));
+    max-height: min(880px, calc(100dvh - 3rem));
+    gap: 1rem;
+    padding: 1.25rem 1.5rem;
+  }
   color: var(--text);
   background-color: var(--surface);
   border: 1px solid var(--border);
@@ -73,9 +82,166 @@ $accent: #2f8f6b;
 
   &__focus-head {
     display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  &__focus-title {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
     align-items: baseline;
+    gap: 0.25rem 0.6rem;
+    min-width: 0;
+  }
+
+  // The market at a glance: two by two on a phone, one row when there's room
+  &__figures {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    @media (min-width: 640px) {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  // The tabs and what's under them, then (on a computer) the side panel beside them
+  &__layout {
+    display: flex;
+    flex-direction: column;
+    gap: 0.8rem;
+
+    @media (min-width: $wide) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 320px;
+      align-items: start;
+      gap: 1.25rem;
+    }
+  }
+
+  &__main {
+    display: flex;
+    flex-direction: column;
+    gap: 0.8rem;
+    min-width: 0;
+  }
+
+  &__aside {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    min-width: 0;
+
+    @media (min-width: $wide) {
+      position: sticky;
+      top: 0;
+      padding: 0.9rem;
+      background: var(--hover);
+      border-radius: 14px;
+    }
+  }
+
+  &__stack,
+  &__section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+
+  &__stack {
+    gap: 1rem;
+  }
+
+  // A heading or count and a filter, side by side
+  &__bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
+  }
+
+  // Islands as cards: one column, two when the main column is wide
+  &__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.6rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    @media (min-width: $wide) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  &__owner {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.8rem;
+  }
+
+  &__chip {
+    padding: 0.15rem 0.55rem;
+    color: $accent;
+    font-size: 0.75rem;
+    font-weight: 700;
+    white-space: nowrap;
+    background: color-mix(in srgb, $accent 12%, transparent);
+    border-radius: 999px;
+  }
+
+  &__spacer {
+    flex: 1;
+  }
+
+  // What islands like yours fetch: a nudge to list
+  &__nudge {
+    padding: 0.45rem 0.65rem;
+    color: var(--text);
+    font-size: 0.78rem;
+    line-height: 1.4;
+    background: color-mix(in srgb, #e6b84a 16%, transparent);
+    border-radius: 10px;
+  }
+
+  &__recent {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    margin: 0;
+    padding: 0;
+    font-size: 0.8rem;
+    list-style: none;
+
+    li {
+      display: flex;
+      flex-direction: column;
+      gap: 0.05rem;
+    }
+  }
+
+  // The side panel's call to list, or to make an offer
+  &__cta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.4rem;
+    padding: 0.8rem;
+    font-size: 0.8rem;
+    line-height: 1.4;
+    background: color-mix(in srgb, $accent 10%, var(--surface));
+    border-radius: 12px;
+
+    strong {
+      font-size: 0.88rem;
+    }
   }
 
   &__line {
@@ -198,25 +364,14 @@ $accent: #2f8f6b;
   }
 
   &__empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
     padding: 1.2rem 0.5rem;
     color: var(--text-muted);
     font-size: 0.85rem;
     text-align: center;
-  }
-
-  &__history {
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
-  }
-
-  &__history-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
   }
 
   &__subtitle {
@@ -251,13 +406,6 @@ $accent: #2f8f6b;
     min-width: 0;
   }
 
-  &__name {
-    overflow: hidden;
-    font-size: 0.88rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   &__side {
     display: flex;
     flex-shrink: 0;
@@ -270,6 +418,85 @@ $accent: #2f8f6b;
     display: flex;
     align-items: center;
     gap: 0.25rem;
+  }
+}
+
+// A market figure: what it is, its value, and a line under it
+.figure {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+  padding: 0.6rem 0.75rem;
+  background: var(--hover);
+  border-radius: 12px;
+
+  &__label {
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 600;
+  }
+
+  &__value {
+    overflow: hidden;
+    font-size: 1rem;
+    font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__note {
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+// One island as a card: its name and Visit, tier and decorations, owner, then price and action
+.island {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+  padding: 0.7rem 0.8rem;
+  background: var(--hover);
+  border: 1px solid transparent;
+  border-radius: 12px;
+
+  &--picked {
+    border-color: $accent;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+  }
+
+  &__name {
+    overflow: hidden;
+    font-size: 0.9rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    margin-top: 0.2rem;
+  }
+
+  &__price {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.35rem;
   }
 }
 

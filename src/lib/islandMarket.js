@@ -22,7 +22,7 @@
 import { randomBytes } from 'node:crypto'
 import { ethers } from 'ethers'
 import { isEvmAddress, normalizeAddress, sameAddress } from '@/lib/address'
-import { PLOT_TIERS, findPlot } from '@/config/islandPlots'
+import { PLOTS, PLOT_TIERS, findPlot } from '@/config/islandPlots'
 import { findTreasure } from '@/config/islandDig'
 import { LAYOUT_SIGNATURE_TTL, LayoutError } from '@/lib/islandLayout'
 import { MARKET_ACTIONS, islandMarketMessage } from '@/lib/islandMarketMessage'
@@ -163,6 +163,15 @@ export async function readDeals(db, { plot = null } = {}) {
   return { plot: plotId, deals, tiers }
 }
 
+/** How many decorations a saved layout holds (its objects JSON), 0 when there's none or it won't read. */
+const countObjects = (json) => {
+  try {
+    return JSON.parse(json || '[]').length
+  } catch {
+    return 0
+  }
+}
+
 /** LYX's USD price now, or null if it can't be had (the deal still goes through, unpriced in USD). */
 async function lyxUsd() {
   try {
@@ -173,13 +182,14 @@ async function lyxUsd() {
 }
 
 /**
- * What the market shows: islands for sale, recent sales and gifts, the contract and its fee, and,
- * for `wallet`, the offers they've made and the ones on their islands.
+ * What the market shows: islands for sale, recent sales and gifts, every owned island with its
+ * owner, the market's figures (cheapest listing, last sale, LYX traded, owners), the contract and
+ * its fee, and, for `wallet`, the offers they've made and the ones on their islands.
  */
 export async function readMarket(db, wallet) {
   const at = now()
   const address = await readMarketAddress(db)
-  const [[listings], [sales], contract] = await Promise.all([
+  const [[listings], [sales], [owned], [resales], contract, usd] = await Promise.all([
     db.execute(
       `SELECT l.plot_id, l.seller_address, l.price_wei, l.created_at, p.name, ly.objects,
          (SELECT COUNT(*) FROM island_trades t WHERE t.plot_id = l.plot_id AND t.tx_hash IS NULL AND t.expires_at > ?) AS held
@@ -189,7 +199,10 @@ export async function readMarket(db, wallet) {
       [at],
     ),
     db.execute(`SELECT plot_id, from_address, to_address, kind, price_wei, price_usd, network_id, created_at FROM island_plot_history ORDER BY created_at DESC, id DESC LIMIT ${SALES_SHOWN}`),
+    db.execute('SELECT p.plot_id, p.owner_address, p.name, p.acquired_at, ly.objects FROM island_plots p LEFT JOIN island_layouts ly ON ly.plot_id = p.plot_id ORDER BY p.plot_id'),
+    db.execute("SELECT plot_id, price_wei, price_usd, created_at FROM island_plot_history WHERE kind = 'sale' ORDER BY created_at DESC, id DESC"),
     readMarketContract(address),
+    lyxUsd(),
   ])
   const result = {
     market: address ? { address, chainId: MARKET_CHAIN_ID, feeBps: contract?.feeBps ?? null } : null,
@@ -198,17 +211,35 @@ export async function readMarket(db, wallet) {
       name: row.name,
       seller: row.seller_address,
       priceWei: row.price_wei,
-      objects: (() => {
-        try {
-          return JSON.parse(row.objects || '[]').length
-        } catch {
-          return 0
-        }
-      })(),
+      objects: countObjects(row.objects),
       listedAt: Number(row.created_at),
       held: Number(row.held) > 0,
     })),
     sales: sales.map(dealView),
+    owners: owned.map((row) => ({
+      ...plotView(row.plot_id),
+      name: row.name,
+      owner: row.owner_address,
+      objects: countObjects(row.objects),
+      since: row.acquired_at ? Number(row.acquired_at) : null,
+    })),
+  }
+  // The market's figures: the cheapest island anyone can buy now, the last sale between players,
+  // and everything traded between them, in LYX and in USD at the time
+  const buyable = result.listings.filter((listing) => !listing.held)
+  const floor = buyable.reduce((cheapest, listing) => (cheapest === null || BigInt(listing.priceWei) < BigInt(cheapest) ? listing.priceWei : cheapest), null)
+  const last = resales[0]
+  result.stats = {
+    islands: PLOTS.length,
+    owned: owned.length,
+    owners: new Set(owned.map((row) => row.owner_address)).size,
+    listed: result.listings.length,
+    floorWei: floor,
+    resales: resales.length,
+    volumeWei: resales.reduce((total, row) => total + BigInt(row.price_wei || 0), 0n).toString(),
+    volumeUsd: resales.reduce((total, row) => total + Number(row.price_usd || 0), 0),
+    lastSale: last ? { plot: last.plot_id, priceWei: last.price_wei, priceUsd: last.price_usd === null ? null : Number(last.price_usd), at: Number(last.created_at) } : null,
+    lyxUsd: usd,
   }
 
   const me = normalizeAddress(wallet || '')

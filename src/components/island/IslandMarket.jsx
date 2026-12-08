@@ -2,19 +2,25 @@
 
 /**
  * @file components/island/IslandMarket.jsx
- * @description Hup Island real estate, opened from the island menu or an island's pill:
- *   For sale   islands players have listed: price in LYX, tier, how furnished, seller; Buy or Visit
- *   Mine       your islands: list or reprice, delist, and the offers on each (accept, decline).
- *              Islands can't be given away: they change hands only by sale, through the contract
- *   Offers     the offers you've made: withdraw, or pay once accepted (you have a day)
- *   History    past deals, from each island's first sale to resales (and gifts from before they
- *              were closed), with a price chart (IslandHistory)
- * Opened on someone else's island (`focus`), it starts with that island: buy it if it's listed,
- * or offer a price. Every change is signed in the wallet; buying pays the seller through the market
- * contract on LUKSO, Hup's fee coming out of the price (lib/islandClient's payIslandTrade).
+ * @description Hup Island real estate, opened from the island menu, an island's pill or the real
+ * estate office. Up top, the market at a glance: the cheapest island for sale, the last sale, the
+ * LYX traded between players and how many own an island. Then four tabs:
+ *   For sale   islands players have listed: price in LYX (and about how much in USD), tier, how
+ *              furnished, seller and when listed; Buy or Visit
+ *   Owners     every island that has an owner, and who: Buy it if it's listed, or make the owner an
+ *              offer (any island can be offered for, listed or not); Visit
+ *   Mine       your islands (list or reprice, delist, the offers on each, and what islands like it
+ *              last sold for) and the offers you've made (withdraw, or pay once accepted: a day)
+ *   History    past deals and their price chart (IslandHistory)
+ * On a computer the dialog is wide, with a side panel: the price chart (IslandPriceChart), the
+ * latest deals and a nudge to list or to offer. Opened on someone else's island (`focus`), or
+ * after tapping Make offer, the island to buy or offer for sits at the top. Islands can't be given
+ * away: they change hands only by sale, through the contract. Every change is signed in the
+ * wallet; buying pays the seller through the market contract on LUKSO, Hup's fee coming out of the
+ * price (lib/islandClient's payIslandTrade).
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import useSWR from 'swr'
 import clsx from 'clsx'
 import { formatEther, parseEther } from 'viem'
@@ -26,22 +32,36 @@ import { ContentSpinner, Spinner } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
 import { PLOT_TIERS, findPlot } from '@/config/islandPlots'
 import { sameAddress } from '@/lib/address'
+import { toRelativeTime } from '@/lib/dateHelper'
 import { declined, islandError, payIslandTrade, signMarketAction } from '@/lib/islandClient'
-import IslandHistory from './IslandHistory'
+import IslandHistory, { HISTORY_KEY, historyFetcher } from './IslandHistory'
+import IslandPriceChart, { TierSwatch } from './IslandPriceChart'
 import styles from './IslandMarket.module.scss'
 
 const TABS = [
   { value: 'sale', label: 'For sale' },
-  { value: 'mine', label: 'My islands' },
-  { value: 'offers', label: 'My offers' },
+  { value: 'owners', label: 'Owners' },
+  { value: 'mine', label: 'Mine' },
   { value: 'history', label: 'History' },
 ]
+// The Owners tab's tier filter
+const TIER_FILTERS = [
+  { value: 'all', label: 'All' },
+  { value: 'lagoon', label: 'Lagoon' },
+  { value: 'reef', label: 'Reef' },
+]
+// Wide enough for the side panel
+const WIDE = '(min-width: 960px)'
 
 const lyxFormat = new Intl.NumberFormat('en', { maximumFractionDigits: 4 })
+const usdFormat = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 })
+const countFormat = new Intl.NumberFormat('en', { notation: 'compact' })
 const whenFormat = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
 
+/** A wei amount as a number of LYX. */
+const toLyx = (wei) => Number(formatEther(BigInt(wei ?? 0)))
 /** A wei amount as "12.5 LYX". */
-const lyx = (wei) => `${lyxFormat.format(Number(formatEther(BigInt(wei ?? 0))))} LYX`
+const lyx = (wei) => `${lyxFormat.format(toLyx(wei))} LYX`
 
 /** "in 23 hours", "in 40 minutes": how long a buyer has left to pay. */
 const timeLeft = (at) => {
@@ -66,30 +86,55 @@ const fetcher = async (url) => {
   return result.data
 }
 
-const islandName = (plot, names) => names?.get(plot) || `Island #${plot}`
+const subscribeWide = (onChange) => {
+  const query = window.matchMedia(WIDE)
+  query.addEventListener('change', onChange)
+  return () => query.removeEventListener('change', onChange)
+}
+/** Whether the screen has room for the side panel. */
+const useWide = () => useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE).matches, () => false)
 
-const usdFormat = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 })
+const islandName = (plot, names) => names?.get(plot) || `Island #${plot}`
+const tierName = (plot) => PLOT_TIERS[findPlot(plot)?.tier]?.name ?? 'Island'
+
 /** What happened in one recent deal, after the island's name. */
 const recentLine = (sale) => {
   if (sale.kind === 'sale') return `sold for ${lyx(sale.priceWei)}`
   if (sale.kind === 'first') return sale.priceUsd === null ? 'bought from Hup' : `bought from Hup for ${usdFormat.format(sale.priceUsd)}`
   return 'given away'
 }
-const tierName = (plot) => PLOT_TIERS[findPlot(plot)?.tier]?.name ?? 'Island'
+
+/** One figure at the top: what it is, its value, and a line under it. */
+function Figure({ label, value, note }) {
+  return (
+    <li className={styles.figure}>
+      <span className={styles.figure__label}>{label}</span>
+      <strong className={styles.figure__value}>{value}</strong>
+      {note && <span className={styles.figure__note}>{note}</span>}
+    </li>
+  )
+}
 
 /**
  * @param {{ open: boolean, focus: number|null, address: string|undefined, config: object, chainId?: number, myPlots: Array<{ id: number, name: string }>, names: Map<number, string>, onChanged: () => void, onVisit: (plot: number) => void, onConnect: () => void, onExited: () => void }} props
  */
 export default function IslandMarket({ open, focus, address, config, chainId, myPlots, names, onChanged, onVisit, onConnect, onExited }) {
   const dialogRef = useRef(null)
+  const targetRef = useRef(null)
   const me = address?.toLowerCase()
   const focusMine = focus ? myPlots.some((plot) => plot.id === focus) : false
   const [tab, setTab] = useState(focusMine ? 'mine' : 'sale')
+  // The island to buy or make an offer for, at the top: the one it opened on, or one picked from Owners
+  const [target, setTarget] = useState(focus && !focusMine ? focus : null)
+  const [tierFilter, setTierFilter] = useState('all')
   const [busy, setBusy] = useState(null)
   const [step, setStep] = useState(null)
   const [prices, setPrices] = useState({})
+  const wide = useWide()
   const key = open ? `/api/v1/islands/market${me ? `?wallet=${me}` : ''}` : null
   const { data, error, mutate } = useSWR(key, fetcher, { refreshInterval: 20_000 })
+  // Every deal so far: the side panel's chart, and what islands like yours last sold for
+  const { data: history } = useSWR(open ? HISTORY_KEY : null, historyFetcher, { refreshInterval: 60_000 })
 
   // Set by Visit: the dialog closes so the walk to that island can be seen
   const [leaving, setLeaving] = useState(false)
@@ -102,12 +147,23 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
     if (leaving) dialogRef.current?.close()
   }, [leaving])
 
+  // A newly picked island scrolls into view at the top
+  useEffect(() => {
+    if (target) targetRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [target])
+
   const market = data?.market ?? null
   const fee = market?.feeBps ?? null
+  const stats = data?.stats ?? null
   const listings = data?.listings ?? []
+  const owners = data?.owners ?? []
   const listingOf = (plot) => listings.find((listing) => listing.plot === plot) ?? null
+  const ownerOf = (plot) => owners.find((island) => island.plot === plot)?.owner ?? null
   const received = data?.mine?.received ?? []
   const made = data?.mine?.made ?? []
+
+  /** About how much a wei amount is in USD now, or null without a price. */
+  const usdOf = (wei) => (stats?.lyxUsd ? `≈ ${usdFormat.format(toLyx(wei) * stats.lyxUsd)}` : null)
 
   const run = async (label, work, done) => {
     setBusy(label)
@@ -134,34 +190,82 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
     run(`pay:${offer.id}`, () => payIslandTrade({ config, address, walletChainId: chainId, offer: offer.id, onStep: setStep }), (result) =>
       result ? `${islandName(offer.plot, names)} is yours!` : 'Payment sent. The island will be yours in a moment.',
     )
+  const visit = (plot) => {
+    onVisit(plot)
+    setLeaving(true)
+  }
 
   const close = () => dialogRef.current?.close()
   const sellerGets = (wei) => (fee === null ? null : lyx((BigInt(wei) * BigInt(10_000 - fee)) / 10_000n))
 
+  /** Buy (when listed), "Yours", or "Being bought": a listed island's own action. */
+  const buyButton = (listing, label = 'Buy') => {
+    if (sameAddress(listing.seller, me)) return <span className={styles.market__chip}>Yours</span>
+    if (listing.held) return <span className={styles.market__muted}>Being bought</span>
+    return (
+      <button type="button" className={clsx(styles.market__btn, styles['market__btn--primary'])} disabled={Boolean(busy) || !market} onClick={() => (address ? buy(listing.plot) : onConnect())}>
+        {busy === `buy:${listing.plot}` ? <><Spinner size={12} label={step ?? 'Buying'} /> {step ?? 'Buying…'}</> : label}
+      </button>
+    )
+  }
+  const visitButton = (plot) => (
+    <button type="button" className={styles.market__icon} title="Visit" aria-label={`Visit ${islandName(plot, names)}`} onClick={() => visit(plot)}>
+      <MapPinIcon size={14} weight="bold" aria-hidden="true" />
+    </button>
+  )
+
   // --- Sections ---
 
-  const focusSection = () => {
-    if (!focus || focusMine) return null
-    const listing = listingOf(focus)
-    const typed = prices[`offer:${focus}`] ?? ''
+  /** The market at a glance. */
+  const figures = () =>
+    stats && (
+      <ul className={styles.market__figures} aria-label="The market at a glance">
+        <Figure label="Cheapest for sale" value={stats.floorWei ? lyx(stats.floorWei) : '—'} note={stats.floorWei ? usdOf(stats.floorWei) : 'Nothing listed yet'} />
+        <Figure
+          label="Last sale"
+          value={stats.lastSale ? lyx(stats.lastSale.priceWei) : '—'}
+          note={stats.lastSale ? `${islandName(stats.lastSale.plot, names)} · ${toRelativeTime(stats.lastSale.at)}` : 'Be the first'}
+        />
+        <Figure label="Traded" value={`${lyxFormat.format(Math.round(toLyx(stats.volumeWei)))} LYX`} note={`${stats.resales} ${stats.resales === 1 ? 'sale' : 'sales'} between players`} />
+        <Figure label="Owners" value={countFormat.format(stats.owners)} note={`${stats.owned} of ${stats.islands} islands owned`} />
+      </ul>
+    )
+
+  /** The island to buy or make an offer for. */
+  const targetSection = () => {
+    if (!target || myPlots.some((plot) => plot.id === target)) return null
+    const listing = listingOf(target)
+    const owner = ownerOf(target)
+    const typed = prices[`offer:${target}`] ?? ''
     const wei = toWei(typed)
-    const mineOffer = made.find((offer) => offer.plot === focus && offer.status === 'open')
+    const mineOffer = made.find((offer) => offer.plot === target && offer.status === 'open')
     return (
-      <section className={styles.market__focus}>
+      <section ref={targetRef} className={styles.market__focus}>
         <div className={styles['market__focus-head']}>
-          <strong>{islandName(focus, names)}</strong>
-          <span className={styles.market__muted}>{tierName(focus)}</span>
+          <div className={styles['market__focus-title']}>
+            <strong>{islandName(target, names)}</strong>
+            <span className={styles.market__muted}>
+              <TierSwatch tier={findPlot(target)?.tier} /> {tierName(target)}
+            </span>
+          </div>
+          {visitButton(target)}
+          {target !== focus && (
+            <button type="button" className={styles.market__icon} aria-label="Close" onClick={() => setTarget(null)}>
+              <XIcon size={14} weight="bold" aria-hidden="true" />
+            </button>
+          )}
         </div>
+        {owner && (
+          <span className={styles.market__owner}>
+            Owned by <Profile creator={owner} variant="compact" size={16} fingerprint={false} minimal badgeSize="xs" />
+          </span>
+        )}
         {listing && (
           <div className={styles.market__line}>
             <span className={styles.market__price}>{lyx(listing.priceWei)}</span>
-            {listing.held ? (
-              <span className={styles.market__muted}>Someone is buying it right now</span>
-            ) : (
-              <button type="button" className={clsx(styles.market__btn, styles['market__btn--primary'])} disabled={Boolean(busy) || !market} onClick={() => (address ? buy(focus) : onConnect())}>
-                {busy === `buy:${focus}` ? <><Spinner size={12} label={step ?? 'Buying'} /> {step ?? 'Buying…'}</> : 'Buy now'}
-              </button>
-            )}
+            {usdOf(listing.priceWei) && <span className={styles.market__muted}>{usdOf(listing.priceWei)}</span>}
+            <span className={styles.market__spacer} />
+            {buyButton(listing, 'Buy now')}
           </div>
         )}
         <form
@@ -169,15 +273,15 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
           onSubmit={(event) => {
             event.preventDefault()
             if (!address) return onConnect()
-            if (wei) run(`offer:${focus}`, () => sign({ action: 'offer', plot: focus, priceWei: wei }), mineOffer ? 'Offer updated' : 'Offer sent. The owner can accept it.')
+            if (wei) run(`offer:${target}`, () => sign({ action: 'offer', plot: target, priceWei: wei }), mineOffer ? 'Offer updated' : 'Offer sent. The owner can accept it.')
           }}
         >
           <label className={styles.market__field}>
-            <input className={styles.market__input} inputMode="decimal" placeholder={mineOffer ? lyx(mineOffer.priceWei) : 'Your offer'} value={typed} onChange={(event) => setPrices((current) => ({ ...current, [`offer:${focus}`]: event.target.value }))} aria-label="Offer in LYX" />
+            <input className={styles.market__input} inputMode="decimal" placeholder={mineOffer ? lyx(mineOffer.priceWei) : 'Your offer'} value={typed} onChange={(event) => setPrices((current) => ({ ...current, [`offer:${target}`]: event.target.value }))} aria-label="Offer in LYX" />
             <span className={styles.market__unit}>LYX</span>
           </label>
           <button type="submit" className={styles.market__btn} disabled={Boolean(busy) || (address && !wei)}>
-            {busy === `offer:${focus}` ? <><Spinner size={12} label="Sending" /> Sending…</> : mineOffer ? 'Update offer' : 'Make offer'}
+            {busy === `offer:${target}` ? <><Spinner size={12} label="Sending" /> Sending…</> : mineOffer ? 'Update offer' : 'Make offer'}
           </button>
         </form>
         <p className={styles.market__hint}>An offer is a promise: you pay only if the owner accepts, then you have a day to pay.</p>
@@ -187,42 +291,117 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
 
   const saleTab = () =>
     listings.length ? (
-      <ul className={styles.market__list}>
-        {listings.map((listing) => {
-          const own = sameAddress(listing.seller, me)
-          return (
-            <li key={listing.plot} className={styles.row}>
-              <div className={styles.row__main}>
-                <strong className={styles.row__name}>{listing.name || `Island #${listing.plot}`}</strong>
-                <span className={styles.market__muted}>
-                  {listing.tierName} · {listing.objects ? `${listing.objects} decorations` : 'not decorated'}
-                </span>
-                <Profile creator={listing.seller} variant="compact" size={14} fingerprint={false} minimal badgeSize="xs" />
-              </div>
-              <div className={styles.row__side}>
-                <span className={styles.market__price}>{lyx(listing.priceWei)}</span>
-                <div className={styles.row__actions}>
-                  <button type="button" className={styles.market__icon} title="Visit" aria-label={`Visit island ${listing.plot}`} onClick={() => { onVisit(listing.plot); setLeaving(true) }}>
-                    <MapPinIcon size={14} weight="bold" aria-hidden="true" />
-                  </button>
-                  {own ? (
-                    <span className={styles.market__muted}>Yours</span>
-                  ) : listing.held ? (
-                    <span className={styles.market__muted}>Being bought</span>
-                  ) : (
-                    <button type="button" className={clsx(styles.market__btn, styles['market__btn--primary'])} disabled={Boolean(busy) || !market} onClick={() => (address ? buy(listing.plot) : onConnect())}>
-                      {busy === `buy:${listing.plot}` ? <><Spinner size={12} label={step ?? 'Buying'} /> {step ?? 'Buying…'}</> : 'Buy'}
-                    </button>
-                  )}
-                </div>
-              </div>
-            </li>
-          )
-        })}
+      <ul className={styles.market__grid}>
+        {listings.map((listing) => (
+          <li key={listing.plot} className={styles.island}>
+            <div className={styles.island__head}>
+              <strong className={styles.island__name}>{listing.name || `Island #${listing.plot}`}</strong>
+              {visitButton(listing.plot)}
+            </div>
+            <span className={styles.market__muted}>
+              <TierSwatch tier={listing.tier} /> {listing.tierName} · {listing.objects ? `${listing.objects} decorations` : 'not decorated'}
+            </span>
+            <span className={styles.market__owner}>
+              <Profile creator={listing.seller} variant="compact" size={14} fingerprint={false} minimal badgeSize="xs" />
+              <span className={styles.market__muted}>· listed {toRelativeTime(listing.listedAt)}</span>
+            </span>
+            <div className={styles.island__foot}>
+              <span className={styles.island__price}>
+                <strong className={styles.market__price}>{lyx(listing.priceWei)}</strong>
+                {usdOf(listing.priceWei) && <span className={styles.market__muted}>{usdOf(listing.priceWei)}</span>}
+              </span>
+              {buyButton(listing)}
+            </div>
+          </li>
+        ))}
       </ul>
     ) : (
-      <p className={styles.market__empty}>No islands for sale right now. Own one? List it from My islands.</p>
+      <div className={styles.market__empty}>
+        <p>No islands for sale right now.</p>
+        <p>Every island has an owner, though, and you can make any of them an offer.</p>
+        <button type="button" className={clsx(styles.market__btn, styles['market__btn--primary'])} onClick={() => setTab('owners')}>
+          See the owners
+        </button>
+      </div>
     )
+
+  const ownersTab = () => {
+    const shown = owners
+      .filter((island) => tierFilter === 'all' || island.tier === tierFilter)
+      .map((island) => ({ ...island, listing: listingOf(island.plot) }))
+      // Islands you can buy now first, cheapest first; then the most decorated
+      .sort((a, b) => {
+        const buyA = a.listing && !a.listing.held
+        const buyB = b.listing && !b.listing.held
+        if (buyA !== buyB) return buyA ? -1 : 1
+        if (buyA) return BigInt(a.listing.priceWei) < BigInt(b.listing.priceWei) ? -1 : 1
+        return b.objects - a.objects || a.plot - b.plot
+      })
+    const unsold = stats ? stats.islands - stats.owned : 0
+    return (
+      <div className={styles.market__stack}>
+        <div className={styles.market__bar}>
+          <span className={styles.market__muted}>
+            {stats ? `${stats.owned} ${stats.owned === 1 ? 'island' : 'islands'}, ${stats.owners} ${stats.owners === 1 ? 'owner' : 'owners'}` : ''}
+          </span>
+          <SegmentedControl options={TIER_FILTERS} value={tierFilter} onChange={setTierFilter} label="Tier" size="sm" />
+        </div>
+        {shown.length ? (
+          <ul className={styles.market__grid}>
+            {shown.map((island) => {
+              const own = sameAddress(island.owner, me)
+              return (
+                <li key={island.plot} className={clsx(styles.island, target === island.plot && styles['island--picked'])}>
+                  <div className={styles.island__head}>
+                    <strong className={styles.island__name}>{island.name || `Island #${island.plot}`}</strong>
+                    {visitButton(island.plot)}
+                  </div>
+                  <span className={styles.market__muted}>
+                    <TierSwatch tier={island.tier} /> {island.tierName} · {island.objects ? `${island.objects} decorations` : 'not decorated'}
+                  </span>
+                  <span className={styles.market__owner}>
+                    <Profile creator={island.owner} variant="compact" size={14} fingerprint={false} minimal badgeSize="xs" />
+                    {island.since && <span className={styles.market__muted}>· since {toRelativeTime(island.since)}</span>}
+                  </span>
+                  <div className={styles.island__foot}>
+                    {island.listing ? (
+                      <span className={styles.island__price}>
+                        <strong className={styles.market__price}>{lyx(island.listing.priceWei)}</strong>
+                        <span className={styles.market__muted}>for sale</span>
+                      </span>
+                    ) : (
+                      <span className={styles.market__muted}>Not listed</span>
+                    )}
+                    {own ? (
+                      <button type="button" className={styles.market__btn} onClick={() => setTab('mine')}>
+                        Manage
+                      </button>
+                    ) : island.listing && !island.listing.held ? (
+                      buyButton(island.listing)
+                    ) : (
+                      <button type="button" className={styles.market__btn} onClick={() => setTarget(island.plot)}>
+                        Make offer
+                      </button>
+                    )}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        ) : (
+          <p className={styles.market__empty}>No {tierFilter === 'all' ? '' : `${TIER_FILTERS.find((entry) => entry.value === tierFilter)?.label} `}islands have an owner yet.</p>
+        )}
+        {unsold > 0 && <p className={styles.market__hint}>{unsold} islands haven&apos;t been bought yet: walk onto one to buy it from Hup.</p>}
+      </div>
+    )
+  }
+
+  /** About how much an island like `plot` would fetch, in LYX: its tier's last sale at today's LYX price. */
+  const worthOf = (plot) => {
+    const tier = findPlot(plot)?.tier
+    const lastUsd = history?.tiers?.[tier]?.lastUsd
+    return lastUsd && stats?.lyxUsd ? lastUsd / stats.lyxUsd : null
+  }
 
   const plotCard = (plot) => {
     const listing = listingOf(plot.id)
@@ -231,12 +410,14 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
     const pending = offers.find((offer) => offer.status === 'accepted')
     const typed = prices[plot.id] ?? ''
     const wei = toWei(typed)
+    const worth = worthOf(plot.id)
     return (
       <li key={plot.id} className={clsx(styles.card, focus === plot.id && styles['card--focus'])}>
         <div className={styles.card__head}>
-          <strong className={styles.row__name}>{plot.name || `Island #${plot.id}`}</strong>
-          <span className={styles.market__muted}>{listed ? `For sale at ${lyx(listing.priceWei)}` : 'Not for sale'}</span>
+          <strong className={styles.island__name}>{plot.name || `Island #${plot.id}`}</strong>
+          <span className={listed ? styles.market__chip : styles.market__muted}>{listed ? `For sale · ${lyx(listing.priceWei)}` : 'Not for sale'}</span>
         </div>
+        {!listed && worth && <p className={styles.market__nudge}>{tierName(plot.id)}s last sold for about {lyxFormat.format(Math.round(worth))} LYX. Buyers are looking: list yours.</p>}
         {pending ? (
           <p className={styles.market__hint}>
             You accepted {lyx(pending.priceWei)}. The buyer has until {pending.trade ? timeLeft(pending.trade.expiresAt) : 'soon'} to pay; the island is held for them until then.
@@ -251,11 +432,11 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
               }}
             >
               <label className={styles.market__field}>
-                <input className={styles.market__input} inputMode="decimal" placeholder={listed ? lyx(listing.priceWei) : 'Price'} value={typed} onChange={(event) => setPrices((current) => ({ ...current, [plot.id]: event.target.value }))} aria-label="Price in LYX" />
+                <input className={styles.market__input} inputMode="decimal" placeholder={listed ? lyx(listing.priceWei) : worth ? `About ${lyxFormat.format(Math.round(worth))}` : 'Price'} value={typed} onChange={(event) => setPrices((current) => ({ ...current, [plot.id]: event.target.value }))} aria-label="Price in LYX" />
                 <span className={styles.market__unit}>LYX</span>
               </label>
               <button type="submit" className={clsx(styles.market__btn, styles['market__btn--primary'])} disabled={Boolean(busy) || !wei}>
-                {busy === `list:${plot.id}` ? <><Spinner size={12} label="Signing" /> Sign…</> : listed ? 'Update' : 'List'}
+                {busy === `list:${plot.id}` ? <><Spinner size={12} label="Signing" /> Sign…</> : listed ? 'Update' : 'List for sale'}
               </button>
               {listed && (
                 <button type="button" className={styles.market__btn} disabled={Boolean(busy)} onClick={() => run(`delist:${plot.id}`, () => sign({ action: 'delist', plot: plot.id }), 'Taken off the market')}>
@@ -290,96 +471,154 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
     )
   }
 
+  const madeOffers = () => (
+    <ul className={styles.market__list}>
+      {made.map((offer) => (
+        <li key={offer.id} className={styles.row}>
+          <div className={styles.row__main}>
+            <strong className={styles.island__name}>{islandName(offer.plot, names)}</strong>
+            <span className={styles.market__muted}>
+              {offer.status === 'accepted' ? `Accepted! Pay ${offer.trade ? timeLeft(offer.trade.expiresAt) : 'soon'}` : offer.status === 'lapsed' ? 'Accepted, but the day to pay ran out' : 'Waiting for the owner'}
+            </span>
+          </div>
+          <div className={styles.row__side}>
+            <span className={styles.market__price}>{lyx(offer.priceWei)}</span>
+            <div className={styles.row__actions}>
+              {offer.status === 'accepted' && (
+                <button type="button" className={clsx(styles.market__btn, styles['market__btn--primary'])} disabled={Boolean(busy)} onClick={() => payOffer(offer)}>
+                  {busy === `pay:${offer.id}` ? <><Spinner size={12} label={step ?? 'Paying'} /> {step ?? 'Paying…'}</> : 'Pay'}
+                </button>
+              )}
+              <button type="button" className={styles.market__btn} disabled={Boolean(busy)} onClick={() => run(`withdraw:${offer.id}`, () => sign({ action: 'withdraw', offer: offer.id }), 'Offer withdrawn')}>
+                {offer.status === 'lapsed' ? 'Clear' : 'Withdraw'}
+              </button>
+            </div>
+          </div>
+        </li>
+      ))}
+    </ul>
+  )
+
   const mineTab = () =>
     !address ? (
-      <p className={styles.market__empty}>
-        <button type="button" className={styles.market__link} onClick={onConnect}>Connect your wallet</button> to sell your islands.
-      </p>
-    ) : myPlots.length ? (
-      <ul className={styles.market__list}>{myPlots.map(plotCard)}</ul>
+      <div className={styles.market__empty}>
+        <p>Connect your wallet to sell your islands and see your offers.</p>
+        <button type="button" className={clsx(styles.market__btn, styles['market__btn--primary'])} onClick={onConnect}>
+          Connect wallet
+        </button>
+      </div>
     ) : (
-      <p className={styles.market__empty}>You don&apos;t own an island yet. Buy one from the island shop, or from another player under For sale.</p>
+      <div className={styles.market__stack}>
+        <section className={styles.market__section}>
+          <h3 className={styles.market__subtitle}>Your islands</h3>
+          {myPlots.length ? (
+            <ul className={styles.market__list}>{myPlots.map(plotCard)}</ul>
+          ) : (
+            <p className={styles.market__hint}>
+              You don&apos;t own an island yet. Buy one from another player under For sale or Owners, or walk onto an island nobody owns to buy it from Hup.
+            </p>
+          )}
+        </section>
+        <section className={styles.market__section}>
+          <h3 className={styles.market__subtitle}>Your offers</h3>
+          {made.length ? (
+            madeOffers()
+          ) : (
+            <p className={styles.market__hint}>
+              No offers yet.{' '}
+              <button type="button" className={styles.market__link} onClick={() => setTab('owners')}>
+                Pick an island to make an offer
+              </button>
+            </p>
+          )}
+        </section>
+      </div>
     )
 
-  const offersTab = () => {
-    if (!address) return <p className={styles.market__empty}>Connect your wallet to see your offers.</p>
-    if (!made.length) return <p className={styles.market__empty}>No offers yet. Walk onto someone&apos;s island and tap its name to make one.</p>
+  /** The side panel (and, on a phone, what follows For sale): the chart, the latest deals and a nudge. */
+  const aside = () => {
+    const unlisted = myPlots.filter((plot) => !sameAddress(listingOf(plot.id)?.seller, me)).length
     return (
-      <ul className={styles.market__list}>
-        {made.map((offer) => (
-          <li key={offer.id} className={styles.row}>
-            <div className={styles.row__main}>
-              <strong className={styles.row__name}>{islandName(offer.plot, names)}</strong>
-              <span className={styles.market__muted}>
-                {offer.status === 'accepted' ? `Accepted! Pay ${offer.trade ? timeLeft(offer.trade.expiresAt) : 'soon'}` : offer.status === 'lapsed' ? 'Accepted, but the day to pay ran out' : 'Waiting for the owner'}
-              </span>
-            </div>
-            <div className={styles.row__side}>
-              <span className={styles.market__price}>{lyx(offer.priceWei)}</span>
-              <div className={styles.row__actions}>
-                {offer.status === 'accepted' && (
-                  <button type="button" className={clsx(styles.market__btn, styles['market__btn--primary'])} disabled={Boolean(busy)} onClick={() => payOffer(offer)}>
-                    {busy === `pay:${offer.id}` ? <><Spinner size={12} label={step ?? 'Paying'} /> {step ?? 'Paying…'}</> : 'Pay'}
-                  </button>
-                )}
-                <button type="button" className={styles.market__btn} disabled={Boolean(busy)} onClick={() => run(`withdraw:${offer.id}`, () => sign({ action: 'withdraw', offer: offer.id }), 'Offer withdrawn')}>
-                  {offer.status === 'lapsed' ? 'Clear' : 'Withdraw'}
-                </button>
-              </div>
-            </div>
-          </li>
-        ))}
-      </ul>
+      <aside className={styles.market__aside} aria-label="Island prices and latest deals">
+        {wide && tab !== 'history' && history && <IslandPriceChart history={history} names={names} height={170} title="Island prices, in USD" />}
+        {data?.sales?.length > 0 && (
+          <section className={styles.market__section}>
+            <h3 className={styles.market__subtitle}>Latest deals</h3>
+            <ul className={styles.market__recent}>
+              {data.sales.slice(0, 6).map((sale, i) => (
+                <li key={`${sale.plot}:${sale.at}:${i}`}>
+                  <span>
+                    <strong>{islandName(sale.plot, names)}</strong> {recentLine(sale)}
+                  </span>
+                  <span className={styles.market__muted}>{toRelativeTime(sale.at)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {address && unlisted > 0 ? (
+          <div className={styles.market__cta}>
+            <strong>Got an island to sell?</strong>
+            <span>{unlisted === 1 ? 'Your island isn’t' : `${unlisted} of your islands aren’t`} listed. Name a price and buyers can take it at once.</span>
+            <button type="button" className={clsx(styles.market__btn, styles['market__btn--primary'])} onClick={() => setTab('mine')}>
+              List an island
+            </button>
+          </div>
+        ) : (
+          <div className={styles.market__cta}>
+            <strong>Want a particular island?</strong>
+            <span>Every island can be offered for, listed or not. If the owner accepts, it&apos;s yours.</span>
+            <button type="button" className={clsx(styles.market__btn, styles['market__btn--primary'])} onClick={() => setTab('owners')}>
+              Make an offer
+            </button>
+          </div>
+        )}
+      </aside>
     )
   }
 
-  const offerCount = received.filter((offer) => offer.status === 'open').length
-  const tabs = TABS.map((option) => (option.value === 'mine' && offerCount ? { ...option, label: `My islands (${offerCount})` } : option))
+  // Your attention: offers on your islands, and accepted offers of yours waiting for payment
+  const waiting = received.filter((offer) => offer.status === 'open').length + made.filter((offer) => offer.status === 'accepted').length
+  const tabs = TABS.map((option) => (option.value === 'mine' && waiting ? { ...option, label: `Mine (${waiting})` } : option))
 
   return (
     <NativeDialog ref={dialogRef} lightDismiss className={styles.market} aria-label="Real estate" onExited={() => { setLeaving(false); onExited() }}>
       {open && (
         <>
           <header className={styles.market__head}>
-            <StorefrontIcon size={20} weight="bold" aria-hidden="true" />
+            <StorefrontIcon size={22} weight="bold" aria-hidden="true" />
             <div className={styles.market__title}>
               <strong>Real estate</strong>
-              <span className={styles.market__muted}>Buy and sell islands with other players, in LYX on LUKSO</span>
+              <span className={styles.market__muted}>Own a piece of Hup Island. Buy, sell and make offers in LYX.</span>
             </div>
             <button type="button" className={styles.market__close} onClick={close} aria-label="Close">
               <XIcon size={16} weight="bold" />
             </button>
           </header>
-          {focusSection()}
-          <SegmentedControl options={tabs} value={tab} onChange={setTab} label="Real estate" as="tabs" size="sm" fullWidth />
-          <div className={styles.market__body}>
-            {tab === 'history' ? (
-              <IslandHistory focus={focus} names={names} />
-            ) : error ? (
-              <p className={styles.market__empty}>{error.message}</p>
-            ) : !data ? (
-              <ContentSpinner />
-            ) : tab === 'sale' ? (
-              saleTab()
-            ) : tab === 'mine' ? (
-              mineTab()
-            ) : (
-              offersTab()
-            )}
+          {figures()}
+          {targetSection()}
+          <div className={styles.market__layout}>
+            <div className={styles.market__main}>
+              <SegmentedControl options={tabs} value={tab} onChange={setTab} label="Real estate" as="tabs" size="sm" fullWidth />
+              <div className={styles.market__body}>
+                {tab === 'history' ? (
+                  <IslandHistory focus={focus} names={names} wide={wide} />
+                ) : error ? (
+                  <p className={styles.market__empty}>{error.message}</p>
+                ) : !data ? (
+                  <ContentSpinner />
+                ) : tab === 'sale' ? (
+                  saleTab()
+                ) : tab === 'owners' ? (
+                  ownersTab()
+                ) : (
+                  mineTab()
+                )}
+              </div>
+              {data && !market && <p className={styles.market__hint}>Buying opens soon: you can already list islands and make offers.</p>}
+            </div>
+            {data && (wide || tab === 'sale') && aside()}
           </div>
-          {data && !market && <p className={styles.market__hint}>Buying opens soon: you can already list islands and make offers.</p>}
-          {data?.sales?.length > 0 && tab === 'sale' && (
-            <section className={styles.market__history}>
-              <h3 className={styles.market__subtitle}>Recently</h3>
-              <ul className={styles['market__history-list']}>
-                {data.sales.slice(0, 6).map((sale, i) => (
-                  <li key={`${sale.plot}:${sale.at}:${i}`} className={styles.market__muted}>
-                    {islandName(sale.plot, names)} {recentLine(sale)}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
           {fee !== null && <p className={styles.market__fine}>Sellers get the price less Hup&apos;s {fee / 100}% fee. Islands are sold furnished; legendary finds stay with the seller.</p>}
         </>
       )}

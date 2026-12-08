@@ -1,11 +1,5 @@
-// The real estate dialog's History tab: tier figures, a price chart and the past deals
-
-// Each tier's colour, the same in the chart, its swatches and legend: categorical slots 1 and 2,
-// stepped for each surface (validated with the dataviz palette script)
+// The real estate dialog's History tab: tier figures, a price chart (IslandPriceChart) and the past deals
 .history {
-  --deal-lagoon: #257de0;
-  --deal-reef: #f47230;
-
   display: flex;
   flex-direction: column;
   gap: 0.8rem;
@@ -50,72 +44,19 @@
     font-weight: 600;
   }
 
-  &__swatch {
-    flex-shrink: 0;
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-
-    &--lagoon {
-      background: var(--deal-lagoon);
-    }
-
-    &--reef {
-      background: var(--deal-reef);
-    }
-  }
-
-  &__chart {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-    margin: 0;
-  }
-
-  &__caption {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.4rem;
-    color: var(--text-muted);
-    font-size: 0.75rem;
-  }
-
-  &__legend {
-    display: inline-flex;
-    gap: 0.75rem;
-  }
-
-  &__legend-item {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    color: var(--text);
-  }
-
-  &__tip {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-    padding: 0.5rem 0.65rem;
-    font-size: 0.8rem;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    box-shadow: var(--shadow-md);
-
-    span {
-      display: flex;
-      gap: 0.35rem;
-      align-items: baseline;
-    }
-  }
-
   &__deals {
     display: flex;
     flex-direction: column;
     gap: 0.4rem;
+  }
+
+  // The deals' heading and their filter, side by side when there's room
+  &__bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
   }
 
   &__subtitle {
