@@ -31,3 +31,9 @@ export const PLOT_NAME_MAX = 32
 
 /** Most objects one plot holds. */
 export const MAX_PLOT_OBJECTS = 40
+
+/**
+ * The biggest sound an island owner may upload, in MB: room for a long mix, not only a loop. The
+ * upload route (api/ipfs/presign) allows it for an audio file from a wallet that owns an island.
+ */
+export const ISLAND_SOUND_MAX_MB = 250

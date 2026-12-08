@@ -14,7 +14,7 @@ import { useState } from 'react'
 import clsx from 'clsx'
 import { formatEther } from 'viem'
 import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, MinusIcon, MusicNotesIcon, PaintBrushIcon, PlusIcon, StorefrontIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
-import { PLOT_NAME_MAX, PLOT_TIERS, MAX_PLOT_OBJECTS, findPlot } from '@/config/islandPlots'
+import { ISLAND_SOUND_MAX_MB, PLOT_NAME_MAX, PLOT_TIERS, MAX_PLOT_OBJECTS, findPlot } from '@/config/islandPlots'
 import { STARTER_KIT } from '@/config/islandDecor'
 import { MAX_SHOWCASE, SHOWCASE_CHAIN_ID, SHOWCASE_FRAME, isShowcase, showcaseImageUrl, showcaseKey } from '@/config/islandShowcase'
 import { useWalletNfts } from '@/hooks/useWalletNfts'
@@ -28,6 +28,7 @@ import styles from './PlotPanels.module.scss'
 
 const usd = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 })
 const lyxFormat = new Intl.NumberFormat('en', { maximumFractionDigits: 2 })
+const percent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 0 })
 
 /**
  * @param {number} props.plotId
@@ -89,24 +90,27 @@ export function PlotPanel({ plotId, held, mine, wallet, busy, onBuy, onConnect, 
   )
 }
 
-// The biggest sound an owner may upload: a short loop, not an album
-const SOUND_MAX_BYTES = 4 * 1024 * 1024
+// The biggest sound an owner may upload (the upload route allows it for island owners' audio)
+const SOUND_MAX_BYTES = ISLAND_SOUND_MAX_MB * 1024 * 1024
 
 /**
  * The island's own sound: an audio file the owner uploads (to IPFS), looped for visitors while they
  * stand on the island. Saved with the layout, under the same signature.
  */
-function IslandSoundField({ sound, onChange }) {
+function IslandSoundField({ sound, wallet, onChange }) {
   const [uploading, setUploading] = useState(false)
+  // How much of a big upload has gone, 0 to 1
+  const [progress, setProgress] = useState(0)
   const pick = async (event) => {
     const file = event.target.files?.[0]
     event.target.value = ''
     if (!file) return
     if (!file.type.startsWith('audio/')) return toast('Pick an audio file (mp3, ogg, wav or m4a)', 'error')
-    if (file.size > SOUND_MAX_BYTES) return toast('Keep the sound under 4 MB', 'error')
+    if (file.size > SOUND_MAX_BYTES) return toast(`Keep the sound under ${ISLAND_SOUND_MAX_MB} MB`, 'error')
     setUploading(true)
+    setProgress(0)
     try {
-      const uploaded = await uploadFileToIPFS(file)
+      const uploaded = await uploadFileToIPFS(file, { address: wallet, purpose: 'island-sound', onProgress: setProgress })
       if (!uploaded) throw new Error('The upload failed')
       onChange(normalizeIpfsUri(uploaded))
       toast(`${file.name} ready. Save to keep it`, 'success')
@@ -123,7 +127,15 @@ function IslandSoundField({ sound, onChange }) {
         <MusicNotesIcon size={16} weight="bold" aria-hidden="true" />
         <span className={styles['editor__sound-name']}>{sound ? 'Your sound plays for visitors here' : 'No sound yet'}</span>
         <label className={styles['editor__sound-button']}>
-          {uploading ? <Spinner size={12} label="Uploading" /> : sound ? 'Change' : 'Upload'}
+          {uploading ? (
+            <>
+              <Spinner size={12} label="Uploading" /> {percent.format(progress)}
+            </>
+          ) : sound ? (
+            'Change'
+          ) : (
+            'Upload'
+          )}
           <input type="file" accept="audio/*" onChange={pick} disabled={uploading} hidden />
         </label>
         {sound && !uploading && (
@@ -222,7 +234,7 @@ export function PlotEditorPanel({ draft, treasures = [], wallet, busy, onAdd, on
         />
       </label>
 
-      <IslandSoundField sound={draft.sound} onChange={(sound) => onChange((current) => ({ ...current, sound }))} />
+      <IslandSoundField sound={draft.sound} wallet={wallet} onChange={(sound) => onChange((current) => ({ ...current, sound }))} />
 
       {selected ? (
         <div className={styles.editor__tools} role="group" aria-label="Selected object">

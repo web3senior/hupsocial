@@ -63,13 +63,13 @@ async function uploadViaServer(file, filename, { onProgress, signal, storageMode
 const PRESIGN_THRESHOLD_BYTES = 4 * 1024 * 1024
 
 // Ask the server for a Filebase (S3) URL to upload to.
-async function requestPresign(file, filename, signal, address, storageMode) {
+async function requestPresign(file, filename, signal, address, storageMode, purpose) {
   const res = await fetch('/api/ipfs/presign', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     /* The wallet is sent so a premium subscriber gets their larger ceiling. The route treats
        it as a claim, not proof — see MAX_PREMIUM_UPLOAD_BYTES there. */
-    body: JSON.stringify({ name: filename, mimeType: file.type, size: file.size, address: address ?? null, storageMode }),
+    body: JSON.stringify({ name: filename, mimeType: file.type, size: file.size, address: address ?? null, storageMode, purpose: purpose ?? null }),
     signal,
   })
   if (!res.ok) throw new Error(await readFailure(res, 'Could not create an upload URL'))
@@ -132,17 +132,18 @@ async function uploadViaFilebasePresign(file, { url, key, uri }, { onProgress, s
 }
 
 async function uploadViaPresign(file, filename, transfer) {
-  const presigned = await requestPresign(file, filename, transfer.signal, transfer.address, transfer.storageMode)
+  const presigned = await requestPresign(file, filename, transfer.signal, transfer.address, transfer.storageMode, transfer.purpose)
   return uploadViaFilebasePresign(file, presigned, transfer)
 }
 
 /**
  * Upload a File/Blob to IPFS. Returns the CID as "ipfs://<hash>".
  * @param {File|Blob} file
- * @param {{ onProgress?: (fraction: number) => void, signal?: AbortSignal, address?: string }} [transfer]
+ * @param {{ onProgress?: (fraction: number) => void, signal?: AbortSignal, address?: string, purpose?: string }} [transfer]
  *   `onProgress` receives the share of the file's bytes sent (0–1); `signal` cancels the transfer,
  *   which then rejects with an AbortError the caller can tell apart from a failure. `address` is
- *   the uploading wallet, which raises the size ceiling for a premium subscriber.
+ *   the uploading wallet, which raises the size ceiling for a premium subscriber. `purpose`
+ *   'island-sound' raises it for an island owner's audio (ISLAND_SOUND_MAX_MB).
  */
 export async function uploadFileToIPFS(file, transfer = {}) {
   const filename = file.name ?? 'upload'

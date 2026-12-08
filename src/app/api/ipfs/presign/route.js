@@ -17,6 +17,9 @@ import { shortUploadError } from '@/lib/uploadErrors'
 import { FREE_VIDEO_MB, PREMIUM_VIDEO_MB } from '@/lib/premium'
 import { readPremium } from '@/lib/premiumServer'
 import { hostedClient, newHostedObject, registerStorageAsset } from '@/lib/postStorageServer'
+import pool from '@/lib/db'
+import { normalizeAddress } from '@/lib/address'
+import { ISLAND_SOUND_MAX_MB } from '@/config/islandPlots'
 
 export const dynamic = 'force-dynamic'
 
@@ -32,6 +35,18 @@ const MAX_UPLOAD_BYTES = (FREE_VIDEO_MB + 5) * 1024 * 1024
    it binding needs the signed-nonce flow /api/v1/auth/nonce already implements for push
    notifications, which is a separate change. */
 const MAX_PREMIUM_UPLOAD_BYTES = (PREMIUM_VIDEO_MB + 5) * 1024 * 1024
+
+/* An island owner's sound (purpose 'island-sound'): an audio file from a wallet that owns an
+   island. The same soft gate as premium, since owners are public: at worst one big audio file. */
+const ISLAND_SOUND_UPLOAD_BYTES = (ISLAND_SOUND_MAX_MB + 5) * 1024 * 1024
+
+/** Whether `address` owns at least one Hup Island. */
+async function ownsIsland(address) {
+  const owner = normalizeAddress(address)
+  if (!owner) return false
+  const [[row]] = await pool.execute('SELECT 1 AS yes FROM island_plots WHERE owner_address = ? LIMIT 1', [owner])
+  return Boolean(row)
+}
 
 const SIGNED_URL_TTL_SECONDS = 600
 
@@ -81,7 +96,7 @@ async function filebasePresign({ name, mimeType, size }) {
 
 export async function POST(request) {
   try {
-    const { name, mimeType, size, address, storageMode } = await request.json()
+    const { name, mimeType, size, address, storageMode, purpose } = await request.json()
 
     const declaredSize = Number(size)
     if (!Number.isInteger(declaredSize) || declaredSize <= 0) {
@@ -94,6 +109,9 @@ export async function POST(request) {
     if (declaredSize > MAX_UPLOAD_BYTES && address) {
       const status = await readPremium(address).catch(() => null)
       if (status?.premium) ceiling = MAX_PREMIUM_UPLOAD_BYTES
+    }
+    if (declaredSize > ceiling && purpose === 'island-sound' && String(mimeType).startsWith('audio/') && address) {
+      if (await ownsIsland(address).catch(() => false)) ceiling = Math.max(ceiling, ISLAND_SOUND_UPLOAD_BYTES)
     }
 
     if (declaredSize > ceiling) {
