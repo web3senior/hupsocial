@@ -18,7 +18,7 @@ export const LORE_SUBTITLE = 'As the island remembers it'
  * `live` stays false until the rune hunt opens: until then both say it hasn't begun.
  */
 export const LORE_TREASURE = {
-  lyx: 1000,
+  lyx: 500,
   live: false,
   soon: 'The hunt for the eight runes begins soon.',
 }
