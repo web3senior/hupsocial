@@ -5,9 +5,10 @@
  * @description The emote wheel: tap your own islander and a ring of emotes opens over the island,
  * one wedge each round a close button in the middle, then Away and Customize (how you look).
  * Picking one plays it at once (the same as the talk bar's emote picker) and closes the wheel; a
- * tap outside or Esc closes it too. Each wedge also has a letter key, its first letter (H for a
- * heart), shown on it where there's a keyboard: any of them picks it with the wheel open, and
- * those walking doesn't use (not W, A, S or D) play straight from walking too.
+ * tap outside or Esc closes it too. Each wedge also has a letter key, shown on it where there's a
+ * keyboard: its first letter (H for a heart), or the next one in its name that's free and not one
+ * walking or digging uses (Wave is V, Dance N), so every key picks its wedge with the wheel open
+ * and straight from walking alike.
  */
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
@@ -19,14 +20,14 @@ import styles from './EmoteWheel.module.scss'
 // The middle of each wedge sits this far out from the centre, as a share of the wheel's radius
 const RING = 0.66
 // Last round the ring, after the emotes: going away (or coming back), and how you look
-const AWAY = { id: 'away', emoji: '💤', label: 'Away', key: 'A' }
+const AWAY = { id: 'away', emoji: '💤', label: 'Away', key: 'Y' }
 const BACK = { id: 'away', emoji: '👋', label: 'I’m back', key: 'I' }
-// C is Cheer's, U Hug's, S Sunbathe's and T Thumbs up's
+// C is Cheer's, U Hug's and T Thumbs up's (S walks)
 const CUSTOMIZE = { id: 'customize', emoji: '🎨', label: 'Customize', key: 'O' }
 // Where a letter means typing or belongs to another dialog or menu over the island, not an emote
 const OWN_KEYS = 'input, textarea, select, [contenteditable], dialog, [popover]'
-// Letters walking and digging already use (Walker's MOVEMENT, DigHud's E): those wedges answer
-// their key only with the wheel open
+// Letters walking and digging already use (Walker's MOVEMENT, DigHud's E). No wedge has one, but
+// should one ever, it answers only with the wheel open rather than stealing a step
 const WALK_KEYS = new Set(['W', 'A', 'S', 'D', 'E'])
 
 // A wedge's label with its key letter underlined, like a menu's access key

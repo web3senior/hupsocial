@@ -7,17 +7,18 @@
 /**
  * Emotes in picker order. `move` is the body animation Person plays, if any. `key` is the letter
  * that picks it on the keyboard (EmoteWheel): its first letter, or the next free one in its name
- * when another got there first (Hug's H is Heart's).
+ * when another got there first (Hug's H is Heart's) or walking and digging use it (W, A, S, D
+ * and E), so every one plays straight from walking: Wave is V, Dance N, Sunbathe B.
  */
 export const EMOTES = [
-  { id: 'wave', emoji: '👋', label: 'Wave', move: 'wave', key: 'W' },
-  { id: 'dance', emoji: '💃', label: 'Dance', move: 'dance', key: 'D' },
+  { id: 'wave', emoji: '👋', label: 'Wave', move: 'wave', key: 'V' },
+  { id: 'dance', emoji: '💃', label: 'Dance', move: 'dance', key: 'N' },
   { id: 'cheer', emoji: '🎉', label: 'Cheer', move: 'cheer', key: 'C' },
   { id: 'hug', emoji: '🤗', label: 'Hug', move: 'hug', key: 'U' },
   { id: 'heart', emoji: '❤️', label: 'Heart', move: 'hop', key: 'H' },
   { id: 'laugh', emoji: '😂', label: 'Laugh', move: 'hop', key: 'L' },
   { id: 'thumbs', emoji: '👍', label: 'Thumbs up', move: 'hop', key: 'T' },
-  { id: 'sunbathe', emoji: '☀️', label: 'Sunbathe', move: 'lie', key: 'S' },
+  { id: 'sunbathe', emoji: '☀️', label: 'Sunbathe', move: 'lie', key: 'B' },
 ]
 
 export const findEmote = (id) => EMOTES.find((emote) => emote.id === id) ?? null
