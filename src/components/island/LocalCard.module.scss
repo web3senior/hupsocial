@@ -1,0 +1,175 @@
+// One of the island's regulars, tapped on the island (NativeDialog places and animates it)
+$sea: #2f7fc1;
+
+.local {
+  width: min(340px, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1rem;
+  overflow-y: auto;
+  color: var(--text);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--global-border-radius);
+  box-shadow: var(--shadow-md);
+
+  &[open] {
+    display: flex;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-width: 0;
+  }
+
+  &__avatar {
+    display: grid;
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    background: color-mix(in srgb, $sea 18%, transparent);
+    border-radius: 50%;
+    font-size: 1.5rem;
+    line-height: 1;
+  }
+
+  &__who {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+  }
+
+  &__name {
+    font-size: var(--font-size-14);
+  }
+
+  &__role {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+  }
+
+  &__close {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    color: var(--text-muted);
+    background: none;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+
+    @media (hover: hover) {
+      &:hover {
+        color: var(--text);
+        background-color: var(--hover);
+      }
+    }
+  }
+
+  &__about,
+  &__note,
+  &__hint {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.82rem;
+    line-height: 1.45;
+  }
+
+  &__about {
+    color: var(--text);
+  }
+
+  &__bond {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+
+  &__hearts {
+    display: inline-flex;
+    gap: 0.1rem;
+  }
+
+  &__heart {
+    color: var(--text-muted);
+
+    &--on {
+      color: $sea;
+    }
+  }
+
+  &__fondness {
+    font-size: 0.86rem;
+    font-weight: 600;
+  }
+
+  &__actions {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.5rem;
+  }
+
+  &__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    min-height: 2.4rem;
+    padding: 0.45rem 0.6rem;
+    color: var(--text);
+    background: var(--hover);
+    border: 0;
+    border-radius: 999px;
+    font: inherit;
+    font-size: 0.84rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &--primary {
+      color: #fff;
+      background: $sea;
+    }
+  }
+
+  &__section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  &__title {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+
+  &__notes {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin: 0;
+    padding-left: 1.1rem;
+    font-size: 0.84rem;
+  }
+
+  &__fine {
+    margin: 0;
+    padding-top: 0.6rem;
+    color: var(--text-muted);
+    border-top: 1px solid var(--border);
+    font-size: 0.74rem;
+  }
+}

@@ -20,6 +20,9 @@ import { DIG_PERIOD_HOURS, SHOVELS } from '@/config/islandDig'
 import { PLOT_TIERS } from '@/config/islandPlots'
 import { ADMIN_PASS_HEADER, encodeAdminPass } from '@/lib/adminPass'
 import useAdminPass from '../_components/useAdminPass'
+import AdsCard from './_components/AdsCard'
+import LocalsCard from './_components/LocalsCard'
+import ThemesCard from './_components/ThemesCard'
 import styles from './page.module.scss'
 
 const ADMIN_WALLET = process.env.NEXT_PUBLIC_ADMIN_WALLET_ADDRESS?.toLowerCase()
@@ -201,7 +204,10 @@ export default function IslandSeasonsAdminPage() {
 
         <OwnersCard adminPass={adminPass} />
         <CocoCard adminPass={adminPass} />
+        <LocalsCard adminPass={adminPass} />
         <MarketCard adminPass={adminPass} config={config} address={address} chain={chain} />
+        <ThemesCard adminPass={adminPass} />
+        <AdsCard adminPass={adminPass} config={config} chain={chain} />
 
         <section className={styles.admin__card}>
           <h2 className={styles.admin__heading}>Seasons</h2>

@@ -1,6 +1,5 @@
 // The island market (NativeDialog places, animates and backs it)
 $accent: #2f8f6b;
-$danger: #c2413b;
 
 .market {
   width: min(460px, calc(100vw - 2rem));
@@ -124,10 +123,6 @@ $danger: #c2413b;
     font-size: 0.86rem;
     outline: none;
 
-    &--wide {
-      flex: 1;
-    }
-
     &:focus {
       border-color: $accent;
     }
@@ -164,11 +159,6 @@ $danger: #c2413b;
     &--primary {
       color: #fff;
       background: $accent;
-    }
-
-    &--danger {
-      color: #fff;
-      background: $danger;
     }
   }
 

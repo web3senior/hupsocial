@@ -39,6 +39,7 @@ const LIKE_TYPES = ['post_received_like', 'content_liked', 'repost_received_like
 const MONEY_TYPES = [
   'post_received_tip',
   'post_sent_tip',
+  'island_tip_received',
   'nft_sold',
   'nft_purchased',
   // An offer is money owed on an asset you hold — the tab a reader opens looking for one

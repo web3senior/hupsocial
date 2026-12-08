@@ -21,25 +21,30 @@ import { GlobeProp } from './DecorObject'
 import Boats from './Boats'
 import PirateShip from './PirateShip'
 import Gulls from './Gulls'
+import SeaLife from './SeaLife'
 import BeachPriceBoards from './BeachPriceBoards'
 import { makePalmFrond } from './palmFrond'
 import MagicMushrooms from './MagicMushrooms'
 import BananaGrove from './BananaGrove'
 import BeachWalkers from './BeachWalkers'
+import YogaClass from './YogaClass'
 import Farmstead from './Farmstead'
 import Waterfall from './Waterfall'
 import VogelstellerStatue from './VogelstellerStatue'
 import LighthouseBeam from './LighthouseBeam'
 import { lawnTexture } from './lawnTexture'
 import { SEA_UNIFORMS, SKY_UNIFORMS, SUN_DIRECTION } from './daylight'
+import { SEASON_UNIFORMS } from './season'
+import AdBoard from './AdBoard'
+import FloatingBathers from './FloatingBathers'
 
 // --- Building blocks ---
 
-/** A mesh with its ink outline. */
-function Solid({ geometry, color, position, rotation, cast = true, line = true }) {
+/** A mesh with its ink outline; `snow` lets its top whiten in a snowy season. */
+function Solid({ geometry, color, position, rotation, cast = true, line = true, snow = false }) {
   return (
     <group position={position} rotation={rotation}>
-      <mesh geometry={geometry} material={toon(color)} castShadow={cast} receiveShadow />
+      <mesh geometry={geometry} material={toon(color, { snow })} castShadow={cast} receiveShadow />
       {line && <mesh geometry={geometry} material={outline(color)} />}
     </group>
   )
@@ -48,9 +53,9 @@ function Solid({ geometry, color, position, rotation, cast = true, line = true }
 /**
  * One instanced mesh, and its outline, placed from a list of matrices. Foliage passes
  * `receive={false}`: shadows from other leaves break up a round crown into jagged speckle, and the
- * toon ramp already shapes it.
+ * toon ramp already shapes it. `snow` lets their tops whiten in a snowy season.
  */
-function Instances({ geometry, color, matrices, cast = true, line = true, receive = true }) {
+function Instances({ geometry, color, matrices, cast = true, line = true, receive = true, snow = false }) {
   const body = useRef(null)
   const hull = useRef(null)
   useLayoutEffect(() => {
@@ -65,7 +70,7 @@ function Instances({ geometry, color, matrices, cast = true, line = true, receiv
   if (!matrices.length) return null
   return (
     <>
-      <instancedMesh ref={body} args={[geometry, toon(color), matrices.length]} castShadow={cast} receiveShadow={receive} />
+      <instancedMesh ref={body} args={[geometry, toon(color, { snow }), matrices.length]} castShadow={cast} receiveShadow={receive} />
       {line && <instancedMesh ref={hull} args={[geometry, outline(color), matrices.length]} />}
     </>
   )
@@ -131,6 +136,18 @@ const SWASH_FRAGMENT = /* glsl */ `
       diffuseColor.rgb = mix(diffuseColor.rgb, uFoam, front * 0.85);
     }
   }
+  // The sea floor, seen through the clear shallows: soft ripples in the sand, and sunlight playing
+  // over it in a drifting net of caustics, both fading out as the water deepens
+  if (vLandWorld.y < -0.03) {
+    vec2 p = vLandWorld.xz;
+    float fade = 1.0 - smoothstep(0.4, 4.0, -vLandWorld.y);
+    float ripple = sin(p.x * 1.9 + p.y * 0.7 + valueNoise(p * 0.35) * 6.0);
+    diffuseColor.rgb *= 1.0 + ripple * 0.05 * fade;
+    float c1 = valueNoise(p * 1.5 + vec2(uTime * 0.32, uTime * 0.21));
+    float c2 = valueNoise(p * 1.9 - vec2(uTime * 0.24, -uTime * 0.29));
+    float caustic = pow(1.0 - abs(c1 - c2), 14.0);
+    diffuseColor.rgb += uFoam * caustic * 0.2 * fade;
+  }
   // The lawn, on the green only (sand and rock have no green lead over red and blue): fine blades
   // from the painted tile, laid two ways (the second turned, swapped in by broad noise) so the
   // tile never shows its repeat, under soft patches a shade lighter and warmer. Bright blade tips
@@ -150,6 +167,16 @@ const SWASH_FRAGMENT = /* glsl */ `
     lawn *= mix(vec3(0.95, 0.97, 0.94), vec3(1.07, 1.06, 0.95), light);
     diffuseColor.rgb = mix(diffuseColor.rgb, lawn, green);
   }
+  // Snow, while a season lays it (season.js): over everything above the wet sand, in soft drifts
+  // that close up as it deepens, a little bluer in the hollows of the drift noise
+  if (uSnow > 0.001) {
+    vec2 p = vLandWorld.xz;
+    float drift = valueNoise(p * 0.16 + 11.3) * 0.6 + valueNoise(p * 0.85 - 4.2) * 0.4;
+    float above = smoothstep(0.32, 0.8, vLandWorld.y);
+    float cover = above * smoothstep(0.1, 0.5, uSnow + (drift - 0.5) * 0.7);
+    vec3 snow = mix(vec3(0.85, 0.9, 0.98), vec3(1.0), smoothstep(0.25, 0.75, drift));
+    diffuseColor.rgb = mix(diffuseColor.rgb, snow, cover * min(1.0, uSnow * 1.2));
+  }
 `
 
 // How many metres one painted tile of lawn covers
@@ -166,16 +193,16 @@ const landMaterial = () => {
   if (!land) {
     land = new THREE.MeshToonMaterial({ color: '#ffffff', vertexColors: true, gradientMap: gradientMap() })
     land.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, { uTime: SEA_UNIFORMS.uTime, uShallow: SEA_UNIFORMS.uShallow, uFoam: SEA_UNIFORMS.uFoam, uLawn: { value: lawnTexture() } })
+      Object.assign(shader.uniforms, { uTime: SEA_UNIFORMS.uTime, uShallow: SEA_UNIFORMS.uShallow, uFoam: SEA_UNIFORMS.uFoam, uLawn: { value: lawnTexture() }, uSnow: SEASON_UNIFORMS.uSnow })
       shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying vec3 vLandWorld;\nvoid main() {').replace('#include <project_vertex>', SWASH_VERTEX)
       shader.fragmentShader = shader.fragmentShader
         .replace(
           'void main() {',
-          `uniform float uTime;\nuniform vec3 uShallow;\nuniform vec3 uFoam;\nuniform sampler2D uLawn;\n#define LAWN_TILE ${LAWN_TILE}\n#define LAWN_GREEN ${LAWN_GREEN}\nvarying vec3 vLandWorld;\n${NOISE_GLSL}\nvoid main() {`,
+          `uniform float uTime;\nuniform vec3 uShallow;\nuniform vec3 uFoam;\nuniform sampler2D uLawn;\nuniform float uSnow;\n#define LAWN_TILE ${LAWN_TILE}\n#define LAWN_GREEN ${LAWN_GREEN}\nvarying vec3 vLandWorld;\n${NOISE_GLSL}\nvoid main() {`,
         )
         .replace('#include <color_fragment>', SWASH_FRAGMENT)
     }
-    land.customProgramCacheKey = () => 'hup-land-swash-lawn'
+    land.customProgramCacheKey = () => 'hup-land-swash-lawn-snow'
   }
   return land
 }
@@ -274,8 +301,9 @@ const WATER_FRAGMENT = /* glsl */ `
     float slow = valueNoise(p * 0.35 + vec2(uTime * 0.05, -uTime * 0.04));
     float fine = valueNoise(p * 1.3 - uTime * 0.12);
     vec3 color = mix(uShallow, uDeep, smoothstep(0.3, 4.5, d));
-    // Clear shallows: a pale, see-through band where the sand shows under the water
-    color = mix(color, mix(uShallow, uFoam, 0.3), (1.0 - smoothstep(0.0, 0.9, d)) * 0.6);
+    // Clear shallows: near the shore the water thins, so the sea floor and its life (SeaLife) show
+    // through; a few metres down it closes up into the open sea's solid blue
+    float body = mix(0.35, 1.0, smoothstep(0.5, 5.0, d));
     // A lap of foam at the shore that breathes in and out, its edge broken up
     float edge = max(fwidth(d), 0.06);
     float lap = 0.10 + 0.04 * sin(uTime * 0.75 + p.x * 0.16 + p.y * 0.13);
@@ -290,58 +318,14 @@ const WATER_FRAGMENT = /* glsl */ `
     // Open water: long glints of light, faded out with distance so they never shimmer
     float glint = smoothstep(0.8, 0.9, valueNoise(vec2(p.x * 0.6, p.y * 2.2) + uTime * vec2(0.15, 0.35)));
     glint *= smoothstep(1.5, 4.0, d) * (1.0 - smoothstep(0.15, 0.6, fwidth(p.y))) * 0.4;
-    color = mix(color, uFoam, clamp(foam * 0.85 + trail * 0.45 + wave * 0.3 + glint, 0.0, 1.0));
-    gl_FragColor = vec4(color, 1.0);
+    float white = clamp(foam * 0.85 + trail * 0.45 + wave * 0.3 + glint, 0.0, 1.0);
+    color = mix(color, uFoam, white);
+    // Foam and wave lines stay solid on top of the clear water
+    gl_FragColor = vec4(color, max(body, white));
     #include <colorspace_fragment>
     #include <fog_fragment>
   }
 `
-
-const swimShape = new THREE.SphereGeometry(1, 14, 10)
-
-function Swimmer({ x, z, phase, suit, skin, hair, floating = false }) {
-  const swimmer = useRef(null)
-  const arms = useRef([])
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime
-    const lap = t * (floating ? 0.045 : 0.19) + phase
-    const stroke = t * 2.8 + phase
-    const bob = floating ? Math.sin(t * 0.9 + phase) : Math.cos(stroke * 2)
-    swimmer.current.position.set(x + 4 * Math.cos(lap), 0.05 + 0.025 * bob, z + 2.5 * Math.sin(lap))
-    swimmer.current.rotation.y = Math.atan2(-4 * Math.sin(lap), 2.5 * Math.cos(lap))
-    swimmer.current.rotation.z = floating ? bob * 0.055 : 0
-    arms.current.forEach((arm, i) => {
-      arm.rotation.x = floating ? bob * 0.08 : stroke + i * Math.PI
-    })
-  })
-  return (
-    <group ref={swimmer}>
-      <mesh geometry={swimShape} material={toon(skin)} scale={[0.165, 0.115, 0.37]} />
-      <mesh geometry={swimShape} material={toon(suit)} position={[0, 0, -0.23]} scale={[0.205, 0.135, 0.19]} />
-      <mesh geometry={swimShape} material={toon(suit)} position={[0, 0.005, 0.17]} scale={[0.216, 0.143, 0.134]} />
-      <group position={[0, floating ? 0.09 : 0.15, 0.4]} rotation-x={floating ? -1.32 : 0}>
-        <mesh geometry={swimShape} material={toon(skin)} scale={[0.15, 0.17, 0.16]} />
-        <mesh geometry={swimShape} material={toon(hair)} position={[0, 0.08, -0.04]} scale={[0.16, 0.12, 0.16]} />
-        <mesh geometry={swimShape} material={toon(hair)} position={[0, 0.15, -0.17]} scale={[0.095, 0.09, 0.10]} />
-        <mesh geometry={swimShape} material={toon('#f5c480')} position={[0, 0.02, 0.15]} scale={[0.06, 0.014, 0.014]} />
-        {[-1, 1].map((side) => (
-          <group key={side} position={[side * 0.065, 0.029, 0.14]} rotation={[0, side * 0.35, side * 0.22]}>
-            <mesh geometry={swimShape} material={toon('#ffe2bb')} scale={[0.073, 0.048, 0.018]} />
-            <mesh geometry={swimShape} material={toon('#382738')} position-z={0.01} scale={[0.061, 0.036, 0.015]} />
-          </group>
-        ))}
-      </group>
-      {[-1, 1].map((side, i) => (
-        <group key={side}>
-          <mesh geometry={swimShape} material={toon(skin)} position={[side * 0.12, -0.036, -0.57]} rotation-y={-side * 0.1} scale={[0.084, 0.08, 0.33]} />
-          <group ref={(arm) => { arms.current[i] = arm }} position={[side * 0.18, 0.035, 0.17]} rotation-y={floating ? side * 1.4 : 0}>
-            <mesh geometry={swimShape} material={toon(skin)} position={[side * 0.07, 0, 0.17]} rotation-y={side * 0.32} scale={[0.058, 0.06, 0.23]} />
-          </group>
-        </group>
-      ))}
-    </group>
-  )
-}
 
 function Sea() {
   const sea = useRef(null)
@@ -360,6 +344,8 @@ function Sea() {
         vertexShader: WATER_VERTEX,
         fragmentShader: WATER_FRAGMENT,
         fog: true,
+        // See-through in the shallows (it still writes depth, so nothing under it draws over it)
+        transparent: true,
       }),
     [],
   )
@@ -378,7 +364,8 @@ function Sea() {
     sea.current.material.uniforms.uTime.value += delta
   })
   return (
-    <mesh ref={sea} rotation-x={-Math.PI / 2} position-y={0.02} material={material}>
+    // First of the see-through things, so beams, glows and writing over the water blend onto it
+    <mesh ref={sea} rotation-x={-Math.PI / 2} position-y={0.02} material={material} renderOrder={-1}>
       <planeGeometry args={[2400, 2400, 1, 1]} />
     </mesh>
   )
@@ -502,7 +489,7 @@ export function Palms({ palms }) {
     <>
       <Instances geometry={geometry.ring} color={PALETTE.trunk} matrices={parts.light} />
       <Instances geometry={geometry.ring2} color={PALETTE.trunkDark} matrices={parts.dark} />
-      <Instances geometry={geometry.frond} color={PALETTE.foliage} matrices={parts.fronds} receive={false} />
+      <Instances geometry={geometry.frond} color={PALETTE.foliage} matrices={parts.fronds} receive={false} snow />
       <Instances geometry={geometry.nut} color="#8a5a33" matrices={parts.nuts} line={false} />
     </>
   )
@@ -537,8 +524,8 @@ function Trees({ trees }) {
   return (
     <>
       <Instances geometry={geometry.trunk} color={PALETTE.trunk} matrices={parts.trunk} />
-      <Instances geometry={geometry.puff} color={PALETTE.meadow} matrices={parts.light} receive={false} />
-      <Instances geometry={geometry.puff2} color={PALETTE.foliageDark} matrices={parts.dark} receive={false} />
+      <Instances geometry={geometry.puff} color={PALETTE.meadow} matrices={parts.light} receive={false} snow />
+      <Instances geometry={geometry.puff2} color={PALETTE.foliageDark} matrices={parts.dark} receive={false} snow />
     </>
   )
 }
@@ -580,7 +567,7 @@ function Umbrella({ spot, color }) {
 function Rocks({ rocks }) {
   const geometry = useMemo(() => new THREE.SphereGeometry(0.9, 10, 8), [])
   const matrices = useMemo(() => rocks.map((r) => compose(r.x, r.y + 0.15, r.z, { turn: r.turn, sx: r.size * 1.3, sy: r.size * 0.7, sz: r.size })), [rocks])
-  return <Instances geometry={geometry} color={PALETTE.rock} matrices={matrices} />
+  return <Instances geometry={geometry} color={PALETTE.rock} matrices={matrices} snow />
 }
 
 /** Little coral starfish on the wet sand. */
@@ -620,7 +607,7 @@ function Hut({ hut }) {
     <group position={[hut.x, hut.y, hut.z]} rotation-y={facing}>
       <Solid geometry={geometry.sill} color={PALETTE.woodDark} position={[0, 0.15, 0]} />
       <Solid geometry={geometry.walls} color="#f3d9ae" position={[0, 1.6, 0]} />
-      <Solid geometry={geometry.roof} color="#eab25c" position={[0, 3.9, 0]} rotation={[0, Math.PI / 4, 0]} />
+      <Solid geometry={geometry.roof} color="#eab25c" position={[0, 3.9, 0]} rotation={[0, Math.PI / 4, 0]} snow />
       <Solid geometry={geometry.door} color={PALETTE.woodDark} position={[0, 1.25, 1.71]} line={false} />
     </group>
   )
@@ -753,15 +740,16 @@ export default function Scenery() {
       <Gulls />
       <Land />
       <Sea />
-      <Swimmer x={-30} z={70} phase={0} suit="#e87985" skin="#c98f68" hair="#55392f" />
-      <Swimmer floating x={-10} z={75} phase={2} suit="#51bcb1" skin="#f1bf96" hair="#584435" />
-      <Swimmer x={-35} z={80} phase={4} suit="#a087d2" skin="#94664a" hair="#322934" />
+      <SeaLife />
+      <FloatingBathers />
       <SandWriting />
       <BeachPriceBoards />
+      <AdBoard />
       <Palms palms={props.palms} />
       <Trees trees={props.trees} />
       <BananaGrove />
       <BeachWalkers />
+      <YogaClass />
       {props.umbrellas.map((spot, i) => <Umbrella key={i} spot={spot} color={UMBRELLA_COLORS[i % UMBRELLA_COLORS.length]} />)}
       <Rocks rocks={props.rocks} />
       <MagicMushrooms patches={props.mushrooms} />

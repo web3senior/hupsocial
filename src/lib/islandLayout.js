@@ -5,14 +5,16 @@
  * the exact message its owner signs to save it. Pure: no database, no wallet.
  *
  * A layout is a list of { item, x, z, rotation, scale }: x and z in metres from the plot's centre,
- * rotation in radians about the vertical, scale 0.5 to 2. The signed message carries a digest of
- * the normalised list, the plot's name and the time, so a signature saves exactly that layout once.
+ * rotation in radians about the vertical, scale 0.5 to 2. An NFT frame (config/islandShowcase) also
+ * carries `nft: { collection, tokenId }`. The signed message carries a digest of the normalised
+ * list, the plot's name and the time, so a signature saves exactly that layout once.
  */
 
 import { keccak256, stringToBytes } from 'viem'
 import { MAX_PLOT_OBJECTS, PLOT_NAME_MAX, PLOT_RADIUS } from '@/config/islandPlots'
 import { findStarter } from '@/config/islandDecor'
 import { findTreasure } from '@/config/islandDig'
+import { MAX_SHOWCASE, findShowcase, isShowcase, normalizeShowcaseNft, showcaseKey } from '@/config/islandShowcase'
 
 /** How long a signed layout stays good to save, in seconds. */
 export const LAYOUT_SIGNATURE_TTL = 10 * 60
@@ -26,17 +28,22 @@ export class LayoutError extends Error {
   }
 }
 
+/** An object's radius on the ground: starter kit, legendary find or NFT frame; undefined if none. */
+export const footprintOf = (item) => findStarter(item)?.footprint ?? findTreasure(item)?.footprint ?? findShowcase(item)?.footprint
+
 /**
- * Checks and tidies a layout: starter kit objects and legendary finds (whether the owner holds
- * enough of those is checked where it's saved), each inside the buildable area.
- * @returns {Array<{ item: string, x: number, z: number, rotation: number, scale: number }>}
+ * Checks and tidies a layout: starter kit objects, legendary finds and NFT frames (whether the
+ * owner holds enough of those finds, and each framed NFT, is checked where it's saved), each inside
+ * the buildable area. A frame keeps its `nft`; nothing else carries one.
+ * @returns {Array<{ item: string, x: number, z: number, rotation: number, scale: number, nft?: { collection: string, tokenId: string } }>}
  */
 export function normalizeLayout(objects) {
   if (!Array.isArray(objects)) throw new LayoutError('A layout is a list of objects')
   if (objects.length > MAX_PLOT_OBJECTS) throw new LayoutError(`An island holds at most ${MAX_PLOT_OBJECTS} objects`)
+  const framed = new Set()
   return objects.map((object, index) => {
     const item = String(object?.item ?? '')
-    const footprint = findStarter(item)?.footprint ?? findTreasure(item)?.footprint
+    const footprint = footprintOf(item)
     if (footprint === undefined) throw new LayoutError(`Object ${index + 1} is not in the starter kit or your treasures`)
     const scale = Math.min(2, Math.max(0.5, round(object.scale ?? 1, 2)))
     const x = round(object.x)
@@ -45,7 +52,13 @@ export function normalizeLayout(objects) {
     if (![x, z].every(Number.isFinite)) throw new LayoutError(`Object ${index + 1} needs a position`)
     // The whole object stays on the plot: its centre at least its footprint in from the edge
     if (Math.hypot(x, z) + footprint * scale * 0.6 > PLOT_RADIUS) throw new LayoutError(`Object ${index + 1} sticks out past the island’s grass`)
-    return { item, x, z, rotation, scale }
+    if (!isShowcase(object)) return { item, x, z, rotation, scale }
+    const nft = normalizeShowcaseNft(object.nft)
+    if (!nft) throw new LayoutError(`Frame ${index + 1} needs an NFT to show`)
+    if (framed.has(showcaseKey(nft))) throw new LayoutError('Each NFT can stand in one frame per island')
+    framed.add(showcaseKey(nft))
+    if (framed.size > MAX_SHOWCASE) throw new LayoutError(`An island shows at most ${MAX_SHOWCASE} NFTs`)
+    return { item, x, z, rotation, scale, nft }
   })
 }
 
@@ -56,8 +69,12 @@ export const normalizePlotName = (name) => {
   return clean
 }
 
-/** The digest of a normalised layout, as its signature covers it. */
-export const layoutDigest = (objects) => keccak256(stringToBytes(JSON.stringify(objects.map(({ item, x, z, rotation, scale }) => [item, x, z, rotation, scale]))))
+/**
+ * The digest of a normalised layout, as its signature covers it. A frame adds its NFT, so a
+ * signature names what each frame shows; other objects digest as they always have.
+ */
+export const layoutDigest = (objects) =>
+  keccak256(stringToBytes(JSON.stringify(objects.map(({ item, x, z, rotation, scale, nft }) => (nft ? [item, x, z, rotation, scale, nft.collection, nft.tokenId] : [item, x, z, rotation, scale])))))
 
 /**
  * An island's sound: an ipfs:// or https:// audio link, '' for none, or undefined to keep the saved

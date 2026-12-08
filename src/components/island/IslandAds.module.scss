@@ -1,0 +1,292 @@
+// The beach billboard's card (NativeDialog places, animates and backs it)
+$accent: #2f8f6b;
+$warm: #c27a1e;
+
+.ads {
+  width: min(460px, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 1rem;
+  overflow-y: auto;
+  color: var(--text);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--global-border-radius);
+  box-shadow: var(--shadow-md);
+
+  &[open] {
+    display: flex;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    color: $warm;
+  }
+
+  &__title {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+    color: var(--text);
+    font-size: var(--font-size-14);
+  }
+
+  &__close {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    color: var(--text-muted);
+    background: none;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+
+    @media (hover: hover) {
+      &:hover {
+        color: var(--text);
+        background-color: var(--hover);
+      }
+    }
+  }
+
+  &__muted {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+  }
+
+  &__label {
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  &__running,
+  &__book,
+  &__mine {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  &__running {
+    padding: 0.75rem;
+    background: color-mix(in srgb, $warm 8%, transparent);
+    border-radius: 12px;
+  }
+
+  &__picture {
+    display: block;
+    width: 100%;
+    aspect-ratio: 2 / 1;
+    object-fit: cover;
+    border-radius: 10px;
+  }
+
+  &__visit {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 0.3rem;
+    color: $accent;
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-decoration: none;
+
+    @media (hover: hover) {
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+  }
+
+  &__drop {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 7rem;
+    overflow: hidden;
+    color: var(--text-muted);
+    border: 1.5px dashed var(--border);
+    border-radius: 12px;
+    cursor: pointer;
+
+    &:focus-within {
+      border-color: $accent;
+    }
+
+    &--filled {
+      min-height: 0;
+      border-style: solid;
+    }
+  }
+
+  &__file {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  &__hint {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.75rem;
+    font-size: 0.8rem;
+    text-align: center;
+  }
+
+  &__uploading {
+    position: absolute;
+    right: 0.5rem;
+    bottom: 0.5rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.6rem;
+    color: #ffffff;
+    font-size: 0.75rem;
+    background: rgb(0 0 0 / 55%);
+    border-radius: 999px;
+  }
+
+  &__input {
+    min-width: 0;
+    height: 2.3rem;
+    padding: 0 0.85rem;
+    color: var(--text);
+    background: var(--background, transparent);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font: inherit;
+    font-size: 0.86rem;
+    outline: none;
+
+    &:focus {
+      border-color: $accent;
+    }
+  }
+
+  &__weeks {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(6.4rem, 1fr));
+    gap: 0.4rem;
+  }
+
+  &__week {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.05rem;
+    padding: 0.45rem 0.4rem;
+    color: var(--text);
+    background: var(--hover);
+    border: 1.5px solid transparent;
+    border-radius: 10px;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+
+    &--on {
+      color: $accent;
+      background: color-mix(in srgb, $accent 12%, transparent);
+      border-color: $accent;
+    }
+  }
+
+  &__taken {
+    font-size: 0.68rem;
+    font-weight: 500;
+  }
+
+  &__pay {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 2.5rem;
+    padding: 0.45rem 1rem;
+    color: #ffffff;
+    background: $accent;
+    border: 0;
+    border-radius: 999px;
+    font: inherit;
+    font-size: 0.88rem;
+    font-weight: 700;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    padding: 0.55rem 0.7rem;
+    background: var(--hover);
+    border-radius: 10px;
+  }
+
+  &__row-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+    font-size: 0.85rem;
+  }
+
+  &__status {
+    flex-shrink: 0;
+    padding: 0.2rem 0.55rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    border-radius: 999px;
+
+    &--review {
+      color: $warm;
+      background: color-mix(in srgb, $warm 14%, transparent);
+    }
+
+    &--approved {
+      color: $accent;
+      background: color-mix(in srgb, $accent 14%, transparent);
+    }
+
+    &--rejected {
+      color: var(--text-muted);
+      background: var(--hover);
+    }
+  }
+}

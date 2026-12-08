@@ -276,8 +276,9 @@ const SPEAKER_SIDE = 1.35
  * @param {Set<number>} [props.paused] islands whose sound you paused by tapping their speaker
  * @param {(plotId: number) => void} [props.onSpeaker] a tap on an island's speaker
  * @param {(plotId: number) => void} [props.onOwner] a tap on an owned island's sign
+ * @param {(nft: { collection: string, tokenId: string }) => void} [props.onShowcase] a tap on an NFT frame
  */
-export default function Plots({ sold, wallet, editing, sounds, playing = null, paused, onSpeaker, onOwner }) {
+export default function Plots({ sold, wallet, editing, sounds, playing = null, paused, onSpeaker, onOwner, onShowcase }) {
   // The rim palms of the islands still for sale; a sold island is its owner's to plant
   const rimPalms = useMemo(() => RIM_PALMS.filter((palm) => !sold.has(palm.plot)), [sold])
   return (
@@ -308,7 +309,7 @@ export default function Plots({ sold, wallet, editing, sounds, playing = null, p
             </group>
             {held &&
               editing !== plot.id &&
-              held.objects.map((object, i) => <DecorObject key={i} object={{ ...object, y: heightAt(plot.x + object.x, plot.z + object.z) - plot.y }} />)}
+              held.objects.map((object, i) => <DecorObject key={i} object={{ ...object, y: heightAt(plot.x + object.x, plot.z + object.z) - plot.y }} onShowcase={onShowcase} />)}
           </group>
         )
       })}

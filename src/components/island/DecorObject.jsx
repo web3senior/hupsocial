@@ -3,17 +3,19 @@
 /**
  * @file components/island/DecorObject.jsx
  * @description One object on an island, in the toon look: starter kit items (config/islandDecor)
- * built from simple shapes with ink outlines, or from propBuilders. `onPointerDown` lets the
- * editor pick an object up.
+ * built from simple shapes with ink outlines, or from propBuilders, and NFT frames (ShowcaseFrame).
+ * `onPointerDown` lets the editor pick an object up; `onShowcase` opens a frame's NFT when tapped.
  */
 
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { findTreasure } from '@/config/islandDig'
+import { isShowcase } from '@/config/islandShowcase'
+import { footprintOf } from '@/lib/islandLayout'
 import { makePalmFrond } from './palmFrond'
 import { findStarter } from '@/config/islandDecor'
 import { buildGlobeProp, disposeGlobeProp } from './propKit'
+import ShowcaseFrame from './ShowcaseFrame'
 import { PALETTE, outline, toon } from './toon'
 
 // --- Shapes, shared by every copy ---
@@ -380,13 +382,14 @@ function Starter({ id }) {
 }
 
 /**
- * @param {{ item: string, x: number, z: number, y: number, rotation: number, scale: number }} props.object
+ * @param {{ item: string, x: number, z: number, y: number, rotation: number, scale: number, nft?: object }} props.object
+ * @param {(nft: { collection: string, tokenId: string }) => void} [props.onShowcase] a tap on an NFT frame
  */
-export default function DecorObject({ object, selected = false, onPointerDown }) {
+export default function DecorObject({ object, selected = false, onPointerDown, onShowcase }) {
   return (
     <group position={[object.x, object.y, object.z]} rotation-y={object.rotation} scale={object.scale} onPointerDown={onPointerDown}>
-      <mesh geometry={contact} material={shadow} position-y={0.018} scale={findStarter(object.item)?.footprint ?? findTreasure(object.item)?.footprint ?? 0.6} raycast={skipPicking} />
-      <Starter id={object.item} />
+      <mesh geometry={contact} material={shadow} position-y={0.018} scale={footprintOf(object.item) ?? 0.6} raycast={skipPicking} />
+      {isShowcase(object) ? <ShowcaseFrame nft={object.nft} onOpen={onShowcase && object.nft ? () => onShowcase(object.nft) : null} /> : <Starter id={object.item} />}
       {selected && (
         <mesh rotation-x={-Math.PI / 2} position-y={0.05}>
           <ringGeometry args={[1.05, 1.25, 32]} />

@@ -59,6 +59,8 @@ export const ACTION_META = {
   post_mention_received_comment: { icon: ChatCircleIcon, tone: 'reply', weight: 'fill', group: 'none', verb: 'replied to a post you were mentioned in', previewFrom: 'child', bubble: true },
   user_received_follow: { icon: UserPlusIcon, tone: 'follow', weight: 'fill', group: 'action', verb: 'followed you' },
   post_received_tip: { icon: HandCoinsIcon, tone: 'money', weight: 'fill', group: 'none', verb: 'tipped your post', previewFrom: 'entity' },
+  // An islander's LYX tip on Hup Island (lib/islandTips.js): no post behind it, so no preview
+  island_tip_received: { icon: HandCoinsIcon, tone: 'money', weight: 'fill', group: 'none', verb: 'tipped you on Hup Island' },
   nft_sold: { icon: StorefrontIcon, tone: 'money', weight: 'fill', group: 'none', verb: 'bought your NFT' },
   // Offers carry no verb on purpose: the indexer's own sentence names the asset and the bid
   // ("0x1234…5678 offered 5 MON for Burnt Pix #7"), and a verb would replace all of that with

@@ -7,7 +7,7 @@
  * the server (lib/islandDig.js) the moment it's dug, never here.
  */
 
-import { BRIDGES, FALLS, FALLS_REACH, OFFICE, PIER, PLOTS, PLOT_RADIUS, SPAWN, TRADER, deckAt, groundAt, heightAt, islandProps, mainInland } from '@/components/island/terrain'
+import { BRIDGES, FALLS, FALLS_REACH, OFFICE, PIER, PLOTS, PLOT_RADIUS, SPAWN, TRADER, YOGA, YOGA_REACH, deckAt, groundAt, heightAt, islandProps, mainInland } from '@/components/island/terrain'
 
 // --- Digs ---
 
@@ -191,7 +191,8 @@ let props = null
 const clearOfProps = (x, z) => {
   props ??= islandProps()
   const solid = [...props.huts, ...props.palms, ...props.trees, ...props.umbrellas, ...props.sunbathers]
-  return solid.every((prop) => Math.hypot(prop.x - x, prop.z - z) > 2) && Math.hypot(TRADER.x - x, TRADER.z - z) > 5 && Math.hypot(OFFICE.x - x, OFFICE.z - z) > 5 && Math.hypot(FALLS.x - x, FALLS.z - z) > FALLS_REACH
+  // Off the yoga mats too, which nobody can stand on to dig
+  return solid.every((prop) => Math.hypot(prop.x - x, prop.z - z) > 2) && Math.hypot(TRADER.x - x, TRADER.z - z) > 5 && Math.hypot(OFFICE.x - x, OFFICE.z - z) > 5 && Math.hypot(FALLS.x - x, FALLS.z - z) > FALLS_REACH && Math.hypot(YOGA.x - x, YOGA.z - z) > YOGA_REACH + 2
 }
 
 const alongDeck = (x, z) => [...BRIDGES, PIER].some((deck) => {

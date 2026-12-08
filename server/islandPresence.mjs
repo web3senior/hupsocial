@@ -35,6 +35,13 @@
 // own (`say` and `emote` with id 'dog'). How each person stands with him comes to them alone
 // (`dogyou`), and so does why he couldn't do what they asked (`dognote`).
 //
+// The island's regulars live here as well (islandLocals.mjs): Mara, Kai and Juno, a brain each.
+// Where they are and what they're doing go out as `locals` whenever it changes; they greet, chat
+// and emote with the same `say` and `emote` messages as everyone (ids npc:<name>), and how each
+// person stands with them comes to that person alone (`localsyou`). A line said on the island is
+// answered by one listener at most: a regular called by name or already chatting with the speaker,
+// else Coco (islandLocals decides, from Coco's `hearing` of the line).
+//
 // Magic mushrooms (components/island/mushroomWorld): anyone standing at a meadow patch may eat one
 // (`shroom`). The server checks they're really there, that the patch hasn't been eaten bare for them
 // and that they're not still under the last one, then rolls what it does (magic or poison) and tells
@@ -45,12 +52,13 @@
 // Protocol (JSON): client → { t: 'hello', token?, guest?, away?, visible?, gender? }, { t: 'move', x, y, z, f, m },
 //                           { t: 'emote', e }, { t: 'say', text }, { t: 'away', on }, { t: 'tab', visible },
 //                           { t: 'look', gender?, style? }, { t: 'pet' }, { t: 'throw' }, { t: 'treat' }, { t: 'fed' }, { t: 'shroom' }
-//                  server → { t: 'welcome', you, people, dog, diary, bowl }, { t: 'people', list }, { t: 'gone', id },
+//                  server → { t: 'welcome', you, people, dog, diary, bowl, locals }, { t: 'people', list }, { t: 'gone', id },
 //                           { t: 'emote', id, e }, { t: 'say', id, text }, { t: 'you', away, gender, style },
 //                           { t: 'dog', d: { x, z, f, a, c?, ball?, l?, j, e, h } }, { t: 'ball', by, from, to },
 //                           { t: 'dogyou', name, affection, hearts, pets, fetches, treats, talks, notes, treatsLeft, met },
 //                           { t: 'dognote', text }, { t: 'diary', day, entry }, { t: 'bowl', usd, level, chatsLeft },
-//                           { t: 'shroom', id, e, s, p, r }, { t: 'shroomnote', text }
+//                           { t: 'shroom', id, e, s, p, r }, { t: 'shroomnote', text },
+//                           { t: 'locals', list: [{ id, x, z, f, a }] }, { t: 'localsyou', list: [{ id, name, affection, hearts, talks, notes, met }] }
 // Run: node server/islandPresence.mjs (pnpm island-presence)
 
 import { randomBytes, randomInt } from 'node:crypto'
@@ -58,6 +66,7 @@ import { existsSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { WebSocketServer } from 'ws'
 import { createDog } from './islandDog.mjs'
+import { createLocals } from './islandLocals.mjs'
 import { MUSHROOM_WEIGHT, PATCH_REGROW_SECONDS, effectForRoll, patchAt } from '../src/components/island/mushroomWorld.js'
 
 // The same settings files as the site; variables already set win
@@ -243,18 +252,18 @@ function remove(id) {
 /** Every open connection of one person. */
 const connectionsOf = (id) => [...clients].filter((client) => client.id === id)
 
-/** Coco: told to everyone on the island, or to one person's connections. */
-const dog = createDog({
-  people,
-  awayNow,
-  cleanLine,
-  broadcast: (message) => {
-    for (const client of clients) if (client.id) send(client, message)
-  },
-  tell: (id, message) => {
-    for (const client of connectionsOf(id)) send(client, message)
-  },
-})
+/** Told to everyone on the island. */
+const toEveryone = (message) => {
+  for (const client of clients) if (client.id) send(client, message)
+}
+/** Told to one person's connections. */
+const toPerson = (id, message) => {
+  for (const client of connectionsOf(id)) send(client, message)
+}
+
+/** Coco, and the island's regulars. */
+const dog = createDog({ people, awayNow, cleanLine, broadcast: toEveryone, tell: toPerson })
+const locals = createLocals({ people, awayNow, cleanLine, broadcast: toEveryone, tell: toPerson })
 
 /** Tells every connection of one person how they stand: away by their say or not, and their figure. */
 const tellSelf = (id) => {
@@ -386,8 +395,10 @@ async function handle(client, message) {
       dog: dog.snapshot(),
       diary: dog.diary(),
       bowl: dog.bowl(),
+      locals: locals.snapshot(),
     })
     dog.welcome({ id: client.id, wallet })
+    locals.welcome({ id: client.id, wallet })
     return
   }
   if (message.t === 'look') {
@@ -465,7 +476,9 @@ async function handle(client, message) {
     client.saidAt = now
     client.said.push(now)
     relay(client.id, { t: 'say', id: client.id, text })
-    dog.heard(people.get(client.id), text, now)
+    // One listener answers: a regular, if the line is theirs to take, else Coco
+    const person = people.get(client.id)
+    if (!locals.heard(person, text, now, dog.hearing(person, text))) dog.heard(person, text, now)
   }
 }
 
@@ -501,6 +514,7 @@ wss.on('connection', (socket, request) => {
       looksRead.delete(client.id)
       effects.delete(client.id)
       dog.left(client.id)
+      locals.left(client.id)
     } else if (people.has(client.id)) {
       dirty = true
     }
@@ -508,12 +522,13 @@ wss.on('connection', (socket, request) => {
 })
 
 // Positions go out ten times a second, only when something changed; walkers idle a minute time
-// out, away ones half an hour. Coco moves on with the same beat
+// out, away ones half an hour. Coco and the regulars move on with the same beat
 setInterval(() => {
   const now = Date.now()
   const isAway = awayNow()
   for (const person of people.values()) if (now - person.at > (isAway(person.id) ? AWAY_IDLE_MS : IDLE_MS)) remove(person.id)
   dog.tick(now)
+  locals.tick(now)
   // A mushroom wearing off: everyone sees it go with this round of positions
   for (const [id, effect] of effects) {
     if (effect.until > now) continue
@@ -545,11 +560,11 @@ setInterval(() => {
 
 http.listen(PORT, () => console.log(`[island-presence] listening on ${PORT}, site ${SITE}`))
 
-// Stopping (PM2 restarts, Ctrl+C): what Coco learned since the last save, and looks still being
-// saved, are saved first
+// Stopping (PM2 restarts, Ctrl+C): what Coco and the regulars learned since the last save, and
+// looks still being saved, are saved first
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => {
-    Promise.allSettled([dog.flush(), ...looksSaving.values()])
+    Promise.allSettled([dog.flush(), locals.flush(), ...looksSaving.values()])
       .then((results) => {
         for (const result of results) if (result.status === 'rejected') console.error('[island-presence]', result.reason)
       })

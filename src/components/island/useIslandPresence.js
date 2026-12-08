@@ -22,6 +22,11 @@
  * everyone sees it play over the eater (`shows`' `effect`: { e, at, until }, `me` for you). `ate` is
  * your latest bite, `bare` the patches you ate bare (patch → when it regrows, ms) and `shroomNote`
  * why the server wouldn't let you eat.
+ * The island's regulars (localsWorld) come from the server too: where each one is and what they're
+ * doing in `localsRef` (read by Locals and Walker each frame), which of them are about in `locals`,
+ * their bubbles and emotes in `shows` under their own ids, and how you stand with each in
+ * `localsYou` (id → { name, affection, hearts, talks, notes, met }). Their lines reach the feed only
+ * from those near you, so three chatty locals across the island don't crowd it.
  *
  * NEXT_PUBLIC_ISLAND_WS_URL points at the server; by default it's the site's own /island-ws (the
  * proxy forwards it), or port 3012 on this machine in development.
@@ -31,12 +36,15 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { clearChatToken, ensureChatSession, readChatToken, subscribeChatToken } from '@/lib/chatApi'
 import { GENDERS, SAY_MAX, SAY_STACK, emoteSeconds, findEmote, saySeconds } from './islandSocial'
 import { DOG_FEELINGS, DOG_ID } from './dogWorld'
+import { findLocal, isLocal, localY } from './localsWorld'
 import { findMushroomEffect } from './mushroomWorld'
 import { STYLE_PATTERN } from './islanderFigure'
 
 const HEARTBEAT_MS = 5000
 const LINES_KEPT = 4
 const SEND_MS = 100
+// A regular's line goes into the feed only from this close to you
+const LOCAL_FEED_RANGE = 30
 const GUEST_KEY = 'hup:island-guest'
 /**
  * One choice this browser keeps for the island, as a small store over localStorage: its tabs agree
@@ -165,6 +173,11 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
   const [bare, setBare] = useState(() => new Map())
   const [shroomNote, setShroomNote] = useState(null)
   const effectsSeen = useRef(new Map())
+  // The island's regulars: where each is and what they're doing (id → { target }, ten times a
+  // second, read each frame without re-rendering), which are about, and how you stand with each
+  const localsRef = useRef(new Map())
+  const [locals, setLocals] = useState([])
+  const [localsYou, setLocalsYou] = useState(() => new Map())
 
   /** Puts an emote or a line over someone's head, and takes it down when it has played. */
   const show = useCallback((id, kind, value, seconds) => {
@@ -212,6 +225,19 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
       })
     }, seconds * 1000)
     timers.current.add(timer)
+  }, [])
+
+  /** Takes down an emote or a line over someone before its time is up. */
+  const unshow = useCallback((id, kind) => {
+    setShows((current) => {
+      const entry = current.get(id)
+      if (!entry?.[kind]) return current
+      const next = new Map(current)
+      const { [kind]: _gone, ...rest } = entry
+      if (Object.keys(rest).length) next.set(id, rest)
+      else next.delete(id)
+      return next
+    })
   }, [])
 
   /** Plays a mushroom's effect over someone (`me` for you) for the seconds it has left. */
@@ -270,6 +296,27 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
     if (typeof you.style === 'string' && !styleTimer.current) styleSetting.write(you.style || null)
   }, [])
 
+  /**
+   * Where the regulars are now, from the server's list. Sunbathing is shown as the emote while it
+   * lasts (so someone arriving meanwhile sees it too) and ends when they get up for anything else.
+   */
+  const takeLocals = useCallback(
+    (list) => {
+      if (!Array.isArray(list)) return
+      const known = localsRef.current
+      for (const entry of list) {
+        if (!findLocal(entry?.id) || !Number.isFinite(entry.x) || !Number.isFinite(entry.z)) continue
+        const was = known.get(entry.id)?.target.a
+        known.set(entry.id, { target: { ...entry, y: localY(entry.x, entry.z) } })
+        if (entry.a === 'sunbathe' && was !== 'sunbathe') show(entry.id, 'emote', { e: 'sunbathe' }, emoteSeconds('sunbathe'))
+        else if (was === 'sunbathe' && entry.a !== 'sunbathe') unshow(entry.id, 'emote')
+      }
+      const ids = [...known.keys()]
+      setLocals((current) => (current.length === ids.length && current.every((id, i) => id === ids[i]) ? current : ids))
+    },
+    [show, unshow],
+  )
+
   // The connection, opened again (with a growing wait) whenever it drops, and anew when the token changes
   useEffect(() => {
     let closed = false
@@ -277,6 +324,7 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
     let wait = 1000
     const people = peopleRef.current
     const dog = dogRef.current
+    const regulars = localsRef.current
     const connect = () => {
       let ws
       try {
@@ -315,6 +363,7 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
           }
           if (message.diary?.entry) setDiary(message.diary)
           if (message.bowl) setBowl(message.bowl)
+          takeLocals(message.locals)
           // Show up where you stand right away
           last.current.sent = ''
           if (last.current.pose) ws.send(JSON.stringify({ t: 'move', ...last.current.pose }))
@@ -337,12 +386,17 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
           syncRoster()
         } else if (message.t === 'emote') {
           if (message.id === DOG_ID && DOG_FEELINGS[message.e]) show(DOG_ID, 'emote', { e: message.e }, 2.6)
-          else if (people.has(message.id) && findEmote(message.e)) show(message.id, 'emote', { e: message.e }, emoteSeconds(message.e))
+          else if ((people.has(message.id) || regulars.has(message.id)) && findEmote(message.e)) show(message.id, 'emote', { e: message.e }, emoteSeconds(message.e))
         } else if (message.t === 'say') {
           const text = typeof message.text === 'string' ? message.text.slice(0, SAY_MAX) : ''
           if (message.id === DOG_ID && text) {
             showSay(DOG_ID, text)
             logLine(DOG_ID, null, text)
+          } else if (isLocal(message.id) && regulars.has(message.id) && text) {
+            showSay(message.id, text)
+            const spot = regulars.get(message.id).target
+            const mine = last.current.pose
+            if (!mine || Math.hypot(mine.x - spot.x, mine.z - spot.z) < LOCAL_FEED_RANGE) logLine(message.id, null, text)
           } else if (people.has(message.id) && text) {
             showSay(message.id, text)
             logLine(message.id, people.get(message.id).wallet, text)
@@ -372,6 +426,10 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
           setBowl(state)
         } else if (message.t === 'diary') {
           if (message.entry) setDiary({ day: message.day, entry: message.entry })
+        } else if (message.t === 'locals') {
+          takeLocals(message.list)
+        } else if (message.t === 'localsyou') {
+          if (Array.isArray(message.list)) setLocalsYou(new Map(message.list.filter((entry) => findLocal(entry?.id)).map((entry) => [entry.id, entry])))
         }
       }
       ws.onclose = () => {
@@ -393,8 +451,11 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
       dog.target = null
       setDogHere(false)
       setDogYou(null)
+      regulars.clear()
+      setLocals([])
+      setLocalsYou(new Map())
     }
-  }, [token, syncRoster, show, showSay, showEffect, takeSelf, logLine])
+  }, [token, syncRoster, show, showSay, showEffect, takeSelf, logLine, takeLocals])
 
   // Away while this tab is behind others or the window is minimised (at once), or while you're in
   // another app or window (after a short grace). Back the moment you return. The server shows you
@@ -546,5 +607,5 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
     if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'shroom' }))
   }, [])
 
-  return { eatMushroom, ate, bare, shroomNote, peopleRef, roster, me, move, showName, emote, say, shows, lines, online, away, setAway, gender, setGender, style, setStyle, adult, setAdult, dogRef, dogHere, dogYou, diary, dogNote, dogAction, bowl, dogFed }
+  return { eatMushroom, ate, bare, shroomNote, peopleRef, roster, me, move, showName, emote, say, shows, lines, online, away, setAway, gender, setGender, style, setStyle, adult, setAdult, dogRef, dogHere, dogYou, diary, dogNote, dogAction, bowl, dogFed, localsRef, locals, localsYou }
 }

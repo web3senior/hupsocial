@@ -96,6 +96,24 @@ export function dogParts() {
   return parts
 }
 
+let hat = null
+
+/**
+ * A Santa hat for his head (a season's `santaHat` piece), in the head's frame: a fur brim round the
+ * top of the skull, the red cap flopping back, a white pompom at its tip.
+ */
+export function santaHat() {
+  if (hat) return hat
+  hat = model(
+    [
+      piece('cone', '#d6303f', [0, 0.25, -0.02], [0.095, 0.2, 0.095], [-0.35, 0, 0]),
+      piece('ring', '#fbfbf7', [0, 0.165, 0.0], [0.112, 0.28, 0.112], [-0.12, 0, 0]),
+    ],
+    [piece('ball', '#fbfbf7', [0, 0.344, -0.054], 0.036)],
+  )
+  return hat
+}
+
 let home = null
 
 /**

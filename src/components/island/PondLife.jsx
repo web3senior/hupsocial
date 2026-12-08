@@ -8,6 +8,10 @@
  * and orange fish circling under the surface, now
  * and then one leaping out and back. Drawn in the waterfall's own frame (Waterfall), with the pool's
  * surface at `poolY`. Each visitor's frogs and fish move on their own: it is scenery, not shared.
+ *
+ * Time here is the pond's own, summed from clamped frame deltas: the canvas's clock is reset to 0
+ * whenever the island is hidden (frameloop 'never'), which used to leave frogs waiting on a time
+ * that would not come round again, or spinning wildly through a turn that "started in the future".
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -35,12 +39,13 @@ const FLOWER_PINK = '#ff9cc2'
 const FROG_YELLOW = '#f2c14e'
 const FROG_CHEEK = '#f59a6b'
 const FROG_INK = '#3b2418'
+const FROG_THROAT = '#fbe6a6'
 // Each frog's size: the little one about 20 cm across, two a bit bigger
 const FROG_SIZES = [0.5, 0.68, 0.8]
 // How long a frog sits before hopping on (seconds, least and most). Before a hop it turns to face
 // where it is going and crouches; the hop itself is slow and low
-const SIT_MIN = 6
-const SIT_MAX = 15
+const SIT_MIN = 4
+const SIT_MAX = 10
 // The turn takes longer the further round it goes: a little shuffle at least, and this long for a
 // half turn, so a frog turning to face behind it shuffles round instead of spinning
 const TURN_MIN_S = 0.6
@@ -52,6 +57,18 @@ const HOP_HEIGHT = 0.28
 // mostly ones roughly ahead of it (each radian it would have to turn counts as this many metres)
 const HOP_REACH = 2.6
 const TURN_COST = 0.8
+// Going straight back to the perch it just left counts as this many metres more, so frogs roam
+const BACK_COST = 1.6
+// How far the body pitches in the air (nose up leaving, nose down landing), in radians
+const HOP_PITCH = 0.32
+// A blink every so often (seconds apart, and how long the eyes stay shut), and the throat puffing
+// twice in a croak now and then
+const BLINK_EVERY = 4.3
+const BLINK_S = 0.14
+const CROAK_EVERY = 7
+const CROAK_S = 0.7
+// The longest frame step the pond takes, so a stalled tab doesn't jump everything forward
+const MAX_STEP = 0.1
 // Tapped: a happy little hop on the spot (seconds, metres), and a line said for a few seconds
 const HAPPY_S = 0.5
 const HAPPY_HEIGHT = 0.12
@@ -125,24 +142,42 @@ function Pad({ pad: [x, z, radius, flower], poolY, geometry, index }) {
   )
 }
 
-/** A frog: a round yellow body, eye bumps with dark eyes, blushing cheeks and two front feet. */
-function FrogBody({ geometry }) {
+/**
+ * A frog: a round yellow body, eye bumps with dark eyes, blushing cheeks, a pale throat, two front
+ * feet and folded back legs. `hold(kind, k)` gives the ref for each piece that moves: the eyes (to
+ * blink), the throat (to puff) and the back legs (to kick out on a hop).
+ */
+function FrogBody({ geometry, hold }) {
   return (
     <>
       <Part geometry={geometry.ball} color={FROG_YELLOW} position={[0, 0.13, 0]} scale={[0.2, 0.15, 0.18]} />
-      {[-1, 1].map((side) => (
+      <group ref={hold('throat')} position={[0, 0.085, 0.14]}>
+        <mesh geometry={geometry.ball} material={toon(FROG_THROAT)} scale={[0.075, 0.045, 0.045]} />
+      </group>
+      {[-1, 1].map((side, k) => (
         <group key={side}>
           <Part geometry={geometry.ball} color={FROG_YELLOW} position={[side * 0.085, 0.26, 0.06]} scale={0.06} />
-          <mesh geometry={geometry.ball} material={toon(FROG_INK)} position={[side * 0.088, 0.27, 0.112]} scale={0.022} />
+          <group ref={hold('eyes', k)} position={[side * 0.088, 0.27, 0.112]}>
+            <mesh geometry={geometry.ball} material={toon(FROG_INK)} scale={0.022} />
+          </group>
           <mesh geometry={geometry.ball} material={toon(FROG_CHEEK)} position={[side * 0.12, 0.15, 0.15]} scale={[0.04, 0.025, 0.012]} />
           <Part geometry={geometry.ball} color={FROG_YELLOW} position={[side * 0.08, 0.03, 0.13]} scale={[0.05, 0.03, 0.06]} />
+          {/* A back leg, hinged at the hip: folded along the side when sitting, swung back on a hop */}
+          <group ref={hold('legs', k)} position={[side * 0.15, 0.07, -0.06]}>
+            <Part geometry={geometry.ball} color={FROG_YELLOW} position={[0, -0.01, -0.02]} scale={[0.06, 0.055, 0.09]} />
+            <Part geometry={geometry.ball} color={FROG_YELLOW} position={[side * 0.02, -0.05, 0.05]} scale={[0.045, 0.02, 0.07]} />
+          </group>
         </group>
       ))}
     </>
   )
 }
 
-const smooth = (t) => t * t * (3 - 2 * t)
+/** Ease in and out, over 0..1 only: a time outside that range never overshoots. */
+const smooth = (t) => {
+  const c = Math.min(1, Math.max(0, t))
+  return c * c * (3 - 2 * c)
+}
 /** The shortest turn from one bearing to another, in radians. */
 const turnBetween = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from))
 
@@ -153,6 +188,10 @@ const turnBetween = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - 
 function Frogs({ perches, geometry }) {
   const bodies = useRef([])
   const shapes = useRef([])
+  // Each frog's moving pieces (eyes, throat, back legs), filled in by FrogBody
+  const parts = useRef(FROG_SIZES.map(() => ({ eyes: [], legs: [], throat: null })))
+  // The pond's own clock (see the file's note): it only ever moves forward, a little each frame
+  const clock = useRef(0)
   const gl = useThree((three) => three.gl)
   // Each frog's lines over its head ([{ text, at, until }]), and the timers that clear them
   const [says, setSays] = useState(() => FROG_SIZES.map(() => []))
@@ -171,6 +210,8 @@ function Frogs({ perches, geometry }) {
       size,
       at: (i * 3) % perches.length,
       to: null,
+      // The perch it came from, which it is slow to go straight back to
+      prev: null,
       // When the turn toward the next perch began, and how long it takes; the crouch and hop follow it
       started: 0,
       turnS: TURN_MIN_S,
@@ -199,17 +240,27 @@ function Frogs({ perches, geometry }) {
       window.setTimeout(() => setSays((current) => current.map((lines) => lines.filter((old) => old.until > Date.now()))), SAY_MS + 100),
     )
   }
+  /** The ref for one of frog i's moving pieces: its throat, or eye or back leg k. */
+  const hold = (i, kind, k) => (group) => {
+    const piece = parts.current[i]
+    if (kind === 'throat') piece.throat = group
+    else piece[kind][k] = group
+  }
   const hover = (on) => (event) => {
     event.stopPropagation()
     gl.domElement.style.cursor = on ? 'pointer' : ''
   }
 
-  useFrame((frame) => {
-    const time = frame.clock.elapsedTime
+  useFrame((_, delta) => {
+    clock.current += Math.min(Math.max(delta, 0), MAX_STEP)
+    const time = clock.current
     state.forEach((frog, i) => {
       const body = bodies.current[i]
       const shape = shapes.current[i]
       if (!body || !shape) return
+      // Back legs folded unless the hop below kicks them out; no pitch unless in the air
+      let kick = 0
+      shape.rotation.x = 0
       // A tap marks `happy` -1; the hop starts on this frame's clock
       if (frog.happy === -1) frog.happy = time
       if (frog.to === null && time >= frog.next) {
@@ -221,7 +272,7 @@ function Frogs({ perches, geometry }) {
           .map((perch, k) => {
             const d = Math.hypot(perch.x - from.x, perch.z - from.z)
             const turn = turnBetween(frog.facing, Math.atan2(perch.x - from.x, perch.z - from.z))
-            return { k, d, turn, cost: d + Math.abs(turn) * TURN_COST }
+            return { k, d, turn, cost: d + Math.abs(turn) * TURN_COST + (k === frog.prev ? BACK_COST : 0) }
           })
           .filter(({ k, d }) => !taken.has(k) && d > 0.05 && d < HOP_REACH)
           .sort((a, b) => a.cost - b.cost)
@@ -261,15 +312,19 @@ function Frogs({ perches, geometry }) {
           body.position.set(from.x, from.y, from.z)
           shape.scale.y *= 1 + breath
         } else if (elapsed < hopAt) {
-          // Crouching, gathering for the hop
+          // Crouching, gathering for the hop, nose dipping a little
           frog.facing = frog.turnTo
-          const crouch = Math.sin(((elapsed - frog.turnS) / CROUCH_S) * Math.PI * 0.5) * 0.16
+          const gather = Math.sin(((elapsed - frog.turnS) / CROUCH_S) * Math.PI * 0.5)
+          const crouch = gather * 0.16
           body.position.set(from.x, from.y, from.z)
           shape.scale.y *= 1 - crouch
           shape.scale.x *= 1 + crouch * 0.4
           shape.scale.z *= 1 + crouch * 0.4
+          shape.rotation.x = gather * 0.12
         } else {
-          // The hop: eased along the ground, a low arc up, stretched a little in the air
+          // The hop: eased along the ground, a low arc up, stretched a little in the air; the back
+          // legs kick out at take-off and fold back in before landing, the nose up leaving and down
+          // coming in
           const t = Math.min(1, (elapsed - hopAt) / HOP_S)
           const along = smooth(t)
           body.position.set(
@@ -277,10 +332,14 @@ function Frogs({ perches, geometry }) {
             from.y + (to.y - from.y) * along + 4 * HOP_HEIGHT * t * (1 - t),
             from.z + (to.z - from.z) * along,
           )
-          shape.scale.y *= 1.06
-          shape.scale.x *= 0.96
-          shape.scale.z *= 0.96
+          const stretch = Math.sin(t * Math.PI)
+          shape.scale.y *= 1 + stretch * 0.08
+          shape.scale.x *= 1 - stretch * 0.05
+          shape.scale.z *= 1 - stretch * 0.05
+          shape.rotation.x = (t - 0.5) * 2 * HOP_PITCH
+          kick = (1 - smooth(t * 1.6)) * (t < 0.12 ? t / 0.12 : 1)
           if (t >= 1) {
+            frog.prev = frog.at
             frog.at = frog.to
             frog.to = null
             frog.landed = time
@@ -289,13 +348,30 @@ function Frogs({ perches, geometry }) {
         }
       }
       shape.rotation.y = frog.facing
+      // The pieces that move on their own: legs, a blink now and then, the throat puffing in a croak
+      // (and straight away when tapped)
+      const piece = parts.current[i]
+      piece.legs.forEach((leg) => {
+        if (!leg) return
+        leg.rotation.x = kick * 1.4
+        leg.scale.z = 1 + kick * 0.5
+      })
+      const blink = (time + i * 1.7) % (BLINK_EVERY + i * 0.6) < BLINK_S ? 0.15 : 1
+      piece.eyes.forEach((eye) => eye && eye.scale.set(1, blink, 1))
+      if (piece.throat) {
+        const croak = (time + i * 2.9) % CROAK_EVERY
+        const tapped = time - frog.happy
+        const phase = frog.to === null ? (tapped >= 0 && tapped < CROAK_S ? tapped : croak) : CROAK_S
+        const puff = phase < CROAK_S ? Math.abs(Math.sin((phase / CROAK_S) * Math.PI * 2)) : 0
+        piece.throat.scale.set(1 + puff * 0.7, 1 + puff * 0.9, 1 + puff * 1.3)
+      }
     })
   })
 
   return state.map((frog, i) => (
     <group key={i} ref={(group) => (bodies.current[i] = group)}>
-      <group ref={(group) => (shapes.current[i] = group)} scale={frog.size}>
-        <FrogBody geometry={geometry} />
+      <group ref={(group) => (shapes.current[i] = group)} scale={frog.size} rotation-order="YXZ">
+        <FrogBody geometry={geometry} hold={(kind, k) => hold(i, kind, k)} />
       </group>
       {/* A bigger, invisible target than the frog itself, so it's easy to tap */}
       <mesh position-y={0.15} onClick={tap(i)} onPointerOver={hover(true)} onPointerOut={hover(false)}>
@@ -312,10 +388,13 @@ function Fish({ fish, poolY, geometry, index }) {
   const body = useRef(null)
   const tail = useRef(null)
   const leap = useRef({ next: 5 + index * 3.7, started: -10, random: seeded(77 + index) })
-  useFrame((frame) => {
+  // The pond's own clock, as the frogs keep it
+  const clock = useRef(0)
+  useFrame((_, delta) => {
     const group = body.current
     if (!group) return
-    const time = frame.clock.elapsedTime
+    clock.current += Math.min(Math.max(delta, 0), MAX_STEP)
+    const time = clock.current
     const angle = fish.phase + time * fish.speed
     const x = Math.cos(angle) * fish.radius
     const z = 0.4 + Math.sin(angle) * fish.radius * 0.8

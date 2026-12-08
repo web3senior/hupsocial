@@ -4,11 +4,11 @@
  * @file components/island/IslandMarket.jsx
  * @description Hup Island real estate, opened from the island menu or an island's pill:
  *   For sale   islands players have listed: price in LYX, tier, how furnished, seller; Buy or Visit
- *   Mine       your islands: list or reprice, delist, give away, and the offers on each (accept,
- *              decline)
+ *   Mine       your islands: list or reprice, delist, and the offers on each (accept, decline).
+ *              Islands can't be given away: they change hands only by sale, through the contract
  *   Offers     the offers you've made: withdraw, or pay once accepted (you have a day)
- *   History    past deals, from each island's first sale to resales and gifts, with a price chart
- *              (IslandHistory)
+ *   History    past deals, from each island's first sale to resales (and gifts from before they
+ *              were closed), with a price chart (IslandHistory)
  * Opened on someone else's island (`focus`), it starts with that island: buy it if it's listed,
  * or offer a price. Every change is signed in the wallet; buying pays the seller through the market
  * contract on LUKSO, Hup's fee coming out of the price (lib/islandClient's payIslandTrade).
@@ -18,14 +18,14 @@ import { useEffect, useRef, useState } from 'react'
 import useSWR from 'swr'
 import clsx from 'clsx'
 import { formatEther, parseEther } from 'viem'
-import { GiftIcon, MapPinIcon, StorefrontIcon, XIcon } from '@phosphor-icons/react'
+import { MapPinIcon, StorefrontIcon, XIcon } from '@phosphor-icons/react'
 import NativeDialog from '@/components/ui/NativeDialog'
 import SegmentedControl from '@/components/ui/SegmentedControl'
 import Profile from '@/components/Profile'
 import { ContentSpinner, Spinner } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
 import { PLOT_TIERS, findPlot } from '@/config/islandPlots'
-import { isEvmAddress, sameAddress } from '@/lib/address'
+import { sameAddress } from '@/lib/address'
 import { declined, islandError, payIslandTrade, signMarketAction } from '@/lib/islandClient'
 import IslandHistory from './IslandHistory'
 import styles from './IslandMarket.module.scss'
@@ -88,8 +88,6 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
   const [busy, setBusy] = useState(null)
   const [step, setStep] = useState(null)
   const [prices, setPrices] = useState({})
-  const [gifts, setGifts] = useState({})
-  const [confirming, setConfirming] = useState(null)
   const key = open ? `/api/v1/islands/market${me ? `?wallet=${me}` : ''}` : null
   const { data, error, mutate } = useSWR(key, fetcher, { refreshInterval: 20_000 })
 
@@ -125,7 +123,6 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
     } finally {
       setBusy(null)
       setStep(null)
-      setConfirming(null)
     }
   }
   const sign = (fields) => signMarketAction({ config, address, chainId, ...fields })
@@ -234,8 +231,6 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
     const pending = offers.find((offer) => offer.status === 'accepted')
     const typed = prices[plot.id] ?? ''
     const wei = toWei(typed)
-    const gift = gifts[plot.id]
-    const giftTo = (gift ?? '').trim().toLowerCase()
     return (
       <li key={plot.id} className={clsx(styles.card, focus === plot.id && styles['card--focus'])}>
         <div className={styles.card__head}>
@@ -269,24 +264,6 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
               )}
             </form>
             {wei && fee !== null && <p className={styles.market__hint}>You get {sellerGets(wei)} after Hup&apos;s {fee / 100}% fee.</p>}
-            {gift === undefined ? (
-              <button type="button" className={styles.market__link} onClick={() => setGifts((current) => ({ ...current, [plot.id]: '' }))}>
-                <GiftIcon size={13} weight="bold" aria-hidden="true" /> Give it away
-              </button>
-            ) : (
-              <div className={styles.market__line}>
-                <input className={clsx(styles.market__input, styles['market__input--wide'])} placeholder="Wallet to give it to (0x…)" value={gift} onChange={(event) => setGifts((current) => ({ ...current, [plot.id]: event.target.value }))} spellCheck={false} aria-label="Wallet to give it to" />
-                {confirming === `gift:${plot.id}` ? (
-                  <button type="button" className={clsx(styles.market__btn, styles['market__btn--danger'])} disabled={Boolean(busy)} onClick={() => run(`gift:${plot.id}`, () => sign({ action: 'gift', plot: plot.id, to: giftTo }), 'Island given away').then((done) => done && setGifts(({ [plot.id]: _gone, ...rest }) => rest))}>
-                    {busy === `gift:${plot.id}` ? <><Spinner size={12} label="Signing" /> Sign…</> : 'Yes, give it'}
-                  </button>
-                ) : (
-                  <button type="button" className={styles.market__btn} disabled={Boolean(busy) || !isEvmAddress(giftTo) || sameAddress(giftTo, me)} onClick={() => setConfirming(`gift:${plot.id}`)}>
-                    Give
-                  </button>
-                )}
-              </div>
-            )}
           </>
         )}
         {offers.filter((offer) => offer.status === 'open').length > 0 && (

@@ -22,6 +22,7 @@ import {
   RocketLaunchIcon,
   ShieldCheckIcon,
   SparkleIcon,
+  TreePalmIcon,
   TrophyIcon,
   UsersIcon,
 } from '@phosphor-icons/react'
@@ -261,7 +262,7 @@ function StandingRow({ row, order, period, pinned = false, deferred = false }) {
   const place = row.position ?? row.rank
   const value = row[order.field] ?? 0
   const breakdown = season
-    ? `${numberFormatter.format(row.social_points ?? 0)} social + ${numberFormatter.format(row.launchpad_points ?? 0)} launchpad +${numberFormatter.format(row.achievement_points ?? 0)} achievement points`
+    ? `${numberFormatter.format(row.social_points ?? 0)} social + ${numberFormatter.format(row.launchpad_points ?? 0)} launchpad + ${numberFormatter.format(row.island_points ?? 0)} island + ${numberFormatter.format(row.achievement_points ?? 0)} achievement points`
     : `${numberFormatter.format(row.score ?? 0)} total score`
   return (
     <Rise
@@ -291,6 +292,7 @@ function StandingRow({ row, order, period, pinned = false, deferred = false }) {
         {/* Agents launched score on both boards; coins launched only in season points */}
         <Activity icon={RobotIcon} label="Agents launched" value={row.agents_launched} group="launchpad" />
         {season && <Activity icon={RocketLaunchIcon} label="Coins launched" value={row.launches} />}
+        {season && <Activity icon={TreePalmIcon} label="Island days" value={row.island_days} />}
       </ul>
       <strong
         className={styles.board__points}
@@ -419,6 +421,14 @@ function HowToEarn({ season, rules }) {
           ])}
           note="Trading earns nothing. Only the agents you still have count."
         />
+        <EarnCard
+          icon={TreePalmIcon}
+          title="Hup Island"
+          rows={toRows([['Day you dig on the island', rules.perIslandDay]])}
+          note="Once a day, however many digs, so the free digs are enough. Tips on the island earn nothing."
+        >
+          <Link href="/islands" className={styles.earn__link}>Go to the island</Link>
+        </EarnCard>
         {bonuses.length > 0 && (
           <EarnCard icon={CrownSimpleIcon} title="Achievement bonuses" rows={bonuses}
             note={`Team-given bonuses add at most +${numberFormatter.format(ACHIEVEMENT_GRANTED_CAP)} a season.`}>

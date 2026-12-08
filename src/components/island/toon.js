@@ -7,6 +7,7 @@
  */
 
 import * as THREE from 'three'
+import { SEASON_UNIFORMS } from './season'
 
 // --- Cel shading ---
 
@@ -23,23 +24,44 @@ export const gradientMap = () => {
   return gradient
 }
 
+// Snow settling on whatever faces up, as much as SEASON_UNIFORMS.uSnow says: `normal` is the
+// view-space normal here, so up is the world's up seen from the camera
+const SNOW_CAP = /* glsl */ `
+  #include <normal_fragment_maps>
+  {
+    float up = dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.94, 0.96, 1.0), smoothstep(0.3, 0.72, up) * uSnow);
+  }
+`
+
+/** Lets a toon material whiten under snow on its upward faces (season.js). */
+const withSnow = (material) => {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uSnow = SEASON_UNIFORMS.uSnow
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform float uSnow;\nvoid main() {').replace('#include <normal_fragment_maps>', SNOW_CAP)
+  }
+  material.customProgramCacheKey = () => 'hup-toon-snow'
+  return material
+}
+
 const toonCache = new Map()
-/** A shared toon material for a colour (and options). */
-export function toon(color, { side = THREE.FrontSide, vertexColors = false, emissive = null, flat = false } = {}) {
-  const key = `${color}|${side}|${vertexColors}|${emissive}|${flat}`
+/**
+ * A shared toon material for a colour (and options). `snow`: its upward faces whiten while a season
+ * lays snow (trees, palms, rocks, roofs; never people).
+ */
+export function toon(color, { side = THREE.FrontSide, vertexColors = false, emissive = null, flat = false, snow = false } = {}) {
+  const key = `${color}|${side}|${vertexColors}|${emissive}|${flat}|${snow}`
   if (!toonCache.has(key)) {
-    toonCache.set(
-      key,
-      new THREE.MeshToonMaterial({
-        color,
-        side,
-        vertexColors,
-        gradientMap: gradientMap(),
-        emissive: emissive || '#000000',
-        emissiveIntensity: emissive ? 0.7 : 0,
-        flatShading: flat,
-      }),
-    )
+    const material = new THREE.MeshToonMaterial({
+      color,
+      side,
+      vertexColors,
+      gradientMap: gradientMap(),
+      emissive: emissive || '#000000',
+      emissiveIntensity: emissive ? 0.7 : 0,
+      flatShading: flat,
+    })
+    toonCache.set(key, snow ? withSnow(material) : material)
   }
   return toonCache.get(key)
 }

@@ -5,7 +5,7 @@
  * @description The browser's side of Hup Island's offchain shop and island saves:
  *   buyIsland     price islands, dig packs or shovels (quote), pay the treasury in one transfer, confirm it
  *   saveLayout    sign an island's layout, name and sound with the owner's wallet and save it
- *   signMarketAction  sign and send one island market action (list, offer, accept, gift…)
+ *   signMarketAction  sign and send one island market action (list, offer, accept…)
  *   payIslandTrade    buy an island from another player through the market contract on LUKSO
  * Both act for the account the wallet has connected right now (never an address remembered from
  * earlier), the way the rest of the app does: a wallet refuses to act for any other account
@@ -178,12 +178,14 @@ export async function saveLayout({ config, address, chainId, plot, objects, name
   const signedAt = Math.floor(Date.now() / 1000)
   const cleanName = normalizePlotName(name)
   // The server normalises the same way; signing the tidy list keeps the digest identical
-  const tidy = objects.map(({ item, x, z, rotation = 0, scale = 1 }) => ({
+  const tidy = objects.map(({ item, x, z, rotation = 0, scale = 1, nft }) => ({
     item,
     x: Math.round(x * 1000) / 1000,
     z: Math.round(z * 1000) / 1000,
     rotation: Math.round(((((rotation % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) * 1000)) / 1000,
     scale: Math.min(2, Math.max(0.5, Math.round(scale * 100) / 100)),
+    // A frame's NFT, without the world's `held` mark: only what the signature covers
+    ...(nft ? { nft: { collection: String(nft.collection).toLowerCase(), tokenId: String(nft.tokenId).toLowerCase() } } : {}),
   }))
   // undefined keeps the saved sound (an agent's layout), '' clears it
   const cleanSound = normalizeSound(sound)
@@ -216,15 +218,14 @@ const MARKET_PAY_ABI = [
 
 /**
  * Signs one island market action with the connected wallet and sends it.
- * @param {{ config: object, address: string, chainId?: number, action: string, plot?: number, priceWei?: string, to?: string, offer?: number }} params
+ * @param {{ config: object, address: string, chainId?: number, action: string, plot?: number, priceWei?: string, offer?: number }} params
  */
-export async function signMarketAction({ config, address, chainId, action, plot, priceWei, to, offer }) {
+export async function signMarketAction({ config, address, chainId, action, plot, priceWei, offer }) {
   const signer = normalizeAddress(connectedAccount(config, address))
   const signedAt = Math.floor(Date.now() / 1000)
-  const target = to ? normalizeAddress(to) : undefined
-  const message = islandMarketMessage({ action, address: signer, signedAt, plot, priceWei, to: target, offer })
+  const message = islandMarketMessage({ action, address: signer, signedAt, plot, priceWei, offer })
   const signature = await signMessage(config, { message })
-  const result = await postJson('/api/v1/islands/market', { action, address: signer, signedAt, signature, chainId, plot, priceWei, to: target, offer })
+  const result = await postJson('/api/v1/islands/market', { action, address: signer, signedAt, signature, chainId, plot, priceWei, offer })
   if (!result.ok) throw new Error(result.error || 'Could not do that')
   return result.data
 }

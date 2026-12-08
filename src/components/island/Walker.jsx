@@ -17,11 +17,12 @@ import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { SOLIDS, SPAWN, deckAt, footingAt, groundAt, heightAt } from './terrain'
+import { SOLID_LISTS, SPAWN, deckAt, footingAt, groundAt, heightAt } from './terrain'
 import { emoteSeconds, findEmote } from './islandSocial'
 import { buildIslander, islanderLook } from './islanderFigure'
 import { effectMotion, findMushroomEffect } from './mushroomWorld'
 import { EffectShow } from './MushroomEffect'
+import { CROWD, VISITOR } from './crowd'
 
 const MOVEMENT = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space'])
 const WALK_SPEED = 4.2
@@ -74,7 +75,7 @@ const OVERHEAD = 1.2
 
 const hash = (text) => [...String(text)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
 // The body tips flat around the hips to swim
-const HIP = 1.1
+export const HIP = 1.1
 const SWIM_TILT = 1.25
 // How high the hip rests over the ground lying on their back
 const LIE_HIP = 0.14
@@ -195,9 +196,11 @@ const OLDER_BUBBLE_OPACITY = 0.82
 
 /** Draws one speech bubble: white and rounded, with a tail pointing down under it when `tail`. */
 // How each kind of speaker's bubble looks: islanders in white, Coco the dog in warm honey with a
-// paw before her words, so nobody mistakes her lines for another player's
+// paw before her words and the island's regulars in pale sea blue, so nobody mistakes their lines
+// for another player's
 const BUBBLE_LOOKS = {
   person: { fill: 'rgba(255, 255, 255, 0.96)', ink: '#1b1b24', prefix: '', weight: 500 },
+  local: { fill: 'rgba(212, 236, 255, 0.97)', ink: '#123a5c', prefix: '', weight: 500 },
   dog: { fill: 'rgba(255, 220, 150, 0.97)', ink: '#4a2a08', prefix: '🐾 ', weight: 600 },
   frog: { fill: 'rgba(206, 236, 160, 0.97)', ink: '#2f4a12', prefix: '🐸 ', weight: 600 },
 }
@@ -277,7 +280,7 @@ function Bubble({ bubble, y }) {
  * Someone's recent lines over their head, oldest first in `lines` ([{ text, at, until }]): the
  * newest sits just above the name tag with its tail pointing down (its tip at `y`), older ones
  * stacked above it, a little faded, until each one's time is up. `variant` is who's talking:
- * 'person', 'dog' for Coco's own look, or 'frog' for the pond's frogs.
+ * 'person', 'local' for the island's regulars, 'dog' for Coco's own look, or 'frog' for the pond's frogs.
  */
 export function SpeechStack({ lines, y = 2.33, variant = 'person' }) {
   const bubbles = useMemo(
@@ -381,7 +384,7 @@ const footAngle = (u) => 0.6 * Math.max(0, u) ** 3 - 0.22 * Math.max(0, -u) ** 2
  * on pointed toes, front crawl) and an emote's arms (`act` playing for `t` seconds, eased in by
  * `w`). Outside the component, so the figure React holds isn't changed in its body.
  */
-function poseIslander({ root, rig }, { phase, amount, swim, time, delta, act, t, w, doze, lie = 0 }) {
+export function poseIslander({ root, rig }, { phase, amount, swim, time, delta, act, t, w, doze, lie = 0 }) {
   const { legs, arms, pelvis, torso, head, flow, woman } = rig
   const dry = 1 - swim
   const walking = amount * dry
@@ -503,8 +506,9 @@ function sunbathe({ legs, arms, pelvis, torso, head, woman }, time, lie) {
  * yourself). `showName` puts a small name tag over them (others; you know who you are). `effect`
  * ({ e, at, until }) is a magic mushroom they ate: it grows or shrinks them (eased), rocks them,
  * nods them off or makes them hiccup, with its emoji circling their head and any glow round them.
+ * `voice` is how their speech bubbles look (SpeechStack's variant: 'local' for the island's regulars).
  */
-export function Person({ name, seed = name, gender = null, style = null, adult = false, away = false, body, stride, objectName = 'visitor', crown = false, emote = null, says = null, effect = null, onPick = null, showName = true, hidden = false }) {
+export function Person({ name, seed = name, gender = null, style = null, adult = false, away = false, body, stride, objectName = 'visitor', crown = false, emote = null, says = null, effect = null, onPick = null, showName = true, hidden = false, voice = 'person' }) {
   const tilt = useRef(null)
   // A mushroom's size, eased in and out: the figure grows round its feet, and what floats over the
   // head rises and sinks with it
@@ -590,7 +594,7 @@ export function Person({ name, seed = name, gender = null, style = null, adult =
       <group ref={overhead}>
         {showName && <NameTag name={name} away={away} />}
         {away && !emoteInfo && <AwayBadge />}
-        {says?.length > 0 && <SpeechStack lines={says} />}
+        {says?.length > 0 && <SpeechStack lines={says} variant={voice} />}
         {emoteInfo && <EmoteBadge key={emote.at} emoji={emoteInfo.emoji} at={emote.at} seconds={Math.min(3, emoteSeconds(emoteInfo.id))} />}
       </group>
     </group>
@@ -611,6 +615,7 @@ export function Person({ name, seed = name, gender = null, style = null, adult =
  * @param {(pose: { x: number, y: number, z: number, f: number, m: boolean }) => void} [props.onMove]
  * @param {() => void} [props.onPick] a tap on your own figure (IslandWorld opens the emote wheel)
  * @param {boolean} [props.hidden] keeps your figure out of sight (until the island knows who you are)
+ * @param {{ current: Map<string, { target: { x: number, y: number, z: number } }> }} [props.localsRef] the island's regulars, solid like players
  * @param {(away: boolean) => void} [props.onZoomed] the camera moved off its usual distance (true) or back to it (false); set `inputRef.current.resetZoom` to glide it back
  */
 /** Where a walk starts: the arrival beach, or just inside a plot's ring looking across it. */
@@ -624,10 +629,11 @@ const startPose = (plot) => {
 }
 
 /**
- * Keeps the visitor out of everyone else: for each walker the step from (`fromX`, `fromZ`) brought
- * inside PERSONAL_SPACE, the part of it heading toward them is taken away, so you stop at them and
- * slide round them. Moving away is always allowed, so starting inside someone (arriving beside
- * them, or them walking into you) never traps you. Changes `p.x`/`p.z` in place.
+ * Keeps the visitor out of everyone else (`people`: anything holding { target: { x, y, z } } by id,
+ * players, the island's regulars or the beach-goers): for each walker the step from (`fromX`,
+ * `fromZ`) brought inside PERSONAL_SPACE, the part of it heading toward them is taken away, so you
+ * stop at them and slide round them. Moving away is always allowed, so starting inside someone
+ * (arriving beside them, or them walking into you) never traps you. Changes `p.x`/`p.z` in place.
  */
 function keepApart(p, fromX, fromZ, people) {
   if (!people?.size) return
@@ -647,25 +653,28 @@ function keepApart(p, fromX, fromZ, people) {
 }
 
 /**
- * Keeps the visitor out of the island's solid things (terrain SOLIDS: the waterfall's pool and cliff)
- * the way keepApart keeps them out of people: only the part of a step heading inward is taken away,
- * so you stop at the edge and slide along it, and stepping out is always allowed. Changes `p.x`/`p.z`.
+ * Keeps the visitor out of the island's solid things (terrain SOLID_LISTS: the waterfall's pool and
+ * cliff, the statue, and a season's set pieces such as the Christmas tree) the way keepApart keeps
+ * them out of people: only the part of a step heading inward is taken away, so you stop at the edge
+ * and slide along it, and stepping out is always allowed. Changes `p.x`/`p.z`.
  */
 function keepOut(p, fromX, fromZ) {
-  for (const solid of SOLIDS) {
-    const dx = p.x - solid.x
-    const dz = p.z - solid.z
-    const gap = Math.hypot(dx, dz)
-    if (gap >= solid.r || gap < 1e-4) continue
-    const was = Math.hypot(fromX - solid.x, fromZ - solid.z)
-    if (gap >= was) continue
-    const keep = Math.min(solid.r, was) / gap
-    p.x = solid.x + dx * keep
-    p.z = solid.z + dz * keep
+  for (const list of SOLID_LISTS) {
+    for (const solid of list) {
+      const dx = p.x - solid.x
+      const dz = p.z - solid.z
+      const gap = Math.hypot(dx, dz)
+      if (gap >= solid.r || gap < 1e-4) continue
+      const was = Math.hypot(fromX - solid.x, fromZ - solid.z)
+      if (gap >= was) continue
+      const keep = Math.min(solid.r, was) / gap
+      p.x = solid.x + dx * keep
+      p.z = solid.z + dz * keep
+    }
   }
 }
 
-export function Walker({ mode, reset, inputRef, peopleRef = null, active, name, seed, gender = null, style = null, adult = false, away = false, crown = false, onMove, focus = null, dragRef = null, start = null, onTravel = null, emote = null, says = null, effect = null, onPick = null, hidden = false, onZoomed = null }) {
+export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = null, active, name, seed, gender = null, style = null, adult = false, away = false, crown = false, onMove, focus = null, dragRef = null, start = null, onTravel = null, emote = null, says = null, effect = null, onPick = null, hidden = false, onZoomed = null }) {
   const { get, size } = useThree()
   const pose = useRef(null)
   if (pose.current == null) {
@@ -985,11 +994,14 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, active, name, 
         p.y = fz.y
         p.swim = fz.swim
       }
-      // Other walkers are solid, and so is the waterfall: bump and slide round them, and if that
-      // leaves you somewhere you can't stand (a deck's edge, a cliff), don't take the step at all
+      // Other walkers are solid (players, the regulars, the beach-goers), and so is the waterfall:
+      // bump and slide round them, and if that leaves you somewhere you can't stand (a deck's edge,
+      // a cliff), don't take the step at all
       const stepX = p.x
       const stepZ = p.z
       keepApart(p, from.x, from.z, peopleRef?.current)
+      keepApart(p, from.x, from.z, localsRef?.current)
+      keepApart(p, from.x, from.z, CROWD)
       keepOut(p, from.x, from.z)
       if (p.x !== stepX || p.z !== stepZ) {
         const footing = footingAt(p.x, p.z)
@@ -1019,6 +1031,8 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, active, name, 
     }
     placeBody()
     follow(camera)
+    // Where you stand, for the beach-goers to step round
+    Object.assign(VISITOR, { x: p.x, y: p.y + p.air, z: p.z, known: true })
     // Ten times a second at most, for live presence
     // The clock restarts at 0 when the frame loop pauses (a hidden tab, a wallet popup): send then too
     const since = clock.elapsedTime - lastSent.current

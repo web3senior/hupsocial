@@ -20,9 +20,12 @@ import { SHOVELS, SHOVEL_PACKS, findShovel, findTreasure } from '@/config/island
 import { MAX_PLOTS_PER_ORDER, PLOTS, findPlot, plotPrice } from '@/config/islandPlots'
 import { addSaleToJackpot, creditShovelLevel, creditShovels, diamondCount, shovelLevel, treasureCounts } from '@/lib/islandDig'
 import { LAYOUT_SIGNATURE_TTL, LayoutError, islandLayoutMessage, normalizeLayout, normalizePlotName, normalizeSound } from '@/lib/islandLayout'
+import { assertShowcaseHeld, markShowcaseHeld } from '@/lib/islandShowcase'
 import { blockTime, coinPrice, isTxHash, paymentChain, readPayment } from '@/lib/onchainPayment'
 import { fillBowl, readPayee } from '@/lib/islandDogShop'
 import { FIRST_SELLER } from '@/lib/islandMarket'
+import { grantAd, quoteAd } from '@/lib/islandAds'
+import { readActiveTheme } from '@/lib/islandThemes'
 import { DOG_TREAT_PACKS } from '@/components/island/dogWorld'
 
 const QUOTE_TTL_SECONDS = 15 * 60
@@ -61,11 +64,13 @@ const payeeFor = async (db, kind) => (kind === 'treats' && (await readPayee(db))
 // --- Reads ---
 
 /**
- * Owners, names and layouts of every sold plot, and the price of those listed on the island market
- * (`forSale`, LYX in wei): what the island shows everyone.
+ * Owners, names and layouts of every sold plot, the price of those listed on the island market
+ * (`forSale`, LYX in wei) and the season or holiday running now (`theme`, lib/islandThemes.js, or
+ * null): what the island shows everyone. Each NFT frame says whether its island's owner still holds
+ * its NFT (`nft.held`, lib/islandShowcase.js).
  */
 export async function readIslandWorld(db) {
-  const [[plots], [layouts], [listings]] = await Promise.all([
+  const [[plots], [layouts], [listings], theme] = await Promise.all([
     db.execute('SELECT plot_id, owner_address, name FROM island_plots'),
     db.execute('SELECT plot_id, objects, sound_url FROM island_layouts'),
     // Before the market's migration there's nothing listed, not a broken island
@@ -73,19 +78,20 @@ export async function readIslandWorld(db) {
       if (error?.code === 'ER_NO_SUCH_TABLE') return [[]]
       throw error
     }),
+    readActiveTheme(db),
   ])
   const layoutOf = new Map(layouts.map((row) => [row.plot_id, row]))
   const listingOf = new Map(listings.map((row) => [row.plot_id, row]))
-  return {
-    plots: plots.map((row) => ({
-      id: row.plot_id,
-      owner: row.owner_address,
-      name: row.name,
-      objects: layoutOf.has(row.plot_id) ? JSON.parse(layoutOf.get(row.plot_id).objects) : [],
-      sound: layoutOf.get(row.plot_id)?.sound_url || null,
-      forSale: listingOf.get(row.plot_id)?.seller_address === row.owner_address ? listingOf.get(row.plot_id).price_wei : null,
-    })),
-  }
+  const world = plots.map((row) => ({
+    id: row.plot_id,
+    owner: row.owner_address,
+    name: row.name,
+    objects: layoutOf.has(row.plot_id) ? JSON.parse(layoutOf.get(row.plot_id).objects) : [],
+    sound: layoutOf.get(row.plot_id)?.sound_url || null,
+    forSale: listingOf.get(row.plot_id)?.seller_address === row.owner_address ? listingOf.get(row.plot_id).price_wei : null,
+  }))
+  await markShowcaseHeld(world)
+  return { theme, plots: world }
 }
 
 /** A wallet's islands. */
@@ -155,20 +161,23 @@ async function openQuoteFor(db, buyer, ids, networkId) {
 }
 
 /**
- * Prices islands, a dig pack or a shovel upgrade for a buyer and opens one order for them.
- * @param {Object} body `{ buyer, kind: 'plot'|'shovels'|'upgrade'|'treats', items, chainId }`: island
- *   numbers, one dig pack id (config/islandDig's SHOVEL_PACKS), one shovel id ('iron', 'golden',
- *   'diamond') or one treat pack id for Coco (components/island/dogWorld's DOG_TREAT_PACKS).
+ * Prices islands, a dig pack, a shovel upgrade or a billboard ad for a buyer and opens one order for them.
+ * @param {Object} body `{ buyer, kind: 'plot'|'shovels'|'upgrade'|'treats'|'ad', items, chainId }`:
+ *   island numbers, one dig pack id (config/islandDig's SHOVEL_PACKS), one shovel id ('iron',
+ *   'golden', 'diamond'), one treat pack id for Coco (components/island/dogWorld's DOG_TREAT_PACKS)
+ *   or one saved ad draft's id (lib/islandAds.js).
  */
 export async function quoteIslandOrder(db, body) {
   const buyer = normalizeAddress(body?.buyer)
   if (!isEvmAddress(buyer)) throw new LayoutError('A valid wallet address is required')
-  const kind = ['plot', 'shovels', 'upgrade', 'treats'].includes(body?.kind) ? body.kind : null
+  const kind = ['plot', 'shovels', 'upgrade', 'treats', 'ad'].includes(body?.kind) ? body.kind : null
   if (!kind) throw new LayoutError('Choose something to buy')
   const to = await payeeFor(db, kind)
   let priceUsd
   let items
-  if (kind === 'upgrade') {
+  if (kind === 'ad') {
+    ;({ priceUsd, items } = await quoteAd(db, buyer, body?.items))
+  } else if (kind === 'upgrade') {
     const shovel = findShovel(Array.isArray(body?.items) ? body.items[0] : null)
     if (!shovel?.priceUsd) throw new LayoutError('Choose a shovel to buy')
     if ((await shovelLevel(db, buyer)) >= shovel.level) throw new LayoutError('Your shovel is already as good as that')
@@ -271,7 +280,10 @@ export async function confirmIslandOrder(db, body) {
       if (current?.tx_hash === txHash) return done()
       throw new LayoutError('That order is already paid by another transfer', 409)
     }
-    if (order.kind === 'shovels') {
+    if (order.kind === 'ad') {
+      // A billboard ad: its weeks are booked and it waits for the admin's review
+      await grantAd(connection, order)
+    } else if (order.kind === 'shovels') {
       const pack = SHOVEL_PACKS[items[0]]
       if (!pack) throw new LayoutError('That dig pack no longer exists. Contact Hup support for a refund.', 409)
       await creditShovels(connection, order.buyer_address, pack.digs)
@@ -359,6 +371,8 @@ export async function saveIslandLayout(db, body, verifySignature) {
   // A signature older than the saved layout's would replay a layout the owner already replaced
   const [[current]] = await db.execute('SELECT signed_at FROM island_layouts WHERE plot_id = ?', [plot.id])
   if (current && Number(current.signed_at) >= signedAt) throw new LayoutError('A newer layout is already saved for this island', 409)
+  // NFT frames: the owner holds each NFT shown, read onchain now (the last check: it's the slow one)
+  await assertShowcaseHeld(objects, address)
   await db.execute(
     `INSERT INTO island_layouts (plot_id, objects, signed_at, updated_by, sound_url) VALUES (?, ?, ?, ?, ?)
       ON DUPLICATE KEY UPDATE objects = VALUES(objects), signed_at = VALUES(signed_at), updated_by = VALUES(updated_by)${sound === undefined ? '' : ', sound_url = VALUES(sound_url)'}`,

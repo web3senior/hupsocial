@@ -2,16 +2,17 @@
  * @file lib/islandMarket.js
  * @description Hup Island real estate: players selling islands to each other. Server-only.
  *
- * Owners list islands at a fixed price in LYX, take offers on any island they own (listed or not)
- * and give islands away; each of those is signed by the wallet doing it, over
- * lib/islandMarketMessage's text. Buying goes the way the island shop does, through a quote, a
+ * Owners list islands at a fixed price in LYX and take offers on any island they own (listed or
+ * not); each of those is signed by the wallet doing it, over lib/islandMarketMessage's text.
+ * Islands can't be given away: every change of hands is a sale through the contract, so Hup's fee
+ * can't be skipped by settling the price elsewhere and gifting the island. Gifts made before that
+ * stay in the history. Buying goes the way the island shop does, through a quote, a
  * payment and a confirm, but the payment goes through the HupIslandMarket contract on LUKSO, which
  * pays the seller and Hup's fee in one transaction and logs `Paid(orderId, buyer, seller, …)`.
  * Confirming reads that log and moves the island.
  *
  * A purchase holds its island while the buyer pays (15 minutes for a listing, a day for an
- * accepted offer): meanwhile the island can't be repriced, delisted, given away or sold to anyone
- * else, so the seller can't take a payment and keep the island. Islands change hands furnished:
+ * accepted offer): meanwhile the island can't be repriced, delisted or sold to anyone else, so the seller can't take a payment and keep the island. Islands change hands furnished:
  * the layout, name and sound go with them. Legendary dig finds placed on the island stay with the
  * seller, since they count against what each owner has dug up.
  *
@@ -240,7 +241,7 @@ export async function readMarket(db, wallet) {
 
 /**
  * Does one signed market action (lib/islandMarketMessage's list) for the wallet that signed it.
- * @param {Object} body `{ action, address, signedAt, signature, chainId?, plot?, priceWei?, to?, offer? }`
+ * @param {Object} body `{ action, address, signedAt, signature, chainId?, plot?, priceWei?, offer? }`
  */
 export async function islandMarketAction(db, body, verifySignature) {
   const action = MARKET_ACTIONS.includes(body?.action) ? body.action : null
@@ -251,25 +252,23 @@ export async function islandMarketAction(db, body, verifySignature) {
   if (!Number.isInteger(signedAt) || Math.abs(now() - signedAt) > LAYOUT_SIGNATURE_TTL) throw new LayoutError('That signature is too old, sign again')
   if (typeof body?.signature !== 'string' || !body.signature || body.signature.length > 16384) throw new LayoutError('A wallet signature is required')
 
-  const plot = ['list', 'delist', 'gift', 'offer'].includes(action) ? findPlot(body?.plot) : null
-  if (['list', 'delist', 'gift', 'offer'].includes(action) && !plot) throw new LayoutError('That island does not exist')
+  const plot = ['list', 'delist', 'offer'].includes(action) ? findPlot(body?.plot) : null
+  if (['list', 'delist', 'offer'].includes(action) && !plot) throw new LayoutError('That island does not exist')
   const priceWei = ['list', 'offer'].includes(action) ? readPrice(body?.priceWei).toString() : undefined
-  const to = action === 'gift' ? normalizeAddress(body?.to) : undefined
-  if (action === 'gift' && !isEvmAddress(to)) throw new LayoutError('Enter the wallet to give it to (0x…)')
   const offer = ['accept', 'decline', 'withdraw'].includes(action) ? Number(body?.offer) : undefined
   if (offer !== undefined && !(Number.isInteger(offer) && offer > 0)) throw new LayoutError('That offer does not exist')
 
-  const message = islandMarketMessage({ action, address, signedAt, plot: plot?.id, priceWei, to, offer })
+  const message = islandMarketMessage({ action, address, signedAt, plot: plot?.id, priceWei, offer })
   if (!(await verifySignature(address, message, body.signature, { chainId: body.chainId }))) throw new LayoutError('That signature does not match this wallet', 401)
 
-  const result = await applyAction(db, { action, address, plot, priceWei, to, offer })
+  const result = await applyAction(db, { action, address, plot, priceWei, offer })
   await logSignature(db, { action, address, message, signature: body.signature, plot: plot?.id ?? null, offer: offer ?? null, result })
   return result
 }
 
 /**
  * Keeps the signed message and its signature once the action it authorized has gone through, so
- * any listing, offer, acceptance or gift can be proven later to have come from that wallet. The
+ * any listing, offer or acceptance can be proven later to have come from that wallet. The
  * action has already happened by now, so a failed write is reported rather than undoing it.
  */
 async function logSignature(db, { action, address, message, signature, plot, offer, result }) {
@@ -286,7 +285,7 @@ async function logSignature(db, { action, address, message, signature, plot, off
 }
 
 /** Does a verified market action. */
-async function applyAction(db, { action, address, plot, priceWei, to, offer }) {
+async function applyAction(db, { action, address, plot, priceWei, offer }) {
   if (action === 'offer') return makeOffer(db, address, plot.id, priceWei)
   if (action === 'withdraw') return withdrawOffer(db, address, offer)
   if (action === 'accept') return acceptOffer(db, address, offer)
@@ -303,25 +302,8 @@ async function applyAction(db, { action, address, plot, priceWei, to, offer }) {
     )
     return { listed: { plot: plot.id, priceWei } }
   }
-  if (action === 'delist') {
-    await db.execute('DELETE FROM island_listings WHERE plot_id = ?', [plot.id])
-    return { delisted: plot.id }
-  }
-  if (sameAddress(to, address)) throw new LayoutError('It’s already yours')
-  const connection = await db.getConnection()
-  try {
-    await connection.beginTransaction()
-    // Checked again under lock: a buyer may have started paying since
-    if (await openTrade(connection, plot.id, { lock: true })) throw new LayoutError('Someone is paying for this island right now; try again once that’s done or lapsed', 409)
-    await transferPlot(connection, { plotId: plot.id, from: address, to, kind: 'gift' })
-    await connection.commit()
-  } catch (error) {
-    await connection.rollback().catch(() => {})
-    throw error
-  } finally {
-    connection.release()
-  }
-  return { gifted: { plot: plot.id, to } }
+  await db.execute('DELETE FROM island_listings WHERE plot_id = ?', [plot.id])
+  return { delisted: plot.id }
 }
 
 async function makeOffer(db, buyer, plotId, priceWei) {

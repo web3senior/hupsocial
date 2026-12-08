@@ -10,6 +10,7 @@ import * as THREE from 'three'
 import { SVGLoader } from 'three/addons/loaders/SVGLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { surfacePatch } from './figureGeometry'
+import { yogaPractice } from './yogaPoses'
 
 const UP = new THREE.Vector3(0, 1, 0)
 
@@ -207,10 +208,21 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
    * still, 1 walking), which whoever moves them sets. Sunbathing, they lie along x on a striped
    * towel, head toward -x: women propped up on their elbows, head tipped back to the sun, men flat
    * on a rolled towel with their arms by their sides; one knee up either way.
+   *
+   * Doing yoga (women only), she wears a sports bra and high-waisted leggings, her hair up in a bun
+   * and her eyes closed, barefoot on a mat that runs along z, and flows through her practice
+   * (yogaPoses), facing +Z when she stands at the top of the mat.
    */
   const beachFigure = (prop, { man = false, pose = 'walk' } = {}) => {
     const v = prop.variant % 3
     const lying = pose === 'sunbathe'
+    const yoga = pose === 'yoga'
+    // Her yoga set: the top, the leggings, and the mat she brought
+    const wear = yoga ? [
+      { top: '#ff8fb8', legs: '#3d3a5c', mat: '#9b8cf2' },
+      { top: '#7fe3c8', legs: '#2f6f73', mat: '#ff9a76' },
+      { top: '#ffd166', legs: '#7d5fd6', mat: '#5fc4a8' },
+    ][v] : null
     const skin = toon(['#f6d0b1', '#d9a07a', '#a9714f'][v])
     const black = !man && v === 1
     const suitColor = man ? ['#3f7be0', '#2fb38a', '#ff7a45'][v] : black ? '#232027' : ['#ff4f7e', '#232027', '#2fb3c9'][v]
@@ -251,6 +263,8 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
       const cap = mesh(new THREE.SphereGeometry(r2, 16, 12), material, quiet)
       cap.position.copy(b)
       parent.add(cap)
+      // The round end, for anything that needs to know where the limb ends (the yoga mat's grounding)
+      part.userData.cap = { node: cap, radius: r2 }
       return part
     }
     const string = (parent, from, to, radius = 0.0045, material = suit) => rod(parent, from, to, radius, material, quiet)
@@ -274,7 +288,9 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
     pelvis.position.y = D.pelvisY
     body.add(pelvis)
     const hipRadii = D.hips
-    ellipsoid(pelvis, hipRadii, [0, 0, -0.006], skin)
+    // In yoga the hips are all leggings; the legs and a high waistband follow below
+    const legging = yoga ? toon(wear.legs) : null
+    const hips = ellipsoid(pelvis, hipRadii, [0, 0, -0.006], legging ?? skin)
     if (man) {
       // Swim trunks: the hips below a waistband, short legs round each thigh, a white drawstring
       const trunks = surfacePatch(hipRadii.map((r) => r * 1.03), (x, y) => y <= 0.07)
@@ -292,7 +308,7 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
         const z = onHips(side * 0.012, 0.062, 1.06)
         string(pelvis, [side * 0.012, 0.062, z], [side * 0.02, 0.0, z + 0.008], 0.0035, cord)
       }
-    } else {
+    } else if (!yoga) {
       // High-cut V front narrowing between the legs, a fuller back, and thin ties riding high
       // over the hips: one patch of the hips' own surface
       const topEdge = (ax) => 0.04 + 0.075 * (ax / hipRadii[0]) ** 2
@@ -325,16 +341,28 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
       thigh.position.set(side * D.thighX, -0.02, 0)
       pelvis.add(thigh)
       const [thighLength, thighTop, thighBottom] = D.thigh
-      taper(thigh, [0, 0.02, 0], [-side * 0.016, -thighLength, 0], thighTop, thighBottom)
+      const upper = taper(thigh, [0, 0.02, 0], [-side * 0.016, -thighLength, 0], thighTop, thighBottom, legging ?? skin)
       if (man) taper(thigh, [0, 0.04, 0], [-side * 0.009, -0.2, 0], thighTop * 1.14, thighTop * 0.98, suitSkin)
       const knee = new THREE.Group()
       knee.position.set(-side * 0.016, -thighLength, 0)
       thigh.add(knee)
       const [shinLength, shinTop, shinBottom] = D.shin
-      taper(knee, [0, 0, 0], [0, -shinLength, -0.008], shinTop, shinBottom)
-      // A foot pointing forward, on a flip-flop (sunbathers left theirs at the foot of the towel)
-      ellipsoid(knee, man ? [0.04, 0.032, 0.1] : [0.034, 0.028, 0.085], [0, -shinLength - 0.025, 0.045], skin)
-      if (!lying) {
+      const lower = taper(knee, [0, 0, 0], [0, -shinLength, -0.008], shinTop, shinBottom)
+      if (yoga) {
+        // Seven-eighths leggings: a sleeve over the shin, ending a hand above the ankle
+        const hem = 0.8
+        const sleeve = mesh(new THREE.CylinderGeometry(shinTop * 1.07, THREE.MathUtils.lerp(shinTop, shinBottom, hem) * 1.07, shinLength * hem, 18, 1, true), legging, quiet)
+        sleeve.position.set(0, (-shinLength * hem) / 2, (-0.008 * hem) / 2)
+        sleeve.rotation.x = Math.atan2(0.008, shinLength)
+        knee.add(sleeve)
+      }
+      // A foot pointing forward, on a flip-flop (sunbathers left theirs at the foot of the towel).
+      // It hangs from the ankle, which only the yoga practice bends
+      const ankle = new THREE.Group()
+      ankle.position.y = -shinLength
+      knee.add(ankle)
+      const foot = ellipsoid(ankle, man ? [0.04, 0.032, 0.1] : [0.034, 0.028, 0.085], [0, -0.025, 0.045], skin)
+      if (!lying && !yoga) {
         const thong = toon(thongColor)
         const sole = mesh(new THREE.CylinderGeometry(1, 1, 1, 18), thong, quiet)
         sole.scale.set(man ? 0.05 : 0.042, 0.012, man ? 0.125 : 0.11)
@@ -342,7 +370,7 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
         knee.add(sole)
         for (const toe of [-1, 1]) string(knee, [0, -shinLength - 0.03, 0.11], [toe * 0.032, -shinLength - 0.045, 0.03], 0.004, thong)
       }
-      legs.push({ side, thigh, knee })
+      legs.push({ side, thigh, knee, ankle, kneeCap: upper.userData.cap, ankleCap: lower.userData.cap, foot })
     }
 
     // --- Torso: one smooth body from the hips to the shoulders, answering the hips as they walk ---
@@ -350,8 +378,34 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
     torso.position.y = 0.06
     pelvis.add(torso)
     lathe(torso, D.torso, D.depth, [0, 0, -0.006], skin)
+    const busts = []
     if (man) {
       for (const side of [-1, 1]) ellipsoid(torso, [0.078, 0.055, 0.045], [side * 0.072, 0.355, 0.08], skin, { outline: false })
+    } else if (yoga) {
+      // The torso's own outline between two heights, grown a little: clothes that hug it
+      const radiusAt = (y) => {
+        const k = D.torso.findIndex(([, py]) => py >= y)
+        const [r0, y0] = D.torso[Math.max(0, k - 1)]
+        const [r1, y1] = D.torso[k]
+        return y1 === y0 ? r1 : r0 + ((r1 - r0) * (y - y0)) / (y1 - y0)
+      }
+      const hugging = (from, to, grow) => [[radiusAt(from), from], ...D.torso.filter(([, y]) => y > from && y < to), [radiusAt(to), to]].map(([r, y]) => [r * grow, y])
+      // The leggings' high waist, up to just under her navel
+      lathe(torso, hugging(-0.06, 0.075, 1.025), D.depth, [0, 0, -0.006], legging, { outline: false })
+      // A racerback sports bra: a band round the ribs, the bust inside it, a white trim under it
+      const top = toon(wear.top)
+      lathe(torso, hugging(0.215, 0.445, 1.035), D.depth, [0, 0, -0.006], top)
+      for (const side of [-1, 1]) busts.push(ellipsoid(torso, [0.06, 0.06, 0.06], [side * 0.064, 0.305, 0.07], top, { outline: false }))
+      const trimRadius = radiusAt(0.215) * 1.05
+      const trim = mesh(new THREE.TorusGeometry(1, 0.06, 6, 40), toon('#ffffff'), quiet)
+      trim.rotation.x = Math.PI / 2
+      trim.scale.set(trimRadius, trimRadius * D.depth, 0.12)
+      trim.position.set(0, 0.218, -0.006)
+      torso.add(trim)
+      for (const side of [-1, 1]) {
+        string(torso, [side * 0.066, 0.44, 0.084], [side * 0.086, 0.52, 0], 0.011, top)
+        string(torso, [side * 0.086, 0.52, 0], [side * 0.03, 0.4, -0.098], 0.011, top)
+      }
     } else {
       // Triangle cups, each a patch of the bust it covers, tipped a little outward
       const bustRadius = 0.058
@@ -389,14 +443,14 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
       arm.rotation.z = side * 0.13
       torso.add(arm)
       const [armLength, armTop, armBottom] = D.arm
-      taper(arm, [0, 0, 0], [0, -armLength, 0], armTop, armBottom)
       const elbow = new THREE.Group()
       elbow.position.y = -armLength
       elbow.rotation.x = -0.18
       arm.add(elbow)
       const [foreLength, foreTop, foreBottom] = D.fore
-      taper(elbow, [0, 0, 0], [0, -foreLength, 0], foreTop, foreBottom)
-      ellipsoid(elbow, D.hand, [0, -foreLength - D.hand[1] * 0.75, 0.004], skin)
+      const upperArm = taper(arm, [0, 0, 0], [0, -armLength, 0], armTop, armBottom)
+      const forearm = taper(elbow, [0, 0, 0], [0, -foreLength, 0], foreTop, foreBottom)
+      const hand = ellipsoid(elbow, D.hand, [0, -foreLength - D.hand[1] * 0.75, 0.004], skin)
       if (side === 1) {
         // A gold bangle on her wrist, a watch on his
         const bangle = mesh(new THREE.TorusGeometry(foreBottom * 1.2, man ? 0.009 : 0.0055, 6, 18), man ? toon('#1f2a36') : gold, quiet)
@@ -404,7 +458,7 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
         bangle.position.y = -foreLength + 0.02
         elbow.add(bangle)
       }
-      arms.push({ side, arm, elbow })
+      arms.push({ side, arm, elbow, elbowCap: upperArm.userData.cap, wristCap: forearm.userData.cap, hand })
     }
 
     // Neck; hers with a puka-shell necklace and a pink shell at the front
@@ -417,21 +471,29 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
       ellipsoid(torso, [0.009, 0.009, 0.006], [0, 0.488, 0.047], toon('#ff9fb0'), quiet)
     }
 
-    // --- Head: sunglasses, and hair ---
+    // --- Head: sunglasses (eyes closed in yoga), and hair ---
     const head = new THREE.Group()
     head.position.set(0, D.headY, 0.012)
     head.scale.setScalar(D.headScale)
     torso.add(head)
-    ellipsoid(head, D.head, [0, 0, 0], skin)
+    const skull = ellipsoid(head, D.head, [0, 0, 0], skin)
     ellipsoid(head, [0.011, 0.012, 0.012], [0, -0.012, 0.1], skin, quiet)
     const lens = toon(man ? '#1d2733' : '#3c2a3a')
     for (const side of [-1, 1]) {
-      const glass = ellipsoid(head, man ? [0.036, 0.019, 0.012] : [0.032, 0.022, 0.012], [side * 0.036, 0.016, 0.089], lens, quiet)
-      glass.rotation.set(0, side * 0.32, man ? 0 : side * -0.12)
-      ellipsoid(head, [0.007, 0.005, 0.003], [side * 0.03, 0.024, 0.101], toon('#ffffff'), quiet)
+      if (yoga) {
+        // Closed eyes: a soft downward curve of lashes each side
+        const lid = mesh(new THREE.TorusGeometry(0.017, 0.0035, 5, 12, Math.PI), lens, quiet)
+        lid.position.set(side * 0.037, 0.014, 0.093)
+        lid.rotation.set(0, side * 0.36, Math.PI)
+        head.add(lid)
+      } else {
+        const glass = ellipsoid(head, man ? [0.036, 0.019, 0.012] : [0.032, 0.022, 0.012], [side * 0.036, 0.016, 0.089], lens, quiet)
+        glass.rotation.set(0, side * 0.32, man ? 0 : side * -0.12)
+        ellipsoid(head, [0.007, 0.005, 0.003], [side * 0.03, 0.024, 0.101], toon('#ffffff'), quiet)
+      }
       if (!man) ellipsoid(head, [0.016, 0.008, 0.006], [side * 0.05, -0.022, 0.082], toon('#ff9fb0'), quiet)
     }
-    string(head, [-0.008, 0.018, 0.098], [0.008, 0.018, 0.098], 0.003, lens)
+    if (!yoga) string(head, [-0.008, 0.018, 0.098], [0.008, 0.018, 0.098], 0.003, lens)
     ellipsoid(head, man ? [0.017, 0.005, 0.008] : [0.019, 0.0075, 0.009], [0, -0.05, 0.091], toon(man ? '#b9776a' : '#d9506f'), quiet)
 
     const flow = new THREE.Group()
@@ -466,8 +528,17 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
       cap.rotation.x = -0.5
       cap.position.set(0, 0.006, -0.008)
       head.add(cap)
-      for (const side of [-1, 1]) taper(head, [side * 0.082, 0.03, 0.02], [side * 0.09, -0.12, -0.02], 0.022, 0.014, hair)
-      if (black) {
+      if (!yoga) for (const side of [-1, 1]) taper(head, [side * 0.082, 0.03, 0.02], [side * 0.09, -0.12, -0.02], 0.022, 0.014, hair)
+      if (yoga) {
+        // Swept up into a bun on the crown, tied in her top's colour: nothing to fall in her face
+        // upside down
+        flow.position.set(0, 0.078, -0.07)
+        ellipsoid(flow, [0.05, 0.044, 0.05], [0, 0.012, 0], hair)
+        const tie = mesh(new THREE.TorusGeometry(0.036, 0.008, 6, 18), toon(wear.top), quiet)
+        tie.rotation.x = Math.PI / 2
+        tie.position.y = -0.022
+        flow.add(tie)
+      } else if (black) {
         // A high ponytail tied with a gold cuff, and a hibiscus over one ear
         flow.position.set(0, 0.06, -0.09)
         const cuff = mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.02, 14), gold, quiet)
@@ -510,6 +581,35 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
           head.add(sunHat)
         }
       }
+    }
+
+    if (yoga) {
+      // --- Yoga: on her mat, flowing from pose to pose (yogaPoses), always resting on the mat by
+      // whichever round parts of her are lowest: the ends of her limbs, her hips, chest and head ---
+      const chest = new THREE.Object3D()
+      chest.position.set(0, 0.24, -0.006)
+      chest.scale.set(0.15, 0.28, 0.105)
+      torso.add(chest)
+      const rests = [{ node: hips, radius: 1 }, { node: chest, radius: 1 }, { node: skull, radius: 1 }, ...busts.map((node) => ({ node, radius: 1 }))]
+      for (const leg of legs) rests.push(leg.kneeCap, leg.ankleCap, { node: leg.foot, radius: 1 })
+      for (const arm of arms) rests.push(arm.elbowCap, arm.wristCap, { node: arm.hand, radius: 1 })
+      animators.push(yogaPractice({ root: walker, body, pelvis, torso, head, legs, arms, rests }))
+
+      const scene = new THREE.Group()
+      const mat = mesh(new THREE.BoxGeometry(0.62, 0.012, 1.83), toon(wear.mat), { cast: false, receive: true })
+      mat.position.y = 0.006
+      scene.add(mat)
+      walker.position.y = 0.012
+      scene.add(walker)
+      // Her water bottle on the sand by the top of the mat
+      const flask = mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.2, 14), toon(wear.top))
+      flask.position.set(0.44, 0.1, 0.7)
+      scene.add(flask)
+      const lid = mesh(new THREE.CylinderGeometry(0.024, 0.03, 0.035, 12), toon('#ffffff'), quiet)
+      lid.position.set(0.44, 0.217, 0.7)
+      scene.add(lid)
+      scene.scale.setScalar(1 / 9)
+      return scene
     }
 
     if (!lying) {
@@ -1256,6 +1356,7 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
     beachMan: (prop) => beachFigure(prop, { man: true }),
     sunbather: (prop) => beachFigure(prop, { pose: 'sunbathe' }),
     sunbatherBoy: (prop) => beachFigure(prop, { man: true, pose: 'sunbathe' }),
+    yogaGirl: (prop) => beachFigure(prop, { pose: 'yoga' }),
     upLogo: (prop) => plantedMark(prop, upMarkShapes(), 0.0023, '#8296f2', true),
     luksoLogo: (prop) => plantedMark(prop, luksoMarkShapes(), 0.0045, '#fe005b', false),
     flamingo: () => {

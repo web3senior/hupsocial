@@ -16,7 +16,8 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { BALL_FLIGHT, DOG_BED, DOG_BOWL, DOG_FEELINGS, DOG_HOME, DOG_NAME } from './dogWorld'
-import { DOG_INK, HIPS, LEG_ROOTS, NECK, TAIL_ROOT, dogHome, dogParts, nameBoardTexture } from './dogFigure'
+import { DOG_INK, HIPS, LEG_ROOTS, NECK, TAIL_ROOT, dogHome, dogParts, nameBoardTexture, santaHat } from './dogFigure'
+import { useIslandTheme } from '@/hooks/useHupIsland'
 import { heightAt } from './terrain'
 import { outline, toon } from './toon'
 import { AwayBadge, EmoteBadge, NameTag, SpeechStack } from './Walker'
@@ -219,6 +220,9 @@ export default function IslandDog({ dogRef, peopleRef, me, show, mode, onPick })
   const state = useRef({})
   const pose = useRef(null)
   const parts = dogParts()
+  // A season can dress him (config/islandThemes.js's santaHat)
+  const theme = useIslandTheme()
+  const hat = Boolean(theme?.config?.pieces?.includes('santaHat'))
 
   useFrame(({ clock, scene }, delta) => {
     const target = dogRef.current.target
@@ -287,6 +291,7 @@ export default function IslandDog({ dogRef, peopleRef, me, show, mode, onPick })
             <Model built={parts.body} />
             <group ref={head} position={NECK}>
               <Model built={parts.head} />
+              {hat && <Model built={santaHat()} />}
               <group ref={carry} position={[0, -0.015, 0.2]} visible={false}>
                 <Model built={parts.ball} cast={false} />
               </group>

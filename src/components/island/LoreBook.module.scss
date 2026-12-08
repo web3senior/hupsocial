@@ -1,0 +1,283 @@
+// The Book of Hup (NativeDialog places, animates and backs it): parchment pages in every theme,
+// since it is a thing on the island and not part of the app's chrome
+
+$ink: #4a3426;
+$ink-soft: rgb(74 52 38 / 68%);
+$rust: #9a5a2b;
+$rule: rgb(122 84 50 / 22%);
+$rune: #2f8f8a;
+$serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+
+.book {
+  width: min(520px, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  color: $ink;
+  font-family: $serif;
+  background: radial-gradient(ellipse at 50% 0%, #fcf5e2 0%, #f3e5c3 65%, #e9d6a9 100%);
+  border: 1px solid #c9a978;
+  border-radius: 14px;
+  box-shadow:
+    inset 0 0 40px rgb(140 100 50 / 18%),
+    0 18px 50px rgb(40 25 10 / 40%);
+
+  &[open] {
+    display: flex;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    padding: 0.7rem 0.8rem 0.55rem 1.2rem;
+    border-bottom: 1px solid $rule;
+  }
+
+  &__title {
+    color: $rust;
+    font-size: 0.85rem;
+    font-weight: 700;
+    font-variant: small-caps;
+    letter-spacing: 0.08em;
+  }
+
+  &__close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    color: $ink-soft;
+    background: none;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+
+    @media (hover: hover) {
+      &:hover {
+        color: $ink;
+        background: rgb(122 84 50 / 12%);
+      }
+    }
+  }
+
+  &__page {
+    flex: 1;
+    min-height: 24rem;
+    padding: 1.4rem 1.7rem 1.2rem;
+    overflow-y: auto;
+  }
+
+  // --- The cover ---
+
+  &__cover {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+    padding-top: 0.6rem;
+    text-align: center;
+  }
+
+  &__cover-title {
+    color: $ink;
+    font-size: 2rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  &__cover-subtitle {
+    color: $ink-soft;
+    font-style: italic;
+  }
+
+  &__ring {
+    width: 190px;
+    height: 190px;
+    margin: 0.8rem 0 0.4rem;
+    color: $rune;
+  }
+
+  &__ring-socket {
+    fill: rgb(74 52 38 / 8%);
+  }
+
+  &__hint {
+    color: $ink-soft;
+    font-size: 0.8rem;
+    font-variant: small-caps;
+    letter-spacing: 0.06em;
+  }
+
+  // --- A chapter ---
+
+  &__chapter {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  &__numeral {
+    color: $rust;
+    font-size: 0.8rem;
+    font-weight: 700;
+    font-variant: small-caps;
+    letter-spacing: 0.14em;
+  }
+
+  &__chapter-title {
+    margin-bottom: 0.5rem;
+    color: $ink;
+    font-size: 1.45rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  &__text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    font-size: 1.02rem;
+    line-height: 1.65;
+
+    // The chapter's big first letter
+    p:first-child::first-letter {
+      float: left;
+      margin: 0.08em 0.1em 0 0;
+      color: $rust;
+      font-size: 3.1em;
+      font-weight: 700;
+      line-height: 0.82;
+    }
+  }
+
+  &__intro {
+    margin-bottom: 0.6rem;
+    color: $ink-soft;
+    font-size: 0.95rem;
+    font-style: italic;
+    line-height: 1.5;
+  }
+
+  // --- The eight runes ---
+
+  &__runes {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.55rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__rune {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.65rem 0.3rem 0.55rem;
+    text-align: center;
+    background: rgb(122 84 50 / 8%);
+    border: 1px dashed $rule;
+    border-radius: 10px;
+  }
+
+  &__rune-glyph {
+    width: 38px;
+    height: 38px;
+    color: $rune;
+    opacity: 0.6;
+  }
+
+  &__rune-name {
+    font-size: 0.74rem;
+    line-height: 1.25;
+  }
+
+  &__rune-state {
+    color: $rust;
+    font-size: 0.64rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  // --- The blank last chapter: ruled lines waiting to be written on ---
+
+  &__blank {
+    min-height: 20rem;
+  }
+
+  &__blank-text {
+    margin-top: 0.6rem;
+    color: $ink-soft;
+    font-size: 1rem;
+    font-style: italic;
+    line-height: 1.7;
+  }
+
+  &__lines {
+    flex: 1;
+    min-height: 12rem;
+    margin-top: 0.8rem;
+    background: repeating-linear-gradient(to bottom, transparent 0, transparent 1.95rem, $rule 1.95rem, $rule 2rem);
+  }
+
+  // --- Turning the pages ---
+
+  &__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    padding: 0.55rem 0.8rem 0.75rem;
+    border-top: 1px solid $rule;
+  }
+
+  &__turn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    color: $ink;
+    background: rgb(122 84 50 / 12%);
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.35;
+    }
+
+    @media (hover: hover) {
+      &:not(:disabled):hover {
+        background: rgb(122 84 50 / 22%);
+      }
+    }
+  }
+
+  &__folio {
+    color: $ink-soft;
+    font-size: 0.8rem;
+    font-variant: small-caps;
+    letter-spacing: 0.06em;
+  }
+
+  @media (max-width: 640px) {
+    width: calc(100vw - 1rem);
+
+    &__page {
+      min-height: 20rem;
+      padding: 1.1rem 1.2rem 1rem;
+    }
+
+    &__runes {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+}

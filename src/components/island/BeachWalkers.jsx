@@ -2,22 +2,29 @@
 
 /**
  * @file components/island/BeachWalkers.jsx
- * @description Beach-goers wandering Hup Island: a dozen men and women, each roaming the dry land
- * round a home spot of their own. One walks to a random point, stands there a while, then picks the
- * next; they turn before they set off, never step into the sea or up the volcano, and stride only
- * while they move (the figure's `userData.pace`). Everything comes from a fixed seed, so every
- * visitor sees the same people setting out from the same places. Walkers far from the camera are
- * neither drawn nor animated.
+ * @description Beach-goers wandering Hup Island: nine men and women, each roaming the dry land
+ * round a home spot of their own (the island's regulars, who talk and remember people, are Locals).
+ * One walks to a random point, stands there a while, then picks the next; they turn before they set
+ * off, never step into the sea or up the volcano, and stride only while they move (the figure's
+ * `userData.pace`). They're solid: they stop for you and for each other and go another way rather
+ * than walk through anyone, and you bump into them (crowd.js, Walker). Everything comes from a fixed
+ * seed, so every visitor sees the same people setting out from the same places. Walkers far from the
+ * camera are neither drawn nor animated.
  */
 
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { buildGlobeProp, disposeGlobeProp } from './propKit'
 import { footingAt, insideSolid, mainInland } from './terrain'
+import { CROWD, VISITOR } from './crowd'
 
-const COUNT = 12
+const COUNT = 9
 // Half a walker's width, kept between them and anything solid
 const WAIST = 0.35
+// Room kept round anyone's middle (yours, another walker's); stopped short of someone, they wait
+// this long and go another way
+const SPACE = 0.8
+const GIVE_WAY = 1.2
 // Metres a second, matched to the stride so the feet don't slide
 const SPEED = 0.95
 // How far from home a walker strays
@@ -75,6 +82,25 @@ function Wanderer({ type, variant, seed, home }) {
   useEffect(() => () => built && disposeGlobeProp(built.object), [built])
   const group = useRef(null)
   const state = useRef(null)
+  // Where this walker stands, for you and the other walkers to bump into
+  const spot = useMemo(() => ({ target: { x: home.x, y: dryGround(home.x, home.z) ?? 0, z: home.z } }), [home])
+  useEffect(() => {
+    CROWD.set(seed, spot)
+    return () => {
+      CROWD.delete(seed)
+    }
+  }, [seed, spot])
+
+  /** Whether a step to (x, z) would bring them into you or another walker (stepping away never does). */
+  const blocked = (s, x, z) => {
+    const into = (other) => {
+      const gap = Math.hypot(other.x - x, other.z - z)
+      return gap < SPACE && gap < Math.hypot(other.x - s.x, other.z - s.z)
+    }
+    if (VISITOR.known && into(VISITOR)) return true
+    for (const [id, other] of CROWD) if (id !== seed && into(other.target)) return true
+    return false
+  }
 
   // Somewhere new to walk to, within reach of home; home itself if nowhere else will do
   const nextTarget = (s) => {
@@ -122,6 +148,11 @@ function Wanderer({ type, variant, seed, home }) {
           // The sea, or too steep: think again
           s.target = null
           s.wait = 0.6
+        } else if (blocked(s, nx, nz)) {
+          // Someone in the way: stop, give way a moment, then go somewhere else
+          s.target = null
+          s.wait = GIVE_WAY
+          if (pace) pace.amount = 0
         } else {
           s.x = nx
           s.z = nz
@@ -133,6 +164,7 @@ function Wanderer({ type, variant, seed, home }) {
     g.visible = near
     g.position.set(s.x, dryGround(s.x, s.z) ?? g.position.y, s.z)
     g.rotation.y = s.facing
+    Object.assign(spot.target, { x: s.x, y: g.position.y, z: s.z })
     if (near) for (const animate of built.animators) animate(clock.elapsedTime, delta)
   })
 

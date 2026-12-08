@@ -9,7 +9,8 @@
  * (lib/islandClient.js); standing on one shows its panel, and an owner decorates theirs with the
  * free starter kit and an uploaded sound, saving with a signature. Islanders emote and talk in
  * speech bubbles (IslandTalk), tap each other to see who they are (IslanderCard), and go stand
- * beside anyone from that card or the list of who's here. At a glowing meadow patch anyone can eat
+ * beside anyone from that card or the list of who's here. The island's regulars (Locals) stroll
+ * about, greet and chat, and remember who you are (LocalCard). At a glowing meadow patch anyone can eat
  * a magic mushroom (MushroomEffect), magic or poison, for a short show everyone sees. The page stops
  * drawing while it's hidden.
  */
@@ -22,11 +23,13 @@ import { lukso } from 'wagmi/chains'
 import { useConfig, useConnection, useSignMessage } from 'wagmi'
 import { ArrowCounterClockwiseIcon, ArrowFatUpIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpIcon, ClockIcon, DotsThreeIcon, HouseLineIcon, ListIcon, MapTrifoldIcon, MoonIcon, PersonSimpleRunIcon, PersonSimpleWalkIcon, MagnifyingGlassMinusIcon, QuestionIcon, StorefrontIcon, SunIcon } from '@phosphor-icons/react'
 import { findPlot } from '@/config/islandPlots'
-import { findStarter } from '@/config/islandDecor'
 import { TREASURE_KIT, findTreasure } from '@/config/islandDig'
+import { SHOWCASE_CHAIN_ID } from '@/config/islandShowcase'
 import { sameAddress } from '@/lib/address'
 import { openConnect } from '@/lib/connectDialog'
 import { buyIsland, confirmPendingIslandOrders, declined, islandError, saveLayout } from '@/lib/islandClient'
+import { footprintOf } from '@/lib/islandLayout'
+import NftDetailModal from '@/components/NftDetailModal'
 import { useIslandInventory, useIslandWorld } from '@/hooks/useHupIsland'
 import { useProfile } from '@/hooks/useProfile'
 import { toast } from '@/components/NextToast'
@@ -36,6 +39,8 @@ import PlotEditor, { reachFor } from './PlotEditor'
 import { PlotEditorPanel, PlotPanel } from './PlotPanels'
 import Plots, { PlotWatch, SoundWatch } from './Plots'
 import Scenery from './Scenery'
+import SeasonScene from './SeasonScene'
+import IslandAds from './IslandAds'
 import DayNight from './DayNight'
 import useIslandSound from './useIslandSound'
 import useIslandPresence from './useIslandPresence'
@@ -47,6 +52,8 @@ import OwnerCard from './OwnerCard'
 import IslandDog from './IslandDog'
 import { PirateMapPin } from './PirateShip'
 import DogCard from './DogCard'
+import Locals from './Locals'
+import LocalCard from './LocalCard'
 import { DOG_ID } from './dogWorld'
 import IslandTalk from './IslandTalk'
 import IslandMarket from './IslandMarket'
@@ -57,6 +64,8 @@ import useIslandDig from './useIslandDig'
 import DigSpots, { DigWatch } from './DigSpots'
 import DigHud from './DigHud'
 import { OfficeButton, OfficeWatch, RealEstateOffice } from './RealEstateOffice'
+import { HupLore, LoreButton, LoreWatch } from './HupLore'
+import LoreBook from './LoreBook'
 import { MushroomHud, MushroomWatch } from './MushroomEffect'
 import { findMushroomEffect } from './mushroomWorld'
 import { TIME_SETTINGS } from './daylight'
@@ -173,6 +182,9 @@ export default function IslandWorld() {
   const [atTrader, setAtTrader] = useState(false)
   // Standing at the real estate office's counter
   const [atOffice, setAtOffice] = useState(false)
+  // Standing at the Book of Hup's lectern, and whether the book is open
+  const [atLore, setAtLore] = useState(false)
+  const [book, setBook] = useState(false)
   // The magic mushroom patch you stand at (-1 for none)
   const [shroomNear, setShroomNear] = useState(-1)
   // Last week's treasure champion wears the crown
@@ -205,6 +217,8 @@ export default function IslandWorld() {
   const [market, setMarket] = useState(null)
   // The island owner card, open on { wallet, island } (tapped from a sign or the island pill) or null
   const [ownerCard, setOwnerCard] = useState(null)
+  // The NFT in a showcase frame someone tapped, { collection, tokenId }, or null
+  const [showcase, setShowcase] = useState(null)
   // A shared link straight to a mini island: /islands?island=12 lands you on it
   const [startPlot] = useState(() => (typeof window === 'undefined' ? null : findPlot(new URLSearchParams(window.location.search).get('island'))))
 
@@ -279,13 +293,14 @@ export default function IslandWorld() {
     setMode('walk')
   }
 
-  const addObject = (item) => {
+  // `extra` carries what the item itself can't say: an NFT frame's `nft`
+  const addObject = (item, extra = {}) => {
     setDraft((current) => {
       if (!current) return current
       // A free spot near the middle: try a few rings out from the centre
-      const object = { item, x: 0, z: 0, rotation: 0, scale: 1 }
+      const object = { item, x: 0, z: 0, rotation: 0, scale: 1, ...extra }
       const reach = reachFor(object)
-      const footprint = findStarter(item)?.footprint ?? findTreasure(item)?.footprint ?? 1
+      const footprint = footprintOf(item) ?? 1
       for (let ring = 0; ring < 5; ring++) {
         const spots = ring ? 6 * ring : 1
         const found = Array.from({ length: spots }, (_, i) => {
@@ -353,6 +368,9 @@ export default function IslandWorld() {
   // Coco's card, opened by tapping him; what he was doing when you tapped
   const [dogCard, setDogCard] = useState(null)
   const pickDog = () => setDogCard({ act: presence.dogRef.current.target?.a ?? null })
+  // One of the island's regulars, opened by tapping them; what they were doing when you tapped
+  const [localCard, setLocalCard] = useState(null)
+  const pickLocal = (id) => setLocalCard({ id, act: presence.localsRef.current.get(id)?.target.a ?? null })
   // Why he couldn't do what you asked (too far, napping, out of treats…)
   const dogNote = presence.dogNote
   useEffect(() => {
@@ -401,7 +419,7 @@ export default function IslandWorld() {
   }, [shroomNote])
   // A tap on yourself opens the emote wheel
   const [wheel, setWheel] = useState(false)
-  // The walk camera is zoomed off its usual distance: a Reset zoom button shows
+  // The walk camera is zoomed off its usual distance: the menu's Reset zoom row is enabled
   const [zoomed, setZoomed] = useState(false)
   const [lookOpen, setLookOpen] = useState(false)
   // DigHud's How to play, opened from the ⋯ menu
@@ -488,18 +506,23 @@ export default function IslandWorld() {
       >
         <DayNight mode={mode} setting={timeSetting} />
         <Scenery />
-        <Plots sold={sold} wallet={address} editing={draft?.plot ?? null} sounds={sounds} playing={sound.live && !hushed && earshot.level > 0 ? earshot.plot : null} paused={paused} onSpeaker={tapSpeaker} onOwner={mode === 'walk' && !draft ? openOwner : undefined} />
+        {/* The season or holiday the admin scheduled: its weather, snow, tint and set pieces */}
+        <SeasonScene />
+        <Plots sold={sold} wallet={address} editing={draft?.plot ?? null} sounds={sounds} playing={sound.live && !hushed && earshot.level > 0 ? earshot.plot : null} paused={paused} onSpeaker={tapSpeaker} onOwner={mode === 'walk' && !draft ? openOwner : undefined} onShowcase={mode === 'walk' && !draft ? setShowcase : undefined} />
         {draft && editingPlot && <PlotEditor plot={editingPlot} draft={draft} onChange={setDraft} dragRef={dragRef} />}
         <PlotWatch onPlot={onPlot} />
         <SoundWatch sounds={sounds} onSound={setEarshot} />
-        <Walker mode={mode} reset={reset} inputRef={inputRef} peopleRef={presence.peopleRef} active={visible && !draft} name={name} seed={mySeed} gender={myGender} style={presence.style} adult={presence.adult} away={presence.away} crown={Boolean(champion) && sameAddress(champion, address)} onMove={presence.move} focus={editingPlot} dragRef={dragRef} start={startPlot} onTravel={walkHere} emote={myShow?.emote ?? null} says={myShow?.says ?? null} effect={myShow?.effect ?? null} onPick={mode === 'walk' && !draft ? () => setWheel(true) : null} hidden={!meKnown} onZoomed={setZoomed} />
+        <Walker mode={mode} reset={reset} inputRef={inputRef} peopleRef={presence.peopleRef} localsRef={presence.localsRef} active={visible && !draft} name={name} seed={mySeed} gender={myGender} style={presence.style} adult={presence.adult} away={presence.away} crown={Boolean(champion) && sameAddress(champion, address)} onMove={presence.move} focus={editingPlot} dragRef={dragRef} start={startPlot} onTravel={walkHere} emote={myShow?.emote ?? null} says={myShow?.says ?? null} effect={myShow?.effect ?? null} onPick={mode === 'walk' && !draft ? () => setWheel(true) : null} hidden={!meKnown} onZoomed={setZoomed} />
         <People roster={presence.roster} peopleRef={presence.peopleRef} adult={presence.adult} champion={champion} shows={presence.shows} muted={muted} onPick={mode === 'walk' && !draft ? pickPerson : null} />
         {presence.dogHere && <IslandDog dogRef={presence.dogRef} peopleRef={presence.peopleRef} me={presence.me} show={presence.shows.get(DOG_ID)} mode={mode} onPick={mode === 'walk' && !draft ? pickDog : null} />}
+        <Locals ids={presence.locals} localsRef={presence.localsRef} shows={presence.shows} muted={muted} onPick={mode === 'walk' && !draft ? pickLocal : null} />
         {mode === 'map' && <PirateMapPin />}
         <DigSpots spots={digging.spots} privateSpots={digging.me?.privateSpots} chest={digging.me?.chest} jackpot={digging.season?.chest} />
         <DigWatch spots={digging.spots} privateSpots={digging.me?.privateSpots} chest={digging.me?.chest} jackpot={digging.season?.chest} onNear={setDigNear} onTrader={setAtTrader} />
         <RealEstateOffice />
         <OfficeWatch onOffice={setAtOffice} />
+        <HupLore onRead={mode === 'walk' && !draft ? () => setBook(true) : null} />
+        <LoreWatch onNear={setAtLore} />
         <MushroomWatch onNear={setShroomNear} />
         <CompassWatch dialRef={compassRef} />
       </Canvas>
@@ -612,12 +635,14 @@ export default function IslandWorld() {
       )}
 
       {draft && (
-        <PlotEditorPanel draft={draft} treasures={treasures} busy={busy} onAdd={addObject} onChange={setDraft} onSave={savePlot} onCancel={stopEditing} />
+        <PlotEditorPanel draft={draft} treasures={treasures} wallet={address} busy={busy} onAdd={addObject} onChange={setDraft} onSave={savePlot} onCancel={stopEditing} />
       )}
 
       <DigHud ref={digHud} digging={digging} near={digNear} atTrader={atTrader} active={mode === 'walk' && !draft} statusSlot={hudSlot} />
       {/* At the real estate office, unless there's a spot to dig right there */}
       {mode === 'walk' && !draft && atOffice && digNear === null && !market && <OfficeButton onOpen={() => setMarket({ focus: null })} />}
+      {/* At the Book of Hup's lectern, unless there's a spot to dig right there */}
+      {mode === 'walk' && !draft && atLore && !atOffice && digNear === null && !book && <LoreButton onOpen={() => setBook(true)} />}
       {/* At a mushroom patch (unless there's a spot to dig right there), and while one you ate lasts */}
       {mode === 'walk' && !draft && presence.online && !atOffice && digNear === null && (
         <MushroomHud near={shroomNear} effect={myShow?.effect ?? null} bare={presence.bare} onEat={presence.eatMushroom} />
@@ -628,12 +653,6 @@ export default function IslandWorld() {
 
       {mode === 'walk' && (
         <>
-          {zoomed && (
-            <button type="button" className={styles.world__zoom} onClick={() => { inputRef.current.resetZoom = true }} title="Back to the usual view (0)">
-              <MagnifyingGlassMinusIcon size={16} weight="bold" aria-hidden="true" />
-              Reset zoom
-            </button>
-          )}
           <div className={styles.pad} role="group" aria-label="Movement">
             {PAD.map((key) => (
               <HoldKey key={key.code} code={key.code} label={key.label} inputRef={inputRef} className={clsx(styles.pad__key, styles[`pad__key--${key.area}`])}>
@@ -656,6 +675,8 @@ export default function IslandWorld() {
       <EmoteWheel open={wheel} onEmote={presence.emote} onCustomize={() => setLookOpen(true)} away={presence.away} onAway={presence.online ? presence.setAway : null} hotkeys={mode === 'walk' && !draft} onExited={() => setWheel(false)} />
       <LookEditor open={lookOpen} seed={mySeed ?? name} gender={myGender} onGender={presence.setGender} style={presence.style} adult={presence.adult} onAdult={presence.setAdult} onStyle={presence.setStyle} onExited={() => setLookOpen(false)} />
 
+      {book && <LoreBook open onExited={() => setBook(false)} />}
+
       {/* Mounted while open, so each opening starts on the right tab with empty fields */}
       {market && (
         <IslandMarket
@@ -675,7 +696,20 @@ export default function IslandWorld() {
 
       <DogCard open={Boolean(dogCard)} act={dogCard?.act ?? null} you={presence.dogYou} diary={presence.diary} bowl={presence.bowl} signedIn={Boolean(presence.me?.wallet)} busy={dogBusy} refresh={dogShopRead} onAction={presence.dogAction} onBuy={buyTreats} onExited={() => setDogCard(null)} />
 
-      <OwnerCard owner={ownerCard} onExited={() => setOwnerCard(null)} />
+      <LocalCard
+        local={localCard}
+        you={localCard ? (presence.localsYou.get(localCard.id) ?? null) : null}
+        signedIn={Boolean(presence.me?.wallet)}
+        muted={Boolean(localCard && muted.has(localCard.id))}
+        onWave={() => presence.emote('wave')}
+        onMute={toggleMute}
+        onExited={() => setLocalCard(null)}
+      />
+
+      <OwnerCard owner={ownerCard} onTipped={() => presence.emote('cheer')} onExited={() => setOwnerCard(null)} />
+
+      {/* The beach billboard's card, opened by tapping the billboard (AdBoard) */}
+      <IslandAds />
 
       <IslanderCard
         person={picked}
@@ -684,9 +718,13 @@ export default function IslandWorld() {
         muted={Boolean(picked && muted.has(picked.id))}
         onGo={goTo}
         onWave={() => presence.emote('wave')}
+        onTipped={() => presence.emote('cheer')}
         onMute={toggleMute}
         onExited={() => setPicked(null)}
       />
+
+      {/* An NFT on show in an island's frame, tapped: the token's own card (mounted while open) */}
+      {showcase && <NftDetailModal chainId={SHOWCASE_CHAIN_ID} collection={showcase.collection} tokenId={showcase.tokenId} isLsp8 onClose={() => setShowcase(null)} />}
     </div>
   )
 }

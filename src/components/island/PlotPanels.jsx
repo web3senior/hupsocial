@@ -5,8 +5,9 @@
  * @description The page-side panels for plots on Hup Island:
  *   PlotPanel        the plot you're standing on: for sale (price, buy) or owned (name, owner, and
  *                    Decorate and Sell when it's yours; its market price, or Make offer, when not)
- *   PlotEditorPanel  decorating your island: the starter kit to add from, turn, size or remove the
- *                    selected one, its name and sound, save (signed) or cancel
+ *   PlotEditorPanel  decorating your island: the starter kit to add from, NFTs you hold to stand in
+ *                    frames, turn, size or remove the selected one, its name and sound, save
+ *                    (signed) or cancel
  */
 
 import { useState } from 'react'
@@ -15,9 +16,12 @@ import { formatEther } from 'viem'
 import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, MinusIcon, MusicNotesIcon, PaintBrushIcon, PlusIcon, StorefrontIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
 import { PLOT_NAME_MAX, PLOT_TIERS, MAX_PLOT_OBJECTS, findPlot } from '@/config/islandPlots'
 import { STARTER_KIT } from '@/config/islandDecor'
+import { MAX_SHOWCASE, SHOWCASE_CHAIN_ID, SHOWCASE_FRAME, isShowcase, showcaseImageUrl, showcaseKey } from '@/config/islandShowcase'
+import { useWalletNfts } from '@/hooks/useWalletNfts'
 import { Spinner } from '@/components/Loading'
 import Profile from '@/components/Profile'
 import { toast } from '@/components/NextToast'
+import { handleBrokenImage } from '@/lib/utils'
 import { uploadFileToIPFS } from '@/lib/ipfs'
 import { normalizeIpfsUri } from '@/lib/storageHelper'
 import styles from './PlotPanels.module.scss'
@@ -66,7 +70,7 @@ export function PlotPanel({ plotId, held, mine, wallet, busy, onBuy, onConnect, 
         </button>
       )}
       {held && onMarket && (
-        <button type="button" className={styles.panel__action} onClick={onMarket} title={mine ? 'Sell or give away this island' : held.forSale ? 'Buy this island' : 'Offer to buy this island'}>
+        <button type="button" className={styles.panel__action} onClick={onMarket} title={mine ? 'Sell this island' : held.forSale ? 'Buy this island' : 'Offer to buy this island'}>
           <StorefrontIcon size={12} weight="bold" aria-hidden="true" />
           {mine ? (held.forSale ? `For sale · ${lyxFormat.format(Number(formatEther(BigInt(held.forSale))))} LYX` : 'Sell') : held.forSale ? `${lyxFormat.format(Number(formatEther(BigInt(held.forSale))))} LYX` : 'Make offer'}
         </button>
@@ -133,10 +137,63 @@ function IslandSoundField({ sound, onChange }) {
 }
 
 /**
+ * The NFTs your wallet holds on LUKSO, each a tap away from standing in a frame on this island: one
+ * frame per NFT, MAX_SHOWCASE frames an island. Saving checks you hold them.
+ */
+function ShowcaseShelf({ wallet, objects, full, onAdd }) {
+  const { nfts, isLoading } = useWalletNfts(wallet)
+  const held = nfts.filter((nft) => nft.chainId === SHOWCASE_CHAIN_ID)
+  const framed = new Set(objects.filter(isShowcase).map((object) => showcaseKey(object.nft)))
+  const capped = framed.size >= MAX_SHOWCASE
+  return (
+    <div className={styles.editor__shelf}>
+      <span className={styles.editor__label}>
+        Your NFTs · {framed.size}/{MAX_SHOWCASE} on show
+      </span>
+      {isLoading ? (
+        <p className={styles.editor__hint}>
+          <Spinner size={12} label="Looking for your NFTs" /> Looking for your NFTs…
+        </p>
+      ) : held.length === 0 ? (
+        <p className={styles.editor__hint}>NFTs your wallet holds on LUKSO show up here, ready to stand in a frame on your island.</p>
+      ) : (
+        <ul className={styles.editor__items}>
+          {held.map((nft) => {
+            const ref = { collection: nft.address.toLowerCase(), tokenId: nft.tokenId.toLowerCase() }
+            const onShow = framed.has(showcaseKey(ref))
+            return (
+              <li key={nft.id}>
+                <button
+                  type="button"
+                  className={styles.editor__item}
+                  onClick={() => onAdd(SHOWCASE_FRAME.id, { nft: ref })}
+                  disabled={full || capped || onShow}
+                  title={onShow ? `${nft.name} is on show` : `Show ${nft.name} in a frame`}
+                >
+                  <img className={styles.editor__art} src={showcaseImageUrl(ref, 160)} alt="" loading="lazy" decoding="async" onError={handleBrokenImage} />
+                  <span className={styles.editor__name}>{nft.name}</span>
+                  {onShow && (
+                    <span className={styles.editor__count} aria-label="On show">
+                      ✓
+                    </span>
+                  )}
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/**
  * @param {{ plot: number, objects: object[], selected: number|null, name: string, sound: string }} props.draft
  * @param {Array<{ id: string, name: string, emoji: string, left: number }>} props.treasures legendary finds you hold, with copies free to place
+ * @param {string|undefined} props.wallet the owner's wallet, whose NFTs can stand in frames
+ * @param {(item: string, extra?: object) => void} props.onAdd adds an object (`extra` carries a frame's `nft`)
  */
-export function PlotEditorPanel({ draft, treasures = [], busy, onAdd, onChange, onSave, onCancel }) {
+export function PlotEditorPanel({ draft, treasures = [], wallet, busy, onAdd, onChange, onSave, onCancel }) {
   const selected = draft.selected !== null ? draft.objects[draft.selected] : null
   const full = draft.objects.length >= MAX_PLOT_OBJECTS
   const update = (patch) =>
@@ -211,6 +268,8 @@ export function PlotEditorPanel({ draft, treasures = [], busy, onAdd, onChange, 
           </ul>
         </div>
       )}
+
+      {wallet && <ShowcaseShelf wallet={wallet} objects={draft.objects} full={full} onAdd={onAdd} />}
 
       <div className={styles.editor__shelf}>
         <span className={styles.editor__label}>Starter kit · free</span>

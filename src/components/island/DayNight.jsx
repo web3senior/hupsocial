@@ -4,7 +4,8 @@
  * @file components/island/DayNight.jsx
  * @description Island time, inside the 3D scene: the fog, the sky light and the sun (or moon) move
  * with the hour each frame, and so do the sky and sea through their shared uniforms. Changing the
- * setting glides the island to the new look over a second or two instead of snapping. The light's
+ * setting glides the island to the new look over a second or two instead of snapping. A season or
+ * holiday's tint and snow (season.js) are laid over the hour's look the same way. The light's
  * shadow box follows the walker, snapped to whole texels so shadows don't swim.
  */
 
@@ -12,6 +13,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { SEA_UNIFORMS, SKY_UNIFORMS, SUN_DIRECTION, blendLook, islandHour, lightDirection, lookAt, newLook } from './daylight'
+import { stepSeason, tintLook } from './season'
 
 const SHADOW_REACH = 36
 const SHADOW_MAP = 2048
@@ -45,7 +47,9 @@ export default function DayNight({ mode, setting }) {
     const gap = ((wanted - state.hour + 36) % 24) - 12
     state.hour = Math.abs(gap) < 0.01 ? wanted : (state.hour + gap * Math.min(1, delta * 2.2) + 24) % 24
 
-    lookAt(state.hour, goal)
+    // The season or holiday (season.js) eases in, and tints the hour's look before the blend
+    stepSeason(delta)
+    tintLook(lookAt(state.hour, goal))
     blendLook(look, goal, Math.min(1, delta * 6))
     lightDirection(state.hour, direction)
     SUN_DIRECTION.lerp(direction, Math.min(1, delta * 6)).normalize()

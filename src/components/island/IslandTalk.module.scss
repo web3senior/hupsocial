@@ -172,5 +172,15 @@ $compact: '(max-width: 767px), (any-pointer: coarse)';
         color: #8a4b0f;
       }
     }
+
+    // The island's regulars, in the sea blue of their speech bubbles
+    &--local {
+      background: rgb(212 236 255 / 92%);
+      color: #123a5c;
+
+      strong {
+        color: #1f5f96;
+      }
+    }
   }
 }

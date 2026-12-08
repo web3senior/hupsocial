@@ -24,6 +24,10 @@ export const POINTS_RULES = {
   // A coin launched counts like a post. Trading earns nothing: points must never be a reason to put
   // money at risk, and a launch needs no buy
   perLaunch: 10,
+  // A day on Hup Island: any UTC day the wallet finished at least one dig. Once a day however many
+  // digs, so buying digs never buys points: the free ones are enough. Island tips earn nothing (two
+  // wallets could pass LYX back and forth)
+  perIslandDay: 5,
   // A wallet ranks only once its Hup profile is this old: fresh wallets farm, old ones rarely do
   minAccountAgeDays: 7,
 }
@@ -65,6 +69,7 @@ export const STANDINGS_SORTS = [
   { value: 'tips', label: 'Tips received', field: 'tips_received' },
   { value: 'followers', label: 'Followers', field: 'follower_count' },
   { value: 'agents', label: 'Agents launched', field: 'agents_launched' },
+  { value: 'island', label: 'Island days', field: 'island_days' },
 ]
 
 export const standingsSort = (value) => STANDINGS_SORTS.find((sort) => sort.value === value) ?? STANDINGS_SORTS[0]

@@ -19,14 +19,19 @@ import { Rise } from 'cube-motion/react'
 import { useProfile } from '@/hooks/useProfile'
 import { SAY_MAX } from './islandSocial'
 import { DOG_ID, DOG_NAME } from './dogWorld'
+import { findLocal } from './localsWorld'
 import styles from './IslandTalk.module.scss'
 
-/** One line in the feed: who said it (their profile name), and what; it rises in as it arrives. */
+/**
+ * One line in the feed: who said it (their profile name; Coco's or a regular's own), and what; it
+ * rises in as it arrives.
+ */
 function FeedLine({ line }) {
   const { profile } = useProfile(line.wallet || undefined)
-  const name = line.id === 'me' ? 'You' : line.id === DOG_ID ? DOG_NAME : line.wallet ? profile?.username || profile?.name || `${line.wallet.slice(0, 6)}…${line.wallet.slice(-4)}` : 'Islander'
+  const local = findLocal(line.id)
+  const name = line.id === 'me' ? 'You' : line.id === DOG_ID ? DOG_NAME : local ? local.name : line.wallet ? profile?.username || profile?.name || `${line.wallet.slice(0, 6)}…${line.wallet.slice(-4)}` : 'Islander'
   return (
-    <Rise as="li" className={clsx(styles.feed__line, line.id === DOG_ID && styles['feed__line--dog'])}>
+    <Rise as="li" className={clsx(styles.feed__line, line.id === DOG_ID && styles['feed__line--dog'], local && styles['feed__line--local'])}>
       <strong>{line.id === DOG_ID && <span aria-hidden="true">🐾 </span>}{name}</strong> {line.text}
     </Rise>
   )

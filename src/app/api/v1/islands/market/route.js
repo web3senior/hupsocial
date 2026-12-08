@@ -1,9 +1,9 @@
 /**
  * @file api/v1/islands/market/route.js
  * @description Hup Island real estate (lib/islandMarket.js). GET `?wallet=0x…`: islands for sale,
- * recent sales and gifts, the market contract and its fee, and that wallet's offers made and
- * received. POST: one signed action (list, delist, gift, accept, decline, offer, withdraw), its
- * message from lib/islandMarketMessage.js.
+ * recent deals, the market contract and its fee, and that wallet's offers made and received.
+ * POST: one signed action (list, delist, accept, decline, offer, withdraw), its message from
+ * lib/islandMarketMessage.js. Islands can't be given away.
  */
 
 import pool from '@/lib/db'

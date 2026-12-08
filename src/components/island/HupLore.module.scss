@@ -1,0 +1,30 @@
+// The button at the Book of Hup's lectern: where Rae's and Trader Pete's buttons sit at theirs
+// (none of them are close enough together to show at once)
+.read {
+  position: absolute;
+  z-index: 2;
+  // Over the talk bar, which holds the bottom middle
+  bottom: 4.6rem;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.75rem 1.2rem;
+  border: 0;
+  border-radius: 999px;
+  background: #7a2e2a;
+  color: #fff6e3;
+  font: inherit;
+  font-weight: 800;
+  box-shadow: 0 8px 24px rgb(70 30 20 / 35%);
+  cursor: pointer;
+  transform: translateX(-50%);
+
+  @media (any-pointer: coarse), (max-width: 767px) {
+    bottom: calc(max(0.5rem, env(safe-area-inset-bottom)) + 96px);
+    left: auto;
+    right: max(0.5rem, env(safe-area-inset-right));
+    transform: none;
+    padding: 0.5rem 0.75rem;
+  }
+}

@@ -283,6 +283,17 @@ export const FALLS = {
 /** How far from the pool's middle the waterfall and its cliff reach. */
 export const FALLS_REACH = 6.5
 
+/** A point given in the waterfall's own frame (+z toward where visitors arrive), on the island. */
+export const fallsFrame = (x, z) => ({
+  x: FALLS.x + x * Math.cos(FALLS.facing) + z * Math.sin(FALLS.facing),
+  z: FALLS.z - x * Math.sin(FALLS.facing) + z * Math.cos(FALLS.facing),
+})
+
+// The Book of Hup (HupLore): on a stone lectern on the grass at the pool's front left, turned to
+// whoever walks up from the arrival beach. Inside the waterfall's clearing, so no prop moved
+const LORE_AT = fallsFrame(-3.8, 3.5)
+export const LORE = { ...LORE_AT, facing: FALLS.facing - 0.45 }
+
 // Fabian Vogelsteller's statue: him, painted and half again life size, on a low round base on the
 // grass just up from where visitors arrive (behind Coco's kennel), waving at them. No seeded prop stands
 // within 6 m of it, so placing it moved nothing
@@ -294,23 +305,41 @@ export const STATUE = {
   facing: Math.atan2(SPAWN.x - STATUE_X, SPAWN.z - STATUE_Z),
 }
 
+// The yoga class (YogaClass): three mats side by side on the beach up from the real estate office,
+// facing the sea. No seeded prop stands within 6 m of it, so placing it moved nothing
+export const YOGA = { x: 19.5, z: 45.5 }
+/** How far from the middle of the yoga class its mats reach. */
+export const YOGA_REACH = 1.9
+
 /** A point `ahead` metres out in front of the waterfall's pool (negative: behind it, toward the cliff). */
 const fallsAhead = (ahead) => ({ x: FALLS.x + Math.sin(FALLS.facing) * ahead, z: FALLS.z + Math.cos(FALLS.facing) * ahead })
 
 /**
  * What a walker can't walk through, as circles on the ground: the waterfall's pool with its rim of
- * stones, the cliff behind it, and the statue's base. Walker keeps visitors out of these as it
- * keeps them out of each other; the island's own folk (the beach-goers, Coco) never step into them
- * (insideSolid).
+ * stones, the cliff behind it, the statue's base and the yoga mats. Walker keeps visitors out of
+ * these as it keeps them out of each other; the island's own folk (the beach-goers, Coco) never step
+ * into them (insideSolid).
  */
 export const SOLIDS = [
   { ...fallsAhead(0), r: 4.25 },
   { ...fallsAhead(-3.9), r: 4.1 },
   { x: STATUE.x, z: STATUE.z, r: 1.15 },
+  { x: YOGA.x, z: YOGA.z, r: YOGA_REACH },
+  { x: LORE.x, z: LORE.z, r: 0.5 },
 ]
 
-/** Whether (x, z) is inside one of the SOLIDS, or within `pad` metres of one (half a body's width). */
-export const insideSolid = (x, z, pad = 0) => SOLIDS.some((solid) => Math.hypot(x - solid.x, z - solid.z) < solid.r + pad)
+/**
+ * Solid things a season's set pieces put on the island while they stand (the Christmas tree), the
+ * same circles as SOLIDS: each piece adds its own when it appears and takes it away when it goes
+ * (SeasonScene). Only the page knows of them; Coco's walks are planned on the server without.
+ */
+export const PIECE_SOLIDS = []
+
+/** Every solid thing standing now: the island's own, then the season's. */
+export const SOLID_LISTS = [SOLIDS, PIECE_SOLIDS]
+
+/** Whether (x, z) is inside one of the solid things, or within `pad` metres of one (half a body's width). */
+export const insideSolid = (x, z, pad = 0) => SOLID_LISTS.some((list) => list.some((solid) => Math.hypot(x - solid.x, z - solid.z) < solid.r + pad))
 
 // --- Props, from a fixed seed ---
 

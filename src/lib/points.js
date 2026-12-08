@@ -2,9 +2,9 @@
  * @file lib/points.js
  * @description Hup points: one season's standings, the list the $HUP airdrop is cut from. A wallet's
  * points are its leaderboard score over the season (lib/leaderboard.js) plus the coins it launched
- * in the same window (config/points.js POINTS_RULES), plus bonuses for rare achievements
- * (ACHIEVEMENT_BONUSES), and it ranks only once its Hup profile is old enough. Cached per season,
- * like the leaderboard. Server-only.
+ * and its days on Hup Island (UTC days with a finished dig) in the same window (config/points.js
+ * POINTS_RULES), plus bonuses for rare achievements (ACHIEVEMENT_BONUSES), and it ranks only once
+ * its Hup profile is old enough. Cached per season, like the leaderboard. Server-only.
  */
 
 import { getLeaderboardSnapshot, serializeLeader } from '@/lib/leaderboard'
@@ -23,9 +23,9 @@ const sqlTime = (value) => Date.parse(`${String(value).replace(' ', 'T')}Z`)
  * after them unranked. Recomputed at most once per POINTS_CACHE_TTL_MS.
  *
  * With `networkId`, the same season read on one network only: the social points earned there,
- * ranked among the wallets active there. Launches go out to several chains at once and achievement
- * bonuses belong to no chain, so neither is counted in a network's view. The airdrop is always cut
- * from the all-network standings.
+ * ranked among the wallets active there. Launches go out to several chains at once, and island days
+ * and achievement bonuses belong to no chain, so none of them is counted in a network's view. The
+ * airdrop is always cut from the all-network standings.
  */
 export async function getSeasonStandings(season, { networkId = null } = {}) {
   const key = `${season.id}:${networkId ?? 'all'}`
@@ -41,7 +41,7 @@ async function computeSeasonStandings(season, networkId) {
   const since = season.startsAt
   const until = season.endsAt
   const scoped = networkId !== null
-  const [social, launchpad, held] = await Promise.all([
+  const [social, launchpad, island, held] = await Promise.all([
     getLeaderboardSnapshot({
       period: 'all',
       sort: 'score',
@@ -51,38 +51,47 @@ async function computeSeasonStandings(season, networkId) {
       scope: `points-season-${season.id}${scoped ? `-network-${networkId}` : ''}`,
     }),
     scoped ? [] : readLaunchpadActivity(since, until),
+    scoped ? [] : readIslandActivity(since, until),
     readHeldAchievements(),
   ])
 
   const wallets = new Map()
   const entry = (wallet) => {
     const key = wallet.toLowerCase()
-    if (!wallets.has(key)) wallets.set(key, { wallet_address: wallet, leader: null, launches: 0 })
+    if (!wallets.has(key)) wallets.set(key, { wallet_address: wallet, leader: null, launches: 0, islandDays: 0 })
     return wallets.get(key)
   }
   for (const row of social.rows) entry(row.wallet_address).leader = row
   for (const row of launchpad) entry(row.wallet).launches = row.launches
+  for (const row of island) entry(row.wallet).islandDays = row.days
+  // The leaderboard only lists wallets with a social score, so a wallet that only launched or dug
+  // this season has its profile's age read here: it ranks by the same rule as everyone else
+  const profileAges = await readProfileAges([...wallets.entries()].filter(([, item]) => !item.leader).map(([key]) => key))
 
   const now = Date.now()
   const minAge = POINTS_RULES.minAccountAgeDays * 24 * 3600 * 1000
   const rows = [...wallets.values()].map((item) => {
+    const key = item.wallet_address.toLowerCase()
     const leader = item.leader ? serializeLeader(item.leader, null) : null
     const socialPoints = Math.round((leader?.score ?? 0) * POINTS_RULES.socialWeight)
     const launchpadPoints = item.launches * POINTS_RULES.perLaunch
-    const mine = held.get(item.wallet_address.toLowerCase()) ?? []
+    const islandPoints = item.islandDays * POINTS_RULES.perIslandDay
+    const mine = held.get(key) ?? []
     // A bonus only tops up a wallet that scored this season, and belongs to no one network
-    const bonuses = !scoped && socialPoints + launchpadPoints > 0 ? achievementBonuses(mine, season) : []
+    const bonuses = !scoped && socialPoints + launchpadPoints + islandPoints > 0 ? achievementBonuses(mine, season) : []
     const achievementPoints = bonuses.reduce((sum, bonus) => sum + bonus.points, 0)
-    const joinedAt = item.leader?.created_at ? new Date(item.leader.created_at).getTime() : null
+    const createdAt = item.leader?.created_at ?? profileAges.get(key) ?? null
+    const joinedAt = createdAt ? new Date(createdAt).getTime() : null
     const eligible = joinedAt !== null && now - joinedAt >= minAge
     return {
       wallet_address: item.wallet_address,
       display_name: leader?.display_name ?? `${item.wallet_address.slice(0, 6)}...${item.wallet_address.slice(-4)}`,
       username: leader?.username ?? null,
       profile_image: leader?.profile_image ?? null,
-      points: socialPoints + launchpadPoints + achievementPoints,
+      points: socialPoints + launchpadPoints + islandPoints + achievementPoints,
       social_points: socialPoints,
       launchpad_points: launchpadPoints,
+      island_points: islandPoints,
       achievement_points: achievementPoints,
       // Every achievement held (for the row's marks), and which of them paid a bonus this season
       achievements: [...new Set(mine.map((row) => row.id))],
@@ -98,6 +107,7 @@ async function computeSeasonStandings(season, networkId) {
       follower_count: leader?.follower_count ?? 0,
       agents_launched: leader?.agents_launched ?? 0,
       launches: item.launches,
+      island_days: item.islandDays,
       eligible,
       // Why a wallet is not ranked yet: no profile, or one too new
       eligible_from: joinedAt === null ? null : new Date(joinedAt + minAge).toISOString(),
@@ -131,6 +141,31 @@ async function readLaunchpadActivity(since, until) {
     until ? [since, until] : [since]
   )
   return launches.map((row) => ({ wallet: row.wallet, launches: Number(row.n) }))
+}
+
+/**
+ * Each wallet's days on Hup Island in the window: UTC days on which it finished at least one dig.
+ * Counted by day, never by dig, so bought digs add nothing. A database without the dig log yet has
+ * no island days.
+ */
+async function readIslandActivity(since, until) {
+  if (!(await hasTable('island_dig_log'))) return []
+  // dug_at is unix seconds; whole UTC days are dug_at / 86400, whatever the session's time zone
+  const from = Math.floor(sqlTime(since) / 1000)
+  const to = until ? Math.floor(sqlTime(until) / 1000) : null
+  const window = to === null ? 'dug_at >= ?' : 'dug_at >= ? AND dug_at < ?'
+  const [rows] = await pool.query(
+    `SELECT LOWER(wallet_address) AS wallet, COUNT(DISTINCT FLOOR(dug_at / 86400)) AS days FROM island_dig_log WHERE ${window} GROUP BY LOWER(wallet_address)`,
+    to === null ? [from] : [from, to]
+  )
+  return rows.map((row) => ({ wallet: row.wallet, days: Number(row.days) }))
+}
+
+/** When each of these (lowercase) wallets made its Hup profile; wallets without one are left out. */
+async function readProfileAges(wallets) {
+  if (!wallets.length) return new Map()
+  const [rows] = await pool.query('SELECT LOWER(wallet_address) AS wallet, created_at FROM users WHERE wallet_address IN (?)', [wallets])
+  return new Map(rows.map((row) => [row.wallet, row.created_at]))
 }
 
 /** Every wallet's stored achievements, by lowercase wallet; empty until the achievements migration runs. */
