@@ -18,7 +18,16 @@ import { PALETTE, outline, toon } from './toon'
 
 const box = new THREE.BoxGeometry(1, 1, 1)
 const plane = new THREE.PlaneGeometry(1, 1)
-const mat = new THREE.MeshBasicMaterial({ color: '#f3ead9' })
+
+// The layers on the frame's face, in metres from its middle: the gold board's face, the mat a few
+// millimetres proud of it, the art proud of the mat, and the wooden back behind. From far off the
+// depth buffer can't tell millimetres apart, so polygon offset also pulls the mat, and the art more,
+// toward the camera in depth (not in place): the board never flickers through the picture
+const FACE = 0.035
+const MAT_Z = FACE + 0.004
+const ART_Z = FACE + 0.008
+const BACK_Z = -(FACE + 0.006)
+const mat = new THREE.MeshBasicMaterial({ color: '#f3ead9', polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 })
 
 const GOLD = '#d9a441'
 // The artwork's longer side, and the moulding round it, in metres
@@ -118,13 +127,13 @@ export default function ShowcaseFrame({ nft, onOpen = null }) {
       {/* The picture leans back with the easel, its foot on the ledge */}
       <group position={[0, LEDGE_Y + 0.03, 0.12]} rotation-x={LEAN} {...handlers}>
         <group position-y={outerHeight / 2}>
-          <Part color={GOLD} position={[0, 0, 0]} scale={[outerWidth, outerHeight, 0.07]} />
+          <Part color={GOLD} position={[0, 0, 0]} scale={[outerWidth, outerHeight, FACE * 2]} />
           {/* Seen from behind, a wooden back inside the gold rim, the way a canvas shows its stretcher */}
-          <mesh geometry={plane} material={toon(PALETTE.wood, { side: THREE.BackSide })} position-z={-0.036} scale={[width, height, 1]} />
-          <mesh geometry={plane} material={mat} position-z={0.036} scale={[width + 0.06, height + 0.06, 1]} />
+          <mesh geometry={plane} material={toon(PALETTE.wood, { side: THREE.BackSide })} position-z={BACK_Z} scale={[width, height, 1]} />
+          <mesh geometry={plane} material={mat} position-z={MAT_Z} scale={[width + 0.06, height + 0.06, 1]} />
           {art && (
-            <mesh geometry={plane} position-z={0.038} scale={[width, height, 1]}>
-              <meshBasicMaterial map={art.texture} toneMapped={false} />
+            <mesh geometry={plane} position-z={ART_Z} scale={[width, height, 1]}>
+              <meshBasicMaterial map={art.texture} toneMapped={false} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-8} />
             </mesh>
           )}
         </group>

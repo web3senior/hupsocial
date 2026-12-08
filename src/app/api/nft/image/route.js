@@ -211,7 +211,10 @@ export async function GET(request) {
         })
       }
 
-      return NextResponse.redirect(new URL(resolved, origin), 302)
+      // A relative Location: behind the proxy `origin` is the app's own address (localhost:3000),
+      // not the site, so building an absolute URL from it sent visitors nowhere
+      if (!/^https?:\/\//i.test(resolved)) return new Response(null, { status: 302, headers: { Location: resolved } })
+      return NextResponse.redirect(resolved, 302)
     }
 
     if (image.length > MAX_DATA_URI_CHARS) {
