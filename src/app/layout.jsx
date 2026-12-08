@@ -1,4 +1,6 @@
 import { Geist_Mono } from 'next/font/google'
+import { GoogleAnalytics, GoogleTagManager } from '@next/third-parties/google'
+import { GA_ID, GTM_ID } from '@/config/analytics'
 import ClientLayout from '../components/ClientLayout'
 import ServiceWorkerRegistry from '../components/ServiceWorkerRegistry'
 import InternalLinkRouter from '../components/InternalLinkRouter'
@@ -6,6 +8,9 @@ import ExternalLinkGuard from '../components/ExternalLinkGuard'
 import ReferralCapture from '../components/ReferralCapture'
 import './Globals.scss'
 import './../styles/Global.scss'
+
+// Tag Manager and Analytics load after hydration, on the live site only
+const ANALYTICS = process.env.NODE_ENV === 'production'
 
 const geistMono = Geist_Mono({
   variable: '--font-geist-mono',
@@ -115,6 +120,7 @@ export const viewport = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en" className={geistMono.variable} suppressHydrationWarning>
+      {ANALYTICS && <GoogleTagManager gtmId={GTM_ID} />}
       <body>
         <ServiceWorkerRegistry />
         <InternalLinkRouter />
@@ -122,6 +128,7 @@ export default function RootLayout({ children }) {
         <ReferralCapture />
         <ClientLayout>{children}</ClientLayout>
       </body>
+      {ANALYTICS && <GoogleAnalytics gaId={GA_ID} />}
     </html>
   )
 }
