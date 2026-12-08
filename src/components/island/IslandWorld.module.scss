@@ -1,5 +1,7 @@
 // Hup Island: the canvas fills the window edge to edge (beside the sidebar, like Shorts); the view
 // switch, help line and touch controls float on it
+@use './glass' as *;
+
 $accent: #d9487a;
 // One size for every label in the top row (DigHud's pills use the same), so it reads as one bar
 $hud-font: 0.8125rem;
@@ -8,6 +10,10 @@ $hud-font: 0.8125rem;
   // How far the floating controls sit below the top. The app header is off the island, so only a
   // phone's notch needs clearing. Panels read it too.
   --island-top: 0px;
+  // The liquid glass controls' ink (glass.scss): dark over the bright day, white after dark
+  --glass-ink: #1b1b24;
+  --glass-text-shadow: 0 1px 2px rgb(255 255 255 / 55%);
+  --glass-gold: #9a6b00;
 
   position: relative;
   width: 100%;
@@ -22,6 +28,12 @@ $hud-font: 0.8125rem;
   @media (max-width: 767px) {
     --island-top: env(safe-area-inset-top, 0px);
     height: calc(100dvh - var(--bottom-nav-space));
+  }
+
+  &--night {
+    --glass-ink: #ffffff;
+    --glass-text-shadow: 0 1px 2px rgb(0 0 0 / 45%);
+    --glass-gold: #ffd84a;
   }
 
   &__canvas {
@@ -65,11 +77,11 @@ $hud-font: 0.8125rem;
   }
 
   &__modes {
+    @include liquid-glass;
+
     display: flex;
     padding: 0.2rem;
     border-radius: 999px;
-    background: rgb(255 255 255 / 82%);
-    backdrop-filter: blur(8px);
   }
 
   &__mode {
@@ -80,29 +92,30 @@ $hud-font: 0.8125rem;
     border: 0;
     border-radius: 999px;
     background: transparent;
-    color: #1b1b24;
+    color: inherit;
     font: inherit;
     font-size: $hud-font;
     font-weight: 600;
+    text-shadow: inherit;
     cursor: pointer;
 
     &--on {
       background: #1b1b24;
       color: #ffffff;
+      text-shadow: none;
     }
   }
 
   &__icon {
+    @include liquid-glass;
+
     display: grid;
     width: 2.3rem;
     height: 2.3rem;
     place-items: center;
     border: 0;
     border-radius: 999px;
-    background: rgb(255 255 255 / 82%);
-    color: #1b1b24;
     cursor: pointer;
-    backdrop-filter: blur(8px);
   }
 
   // Who's here, bottom left
@@ -114,13 +127,12 @@ $hud-font: 0.8125rem;
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
+    @include liquid-glass;
+
     padding: 0.3rem 0.4rem 0.3rem 0.9rem;
     border-radius: 999px;
-    background: rgb(255 255 255 / 82%);
-    color: #1b1b24;
     font-size: $hud-font;
     font-weight: 600;
-    backdrop-filter: blur(8px);
 
     // Compact screens (and touch): top right, clear of the arrow pad and the digs column on the left,
     // as a short count so it fits beside the digs row on a phone
@@ -374,12 +386,10 @@ $hud-font: 0.8125rem;
   flex-shrink: 0;
   width: var(--size);
   height: var(--size);
+  @include liquid-glass;
+
   margin-left: auto;
-  border: 1px solid rgb(255 255 255 / 70%);
   border-radius: 999px;
-  background: rgb(255 255 255 / 82%);
-  box-shadow: 0 4px 14px rgb(60 30 50 / 14%);
-  backdrop-filter: blur(8px);
   pointer-events: none;
 
   @media (min-width: 768px) and (any-pointer: fine) {

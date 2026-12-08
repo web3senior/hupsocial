@@ -1,4 +1,6 @@
 // Treasure digging on screen: the status pill, the Dig button, the find and the Treasure dialog
+@use './glass' as *;
+
 $ink: #1b1b24;
 $accent: #d9487a;
 $gold: #e6b84a;
@@ -33,22 +35,21 @@ $hud-font: 0.8125rem;
   // When you're out of digs, or today's spots are all dug: a short pill with when the next ones
   // come, opening the popover (.next) that explains
   &__next {
+    @include liquid-glass;
+
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    padding: 0.4rem 0.75rem;
+    padding: 0.4rem 0.85rem;
     border: 0;
     border-radius: 999px;
-    background: rgb(27 27 36 / 78%);
-    color: #fff;
     font: inherit;
     font-size: $hud-font;
     font-weight: 600;
     cursor: pointer;
-    backdrop-filter: blur(8px);
 
     strong {
-      color: #ffd84a;
+      color: var(--glass-gold, #9a6b00);
     }
 
     svg {
@@ -70,19 +71,18 @@ $hud-font: 0.8125rem;
 
   &__open,
   &__cta {
+    @include liquid-glass;
+
     display: inline-flex;
     align-items: center;
     gap: 0.75rem;
     padding: 0.4rem 0.85rem;
     border: 0;
     border-radius: 999px;
-    background: rgb(255 255 255 / 85%);
-    color: $ink;
     font: inherit;
     font-size: $hud-font;
     font-weight: 600;
     cursor: pointer;
-    backdrop-filter: blur(8px);
 
     span {
       display: inline-flex;
@@ -91,25 +91,28 @@ $hud-font: 0.8125rem;
     }
   }
 
+  // The call to action keeps its gold, as tinted glass
   &__cta {
     gap: 0.4rem;
-    background: $gold;
+    background: rgb(230 184 74 / 72%);
+    color: $ink;
+    text-shadow: none;
   }
 
   &__board {
+    @include liquid-glass;
+
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;
-    padding: 0.4rem 0.65rem;
+    padding: 0.4rem 0.85rem;
     border: 0;
     border-radius: 999px;
-    background: rgb(255 255 255 / 85%);
-    color: #b8860b;
+    color: var(--glass-gold, #9a6b00);
     font: inherit;
     font-size: $hud-font;
     font-weight: 700;
     cursor: pointer;
-    backdrop-filter: blur(8px);
   }
 }
 
@@ -119,15 +122,21 @@ $hud-font: 0.8125rem;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.6rem;
+  @include liquid-glass;
+
   padding: 0.4rem 0.85rem;
   border: 0;
   border-radius: 999px;
-  background: linear-gradient(135deg, #fff3c4, #ffe0ec);
-  color: $ink;
+  background: rgb(255 214 120 / 22%);
   font: inherit;
   font-size: $hud-font;
   font-weight: 600;
-  box-shadow: 0 0 0 2px $gold, 0 6px 18px rgb(230 184 74 / 30%);
+  // The glass's own rim light, inside a gold ring: the jackpot stands out from the other pills
+  box-shadow:
+    inset 0 2px 1px rgb(255 255 255 / 90%),
+    inset 0 -2px 1px rgb(255 255 255 / 35%),
+    inset 0 0 28px rgb(255 255 255 / 35%),
+    0 0 0 2px $gold;
   cursor: pointer;
 
   &__pot {
@@ -145,7 +154,7 @@ $hud-font: 0.8125rem;
     width: 0.7rem;
     height: 0.7rem;
     border-radius: 0.2rem;
-    background: rgb(27 27 36 / 15%);
+    background: color-mix(in srgb, currentColor 22%, transparent);
     transform: rotate(45deg);
 
     &--found {

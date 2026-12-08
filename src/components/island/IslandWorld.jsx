@@ -21,7 +21,7 @@ import { Canvas, useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { lukso } from 'wagmi/chains'
 import { useConfig, useConnection, useSignMessage } from 'wagmi'
-import { ArrowCounterClockwiseIcon, ArrowFatUpIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpIcon, ClockIcon, DotsThreeIcon, HouseLineIcon, ListIcon, MapTrifoldIcon, MoonIcon, PersonSimpleRunIcon, PersonSimpleWalkIcon, MagnifyingGlassMinusIcon, QuestionIcon, StorefrontIcon, SunIcon } from '@phosphor-icons/react'
+import { ArrowCounterClockwiseIcon, ArrowFatUpIcon, CameraRotateIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpIcon, ClockIcon, DotsThreeIcon, HouseLineIcon, ListIcon, MapTrifoldIcon, MoonIcon, PersonSimpleRunIcon, PersonSimpleWalkIcon, MagnifyingGlassMinusIcon, QuestionIcon, StorefrontIcon, SunIcon } from '@phosphor-icons/react'
 import { findPlot } from '@/config/islandPlots'
 import { TREASURE_KIT, findTreasure } from '@/config/islandDig'
 import { SHOWCASE_CHAIN_ID } from '@/config/islandShowcase'
@@ -68,13 +68,25 @@ import { HupLore, LoreButton, LoreWatch } from './HupLore'
 import LoreBook from './LoreBook'
 import { MushroomHud, MushroomWatch } from './MushroomEffect'
 import { findMushroomEffect } from './mushroomWorld'
-import { TIME_SETTINGS } from './daylight'
+import { TIME_SETTINGS, isNightHour, islandHour } from './daylight'
 import { Walker } from './Walker'
 import styles from './IslandWorld.module.scss'
 
 const TIME_KEY = 'hup:island-time'
+// Auto camera (Walker): on unless this browser switched it off
+const AUTO_CAMERA_KEY = 'hup:island-autocam'
 const ME_WAIT_MS = 4000
 const TIME_LABEL = { auto: 'your clock', day: 'Day', night: 'Night' }
+
+/** The island time this browser chose: auto (its own clock), day or night. */
+const readTimeSetting = () => {
+  try {
+    const saved = window.localStorage.getItem(TIME_KEY)
+    return TIME_SETTINGS.includes(saved) ? saved : 'auto'
+  } catch {
+    return 'auto'
+  }
+}
 const clockFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 
 // The touch pad's keys; drawn as icons, since phones turn ◀ ▶ into colour emoji
@@ -193,14 +205,24 @@ export default function IslandWorld() {
   const [mode, setMode] = useState('walk')
   const [reset, setReset] = useState({ n: 0, to: null })
   // Island time: the visitor's own clock (auto), or held at day or night; remembered per browser
-  const [timeSetting, setTimeSetting] = useState(() => {
+  const [timeSetting, setTimeSetting] = useState(readTimeSetting)
+  // Whether it's dark on the island now: the floating glass controls turn their ink white
+  const [night, setNight] = useState(() => isNightHour(islandHour(readTimeSetting())))
+  // The camera easing round behind you as you walk; remembered per browser
+  const [autoCamera, setAutoCamera] = useState(() => {
     try {
-      const saved = window.localStorage.getItem(TIME_KEY)
-      return TIME_SETTINGS.includes(saved) ? saved : 'auto'
+      return window.localStorage.getItem(AUTO_CAMERA_KEY) !== 'off'
     } catch {
-      return 'auto'
+      return true
     }
   })
+  const toggleAutoCamera = () => {
+    const next = !autoCamera
+    setAutoCamera(next)
+    try {
+      window.localStorage.setItem(AUTO_CAMERA_KEY, next ? 'on' : 'off')
+    } catch {}
+  }
   const [clockLabel, setClockLabel] = useState(() => clockFormat.format(new Date()))
   const [visible, setVisible] = useState(true)
   const inputRef = useRef({ keys: new Set(), jump: false })
@@ -222,15 +244,19 @@ export default function IslandWorld() {
   // A shared link straight to a mini island: /islands?island=12 lands you on it
   const [startPlot] = useState(() => (typeof window === 'undefined' ? null : findPlot(new URLSearchParams(window.location.search).get('island'))))
 
-  // The clock on the time button, kept to the minute
+  // The clock on the time button, kept to the minute, and whether night has fallen
   useEffect(() => {
-    const tick = window.setInterval(() => setClockLabel(clockFormat.format(new Date())), 15000)
+    const tick = window.setInterval(() => {
+      setClockLabel(clockFormat.format(new Date()))
+      setNight(isNightHour(islandHour(timeSetting)))
+    }, 15000)
     return () => window.clearInterval(tick)
-  }, [])
+  }, [timeSetting])
 
   const cycleTime = () => {
     const next = TIME_SETTINGS[(TIME_SETTINGS.indexOf(timeSetting) + 1) % TIME_SETTINGS.length]
     setTimeSetting(next)
+    setNight(isNightHour(islandHour(next)))
     try {
       window.localStorage.setItem(TIME_KEY, next)
     } catch {}
@@ -494,7 +520,7 @@ export default function IslandWorld() {
   }
 
   return (
-    <div className={styles.world}>
+    <div className={clsx(styles.world, night && styles['world--night'])}>
       <Canvas
         className={styles.world__canvas}
         shadows={{ type: THREE.PCFSoftShadowMap }}
@@ -512,7 +538,7 @@ export default function IslandWorld() {
         {draft && editingPlot && <PlotEditor plot={editingPlot} draft={draft} onChange={setDraft} dragRef={dragRef} />}
         <PlotWatch onPlot={onPlot} />
         <SoundWatch sounds={sounds} onSound={setEarshot} />
-        <Walker mode={mode} reset={reset} inputRef={inputRef} peopleRef={presence.peopleRef} localsRef={presence.localsRef} active={visible && !draft} name={name} seed={mySeed} gender={myGender} style={presence.style} adult={presence.adult} away={presence.away} crown={Boolean(champion) && sameAddress(champion, address)} onMove={presence.move} focus={editingPlot} dragRef={dragRef} start={startPlot} onTravel={walkHere} emote={myShow?.emote ?? null} says={myShow?.says ?? null} effect={myShow?.effect ?? null} onPick={mode === 'walk' && !draft ? () => setWheel(true) : null} hidden={!meKnown} onZoomed={setZoomed} />
+        <Walker mode={mode} reset={reset} inputRef={inputRef} peopleRef={presence.peopleRef} localsRef={presence.localsRef} active={visible && !draft} name={name} seed={mySeed} gender={myGender} style={presence.style} adult={presence.adult} away={presence.away} crown={Boolean(champion) && sameAddress(champion, address)} onMove={presence.move} focus={editingPlot} dragRef={dragRef} start={startPlot} onTravel={walkHere} emote={myShow?.emote ?? null} says={myShow?.says ?? null} effect={myShow?.effect ?? null} onPick={mode === 'walk' && !draft ? () => setWheel(true) : null} hidden={!meKnown} onZoomed={setZoomed} autoCamera={autoCamera} />
         <People roster={presence.roster} peopleRef={presence.peopleRef} adult={presence.adult} champion={champion} shows={presence.shows} muted={muted} onPick={mode === 'walk' && !draft ? pickPerson : null} />
         {presence.dogHere && <IslandDog dogRef={presence.dogRef} peopleRef={presence.peopleRef} me={presence.me} show={presence.shows.get(DOG_ID)} mode={mode} onPick={mode === 'walk' && !draft ? pickDog : null} />}
         <Locals ids={presence.locals} localsRef={presence.localsRef} shows={presence.shows} muted={muted} onPick={mode === 'walk' && !draft ? pickLocal : null} />
@@ -576,6 +602,12 @@ export default function IslandWorld() {
                     Reset zoom
                   </button>
                 )}
+                {mode === 'walk' && (
+                  <button type="button" className={styles.menu__row} onClick={toggleAutoCamera} aria-pressed={autoCamera}>
+                    <CameraRotateIcon size={16} weight="bold" aria-hidden="true" />
+                    {autoCamera ? 'Auto camera on' : 'Auto camera off'}
+                  </button>
+                )}
                 <button type="button" className={styles.menu__row} onClick={sound.toggle} aria-pressed={sound.on}>
                   <sound.Icon size={16} weight="bold" aria-hidden="true" />
                   {sound.on ? 'Sound on' : 'Sound off'}
@@ -588,7 +620,7 @@ export default function IslandWorld() {
                   <QuestionIcon size={16} weight="bold" aria-hidden="true" />
                   How to play
                 </button>
-                <p className={styles.menu__note}>WASD or arrows to walk or swim · Shift to run · Space to jump · Enter to talk · H for a heart and the other keys on your emote wheel · drag to look around · scroll or + and − to zoom, 0 to reset</p>
+                <p className={styles.menu__note}>WASD or arrows to walk or swim · Shift to run · Space to jump · Enter to talk · H for a heart and the other keys on your emote wheel · drag to look around (with Auto camera on, the view also turns to follow you) · scroll or + and − to zoom, 0 to reset</p>
               </div>
             )}
           </NativePopover>

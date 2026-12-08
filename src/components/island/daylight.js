@@ -104,5 +104,11 @@ export const SEA_UNIFORMS = {
 export const TIME_SETTINGS = ['auto', 'day', 'night']
 const HELD = { day: 13, night: 23 }
 
+/** Whether the island is dark at `hour`: between sunset and sunrise, when the moon lights it. */
+export const isNightHour = (hour) => {
+  const h = ((hour % 24) + 24) % 24
+  return h < SUNRISE || h > SUNSET
+}
+
 /** The hour the island shows for a setting at `date`. */
 export const islandHour = (setting, date = new Date()) => HELD[setting] ?? date.getHours() + date.getMinutes() / 60 + date.getSeconds() / 3600

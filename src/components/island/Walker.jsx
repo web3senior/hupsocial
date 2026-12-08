@@ -4,7 +4,9 @@
  * @file components/island/Walker.jsx
  * @description Getting around Hup Island, after Zentra's colony navigation. Two modes:
  *   walk  the visitor as a little beach-goer, WASD/arrows (or the touch pad) to move, Shift to
- *         run, Space to jump; the camera follows from behind and dragging swings it round
+ *         run, Space to jump; the camera follows from behind and dragging swings it round. With
+ *         auto camera on, it also eases round behind you as you walk forward or on a diagonal
+ *         (never for a straight sidestep or walking back, and not for a moment after a drag)
  *   map   an overview of the whole island to orbit, pan and zoom
  * Movement asks `footingAt` for every step: decks, land and shallow water carry you, deeper water
  * you swim (slower, no jumping, and a deck is too high to climb back onto from the sea), and the
@@ -47,6 +49,12 @@ const SWIM_SPRINT = 1.5
 // over bridge rails, yet every drag still moves it
 const SWIM_LIFT = 0.3
 const MAX_PITCH = 1.15
+// Auto camera: how fast it eases round behind where you're walking (per second; slow, so a diagonal
+// curves you round like steering), how much of a step must be forward for it to turn, and how long
+// it leaves the view alone after you drag it yourself
+const AUTO_TURN_RATE = 0.9
+const AUTO_TURN_FORWARD = 0.3
+const AUTO_TURN_PAUSE_MS = 2000
 // Stepping down further than this is a fall (off a deck into the sea, say), not a step
 const DROP = 0.6
 // How far the legs turn (radians of stride) per metre covered: walking, the same tempo as everyone
@@ -617,6 +625,7 @@ export function Person({ name, seed = name, gender = null, style = null, adult =
  * @param {boolean} [props.hidden] keeps your figure out of sight (until the island knows who you are)
  * @param {{ current: Map<string, { target: { x: number, y: number, z: number } }> }} [props.localsRef] the island's regulars, solid like players
  * @param {(away: boolean) => void} [props.onZoomed] the camera moved off its usual distance (true) or back to it (false); set `inputRef.current.resetZoom` to glide it back
+ * @param {boolean} [props.autoCamera] the camera eases round behind you as you walk forward
  */
 /** Where a walk starts: the arrival beach, or just inside a plot's ring looking across it. */
 const startPose = (plot) => {
@@ -674,7 +683,7 @@ function keepOut(p, fromX, fromZ) {
   }
 }
 
-export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = null, active, name, seed, gender = null, style = null, adult = false, away = false, crown = false, onMove, focus = null, dragRef = null, start = null, onTravel = null, emote = null, says = null, effect = null, onPick = null, hidden = false, onZoomed = null }) {
+export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = null, active, name, seed, gender = null, style = null, adult = false, away = false, crown = false, onMove, focus = null, dragRef = null, start = null, onTravel = null, emote = null, says = null, effect = null, onPick = null, hidden = false, onZoomed = null, autoCamera = true }) {
   const { get, size } = useThree()
   const pose = useRef(null)
   if (pose.current == null) {
@@ -831,6 +840,8 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = nu
         return
       }
       if (!p.drag) return
+      // A look round of your own: auto camera leaves the view be for a moment
+      p.looked = performance.now()
       p.yaw -= (event.clientX - p.drag[0]) * 0.005
       p.pitch = Math.max(0.05, Math.min(MAX_PITCH, p.pitch + (event.clientY - p.drag[1]) * 0.004))
       p.drag = [event.clientX, event.clientY]
@@ -979,6 +990,13 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = nu
       const step = Math.min(delta, 0.05) * WALK_SPEED * pace * motion.speed
       const dx = (Math.cos(p.yaw) * side - Math.sin(p.yaw) * forward) * step
       const dz = (-Math.sin(p.yaw) * side - Math.cos(p.yaw) * forward) * step
+      // Auto camera: walking forward or on a diagonal, the view eases round behind the step
+      if (autoCamera && forward > AUTO_TURN_FORWARD && !p.drag && performance.now() - (p.looked ?? 0) > AUTO_TURN_PAUSE_MS) {
+        // The camera's yaw that would put this step straight ahead, and the shortest way round to it
+        const heading = Math.atan2(-dx, -dz)
+        const turn = Math.atan2(Math.sin(heading - p.yaw), Math.cos(heading - p.yaw))
+        p.yaw += turn * (1 - Math.exp(-AUTO_TURN_RATE * Math.min(delta, 0.05)))
+      }
       const before = p.y + p.air
       const from = { x: p.x, y: p.y, z: p.z, swim: p.swim }
       // Each axis on its own, so you slide along a shoreline instead of sticking to it
