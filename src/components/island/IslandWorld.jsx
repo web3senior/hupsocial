@@ -208,7 +208,7 @@ export default function IslandWorld() {
   const [timeSetting, setTimeSetting] = useState(readTimeSetting)
   // Whether it's dark on the island now: the floating glass controls turn their ink white
   const [night, setNight] = useState(() => isNightHour(islandHour(readTimeSetting())))
-  // The camera easing round behind you as you walk; remembered per browser
+  // The camera trailing you on a string as you walk; remembered per browser
   const [autoCamera, setAutoCamera] = useState(() => {
     try {
       return window.localStorage.getItem(AUTO_CAMERA_KEY) !== 'off'
