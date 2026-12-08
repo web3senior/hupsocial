@@ -4,11 +4,11 @@
  * @file components/island/AdBoard.jsx
  * @description The ad billboard on the arrival beach, a few steps up from the market board and
  * turned toward where visitors arrive. A roadside billboard: one steel pole with a round Hup logo
- * plate, a tapering neck carrying the hupsocial wordmark, a bar with see-through slots, and the
+ * plate, a tapering neck carrying the HUP wordmark, a bar with see-through slots, and the
  * steel-framed face, lit by five spotlights on arms over each side, their cones of light glowing
  * brighter as night falls. Both faces show this week's ad (lib/islandAds.js, approved ads only),
- * or, with no ad running, an invitation to book a week. A tap opens its card (IslandAds) to see the
- * ad's link or book a slot. The picture is drawn through Hup's own IPFS image route, so the canvas
+ * or, with no ad running, an invitation to book a week (its price is on the card, not the board). A
+ * tap opens its card (IslandAds) to see the ad's link or book a slot. The picture is drawn through Hup's own IPFS image route, so the canvas
  * can paint it.
  */
 
@@ -51,8 +51,6 @@ const LIGHT_COLOR = '#fff1c2'
 // The face's canvas (2:1), the wordmark's and the logo plate's
 const WIDTH = 1024
 const HEIGHT = 512
-
-const usd = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
 
 const pole = new THREE.BoxGeometry(POLE.w, POLE.top, POLE.d)
 const frame = new THREE.BoxGeometry(FRAME.w, FRAME.h, FRAME.d)
@@ -128,7 +126,7 @@ function paintBackdrop(ctx) {
 }
 
 /** The face: the ad's picture, or the dark ground with the invitation (or the title while it loads). */
-function paint(texture, image, ad, weekUsd) {
+function paint(texture, image, ad) {
   const ctx = texture.image.getContext('2d')
   if (ad && image?.complete && image.naturalWidth) {
     cover(ctx, image, { x: 0, y: 0, w: WIDTH, h: HEIGHT })
@@ -157,7 +155,7 @@ function paint(texture, image, ad, weekUsd) {
     ctx.fillText('Your ad here', WIDTH / 2, 205)
     ctx.font = '36px system-ui'
     ctx.fillStyle = '#c4cbe0'
-    ctx.fillText(`One week on Hup Island's beach · ${usd.format(weekUsd)}`, WIDTH / 2, 272, WIDTH - 120)
+    ctx.fillText('One week on Hup Island’s beach', WIDTH / 2, 272, WIDTH - 120)
     // The call to action, a flat cyan pill (the wordmark's cyan) with dark text
     ctx.font = 'bold 38px system-ui'
     const label = 'Tap to book a week'
@@ -212,10 +210,12 @@ const drawStrip = (ctx) => {
 const drawWordmark = (ctx) => {
   const { width, height } = ctx.canvas
   ctx.fillStyle = '#ffffff'
-  ctx.font = 'bold 92px system-ui'
+  ctx.font = 'bold 100px system-ui'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillText('hupsocial', width / 2, height / 2 + 4, width - 24)
+  // Spaced out, half a space right so the trailing one doesn't pull it off centre
+  ctx.letterSpacing = '16px'
+  ctx.fillText('HUP', width / 2 + 8, height / 2 + 4, width - 24)
 }
 
 /** The logo plate: a white ring on dark steel, Hup's logo in white in the middle once it loads. */
@@ -278,7 +278,6 @@ export default function AdBoard() {
   const show = useIslandAdsStore((state) => state.show)
   const gl = useThree((state) => state.gl)
   const ad = board?.ad ?? null
-  const weekUsd = board?.weekUsd ?? 0
   const texture = useMemo(() => canvasTexture(WIDTH, HEIGHT, () => {}), [])
   const stripTexture = useMemo(() => canvasTexture(1024, 64, drawStrip), [])
   const wordTexture = useMemo(() => canvasTexture(512, 128, drawWordmark), [])
@@ -326,11 +325,11 @@ export default function AdBoard() {
   }, [picture])
 
   useEffect(() => {
-    const redraw = () => paint(texture, image, ad, weekUsd)
+    const redraw = () => paint(texture, image, ad)
     image?.addEventListener('load', redraw)
     redraw()
     return () => image?.removeEventListener('load', redraw)
-  }, [texture, image, ad, weekUsd])
+  }, [texture, image, ad])
 
   // Leaving while pointed at mustn't leave the page with a pointer cursor
   useEffect(
