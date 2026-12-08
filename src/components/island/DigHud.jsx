@@ -6,7 +6,8 @@
  * at a sparkle (a dig takes as long as your shovel needs, timed on the server: 8 s wooden, 4 s iron,
  * instant golden or diamond); what you found; the Treasure dialog (shovel upgrades, dig packs, your
  * finds, your dig history); the trading post when you're at Trader Pete's stall; and the
- * leaderboard (open to everyone): this week's top hunters, and who dug in each 12-hour round. Digging
+ * leaderboard (open to everyone): this week’s top hunters, who dug in each 12-hour round, and every
+ * jackpot season with its winner and the transfer that paid them. Digging
  * is useIslandDig's; dig packs and shovels are paid like the islands (lib/islandClient's buyIsland).
  */
 
@@ -29,6 +30,7 @@ import { BURIED_GUIDE, CHEST_SPOT, DAILY_DIG_CAP, DIG_PERIOD_HOURS, FINDS, FREE_
 import { PLOT_TIERS } from '@/config/islandPlots'
 import DigHistory from './DigHistory'
 import DigRounds from './DigRounds'
+import DigSeasons from './DigSeasons'
 import styles from './DigHud.module.scss'
 
 const HOWTO_KEY = 'hup:island-howto'
@@ -48,10 +50,11 @@ const CHEST_TABS = [
   { id: 'season', label: '🏴‍☠️ Jackpot' },
 ]
 
-// The leaderboard's tabs: the week's points, and who dug in each round (both open to everyone)
+// The leaderboard's tabs: the week's points, who dug in each round, and every jackpot season (all open to everyone)
 const BOARD_TABS = [
   { id: 'week', label: 'This week' },
   { id: 'rounds', label: 'Rounds' },
+  { id: 'seasons', label: 'Seasons' },
 ]
 
 /** "in 3 days" / "in 5 hours" until a time. */
@@ -114,6 +117,11 @@ export default function DigHud({ ref, digging, near, atTrader, active, statusSlo
   const trading = useRef(null)
   const leaderboard = useRef(null)
   const [boardTab, setBoardTab] = useState('week')
+  // A found season's pill opens the leaderboard on every season's prize, winner and payment
+  const openSeasons = () => {
+    setBoardTab('seasons')
+    leaderboard.current?.open()
+  }
   const howto = useRef(null)
   const timer = useRef(null)
   // How to play opens from the page's ⋯ menu, so it needn't be a button in the crowded top row
@@ -259,9 +267,10 @@ export default function DigHud({ ref, digging, near, atTrader, active, statusSlo
           digs come; or what to do to start. In the page's top row (statusSlot) when it gives one */}
       {inTopRow(
       <div className={clsx(styles.status, statusSlot && styles['status--top'])}>
-        {/* The season's LYX jackpot: your golden jackpot pieces, and who found it */}
-        {season && (season.active || season.winner) && (
-          <button type="button" className={clsx(styles.season, season.winner && styles['season--won'])} onClick={() => treasure.current?.open()} title={season.active && !season.winner ? `Season jackpot · ends ${until(season.endsAt)}${season.progress ? ` · ${count.format(season.progress.found)} found` : ''}` : 'Season jackpot'}>
+        {/* The season's LYX jackpot: your golden jackpot pieces, and who found it until they're paid
+            (then it lives on in the leaderboard's Seasons tab) */}
+        {season && (season.active || (season.winner && !season.paid)) && (
+          <button type="button" className={clsx(styles.season, season.winner && styles['season--won'])} onClick={season.winner ? openSeasons : () => treasure.current?.open()} title={season.active && !season.winner ? `Season jackpot · ends ${until(season.endsAt)}${season.progress ? ` · ${count.format(season.progress.found)} found` : ''}` : 'Season jackpot: see every season'}>
             <span className={styles.season__pot}>
               🏴‍☠️ {lyx.format(season.jackpotLyx)} LYX
               {season.active && season.potShare > 0 ? ' ↑' : ''}
@@ -650,6 +659,8 @@ export default function DigHud({ ref, digging, near, atTrader, active, statusSlo
         <div className={styles.chest__body} role="tabpanel">
           {boardTab === 'rounds' ? (
             <DigRounds address={address} now={clock} />
+          ) : boardTab === 'seasons' ? (
+            <DigSeasons address={address} />
           ) : (
             <>
               <p className={styles.chest__hint}>This week · resets {until(weekEndsAt())}. Points: a point a coin, +20 for a rare find, +100 for a legendary, +500 for a hidden chest.</p>

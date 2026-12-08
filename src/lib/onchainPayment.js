@@ -44,7 +44,8 @@ export const coinPrice = async (chain) => {
 /**
  * How much of the network's coin `payer` sent to `payee` in one confirmed transaction: a plain
  * transfer from a wallet, or a Universal Profile's execute(CALL, payee, value, "") — sent by one of
- * its controllers or by a relayer, so only the profile's own Executed log says who paid.
+ * its controllers or by a relayer, so only the profile's own Executed log says who paid. A null
+ * `payer` counts a payment to `payee` from anyone.
  * @returns {Promise<{paid: bigint, blockNumber: number, provider: object}>} `paid` is 0n when the
  *   transaction paid nothing from payer to payee; the provider is handed back for a follow-up read.
  */
@@ -57,9 +58,10 @@ export const readPayment = async (chain, txHash, payer, payee) => {
   if (!tx || !receipt) throw new PaymentError(404, 'That transfer is not confirmed yet, try again in a moment')
   if (receipt.status !== 1) throw new PaymentError(400, 'That transfer failed onchain')
 
-  let paid = sameAddress(tx.from, payer) && sameAddress(tx.to, payee) ? tx.value : 0n
+  const fromPayer = (address) => !payer || sameAddress(address, payer)
+  let paid = fromPayer(tx.from) && sameAddress(tx.to, payee) ? tx.value : 0n
   for (const log of receipt.logs) {
-    if (!sameAddress(log.address, payer) || log.topics[0] !== EXECUTED_TOPIC || log.topics.length < 3) continue
+    if (!fromPayer(log.address) || log.topics[0] !== EXECUTED_TOPIC || log.topics.length < 3) continue
     if (BigInt(log.topics[1]) !== 0n || !sameAddress(ethers.dataSlice(log.topics[2], 12), payee)) continue
     // A plain transfer's selector is zero, so of the two slots the value is in whichever is not
     const fromTopic = log.topics[3] ? BigInt(log.topics[3]) : 0n

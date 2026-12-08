@@ -60,7 +60,7 @@ import {
 import { PLOTS, PLOT_RADIUS, findPlot } from '@/config/islandPlots'
 import { heightAt } from '@/components/island/terrain'
 import { LayoutError } from '@/lib/islandLayout'
-import { coinPrice, paymentChain } from '@/lib/onchainPayment'
+import { coinPrice, paymentChain, readPayment } from '@/lib/onchainPayment'
 
 // A finish may land a hair early on a slow clock; no more than this
 const CLOCK_SLACK_MS = 250
@@ -202,6 +202,7 @@ async function shapeSeason(db, season, wallet) {
     endsAt: Number(season.ends_at) * 1000,
     active,
     winner: season.winner ?? null,
+    paid: Boolean(season.paid_tx),
     pieces,
     chest: active && pieces.length === GOLDEN_PIECES.length ? jackpotSpot(Number(season.chest_plot)) : null,
     progress: await seasonProgress(db, season.id),
@@ -890,12 +891,41 @@ export async function seasonProof(db, id) {
   }
 }
 
-/** Records the transfer that paid a season's winner. */
+// LUKSO mainnet: where season prizes are paid
+const PRIZE_CHAIN_ID = 42
+
+/**
+ * Records the transfer that paid a season's winner: sent from the admin page or from any wallet, it
+ * must be a confirmed LUKSO transaction that sent LYX to the winner.
+ */
 export async function recordSeasonPayment(db, id, txHash) {
-  if (!/^0x[0-9a-f]{64}$/i.test(String(txHash))) throw new LayoutError('That is not a transaction hash')
-  const [result] = await db.execute('UPDATE island_seasons SET paid_tx = ?, paid_at = ? WHERE id = ? AND winner IS NOT NULL AND paid_tx IS NULL', [txHash.toLowerCase(), now(), id])
-  if (!result.affectedRows) throw new LayoutError('That season has no winner to pay, or is already paid')
+  const hash = String(txHash ?? '').trim().toLowerCase()
+  if (!/^0x[0-9a-f]{64}$/.test(hash)) throw new LayoutError('That is not a transaction hash')
+  const [[season]] = await db.execute('SELECT winner, paid_tx FROM island_seasons WHERE id = ?', [id])
+  if (!season?.winner || season.paid_tx) throw new LayoutError('That season has no winner to pay, or is already paid')
+  const [[used]] = await db.execute('SELECT id FROM island_seasons WHERE paid_tx = ? LIMIT 1', [hash])
+  if (used) throw new LayoutError('That transaction already paid another season')
+  const { paid } = await readPayment(paymentChain(PRIZE_CHAIN_ID), hash, null, season.winner)
+  if (paid <= 0n) throw new LayoutError('That transaction sent no LYX to the winner')
+  const [result] = await db.execute('UPDATE island_seasons SET paid_tx = ?, paid_at = ? WHERE id = ? AND paid_tx IS NULL', [hash, now(), id])
+  if (!result.affectedRows) throw new LayoutError('That season is already paid')
   return listSeasons(db)
+}
+
+/** Every season that has started, newest first, with its prize, winner and payment: the players' history. */
+export async function listPublicSeasons(db) {
+  const [rows] = await db.execute('SELECT * FROM island_seasons WHERE starts_at <= ? ORDER BY starts_at DESC, id DESC LIMIT 50', [now()])
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    prizeLyx: Number(row.jackpot_lyx) + Number(row.pot_added_lyx || 0),
+    startsAt: Number(row.starts_at) * 1000,
+    endsAt: Number(row.ends_at) * 1000,
+    winner: row.winner ?? null,
+    wonAt: row.won_at ? Number(row.won_at) * 1000 : null,
+    paidTx: row.paid_tx ?? null,
+    running: seasonActive(row),
+  }))
 }
 
 /**

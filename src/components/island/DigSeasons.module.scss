@@ -1,0 +1,107 @@
+// The leaderboard's Seasons tab: one card a season, its prize, winner and payment
+.seasons {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+
+  &__note {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    line-height: 1.45;
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: 0.9rem;
+    background: rgb(127 127 127 / 8%);
+
+    // A season you won
+    &--you {
+      background: rgb(230 184 74 / 16%);
+    }
+  }
+
+  &__head,
+  &__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    min-width: 0;
+  }
+
+  &__name {
+    overflow: hidden;
+    font-size: 0.86rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__prize {
+    flex-shrink: 0;
+    color: #c8952b;
+    font-size: 0.86rem;
+    font-weight: 800;
+  }
+
+  &__when {
+    flex-shrink: 0;
+    color: var(--text-muted);
+    font-size: 0.74rem;
+  }
+
+  &__winner {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-width: 0;
+    font-size: 0.78rem;
+  }
+
+  &__status {
+    color: var(--text-muted);
+    font-size: 0.74rem;
+    font-weight: 600;
+
+    &--live {
+      padding: 0.05rem 0.45rem;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--success) 18%, transparent);
+      color: var(--success);
+    }
+  }
+
+  &__paid {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  &__proof {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    color: var(--success);
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-decoration: none;
+
+    @media (hover: hover) {
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+  }
+}

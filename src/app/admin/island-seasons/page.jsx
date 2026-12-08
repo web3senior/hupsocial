@@ -73,6 +73,9 @@ export default function IslandSeasonsAdminPage() {
   const [editing, setEditing] = useState(null)
   // The season whose proof is open
   const [proofId, setProofId] = useState(null)
+  // The season whose prize, sent from another wallet, is being recorded: its id and the pasted hash
+  const [recording, setRecording] = useState(null)
+  const [recordTx, setRecordTx] = useState('')
   const { data: proof } = useSWR(isAdmin && adminPass.unlocked && proofId ? `${ADMIN_KEY}?proof=${proofId}` : null, adminPass.adminFetch)
 
   const gate = (content) => (
@@ -109,8 +112,10 @@ export default function IslandSeasonsAdminPage() {
       if (!result.success) throw new Error(result.error || 'Could not save')
       await mutate(result.data, { revalidate: false })
       toast(done, 'success')
+      return true
     } catch (error) {
       toast(error.message, 'error')
+      return false
     } finally {
       setBusy(null)
     }
@@ -144,6 +149,15 @@ export default function IslandSeasonsAdminPage() {
     } catch (error) {
       toast(error.shortMessage || error.message, 'error')
       setBusy(null)
+    }
+  }
+
+  // Records a prize sent from any wallet: the server checks the transfer to the winner on LUKSO
+  const record = async (event, season) => {
+    event.preventDefault()
+    if (await post({ action: 'paid', id: season.id, txHash: recordTx.trim() }, `${season.name} marked paid`)) {
+      setRecording(null)
+      setRecordTx('')
     }
   }
 
@@ -260,6 +274,22 @@ export default function IslandSeasonsAdminPage() {
                             <button type="button" className={styles.admin__primary} onClick={() => pay(season)} disabled={Boolean(busy)}>
                               {busy === `pay${season.id}` ? <Spinner size={14} label="Paying" /> : `Send ${lyx.format(season.jackpotLyx)} LYX`}
                             </button>
+                          )}
+                          {season.winner && !season.paidTx && recording !== season.id && (
+                            <button type="button" className={styles.admin__secondary} onClick={() => setRecording(season.id)} disabled={Boolean(busy)} title="Already sent the prize from another wallet? Paste its transaction.">
+                              Record payment
+                            </button>
+                          )}
+                          {season.winner && !season.paidTx && recording === season.id && (
+                            <form className={styles.admin__record} onSubmit={(event) => record(event, season)}>
+                              <input className={clsx(styles.admin__input, styles['admin__input--wallet'])} value={recordTx} onChange={(event) => setRecordTx(event.target.value)} placeholder="LUKSO transaction hash, 0x…" aria-label="Transaction that paid the winner" required autoFocus spellCheck={false} />
+                              <button type="submit" className={styles.admin__primary} disabled={Boolean(busy) || !recordTx.trim()}>
+                                {busy === `paid${season.id}` ? <Spinner size={14} label="Checking" /> : 'Save'}
+                              </button>
+                              <button type="button" className={styles.admin__secondary} onClick={() => setRecording(null)}>
+                                Cancel
+                              </button>
+                            </form>
                           )}
                           {season.paidTx && (
                             <a href={`https://explorer.execution.mainnet.lukso.network/tx/${season.paidTx}`} target="_blank" rel="noreferrer" className={styles.admin__muted}>

@@ -13,6 +13,16 @@
 export const LORE_TITLE = 'The Book of Hup'
 export const LORE_SUBTITLE = 'As the island remembers it'
 
+/**
+ * The treasure behind the door, shown on the book's cover and on the notice board by the lectern.
+ * `live` stays false until the rune hunt opens: until then both say it hasn't begun.
+ */
+export const LORE_TREASURE = {
+  lyx: 1000,
+  live: false,
+  soon: 'The hunt for the eight runes begins soon.',
+}
+
 export const LORE_CHAPTERS = [
   {
     numeral: 'I',

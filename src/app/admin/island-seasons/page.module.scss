@@ -137,6 +137,15 @@
     justify-content: flex-end;
   }
 
+  // A season's prize sent from another wallet: its transaction hash, pasted in the row
+  &__record {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    justify-content: flex-end;
+  }
+
   // The dig log's wallet field: room for a whole address
   &__input--wallet {
     flex: 1 1 22rem;

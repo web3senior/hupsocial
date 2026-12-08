@@ -14,11 +14,29 @@ import clsx from 'clsx'
 import { Rise } from 'cube-motion/react'
 import { CaretLeftIcon, CaretRightIcon, XIcon } from '@phosphor-icons/react'
 import NativeDialog from '@/components/ui/NativeDialog'
-import { LORE_BLANK, LORE_CHAPTERS, LORE_RUNES, LORE_SUBTITLE, LORE_TITLE } from '@/config/islandLore'
+import { LORE_BLANK, LORE_CHAPTERS, LORE_RUNES, LORE_SUBTITLE, LORE_TITLE, LORE_TREASURE } from '@/config/islandLore'
 import styles from './LoreBook.module.scss'
 
 // Where the book was left, so it opens there next time
 const PAGE_KEY = 'hup:lore-page'
+
+const lyxFormat = new Intl.NumberFormat('en', { maximumFractionDigits: 0 })
+
+/** The treasure behind the door, and whether the hunt for it is open yet. */
+function Treasure() {
+  return (
+    <div className={styles.book__treasure}>
+      <span className={styles['book__treasure-label']}>Behind the door</span>
+      <strong className={styles['book__treasure-amount']}>{lyxFormat.format(LORE_TREASURE.lyx)} LYX</strong>
+      {!LORE_TREASURE.live && (
+        <>
+          <span className={styles['book__treasure-state']}>Not live yet</span>
+          <span className={styles['book__treasure-soon']}>{LORE_TREASURE.soon}</span>
+        </>
+      )}
+    </div>
+  )
+}
 
 const PAGES = [{ kind: 'cover' }, ...LORE_CHAPTERS.map((chapter) => ({ kind: 'chapter', chapter })), { kind: 'runes' }, { kind: 'blank' }]
 
@@ -70,6 +88,7 @@ function Page({ page }) {
         <h2 className={styles['book__cover-title']}>{LORE_TITLE}</h2>
         <p className={styles['book__cover-subtitle']}>{LORE_SUBTITLE}</p>
         <RuneRing />
+        <Treasure />
         <p className={styles.book__hint}>Turn the page to begin</p>
       </div>
     )
@@ -93,7 +112,10 @@ function Page({ page }) {
       <article className={styles.book__chapter}>
         <span className={styles.book__numeral}>The Seal</span>
         <h2 className={styles['book__chapter-title']}>The Eight Runes</h2>
-        <p className={styles.book__intro}>Carved on the stones of the eight lost mates, and round the door behind the waterfall. Not one has been found.</p>
+        <p className={styles.book__intro}>
+          Carved on the stones of the eight lost mates, and round the door behind the waterfall. Not one has been found.
+          {!LORE_TREASURE.live && ` Not live yet: ${LORE_TREASURE.soon.charAt(0).toLowerCase()}${LORE_TREASURE.soon.slice(1)}`}
+        </p>
         <ul className={styles.book__runes}>
           {LORE_RUNES.map((rune) => (
             <li key={rune.id} className={styles.book__rune}>

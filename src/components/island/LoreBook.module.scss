@@ -95,14 +95,61 @@ $serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgi
   }
 
   &__ring {
-    width: 190px;
-    height: 190px;
-    margin: 0.8rem 0 0.4rem;
+    width: 160px;
+    height: 160px;
+    margin: 0.5rem 0 0.3rem;
     color: $rune;
   }
 
   &__ring-socket {
     fill: rgb(74 52 38 / 8%);
+  }
+
+  // The treasure behind the door: a gold-edged plate on the cover
+  &__treasure {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.15rem;
+    margin: 0.2rem 0 0.6rem;
+    padding: 0.6rem 1.2rem 0.7rem;
+    background: rgb(230 184 74 / 14%);
+    border: 1px solid rgb(176 128 40 / 45%);
+    border-radius: 12px;
+  }
+
+  &__treasure-label {
+    color: $ink-soft;
+    font-size: 0.72rem;
+    font-variant: small-caps;
+    letter-spacing: 0.1em;
+  }
+
+  &__treasure-amount {
+    color: #8a5a12;
+    font-size: 1.6rem;
+    font-weight: 700;
+    line-height: 1.1;
+  }
+
+  &__treasure-state {
+    margin-top: 0.15rem;
+    padding: 0.05rem 0.55rem;
+    color: #fff6e3;
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    background: $rust;
+    border-radius: 999px;
+  }
+
+  &__treasure-soon {
+    max-width: 18rem;
+    color: $ink-soft;
+    font-size: 0.78rem;
+    font-style: italic;
+    line-height: 1.4;
   }
 
   &__hint {

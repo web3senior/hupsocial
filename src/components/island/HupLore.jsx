@@ -8,7 +8,9 @@
  * rune sockets, still empty, each carved with its rune and glowing brighter as night falls. On the
  * grass at the pool's front left (terrain LORE) an old book lies open on a stone lectern, its pages
  * shining by themselves under a warm halo, motes of light drifting up off them. Tap the book, or
- * walk up to it and press the button, and it opens to read (LoreBook).
+ * walk up to it and press the button, and it opens to read (LoreBook). Beside it a notice board
+ * (terrain LORE_SIGN) tells of the treasure behind the door (config's LORE_TREASURE) and whether
+ * the hunt for it has begun.
  *
  *   HupLore     the door and the lectern, in the scene
  *   LoreWatch   tells the page whether the walker is at the lectern (in the Canvas)
@@ -19,9 +21,9 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { BookOpenTextIcon } from '@phosphor-icons/react'
-import { LORE_RUNES } from '@/config/islandLore'
-import { FALLS, LORE, heightAt } from './terrain'
-import { outline, toon } from './toon'
+import { LORE_RUNES, LORE_TREASURE } from '@/config/islandLore'
+import { FALLS, LORE, LORE_SIGN, heightAt } from './terrain'
+import { PALETTE, outline, toon } from './toon'
 import { SKY_UNIFORMS } from './daylight'
 import styles from './HupLore.module.scss'
 
@@ -152,6 +154,56 @@ const pageTexture = (side) =>
       }
     }
   })
+
+/** The notice board's face: the treasure behind the door, and whether the hunt has begun. */
+// The board's side margin, in texture pixels
+const SIGN_MARGIN = 40
+
+/** Writes one centred line, shrinking its font until it fits between the margins: fonts differ by device. */
+const fitLine = (ctx, text, y, { size, style = '', width }) => {
+  let px = size
+  do {
+    ctx.font = `${style} ${px}px Georgia, serif`
+    px -= 2
+  } while (ctx.measureText(text).width > width - SIGN_MARGIN * 2 && px > 10)
+  ctx.fillText(text, width / 2, y)
+}
+
+const signTexture = () =>
+  painted(512, 300, (ctx, width, height) => {
+    ctx.fillStyle = '#3b2a1f'
+    ctx.fillRect(0, 0, width, height)
+    // Planks
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.18)'
+    for (const y of [100, 200]) ctx.fillRect(0, y, width, 3)
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = '#f3e2bd'
+    fitLine(ctx, 'PIRATE TREASURE', 52, { size: 40, style: 'bold', width })
+    ctx.fillStyle = GOLD
+    fitLine(ctx, `${new Intl.NumberFormat('en').format(LORE_TREASURE.lyx)} LYX`, 148, { size: 84, style: 'bold', width })
+    ctx.fillStyle = '#f3e2bd'
+    fitLine(ctx, LORE_TREASURE.live ? 'Find the eight runes' : 'The hunt begins soon', 232, { size: 34, style: 'italic', width })
+    ctx.fillStyle = 'rgba(243, 226, 189, 0.75)'
+    fitLine(ctx, 'Read the book to learn more', 274, { size: 26, width })
+  })
+
+/** The notice board by the lectern. */
+function TreasureSign({ face }) {
+  const s = loreShapes()
+  const ground = useMemo(() => heightAt(LORE_SIGN.x, LORE_SIGN.z), [])
+  return (
+    <group position={[LORE_SIGN.x, ground, LORE_SIGN.z]} rotation-y={LORE_SIGN.facing}>
+      {[-1, 1].map((side) => (
+        <Part key={side} geometry={s.box} color={PALETTE.woodDark} position={[side * 0.62, 0.85, 0]} scale={[0.09, 1.7, 0.09]} />
+      ))}
+      <Part geometry={s.box} color={PALETTE.wood} position={[0, 1.38, 0]} scale={[1.42, 0.86, 0.06]} />
+      <mesh geometry={s.plane} position={[0, 1.38, 0.032]} scale={[1.34, 0.78, 1]}>
+        <meshBasicMaterial map={face} toneMapped={false} />
+      </mesh>
+    </group>
+  )
+}
 
 /** One rune socket on the door's frame: a dark round hollow with its rune carved in it, and a soft light round it after dark. */
 function Socket({ position, material, glyphRef, glowRef, glowMap }) {
@@ -290,6 +342,7 @@ export function HupLore({ onRead = null }) {
       glyphs: glyphMaps.map((map) => new THREE.MeshBasicMaterial({ map, color: RUNE_GLOW, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, opacity: 0.4 })),
       glow: glowTexture(),
       pages: [pageTexture(-1), pageTexture(1)],
+      sign: signTexture(),
     }
   }, [])
   useEffect(
@@ -298,6 +351,7 @@ export function HupLore({ onRead = null }) {
       for (const material of drawn.glyphs) material.dispose()
       drawn.glow.dispose()
       for (const map of drawn.pages) map.dispose()
+      drawn.sign.dispose()
     },
     [drawn],
   )
@@ -348,6 +402,7 @@ export function HupLore({ onRead = null }) {
     <>
       <SealedDoor glyphs={drawn.glyphs} glyphRefs={glyphRefs} socketGlows={socketGlows} keyGlow={keyGlow} glowMap={drawn.glow} />
       <Lectern pages={drawn.pages} glowMap={drawn.glow} halo={halo} motes={motes} onRead={onRead} />
+      <TreasureSign face={drawn.sign} />
     </>
   )
 }

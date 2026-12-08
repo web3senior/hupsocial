@@ -293,6 +293,10 @@ export const fallsFrame = (x, z) => ({
 // whoever walks up from the arrival beach. Inside the waterfall's clearing, so no prop moved
 const LORE_AT = fallsFrame(-3.8, 3.5)
 export const LORE = { ...LORE_AT, facing: FALLS.facing - 0.45 }
+// Its notice board, telling of the treasure behind the door: a step to the lectern's right, toward
+// the path, turned the same way
+const LORE_SIGN_AT = fallsFrame(-2.3, 4.7)
+export const LORE_SIGN = { ...LORE_SIGN_AT, facing: FALLS.facing - 0.25 }
 
 // Fabian Vogelsteller's statue: him, painted and half again life size, on a low round base on the
 // grass just up from where visitors arrive (behind Coco's kennel), waving at them. No seeded prop stands
@@ -326,6 +330,7 @@ export const SOLIDS = [
   { x: STATUE.x, z: STATUE.z, r: 1.15 },
   { x: YOGA.x, z: YOGA.z, r: YOGA_REACH },
   { x: LORE.x, z: LORE.z, r: 0.5 },
+  { x: LORE_SIGN.x, z: LORE_SIGN.z, r: 0.3 },
 ]
 
 /**
