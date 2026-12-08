@@ -309,6 +309,21 @@ export const STATUE = {
   facing: Math.atan2(SPAWN.x - STATUE_X, SPAWN.z - STATUE_Z),
 }
 
+// The ad billboard (AdBoard): on the arrival beach a few steps up from the market board, turned to
+// face where visitors arrive. Clear of every seeded prop by two metres
+const AD_BOARD_X = 6.8
+const AD_BOARD_Z = 49.2
+export const AD_BOARD = {
+  x: AD_BOARD_X,
+  z: AD_BOARD_Z,
+  facing: Math.atan2(SPAWN.x - AD_BOARD_X, SPAWN.z - AD_BOARD_Z),
+  // How far from its middle its two log posts stand, and its tiki torches
+  post: 2.7,
+  torch: 3.4,
+}
+/** A point `across` metres along the billboard's face from its middle (+ to its right, seen from the front). */
+export const adBoardAt = (across) => ({ x: AD_BOARD.x + Math.cos(AD_BOARD.facing) * across, z: AD_BOARD.z - Math.sin(AD_BOARD.facing) * across })
+
 // The yoga class (YogaClass): three mats side by side on the beach up from the real estate office,
 // facing the sea. No seeded prop stands within 6 m of it, so placing it moved nothing
 export const YOGA = { x: 19.5, z: 45.5 }
@@ -320,7 +335,8 @@ const fallsAhead = (ahead) => ({ x: FALLS.x + Math.sin(FALLS.facing) * ahead, z:
 
 /**
  * What a walker can't walk through, as circles on the ground: the waterfall's pool with its rim of
- * stones, the cliff behind it, the statue's base and the yoga mats. Walker keeps visitors out of
+ * stones, the cliff behind it, the statue's base, the yoga mats, the Book of Hup and its board, and
+ * the ad billboard. Walker keeps visitors out of
  * these as it keeps them out of each other; the island's own folk (the beach-goers, Coco) never step
  * into them (insideSolid).
  */
@@ -331,6 +347,10 @@ export const SOLIDS = [
   { x: YOGA.x, z: YOGA.z, r: YOGA_REACH },
   { x: LORE.x, z: LORE.z, r: 0.5 },
   { x: LORE_SIGN.x, z: LORE_SIGN.z, r: 0.3 },
+  // The billboard: its face down to knee height, wall to wall between its posts, and its torches
+  ...[-2.4, -1.2, 0, 1.2, 2.4].map((across) => ({ ...adBoardAt(across), r: 0.45 })),
+  ...[-1, 1].map((side) => ({ ...adBoardAt(side * AD_BOARD.post), r: 0.3 })),
+  ...[-1, 1].map((side) => ({ ...adBoardAt(side * AD_BOARD.torch), r: 0.18 })),
 ]
 
 /**

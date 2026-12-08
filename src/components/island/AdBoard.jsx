@@ -3,105 +3,93 @@
 /**
  * @file components/island/AdBoard.jsx
  * @description The ad billboard on the arrival beach, a few steps up from the market board and
- * turned toward where visitors arrive. A roadside billboard: one steel pole with a round Hup logo
- * plate, a tapering neck carrying the HUP wordmark, a bar with see-through slots, and the
- * steel-framed face, lit by five spotlights on arms over each side, their cones of light glowing
- * brighter as night falls. Both faces show this week's ad (lib/islandAds.js, approved ads only),
- * or, with no ad running, an invitation to book a week (its price is on the card, not the board). A
- * tap opens its card (IslandAds) to see the ad's link or book a slot. The picture is drawn through Hup's own IPFS image route, so the canvas
- * can paint it.
+ * turned toward where visitors arrive (terrain's AD_BOARD). A beach-bar sign: two log posts lashed
+ * with rope, a plank frame round the face, a thatched palm roof with a straw fringe, warm string
+ * lights sagging under each eave, a tiki torch either side, and a little plank hung under the face
+ * with Hup's logo and HUP. The bulbs and flames glow faintly by day and brightly as night falls.
+ * Both faces show this week's ad (lib/islandAds.js, approved ads only), or, with no ad running, an
+ * invitation to book a week (its price is on the card, not the board). A tap opens its card
+ * (IslandAds) to see the ad's link or book a slot. The picture is drawn through Hup's own IPFS
+ * image route, so the canvas can paint it.
  */
 
-import { useEffect, useMemo } from 'react'
-import { useThree } from '@react-three/fiber'
+import { useEffect, useMemo, useRef } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useIslandAds } from '@/hooks/useHupIsland'
 import { resolveIPFSImageUrl } from '@/lib/storageHelper'
 import { useIslandAdsStore } from '@/stores/useIslandAdsStore'
 import { SKY_UNIFORMS } from './daylight'
-import { SPAWN, heightAt } from './terrain'
-import { toon } from './toon'
+import { AD_BOARD, adBoardAt, heightAt } from './terrain'
+import { PALETTE, toon } from './toon'
 
-// Clear of every seeded prop by two metres, six from the market board and nine from the office
-const X = 6.8
-const Z = 49.2
-const BASE = heightAt(X, Z)
-const FACING = Math.atan2(SPAWN.x - X, SPAWN.z - Z)
+const BASE = heightAt(AD_BOARD.x, AD_BOARD.z)
+/** How far the ground under a point `across` the board sits above (or below) the ground at its middle. */
+const groundAt = (across) => {
+  const at = adBoardAt(across)
+  return heightAt(at.x, at.z) - BASE
+}
 
 // --- The build, from the ground up (metres) ---
 
-const STEEL = '#2a2a2e'
-const LAMP = '#1b1b1e'
-const POLE = { w: 0.5, d: 0.4, top: 1.9 }
-const LOGO = { r: 0.27, y: 1.42 }
-const NECK = { bottom: 0.66, top: 1, h: 0.34, d: 0.36 }
-const BAR = { h: 0.3, d: 0.34 }
-// The face is 2:1, the shape advertisers are asked for, inside a slim steel frame
+const ROPE = '#e3cc95'
+const STRAW = '#e2bd72'
+const STRAW_DARK = '#c69a4c'
+const WIRE = '#3a2a1f'
+const POST = { r: 0.15, top: 0.12 }
+// The face is 2:1, the shape advertisers are asked for, framed by planks
 const FACE = { w: 4.8, h: 2.4 }
-const FRAME = { w: 5, h: 2.6, d: 0.3 }
-const BAR_Y = POLE.top + NECK.h
-const FRAME_Y = BAR_Y + BAR.h + FRAME.h / 2
-const FRAME_TOP = BAR_Y + BAR.h + FRAME.h
-// Five lamps a side, splaying out a little from where their arms leave the frame
-const LAMPS = [-1.92, -0.96, 0, 0.96, 1.92]
-const LAMP_UP = 0.5
-const LAMP_OUT = 0.75
-const LIGHT_COLOR = '#fff1c2'
+const PLANK = 0.16
+const FRAME = { d: 0.3, back: 0.14, bottom: 1.05 }
+const FRAME_Y = FRAME.bottom + PLANK + FACE.h / 2
+const FRAME_TOP = FRAME.bottom + PLANK * 2 + FACE.h
+// The roof sits on the posts' tops: a thatched ridge over both faces
+const ROOF = { base: FRAME_TOP + 0.14, w: AD_BOARD.post * 2 + 0.8, d: 1.15, h: 0.55, fringe: 0.22 }
+// String lights: a sagging wire from post to post under each eave, its bulbs along it
+const BULBS = 13
+const STRING = { y: ROOF.base - 0.14, z: ROOF.d / 2 - 0.14, sag: 0.2 }
+const BULB_DAY = new THREE.Color('#f1e2bc')
+const BULB_NIGHT = new THREE.Color('#ffcf6a')
+// The hung HUP plank under the face
+const SIGN = { w: 1.3, h: 0.38, d: 0.06, y: 0.62 }
+// A tiki torch: a bamboo pole, its woven cup and flame
+const TORCH = { h: 2.1, r: 0.045 }
 
-// The face's canvas (2:1), the wordmark's and the logo plate's
+// The face's canvas (2:1)
 const WIDTH = 1024
 const HEIGHT = 512
 
-const pole = new THREE.BoxGeometry(POLE.w, POLE.top, POLE.d)
-const frame = new THREE.BoxGeometry(FRAME.w, FRAME.h, FRAME.d)
-const bar = new THREE.BoxGeometry(FRAME.w, BAR.h, BAR.d)
+const post = new THREE.CylinderGeometry(POST.r * 0.85, POST.r, 1, 10).translate(0, 0.5, 0)
+const lashing = new THREE.TorusGeometry(POST.r + 0.02, 0.028, 6, 14).rotateX(Math.PI / 2)
+const back = new THREE.BoxGeometry(FACE.w, FACE.h, FRAME.back)
+const rail = new THREE.BoxGeometry(AD_BOARD.post * 2, PLANK, FRAME.d)
+const stile = new THREE.BoxGeometry(PLANK, FACE.h, FRAME.d)
 const face = new THREE.PlaneGeometry(FACE.w, FACE.h)
-const strip = new THREE.PlaneGeometry(FRAME.w - 0.04, BAR.h - 0.04)
-const plate = new THREE.CylinderGeometry(LOGO.r, LOGO.r, 0.05, 32).rotateX(Math.PI / 2)
-const plateFace = new THREE.CircleGeometry(LOGO.r * 0.94, 32)
-const wordmark = new THREE.PlaneGeometry(0.84, 0.21)
-// The neck: a trapezoid, wide under the bar and narrowing to the pole
-const neck = (() => {
+// The roof: a long three-sided prism, its ridge along the board
+const roof = (() => {
   const shape = new THREE.Shape()
-  shape.moveTo(-NECK.bottom / 2, 0)
-  shape.lineTo(NECK.bottom / 2, 0)
-  shape.lineTo(NECK.top / 2, NECK.h)
-  shape.lineTo(-NECK.top / 2, NECK.h)
+  shape.moveTo(-ROOF.d / 2, 0)
+  shape.lineTo(ROOF.d / 2, 0)
+  shape.lineTo(0, ROOF.h)
   shape.closePath()
-  return new THREE.ExtrudeGeometry(shape, { depth: NECK.d, bevelEnabled: false }).translate(0, 0, -NECK.d / 2)
+  return new THREE.ExtrudeGeometry(shape, { depth: ROOF.w, bevelEnabled: false }).translate(0, 0, -ROOF.w / 2).rotateY(Math.PI / 2)
 })()
-// A spotlight: a hood wider at its mouth, on a flat bar, and the arm holding it
-const hood = new THREE.CylinderGeometry(0.08, 0.15, 0.14, 12)
-const hoodBar = new THREE.BoxGeometry(0.34, 0.035, 0.13)
-const arm = new THREE.BoxGeometry(0.04, 1, 0.04).translate(0, 0.5, 0)
-// Its light: a cone opening from the lamp, one unit long down -y
-const cone = new THREE.ConeGeometry(1, 1, 24, 1, true).translate(0, -0.5, 0)
+const ridge = new THREE.CylinderGeometry(0.07, 0.07, ROOF.w + 0.1, 8).rotateZ(Math.PI / 2)
+const fringe = new THREE.PlaneGeometry(ROOF.w, ROOF.fringe)
+const bulb = new THREE.SphereGeometry(0.055, 10, 8)
+const sign = new THREE.BoxGeometry(SIGN.w, SIGN.h, SIGN.d)
+const signFace = new THREE.PlaneGeometry(SIGN.w - 0.04, SIGN.h - 0.04)
+const cord = new THREE.CylinderGeometry(0.012, 0.012, 1, 5).translate(0, -0.5, 0)
+const pole = new THREE.CylinderGeometry(TORCH.r * 0.9, TORCH.r, TORCH.h, 8).translate(0, TORCH.h / 2, 0)
+const node = new THREE.CylinderGeometry(TORCH.r + 0.012, TORCH.r + 0.012, 0.035, 8)
+const cup = new THREE.CylinderGeometry(0.11, 0.065, 0.22, 10)
+const flame = new THREE.ConeGeometry(0.075, 0.28, 8).translate(0, 0.14, 0)
 
-// Brightest at the lamp, fading along its length and soft at the edges; faint by day, glowing by night
-const LIGHT_VERTEX = /* glsl */ `
-  varying float vAlong;
-  varying vec3 vViewNormal;
-  varying vec3 vViewPosition;
-  void main() {
-    vAlong = -position.y;
-    vec4 view = modelViewMatrix * vec4(position, 1.0);
-    vViewPosition = view.xyz;
-    vViewNormal = normalize(normalMatrix * normal);
-    gl_Position = projectionMatrix * view;
-  }
-`
-const LIGHT_FRAGMENT = /* glsl */ `
-  uniform vec3 uColor;
-  uniform float uNight;
-  varying float vAlong;
-  varying vec3 vViewNormal;
-  varying vec3 vViewPosition;
-  void main() {
-    float facing = abs(dot(normalize(vViewNormal), normalize(-vViewPosition)));
-    float strength = pow(1.0 - vAlong, 1.5) * pow(facing, 1.4) * mix(0.12, 0.5, uNight);
-    gl_FragColor = vec4(uColor * strength, 1.0);
-  }
-`
+/** Where a string's wire hangs `u` of the way from post to post (0 to 1): a gentle sag in the middle. */
+const stringAt = (u, side) => new THREE.Vector3(-AD_BOARD.post + u * AD_BOARD.post * 2, STRING.y - STRING.sag * (1 - (2 * u - 1) ** 2), side * STRING.z)
+const wires = [-1, 1].map((side) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 17 }, (_, k) => stringAt(k / 16, side))), 32, 0.011, 5))
+// Each bulb hangs a little under the wire, evenly along it; both strings' in one list
+const BULB_AT = [-1, 1].flatMap((side) => Array.from({ length: BULBS }, (_, i) => stringAt((i + 0.5) / BULBS, side).add(new THREE.Vector3(0, -0.06, 0))))
 
 /** Draws `image` to cover the frame, cropping what doesn't fit. */
 function cover(ctx, image, { x, y, w, h }) {
@@ -186,91 +174,109 @@ function canvasTexture(width, height, draw) {
   return map
 }
 
-/** The bar's slots: a row of dashes, short and long by turns, cut clear through dark steel. */
-const drawStrip = (ctx) => {
+/** A soft round glow, white, for the bulbs' and flames' light (tinted where it's used). */
+const drawGlow = (ctx) => {
+  const { width } = ctx.canvas
+  const glow = ctx.createRadialGradient(width / 2, width / 2, 0, width / 2, width / 2, width / 2)
+  glow.addColorStop(0, 'rgba(255, 255, 255, 1)')
+  glow.addColorStop(0.3, 'rgba(255, 255, 255, 0.5)')
+  glow.addColorStop(1, 'rgba(255, 255, 255, 0)')
+  ctx.fillStyle = glow
+  ctx.fillRect(0, 0, width, width)
+}
+
+/** The roof's fringe: straw hanging in uneven points, clear between them. */
+const drawFringe = (ctx) => {
   const { width, height } = ctx.canvas
-  ctx.fillStyle = STEEL
-  ctx.fillRect(0, 0, width, height)
-  // Each dash is cleared, not painted, so it's see-through
-  ctx.globalCompositeOperation = 'destination-out'
-  const short = width * 0.012
-  const long = width * 0.046
-  const gap = width * 0.017
-  const dash = height * 0.34
-  let x = width * 0.03
-  for (let i = 0; x + short < width * 0.975; i++) {
-    const w = i % 2 ? long : short
-    if (x + w > width * 0.975) break
-    ctx.fillRect(x, (height - dash) / 2, w, dash)
-    x += w + gap
+  ctx.fillStyle = STRAW_DARK
+  ctx.fillRect(0, 0, width, height * 0.3)
+  ctx.beginPath()
+  ctx.moveTo(0, height * 0.3)
+  const step = width / 64
+  for (let k = 0; k <= 64; k++) {
+    // Each tuft its own length, the same every time
+    const length = 0.62 + 0.38 * Math.abs(Math.sin(k * 12.9898))
+    ctx.lineTo(k * step, k % 2 ? height * length : height * 0.32)
+  }
+  ctx.lineTo(width, 0)
+  ctx.lineTo(0, 0)
+  ctx.closePath()
+  ctx.fill()
+  // A few darker strands
+  ctx.strokeStyle = 'rgba(90, 60, 25, 0.35)'
+  ctx.lineWidth = 2
+  for (let k = 1; k < 64; k += 2) {
+    ctx.beginPath()
+    ctx.moveTo(k * step, height * 0.1)
+    ctx.lineTo(k * step, height * 0.55)
+    ctx.stroke()
   }
 }
 
-/** The neck's wordmark, flat white, on a clear ground. */
-const drawWordmark = (ctx) => {
+/** The hung plank: weathered wood, Hup's logo and HUP burnt in dark brown once the logo loads. */
+function drawSign(ctx, logo) {
   const { width, height } = ctx.canvas
-  ctx.fillStyle = '#ffffff'
-  ctx.font = 'bold 100px system-ui'
-  ctx.textAlign = 'center'
+  ctx.fillStyle = '#d7a86e'
+  ctx.fillRect(0, 0, width, height)
+  // Grain
+  ctx.strokeStyle = 'rgba(120, 75, 35, 0.28)'
+  ctx.lineWidth = 2
+  for (let k = 0; k < 9; k++) {
+    const y = ((k + 0.5) / 9) * height
+    ctx.beginPath()
+    ctx.moveTo(0, y)
+    ctx.bezierCurveTo(width * 0.3, y + 6 * Math.sin(k), width * 0.7, y - 6 * Math.cos(k), width, y + 3)
+    ctx.stroke()
+  }
+  const ink = '#4a2a14'
+  ctx.font = 'bold 104px system-ui'
+  ctx.letterSpacing = '14px'
   ctx.textBaseline = 'middle'
-  // Spaced out, half a space right so the trailing one doesn't pull it off centre
-  ctx.letterSpacing = '16px'
-  ctx.fillText('HUP', width / 2 + 8, height / 2 + 4, width - 24)
+  const text = 'HUP'
+  const textWidth = ctx.measureText(text).width
+  const mark = logo?.naturalWidth ? { h: height * 0.62, w: (height * 0.62 * logo.naturalWidth) / logo.naturalHeight } : null
+  const gap = mark ? 26 : 0
+  const left = (width - textWidth - (mark ? mark.w + gap : 0)) / 2
+  if (mark) {
+    // Tinted on its own canvas first, so only the logo's shape takes the ink
+    const tint = document.createElement('canvas')
+    tint.width = Math.ceil(mark.w)
+    tint.height = Math.ceil(mark.h)
+    const tctx = tint.getContext('2d')
+    tctx.drawImage(logo, 0, 0, mark.w, mark.h)
+    tctx.globalCompositeOperation = 'source-in'
+    tctx.fillStyle = ink
+    tctx.fillRect(0, 0, mark.w, mark.h)
+    ctx.drawImage(tint, left, (height - mark.h) / 2)
+  }
+  ctx.fillStyle = ink
+  ctx.textAlign = 'left'
+  ctx.fillText(text, left + (mark ? mark.w + gap : 0), height / 2 + 6)
 }
 
-/** The logo plate: a white ring on dark steel, Hup's logo in white in the middle once it loads. */
-function drawPlate(ctx, logo) {
-  const { width } = ctx.canvas
-  const middle = width / 2
-  ctx.clearRect(0, 0, width, width)
-  ctx.fillStyle = '#1f1f22'
-  ctx.beginPath()
-  ctx.arc(middle, middle, middle, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.strokeStyle = '#ffffff'
-  ctx.lineWidth = width * 0.035
-  ctx.beginPath()
-  ctx.arc(middle, middle, middle * 0.84, 0, Math.PI * 2)
-  ctx.stroke()
-  if (!logo?.naturalWidth) return
-  // Tinted white on its own canvas first, so only the logo's shape takes the colour
-  const h = width * 0.46
-  const w = (h * logo.naturalWidth) / logo.naturalHeight
-  const tint = document.createElement('canvas')
-  tint.width = Math.ceil(w)
-  tint.height = Math.ceil(h)
-  const tctx = tint.getContext('2d')
-  tctx.drawImage(logo, 0, 0, w, h)
-  tctx.globalCompositeOperation = 'source-in'
-  tctx.fillStyle = '#ffffff'
-  tctx.fillRect(0, 0, w, h)
-  ctx.drawImage(tint, middle - w / 2, middle - h / 2)
-}
-
-/** One side's five spotlights, each on its arm from the frame's top, its cone falling on the face. */
-function Spotlights({ side, light }) {
-  return LAMPS.map((x) => {
-    const lamp = new THREE.Vector3(x, FRAME_TOP + LAMP_UP, side * LAMP_OUT)
-    const foot = new THREE.Vector3(x * 0.92, FRAME_TOP, side * (FRAME.d / 2 - 0.02))
-    const reach = lamp.clone().sub(foot)
-    const armTilt = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), reach.clone().normalize())
-    // The light aims at the top third of the face, under the lamp
-    const target = new THREE.Vector3(x, FRAME_Y + FACE.h * 0.1, side * (FRAME.d / 2 + 0.01))
-    const beam = target.clone().sub(lamp)
-    const beamTilt = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), beam.clone().normalize())
-    // Its mouth turned back toward the face
-    const hoodTilt = new THREE.Euler(side * 0.55, 0, 0)
-    return (
-      <group key={x}>
-        <mesh geometry={arm} material={toon(LAMP)} position={foot} quaternion={armTilt} scale={[1, reach.length(), 1]} castShadow />
-        <group position={lamp} rotation={hoodTilt}>
-          <mesh geometry={hood} material={toon(LAMP, { snow: true })} castShadow />
-          <mesh geometry={hoodBar} material={toon(LAMP)} position-y={-0.08} castShadow />
-        </group>
-        <mesh geometry={cone} material={light} position={lamp} quaternion={beamTilt} scale={[0.5, beam.length() * 1.15, 0.5]} />
+/** A tiki torch `across` the board from its middle: bamboo, a woven cup, and its flickering flame. */
+function TikiTorch({ across, flameRef, glowRef, glowMap }) {
+  const ground = groundAt(across)
+  return (
+    <group position={[across, ground, 0]}>
+      <mesh geometry={pole} material={toon('#d8b46a')} castShadow />
+      {[0.5, 1, 1.5].map((y) => (
+        <mesh key={y} geometry={node} material={toon('#b8924a')} position-y={y} />
+      ))}
+      <mesh geometry={cup} material={toon('#8a5a2e', { snow: true })} position-y={TORCH.h + 0.08} castShadow />
+      <group ref={flameRef} position-y={TORCH.h + 0.17}>
+        <mesh geometry={flame}>
+          <meshBasicMaterial color="#ff9a3c" toneMapped={false} />
+        </mesh>
+        <mesh geometry={flame} scale={0.55} position-y={0.01}>
+          <meshBasicMaterial color="#fff0a0" toneMapped={false} />
+        </mesh>
       </group>
-    )
-  })
+      <sprite ref={glowRef} position-y={TORCH.h + 0.32} scale={1.3} renderOrder={3}>
+        <spriteMaterial map={glowMap} color="#ffae52" blending={THREE.AdditiveBlending} depthWrite={false} transparent opacity={0} />
+      </sprite>
+    </group>
+  )
 }
 
 export default function AdBoard() {
@@ -279,41 +285,36 @@ export default function AdBoard() {
   const gl = useThree((state) => state.gl)
   const ad = board?.ad ?? null
   const texture = useMemo(() => canvasTexture(WIDTH, HEIGHT, () => {}), [])
-  const stripTexture = useMemo(() => canvasTexture(1024, 64, drawStrip), [])
-  const wordTexture = useMemo(() => canvasTexture(512, 128, drawWordmark), [])
-  const plateTexture = useMemo(() => canvasTexture(256, 256, (ctx) => drawPlate(ctx, null)), [])
-  const light = useMemo(
-    () =>
-      new THREE.ShaderMaterial({
-        // uNight is island time's own, shared with the sky
-        uniforms: { uColor: { value: new THREE.Color(LIGHT_COLOR) }, uNight: SKY_UNIFORMS.uNight },
-        vertexShader: LIGHT_VERTEX,
-        fragmentShader: LIGHT_FRAGMENT,
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
-      }),
-    [],
-  )
+  const glowTexture = useMemo(() => canvasTexture(128, 128, drawGlow), [])
+  const fringeTexture = useMemo(() => canvasTexture(1024, 64, drawFringe), [])
+  const signTexture = useMemo(() => canvasTexture(512, 150, (ctx) => drawSign(ctx, null)), [])
   useEffect(
     () => () => {
-      for (const disposable of [texture, stripTexture, wordTexture, plateTexture, light]) disposable.dispose()
+      for (const disposable of [texture, glowTexture, fringeTexture, signTexture]) disposable.dispose()
     },
-    [texture, stripTexture, wordTexture, plateTexture, light],
+    [texture, glowTexture, fringeTexture, signTexture],
   )
 
-  // Hup's logo, painted onto the plate once it loads
+  // The bulbs' glows, one point each, so both strings are one draw
+  const glowPoints = useMemo(() => {
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(BULB_AT.flatMap((at) => [at.x, at.y, at.z]), 3))
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Array(BULB_AT.length * 3).fill(1), 3))
+    return geometry
+  }, [])
+  useEffect(() => () => glowPoints.dispose(), [glowPoints])
+
+  // Hup's logo, burnt onto the hung plank once it loads
   useEffect(() => {
     const logo = new Image()
-    const paintPlate = () => {
-      drawPlate(plateTexture.image.getContext('2d'), logo)
-      plateTexture.needsUpdate = true
+    const paintSign = () => {
+      drawSign(signTexture.image.getContext('2d'), logo)
+      signTexture.needsUpdate = true
     }
-    logo.addEventListener('load', paintPlate)
+    logo.addEventListener('load', paintSign)
     logo.src = '/logo.svg'
-    return () => logo.removeEventListener('load', paintPlate)
-  }, [plateTexture])
+    return () => logo.removeEventListener('load', paintSign)
+  }, [signTexture])
 
   const picture = ad?.image ?? null
   const image = useMemo(() => {
@@ -331,6 +332,43 @@ export default function AdBoard() {
     return () => image?.removeEventListener('load', redraw)
   }, [texture, image, ad])
 
+  const bulbs = useRef(null)
+  const glows = useRef(null)
+  const flames = useRef([])
+  const torchGlows = useRef([])
+  // The bulbs' instances: placed once
+  useEffect(() => {
+    const mesh = bulbs.current
+    if (!mesh) return
+    const matrix = new THREE.Matrix4()
+    BULB_AT.forEach((at, i) => mesh.setMatrixAt(i, matrix.makeTranslation(at.x, at.y, at.z)))
+    mesh.instanceMatrix.needsUpdate = true
+  }, [])
+
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime
+    const night = SKY_UNIFORMS.uNight.value
+    if (bulbs.current) bulbs.current.material.color.lerpColors(BULB_DAY, BULB_NIGHT, night)
+    const points = glows.current
+    if (points) {
+      // Each bulb breathes a little on its own beat
+      const color = points.geometry.attributes.color
+      for (let i = 0; i < BULB_AT.length; i++) {
+        const level = 0.8 + 0.2 * Math.sin(t * 1.6 + i * 1.7)
+        color.setXYZ(i, level, level * 0.82, level * 0.5)
+      }
+      color.needsUpdate = true
+      points.material.opacity = 0.12 + 0.75 * night
+    }
+    flames.current.forEach((group, k) => {
+      if (!group) return
+      const flicker = Math.sin(t * 11 + k * 2.3) * 0.12 + Math.sin(t * 17.3 + k) * 0.07
+      group.scale.set(1 - flicker * 0.4, 1 + flicker, 1 - flicker * 0.4)
+      const glow = torchGlows.current[k]
+      if (glow) glow.material.opacity = (0.2 + 0.65 * night) * (0.88 + flicker)
+    })
+  })
+
   // Leaving while pointed at mustn't leave the page with a pointer cursor
   useEffect(
     () => () => {
@@ -345,8 +383,8 @@ export default function AdBoard() {
 
   return (
     <group
-      position={[X, BASE, Z]}
-      rotation-y={FACING}
+      position={[AD_BOARD.x, BASE, AD_BOARD.z]}
+      rotation-y={AD_BOARD.facing}
       onClick={(event) => {
         event.stopPropagation()
         // A drag to turn the view that ends over the board is not a tap on it
@@ -356,31 +394,70 @@ export default function AdBoard() {
       onPointerOver={pointer('pointer')}
       onPointerOut={pointer('')}
     >
-      <mesh geometry={pole} material={toon(STEEL)} position-y={POLE.top / 2} castShadow />
-      <mesh geometry={neck} material={toon(STEEL)} position-y={POLE.top} castShadow />
-      <mesh geometry={bar} material={toon(STEEL)} position-y={BAR_Y + BAR.h / 2} castShadow />
-      <mesh geometry={frame} material={toon(STEEL, { snow: true })} position-y={FRAME_Y} castShadow />
+      {/* The posts, sunk a little into the sand wherever it lies, lashed where the rails meet them */}
+      {[-1, 1].map((side) => {
+        const ground = groundAt(side * AD_BOARD.post) - 0.3
+        return (
+          <group key={side} position-x={side * AD_BOARD.post}>
+            <mesh geometry={post} material={toon(PALETTE.trunk)} position-y={ground} scale-y={ROOF.base + POST.top - ground} castShadow />
+            {[FRAME.bottom + PLANK / 2, FRAME_TOP - PLANK / 2].map((y) => (
+              <mesh key={y} geometry={lashing} material={toon(ROPE)} position-y={y} />
+            ))}
+          </group>
+        )
+      })}
+      {/* The plank frame round the face, and the boards behind it */}
+      <mesh geometry={back} material={toon(PALETTE.woodDark)} position-y={FRAME_Y} castShadow />
+      <mesh geometry={rail} material={toon(PALETTE.wood, { snow: true })} position-y={FRAME.bottom + PLANK / 2} castShadow />
+      <mesh geometry={rail} material={toon(PALETTE.wood, { snow: true })} position-y={FRAME_TOP - PLANK / 2} castShadow />
+      {[-1, 1].map((side) => (
+        <mesh key={side} geometry={stile} material={toon(PALETTE.wood)} position={[side * (FACE.w / 2 + PLANK / 2), FRAME_Y, 0]} castShadow />
+      ))}
+      {/* The thatched roof, its ridge log and its straw fringe over each face */}
+      <mesh geometry={roof} material={toon(STRAW, { snow: true })} position-y={ROOF.base} castShadow />
+      <mesh geometry={ridge} material={toon(PALETTE.trunkDark, { snow: true })} position-y={ROOF.base + ROOF.h} castShadow />
       {[-1, 1].map((side) => {
         const turn = side === 1 ? 0 : Math.PI
         return (
           <group key={side}>
-            <mesh geometry={face} position={[0, FRAME_Y, side * (FRAME.d / 2 + 0.005)]} rotation-y={turn}>
+            <mesh geometry={fringe} position={[0, ROOF.base - ROOF.fringe / 2 + 0.02, side * (ROOF.d / 2 + 0.01)]} rotation-y={turn}>
+              <meshBasicMaterial map={fringeTexture} transparent alphaTest={0.4} side={THREE.DoubleSide} color="#d9c39a" />
+            </mesh>
+            <mesh geometry={face} position={[0, FRAME_Y, side * (FRAME.back / 2 + 0.005)]} rotation-y={turn}>
               <meshBasicMaterial map={texture} toneMapped={false} />
             </mesh>
-            <mesh geometry={strip} position={[0, BAR_Y + BAR.h / 2, side * (BAR.d / 2 + 0.005)]} rotation-y={turn}>
-              <meshBasicMaterial map={stripTexture} transparent toneMapped={false} />
+            <mesh geometry={signFace} position={[0, SIGN.y, side * (SIGN.d / 2 + 0.003)]} rotation-y={turn}>
+              <meshBasicMaterial map={signTexture} color="#e8dccb" />
             </mesh>
-            <mesh geometry={wordmark} position={[0, POLE.top + NECK.h * 0.52, side * (NECK.d / 2 + 0.005)]} rotation-y={turn}>
-              <meshBasicMaterial map={wordTexture} transparent toneMapped={false} />
-            </mesh>
-            <mesh geometry={plate} material={toon(STEEL)} position={[0, LOGO.y, side * (POLE.d / 2 + 0.025)]} />
-            <mesh geometry={plateFace} position={[0, LOGO.y, side * (POLE.d / 2 + 0.052)]} rotation-y={turn}>
-              <meshBasicMaterial map={plateTexture} transparent toneMapped={false} />
-            </mesh>
-            <Spotlights side={side} light={light} />
+            <mesh geometry={wires[side === 1 ? 1 : 0]} material={toon(WIRE)} />
           </group>
         )
       })}
+      {/* The plank hung under the face on two cords */}
+      <mesh geometry={sign} material={toon(PALETTE.woodDark)} position-y={SIGN.y} castShadow />
+      {[-1, 1].map((side) => (
+        <mesh key={side} geometry={cord} material={toon(ROPE)} position={[side * SIGN.w * 0.36, FRAME.bottom, 0]} scale-y={FRAME.bottom - SIGN.y - SIGN.h / 2} />
+      ))}
+      {/* String lights: the bulbs, then their glow */}
+      <instancedMesh ref={bulbs} args={[bulb, undefined, BULB_AT.length]} frustumCulled={false}>
+        <meshBasicMaterial color={BULB_DAY} toneMapped={false} />
+      </instancedMesh>
+      <points ref={glows} geometry={glowPoints} renderOrder={3}>
+        <pointsMaterial map={glowTexture} size={0.55} sizeAttenuation vertexColors transparent depthWrite={false} blending={THREE.AdditiveBlending} opacity={0} />
+      </points>
+      {[-1, 1].map((side, k) => (
+        <TikiTorch
+          key={side}
+          across={side * AD_BOARD.torch}
+          glowMap={glowTexture}
+          flameRef={(group) => {
+            flames.current[k] = group
+          }}
+          glowRef={(sprite) => {
+            torchGlows.current[k] = sprite
+          }}
+        />
+      ))}
     </group>
   )
 }
