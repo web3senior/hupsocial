@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { useConnection, usePublicClient, useWaitForTransactionReceipt, useWriteContract } from 'wagmi'
+import { useConnection, usePublicClient, useSignTypedData, useWaitForTransactionReceipt, useWriteContract } from 'wagmi'
 import { getActiveChain } from '@/lib/communication'
 import hupABI from '@/abi/hup.json'
 import { ArrowsClockwiseIcon, CheckIcon, CopyIcon, KeyIcon, ShieldCheckIcon, ShieldWarningIcon, UploadSimpleIcon } from '@phosphor-icons/react'
@@ -23,7 +23,7 @@ import {
   unlockBurnerWithMaster,
 } from '@/lib/burnerSession'
 import { BURNER_FIELDS, readBurner, readUnlockedBurner, writeBurner, writeUnlockedBurner } from '@/lib/burnerStorage'
-import { localStorageGaslessKey, readGaslessPreference } from '@/lib/relayGasless'
+import { isGaslessEnabled, localStorageGaslessKey, readGaslessPreference, relayHupAction } from '@/lib/relayGasless'
 import { encryptData, decryptData } from '@/lib/cryptoHelper'
 import { getCachedMasterHex } from '@/lib/securityVault'
 import { deriveKeyFromMasterV2, ensureMasterV2, wrapLegacyMaster } from '@/lib/keyVaultV2'
@@ -93,6 +93,7 @@ export default function InAppWallet({ onOpenSecurity }) {
   }, [])
 
   const { data: hash, mutate: writeContract } = useWriteContract()
+  const { signTypedDataAsync } = useSignTypedData()
 
   // Load the initial toggle preferences from localStorage on mount
   useEffect(() => {
@@ -134,6 +135,27 @@ export default function InAppWallet({ onOpenSecurity }) {
       setSessionActive(false)
     }
   }, [address, publicClient, readStoredVersion])
+
+  // Turning the in-app wallet on or off goes through the relayer like a post does, so setting it
+  // up costs nothing. Universal Profiles cannot sign a ForwardRequest themselves, so they fall
+  // back to an ordinary transaction, as do unsponsored chains and relayer hiccups. A
+  // cancelled signature, a cooldown or a relayed call that may already have landed stops here
+  // instead of opening a second, paid prompt.
+  const sendSessionCall = async (functionName, args) => {
+    const chain = activeChain[0]
+    if (isGaslessEnabled(chain?.id) && publicClient && address) {
+      try {
+        await relayHupAction({ chain, publicClient, owner: address, functionName, args, signTypedDataAsync })
+        await checkStatus()
+        return
+      } catch (err) {
+        if (isCancel(err) || err.code === 'RELAY_COOLDOWN' || err.code === 'RELAY_SUBMITTED') throw err
+        console.warn('Gasless session call unavailable:', err.message)
+      }
+    }
+
+    writeContract({ address: activeChain[1].hup, abi: hupABI, functionName, args })
+  }
 
   useEffect(() => {
     checkStatus()
@@ -192,12 +214,7 @@ export default function InAppWallet({ onOpenSecurity }) {
 
       const duration = 3600 * 24 * 365 // 1 year
 
-      writeContract({
-        address: activeChain[1].hup,
-        abi: hupABI,
-        functionName: 'authorizeSession',
-        args: [targetBurnerAddress, duration],
-      })
+      await sendSessionCall('authorizeSession', [targetBurnerAddress, duration])
     } catch (err) {
       if (isCancel(err)) return
       console.error('Session authorization failed:', err)
@@ -272,14 +289,7 @@ export default function InAppWallet({ onOpenSecurity }) {
       })
       readStoredVersion()
 
-      if (sessionActive) {
-        writeContract({
-          address: activeChain[1].hup,
-          abi: hupABI,
-          functionName: 'authorizeSession',
-          args: [newAddress, 3600 * 24 * 365],
-        })
-      }
+      if (sessionActive) await sendSessionCall('authorizeSession', [newAddress, 3600 * 24 * 365])
       await checkStatus()
     } catch (err) {
       if (isCancel(err)) return
@@ -325,14 +335,12 @@ export default function InAppWallet({ onOpenSecurity }) {
   const handleRevokeSession = async () => {
     try {
       setIsLoading(true)
-      writeContract({
-        address: activeChain[1].hup,
-        abi: hupABI,
-        functionName: 'revokeSession',
-        args: [],
-      })
+      setErrorMsg('')
+      await sendSessionCall('revokeSession', [])
     } catch (err) {
+      if (isCancel(err)) return
       console.error('Session revocation failed:', err)
+      setErrorMsg(err.message || 'Revocation failed. Please try again.')
     } finally {
       setIsLoading(false)
     }

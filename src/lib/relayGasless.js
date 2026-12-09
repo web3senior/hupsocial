@@ -2,7 +2,7 @@
  * @file lib/relayGasless.js
  * @description Trial gasless path for the actions we sponsor: creating content (posts,
  * replies, quotes, reposts), editing it, deleting it (un-repost included), liking and
- * unliking, plus opening and voting on polls. Instead of prompting for a transaction, the app signs an ERC-2771 ForwardRequest
+ * unliking, opening and voting on polls, plus turning the in-app wallet (session key) on and off. Instead of prompting for a transaction, the app signs an ERC-2771 ForwardRequest
  * and posts it to /api/v1/relay, where our relayer pays the gas. Deliberately self-contained:
  * the experiment reverts by deleting this file plus its call sites in components/NewPost.jsx,
  * components/Post.jsx, components/ui/Like.jsx, components/ui/Repost.jsx, hooks/useBatchLike.js,
@@ -55,6 +55,9 @@ const RELAY_GAS = {
   // The poll row plus its CID string, and for a gated poll up to three requirement entries,
   // a balanceOf probe per asset gate and the allowlist root
   createPoll: 500000n,
+  // One Session struct (two slots) and an event; revoke clears the same two slots
+  authorizeSession: 200000n,
+  revokeSession: 120000n,
 }
 
 // Sponsored actions are fire-and-forget, so a request has no reason to stay signable for long

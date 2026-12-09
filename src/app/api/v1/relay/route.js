@@ -14,7 +14,8 @@ import { enqueueRelayerSend, relayerFees, relayerWallet } from '../../../../lib/
 // in config/contracts.js (HupCommunity, HupTipper, the LSP26 registry, …) is refused outright
 // — a forwarder executes against whatever target the request names, so this list is the whole
 // defence. The Hup contract is narrowed further to the sponsored selectors in
-// config/gasless.js — `create`, `update`, `deleteContent`, `batchLike` and `unlike` only,
+// config/gasless.js — `create`, `update`, `deleteContent`, `batchLike`, `unlike` and the
+// in-app wallet's `authorizeSession` / `revokeSession` only,
 // since it also carries paid, owner-only and admin functions that must never run on our key.
 // Unlike and delete each have their own small window, which is what caps toggle farming:
 // every like→unlike→like and repost→un-repost→repost cycle spends one sponsored call from
@@ -197,7 +198,8 @@ async function relayLsp25(body) {
 
   const [operationType, target, value, data] = call
   const bucket = operationType === 0n && value === 0n ? sponsoredBucket(chainId, target, data) : null
-  if (!bucket || target.toLowerCase() !== contracts.hup.toLowerCase()) {
+  // An agent never rotates its owner's session key on our gas: that is the owner's own setup step
+  if (!bucket || bucket === 'session' || target.toLowerCase() !== contracts.hup.toLowerCase()) {
     console.error('RELAY_LSP25_REJECTED:', { profile, target, selector: (data || '').slice(0, 10) })
     return NextResponse.json({ error: 'This call is not sponsored by the relayer.' }, { status: 403 })
   }

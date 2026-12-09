@@ -7,7 +7,7 @@ import { CaretRightIcon, QrCodeIcon, WalletIcon } from '@phosphor-icons/react'
 import useSWRImmutable from 'swr/immutable'
 import { useClientMounted } from '@/hooks/useClientMount'
 import { useConnect, useConnection, useConnectors } from 'wagmi'
-import { connect as connectTo, switchConnection } from 'wagmi/actions'
+import { connect as connectTo, getConnection, switchChain, switchConnection } from 'wagmi/actions'
 import { EMAIL_CONNECTOR_ID, openEmailLogin } from '@/lib/embeddedWallet/connector'
 import { heldConnection } from '@/lib/heldConnection'
 import { setConnectHandler } from '@/lib/connectDialog'
@@ -26,6 +26,7 @@ import { SOLANA_CHAINS, SOLANA_ICON_URL } from '@/config/solana'
 import { config } from '@/config/wagmi'
 import { profilePath } from '@/lib/username'
 import { markFirstConnect } from '@/lib/firstConnect'
+import { onboardingChainId } from '@/config/gasless'
 import styles from './ConnectWallet.module.scss'
 
 function ConnectTrigger(props) {
@@ -139,6 +140,21 @@ function CommunityProof() {
   )
 }
 
+// A brand-new account starts on LUKSO, wherever the wallet happened to be. The first post is
+// sponsored there, while a wallet left on Ethereum mainnet would make it a real L1 transaction.
+// Email and Universal Profile sign-ins already land on LUKSO; this covers every other wallet.
+// A refused switch is fine: the account stays where it is and the composer still works there.
+const moveNewAccountToOnboardingChain = async () => {
+  const chainId = onboardingChainId()
+  if (getConnection(config).chainId === chainId) return
+
+  try {
+    await switchChain(config, { chainId })
+  } catch (error) {
+    console.warn('New account stayed on its current chain:', error.message)
+  }
+}
+
 export const ConnectWallet = () => {
   const dialogRef = useRef(null)
   const mounted = useClientMounted()
@@ -163,7 +179,9 @@ export const ConnectWallet = () => {
       .then((row) => {
         // The one moment a wallet is new: the username prompt reads this to know whether it is
         // part of arriving or an ask made of an account that has been here for months.
-        if (row?.is_new_account) markFirstConnect(walletAddress)
+        if (!row?.is_new_account) return
+        markFirstConnect(walletAddress)
+        moveNewAccountToOnboardingChain()
       })
       .catch((error) => {
         console.error('Failed to create user profile:', error.message)

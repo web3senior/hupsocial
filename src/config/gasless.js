@@ -77,6 +77,10 @@ export const onboardingChainId = () => {
 // gets create's cooldown and a tighter window than posting. It throttles apart from create
 // because a poll is usually followed straight away by the post it is attached to, and a
 // shared cooldown would bounce exactly that post to the wallet.
+//
+// Turning the in-app wallet on or off (authorizeSession / revokeSession) is a setup step, done
+// once a year per chain, so a small window is plenty; authorize and revoke share it, which
+// is what caps on→off→on cycling.
 export const GASLESS_POLICY = {
   create: { cooldownMs: 60000, windowMs: 3600000, max: 20 },
   edit: { cooldownMs: 30000, windowMs: 3600000, max: 20 },
@@ -86,6 +90,7 @@ export const GASLESS_POLICY = {
   repost: { cooldownMs: 0, windowMs: 3600000, max: 30 },
   poll: { cooldownMs: 0, windowMs: 3600000, max: 40 },
   pollCreate: { cooldownMs: 60000, windowMs: 3600000, max: 10 },
+  session: { cooldownMs: 0, windowMs: 3600000, max: 4 },
 }
 
 export const gaslessPolicyFor = (bucket) => GASLESS_POLICY[bucket] ?? GASLESS_POLICY.create
@@ -102,6 +107,8 @@ export const GASLESS_BUCKETS = {
   deleteContent: 'delete',
   batchLike: 'like',
   unlike: 'unlike',
+  authorizeSession: 'session',
+  revokeSession: 'session',
 }
 
 // Sponsored selectors on the HupPolls contract. Deliberately a separate map from
