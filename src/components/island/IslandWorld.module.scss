@@ -318,6 +318,16 @@ $hud-font: 0.8125rem;
   }
 }
 
+// The ⋯ menu's popover chrome: frosted glass (white tint 35%, blur 24) over the scene.
+// Doubled class so it outranks NativePopover's own .panel surface whatever the CSS order.
+.menu-panel.menu-panel {
+  border: 1px solid rgb(255 255 255 / 55%);
+  background: rgb(255 255 255 / 35%);
+  color: var(--glass-ink, #1b1b24);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  backdrop-filter: blur(24px) saturate(140%);
+}
+
 // The ⋯ menu's panel (the popover only places it; its look is ours)
 .menu {
   display: flex;
@@ -335,7 +345,7 @@ $hud-font: 0.8125rem;
     border: 0;
     border-radius: 0.6rem;
     background: none;
-    color: var(--foreground);
+    color: inherit;
     font: inherit;
     font-size: 0.88rem;
     font-weight: 600;
@@ -343,7 +353,7 @@ $hud-font: 0.8125rem;
     cursor: pointer;
 
     &:hover:not(:disabled) {
-      background: var(--hover);
+      background: rgb(255 255 255 / 35%);
     }
 
     // Reset zoom while the view is already at its usual distance
@@ -358,8 +368,9 @@ $hud-font: 0.8125rem;
     max-width: 15rem;
     margin: 0.25rem 0 0;
     padding: 0.55rem 0.7rem 0.35rem;
-    border-top: 1px solid var(--border);
-    color: var(--muted-foreground, rgb(127 127 127));
+    border-top: 1px solid rgb(255 255 255 / 45%);
+    color: inherit;
+    opacity: 0.7;
     font-size: 0.72rem;
     line-height: 1.45;
 

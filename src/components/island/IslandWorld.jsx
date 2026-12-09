@@ -574,6 +574,7 @@ export default function IslandWorld() {
           {/* Everything used now and then in one menu, so the bar stays short at every width */}
           <NativePopover
             placement="bottom-start"
+            className={styles['menu-panel']}
             trigger={
               <button type="button" className={styles.world__icon} aria-label="More" title="More">
                 <DotsThreeIcon size={18} weight="bold" aria-hidden="true" />
