@@ -16,6 +16,7 @@ import { makePalmFrond } from './palmFrond'
 import { findStarter } from '@/config/islandDecor'
 import { buildGlobeProp, disposeGlobeProp } from './propKit'
 import ShowcaseFrame from './ShowcaseFrame'
+import { GlowSpot } from './GlowLights'
 import { PALETTE, outline, toon } from './toon'
 
 // --- Shapes, shared by every copy ---
@@ -126,7 +127,6 @@ const CRYSTALS = [
 /** Faceted crystals on a faceted rock, a glow that breathes, and glints winking at the tips. */
 function CrystalCluster() {
   boulder ??= faceted(new THREE.IcosahedronGeometry(1, 1))
-  const light = useRef(null)
   const glints = useRef(null)
   const tips = useMemo(
     () =>
@@ -137,7 +137,6 @@ function CrystalCluster() {
   )
   useFrame(({ clock }) => {
     const t = clock.elapsedTime
-    if (light.current) light.current.intensity = 1.7 + 0.5 * Math.sin(t * 1.6)
     glints.current?.children.forEach((star, i) => {
       star.scale.setScalar(0.001 + 0.075 * Math.max(0, Math.sin(t * 1.2 + i * 2.1)) ** 8)
       star.rotation.y = t * 1.5
@@ -164,7 +163,7 @@ function CrystalCluster() {
           <mesh key={i} geometry={shape().glint} material={glint} position={tip} />
         ))}
       </group>
-      <pointLight ref={light} position={[0, 1.1, 0]} color="#c9a8ff" intensity={2} distance={5} />
+      <GlowSpot position={[0, 1.1, 0]} color="#c9a8ff" intensity={2} distance={5} pulse />
     </>
   )
 }
@@ -199,7 +198,7 @@ function DecorPalm({ golden }) {
             <Bit geometry={golden ? s.amber : s.rock} color={golden ? '#ffae33' : '#855535'} position={[0, -0.22, 0.28]} scale={[0.18, 0.26, 0.18]} emissive={golden ? '#864008' : null} />
           </group>
         ))}
-        {golden && <pointLight color="#ffe08a" intensity={2} distance={6} />}
+        {golden && <GlowSpot color="#ffe08a" intensity={2} distance={6} />}
       </group>
     </>
   )
@@ -280,7 +279,7 @@ function Starter({ id }) {
           {[0, 1, 2].map((i) => <Bit key={`l${i}`} geometry={s.log} color={PALETTE.trunkDark} position={[0, 0.15, 0]} rotation={[Math.PI / 2, (i / 3) * Math.PI, 0]} />)}
           <Bit geometry={s.flame} color="#ffb347" position={[0, 0.5, 0]} emissive="#ff8a3a" line={false} />
           <Bit geometry={s.flame} color="#fff3b0" position={[0, 0.45, 0]} scale={0.55} emissive="#ffd84a" line={false} />
-          <pointLight position={[0, 1, 0]} color="#ffb060" intensity={4} distance={6} />
+          <GlowSpot position={[0, 1, 0]} color="#ffb060" intensity={4} distance={6} />
         </>
       )
     case 'torch':
@@ -343,7 +342,7 @@ function Starter({ id }) {
           <Bit geometry={s.log} color={PALETTE.woodDark} position={[0, 1.1, 0]} scale={[0.7, 2.2, 0.7]} />
           <Bit geometry={s.box} color="#fff3b0" position={[0, 2.35, 0]} scale={0.35} emissive="#ffd84a" />
           <Bit geometry={s.cone} color="#ff7b8b" position={[0, 2.7, 0]} scale={[0.32, 0.3, 0.32]} />
-          <pointLight position={[0, 2.3, 0]} color="#ffe2a0" intensity={3} distance={7} />
+          <GlowSpot position={[0, 2.3, 0]} color="#ffe2a0" intensity={3} distance={7} />
         </>
       )
     case 'hut':
@@ -370,7 +369,7 @@ function Starter({ id }) {
           ))}
           <Bit geometry={s.cone} color="#ff5c8a" position={[-0.2, 0.92, -0.05]} scale={[0.1, 0.18, 0.1]} emissive="#7a1030" line={false} />
           <Bit geometry={s.cone} color="#62d2f2" position={[0.25, 0.88, -0.2]} scale={[0.09, 0.16, 0.09]} emissive="#105a7a" line={false} />
-          <pointLight position={[0, 1, 0.2]} color="#ffe08a" intensity={1.5} distance={4} />
+          <GlowSpot position={[0, 1, 0.2]} color="#ffe08a" intensity={1.5} distance={4} />
         </>
       )
     case 'crystal-cluster':

@@ -41,6 +41,7 @@ import Plots, { PlotWatch, SoundWatch } from './Plots'
 import Scenery from './Scenery'
 import SeasonScene from './SeasonScene'
 import IslandAds from './IslandAds'
+import GlowLights from './GlowLights'
 import DayNight from './DayNight'
 import useIslandSound from './useIslandSound'
 import useIslandPresence from './useIslandPresence'
@@ -531,6 +532,8 @@ export default function IslandWorld() {
         onCreated={({ gl }) => gl.domElement.setAttribute('aria-label', 'Hup Island')}
       >
         <DayNight mode={mode} setting={timeSetting} />
+        {/* The lamps', campfires' and crystals' light: a fixed few, on the ones nearest the camera */}
+        <GlowLights />
         <Scenery />
         {/* The season or holiday the admin scheduled: its weather, snow, tint and set pieces */}
         <SeasonScene />
