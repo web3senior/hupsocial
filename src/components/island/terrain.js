@@ -330,13 +330,18 @@ export const YOGA = { x: 19.5, z: 45.5 }
 /** How far from the middle of the yoga class its mats reach. */
 export const YOGA_REACH = 1.9
 
+// The seals' rock (Seals): a low rock in the shallows straight out from where visitors come
+// ashore, about 11 m off the beach in a metre of water, clear of the pier. `r` is how far round it
+// a walker is kept
+export const SEAL_ROCK = { x: -1.5, z: 64.9, r: 1.5 }
+
 /** A point `ahead` metres out in front of the waterfall's pool (negative: behind it, toward the cliff). */
 const fallsAhead = (ahead) => ({ x: FALLS.x + Math.sin(FALLS.facing) * ahead, z: FALLS.z + Math.cos(FALLS.facing) * ahead })
 
 /**
  * What a walker can't walk through, as circles on the ground: the waterfall's pool with its rim of
  * stones, the cliff behind it, the statue's base, the yoga mats, the Book of Hup and its board, and
- * the ad billboard. Walker keeps visitors out of
+ * the ad billboard, and the seals' rock. Walker keeps visitors out of
  * these as it keeps them out of each other; the island's own folk (the beach-goers, Coco) never step
  * into them (insideSolid).
  */
@@ -347,6 +352,7 @@ export const SOLIDS = [
   { x: YOGA.x, z: YOGA.z, r: YOGA_REACH },
   { x: LORE.x, z: LORE.z, r: 0.5 },
   { x: LORE_SIGN.x, z: LORE_SIGN.z, r: 0.3 },
+  { x: SEAL_ROCK.x, z: SEAL_ROCK.z, r: SEAL_ROCK.r },
   // The billboard: its face down to knee height, wall to wall between its posts, and its torches
   ...[-2.4, -1.2, 0, 1.2, 2.4].map((across) => ({ ...adBoardAt(across), r: 0.45 })),
   ...[-1, 1].map((side) => ({ ...adBoardAt(side * AD_BOARD.post), r: 0.3 })),

@@ -7,7 +7,7 @@
  * seaweed swaying in the swell, spiny sea urchins and sea stars on the sand; schools of bright fish
  * circling over them, sea turtles rowing slow loops (and out in the open sea, coming up to breathe
  * now and then, ripples spreading round their shells), rays gliding low over the floor, and crabs
- * scuttling sideways at the water's edge. Placed once from a seeded random, only where the water is
+ * scuttling sideways at the water's edge, and seals off the arrival beach (Seals). Placed once from a seeded random, only where the water is
  * shallow enough to see them. Scenery: every visitor sees the same sea, and none of it is shared.
  */
 
@@ -18,6 +18,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { SEA_UNIFORMS } from './daylight'
 import { SPAWN, WORLD_RADIUS, heightAt } from './terrain'
 import { gradientMap, outline, toon } from './toon'
+import Seals from './Seals'
 
 // --- Palette ---
 
@@ -584,6 +585,7 @@ export default function SeaLife() {
       {life.crabs.map((spot, i) => (
         <Crab key={i} spot={spot} />
       ))}
+      <Seals />
     </>
   )
 }
