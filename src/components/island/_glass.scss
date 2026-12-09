@@ -11,4 +11,11 @@
     inset 0 0 28px rgb(255 255 255 / 35%);
   -webkit-backdrop-filter: blur(4px) saturate(180%);
   backdrop-filter: blur(4px) saturate(180%);
+
+  // text-shadow inherits, and a dialog or popover opened from a glass control is still its DOM
+  // child: without this the glass shadow bleeds onto every line of the opaque card
+  dialog,
+  [popover] {
+    text-shadow: none;
+  }
 }
