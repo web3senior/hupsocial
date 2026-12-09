@@ -5,6 +5,7 @@
 $accent: #d9487a;
 // One size for every label in the top row (DigHud's pills use the same), so it reads as one bar
 $hud-font: 0.8125rem;
+$hud-pill-height: 2.7rem;
 
 .world {
   // How far the floating controls sit below the top. The app header is off the island, so only a
@@ -80,6 +81,8 @@ $hud-font: 0.8125rem;
     @include liquid-glass;
 
     display: flex;
+    height: $hud-pill-height;
+    box-sizing: border-box;
     padding: 0.2rem;
     border-radius: 999px;
   }
@@ -110,8 +113,8 @@ $hud-font: 0.8125rem;
     @include liquid-glass;
 
     display: grid;
-    width: 2.3rem;
-    height: 2.3rem;
+    width: $hud-pill-height;
+    height: $hud-pill-height;
     place-items: center;
     border: 0;
     border-radius: 999px;

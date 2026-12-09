@@ -361,14 +361,31 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
       const ankle = new THREE.Group()
       ankle.position.y = -shinLength
       knee.add(ankle)
-      const foot = ellipsoid(ankle, man ? [0.04, 0.032, 0.1] : [0.034, 0.028, 0.085], [0, -0.025, 0.045], skin)
+      const footWidth = man ? 0.044 : 0.038
+      const footLength = man ? 0.112 : 0.098
+      const foot = ellipsoid(ankle, [footWidth, 0.03, footLength], [0, -0.025, 0.045], skin)
+      // Five small, separated toes give the front of the foot a clear silhouette at walking scale.
+      const toeWidths = [0.012, 0.01, 0.0085, 0.007, 0.0055]
+      const toeLengths = [0.028, 0.024, 0.021, 0.018, 0.015]
+      for (let toe = 0; toe < toeWidths.length; toe++) {
+        const side = toe - 2
+        const x = side * footWidth * 0.38
+        const z = 0.045 + footLength * 0.78 - Math.abs(side) * 0.004
+        const width = toeWidths[toe] * (man ? 1.08 : 1)
+        const length = toeLengths[toe] * (man ? 1.06 : 1)
+        ellipsoid(ankle, [width, 0.012, length], [x, -0.022, z], skin, quiet)
+        // A tiny warm nail catches the light without reading as a bright white dot.
+        ellipsoid(ankle, [width * 0.48, 0.003, length * 0.26], [x, -0.012, z + length * 0.55], toon('#f1cbb6'), quiet)
+      }
       if (!lying && !yoga) {
         const thong = toon(thongColor)
-        const sole = mesh(new THREE.CylinderGeometry(1, 1, 1, 18), thong, quiet)
-        sole.scale.set(man ? 0.05 : 0.042, 0.012, man ? 0.125 : 0.11)
-        sole.position.set(0, -shinLength - 0.055, 0.045)
-        knee.add(sole)
-        for (const toe of [-1, 1]) string(knee, [0, -shinLength - 0.03, 0.11], [toe * 0.032, -shinLength - 0.045, 0.03], 0.004, thong)
+        const sole = ellipsoid(ankle, [footWidth * 1.24, 0.009, footLength * 1.2], [0, -0.054, 0.045], thong, quiet)
+        sole.renderOrder = 1
+        // Two straps form a clean V from the toe post to the outer edges of the instep.
+        ellipsoid(ankle, [0.008, 0.007, 0.008], [0, -0.003, 0.132], thong, quiet)
+        for (const side of [-1, 1]) {
+          string(ankle, [0, -0.002, 0.132], [side * footWidth * 0.82, 0.004, 0.045], man ? 0.006 : 0.0055, thong)
+        }
       }
       legs.push({ side, thigh, knee, ankle, kneeCap: upper.userData.cap, ankleCap: lower.userData.cap, foot })
     }

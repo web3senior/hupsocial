@@ -21,6 +21,15 @@ import { outline, toon } from './toon'
 const ball = new THREE.SphereGeometry(1, 14, 10)
 const rockShape = new THREE.DodecahedronGeometry(1, 0)
 const ring = new THREE.RingGeometry(0.85, 1, 32).rotateX(-Math.PI / 2)
+const smile = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+  new THREE.Vector3(-0.045, -0.035, 0), new THREE.Vector3(0, -0.052, 0.008), new THREE.Vector3(0.045, -0.035, 0),
+]), 6, 0.006, 4, false)
+const whiskers = [-1, 1].map((side) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+  new THREE.Vector3(side * 0.075, -0.018, 0.26), new THREE.Vector3(side * 0.16, -0.005, 0.29), new THREE.Vector3(side * 0.22, 0.018, 0.33),
+]), 7, 0.004, 4, false))
+const flipperGroove = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0, 0, -0.07), new THREE.Vector3(0, 0.01, 0), new THREE.Vector3(0, 0, 0.07),
+]), 6, 0.0035, 4, false)
 
 const COATS = [
   { coat: '#7c7f88', belly: '#b7b4ad' },
@@ -29,6 +38,8 @@ const COATS = [
 ]
 const EYE = '#1d1a1f'
 const NOSE = '#2b2427'
+const WHISKERS = '#514b4c'
+const EYE_GLINT = '#fff4dc'
 const RIPPLE = '#ffffff'
 // Weathered grey stone, darker than the beach rocks so the seals stand out on it
 const STONE = '#8f8a86'
@@ -66,23 +77,61 @@ function Seal({ coat, belly, parts }) {
     <group ref={set('body')}>
       <Part color={coat} position={[0, 0.2, 0]} scale={[0.27, 0.22, 0.58]} />
       <Part color={belly} position={[0, 0.13, 0.04]} scale={[0.24, 0.13, 0.52]} line={false} />
+      {/* A few soft mottles break up the smooth back without changing the rounded silhouette */}
+      {[-1, 1].flatMap((side) => [-0.28, 0.02, 0.3].map((along, index) => (
+        <Part
+          key={`spot-${side}-${along}`}
+          color={belly}
+          position={[side * (0.13 + (index % 2) * 0.025), 0.365, along]}
+          scale={[0.035, 0.009, 0.055]}
+          line={false}
+        />
+      )))}
+      {/* Small darker flecks along the shoulders give the coat a natural mottled pattern */}
+      {[-1, 1].flatMap((side) => [-0.22, -0.02, 0.17].map((along, index) => (
+        <Part
+          key={`coat-${side}-${along}`}
+          color={coat}
+          position={[side * 0.235, 0.245 + (index % 2) * 0.035, along]}
+          scale={[0.012, 0.018, 0.035]}
+          line={false}
+        />
+      )))}
       {/* Front flippers, splayed a little */}
       {[-1, 1].map((side) => (
-        <Part key={side} color={coat} position={[side * 0.24, 0.07, 0.26]} rotation={[0, side * 0.6, side * -0.3]} scale={[0.05, 0.025, 0.15]} />
+        <group key={side}>
+          <Part color={coat} position={[side * 0.24, 0.07, 0.26]} rotation={[0, side * 0.6, side * -0.3]} scale={[0.05, 0.025, 0.15]} />
+          <Part color={belly} position={[side * 0.245, 0.092, 0.27]} rotation={[0, side * 0.6, side * -0.3]} scale={[0.026, 0.006, 0.09]} line={false} />
+          {[0, 1].map((groove) => (
+            <mesh key={groove} geometry={flipperGroove} material={toon('#d0c9bd')} position={[side * (0.25 + groove * 0.012), 0.099, 0.25 + groove * 0.035]} rotation-y={side * 0.6} />
+          ))}
+        </group>
       ))}
       {/* The head turns at the neck */}
       <group ref={set('head')} position={[0, 0.3, 0.46]}>
         <Part color={coat} position={[0, 0.04, 0.08]} scale={[0.19, 0.17, 0.2]} />
         <Part color={belly} position={[0, -0.01, 0.24]} scale={[0.09, 0.075, 0.09]} line={false} />
         <mesh geometry={ball} material={toon(NOSE)} position={[0, 0.02, 0.32]} scale={[0.03, 0.022, 0.02]} />
+        {[-1, 1].map((side) => <mesh key={side} geometry={ball} material={toon(NOSE)} position={[side * 0.018, 0.034, 0.337]} scale={[0.006, 0.004, 0.004]} />)}
+        <mesh geometry={smile} material={toon(NOSE)} position={[0, -0.025, 0.322]} />
         {[-1, 1].map((side) => (
-          <mesh key={side} geometry={ball} material={toon(EYE)} position={[side * 0.085, 0.09, 0.2]} scale={0.035} />
+          <group key={side}>
+            <mesh geometry={ball} material={toon(EYE)} position={[side * 0.085, 0.09, 0.2]} scale={0.035} />
+            <mesh geometry={ball} material={toon(EYE_GLINT)} position={[side * 0.093, 0.103, 0.226]} scale={0.009} />
+            {[0, 1, 2].map((dot) => (
+              <mesh key={dot} geometry={ball} material={toon(WHISKERS)} position={[side * (0.09 + dot * 0.012), 0.005 - dot * 0.012, 0.267 + dot * 0.018]} scale={0.006} />
+            ))}
+            <mesh geometry={whiskers[side === -1 ? 0 : 1]} material={toon('#d1c9ba')} />
+          </group>
         ))}
       </group>
       {/* Tail flippers in a V, lifting and waving from the hips */}
       <group ref={set('tail')} position={[0, 0.17, -0.56]}>
         {[-1, 1].map((side) => (
-          <Part key={side} color={coat} position={[side * 0.07, 0, -0.12]} rotation={[0, side * 0.45, 0]} scale={[0.07, 0.022, 0.16]} />
+          <group key={side}>
+            <Part color={coat} position={[side * 0.07, 0, -0.12]} rotation={[0, side * 0.45, 0]} scale={[0.07, 0.022, 0.16]} />
+            <Part color={belly} position={[side * 0.08, 0.009, -0.22]} scale={[0.035, 0.008, 0.035]} line={false} />
+          </group>
         ))}
       </group>
     </group>

@@ -6,6 +6,7 @@ $accent: #d9487a;
 $gold: #e6b84a;
 // The page's top row label size (IslandWorld's $hud-font): every pill there reads the same
 $hud-font: 0.8125rem;
+$hud-pill-height: 2.7rem;
 
 // Your digs and coins (and, when you're out, when more come): bottom left above the people count.
 // On a phone, a narrow window or any touch screen the bottom corners belong to the arrow pad and
@@ -39,6 +40,8 @@ $hud-font: 0.8125rem;
 
     display: inline-flex;
     align-items: center;
+    height: $hud-pill-height;
+    box-sizing: border-box;
     gap: 0.4rem;
     padding: 0.4rem 0.85rem;
     border: 0;
@@ -75,6 +78,8 @@ $hud-font: 0.8125rem;
 
     display: inline-flex;
     align-items: center;
+    height: $hud-pill-height;
+    box-sizing: border-box;
     gap: 0.75rem;
     padding: 0.4rem 0.85rem;
     border: 0;
@@ -104,6 +109,8 @@ $hud-font: 0.8125rem;
 
     display: inline-flex;
     align-items: center;
+    height: $hud-pill-height;
+    box-sizing: border-box;
     gap: 0.25rem;
     padding: 0.4rem 0.85rem;
     border: 0;
@@ -121,6 +128,8 @@ $hud-font: 0.8125rem;
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
+  height: $hud-pill-height;
+  box-sizing: border-box;
   gap: 0.6rem;
   @include liquid-glass;
 
