@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { isPostOverlayOpen } from '@/stores/usePostOverlayStore'
 
 // How far the finger has to drag (after resistance) before letting go refreshes
 export const PULL_THRESHOLD = 72
@@ -78,6 +79,10 @@ export function usePullToRefresh({ onRefresh, enabled = true }) {
       if (refreshingRef.current || event.touches.length !== 1 || window.scrollY > 0) return
       // A modal owns the gesture: dragging inside a sheet must not refresh the page behind it
       if (document.querySelector('dialog[open]')) return
+      // A post opened in place sits over this page, which stays mounted with these listeners
+      // bound. Pulling the top of that post refetched page 1 of the hidden feed and scrolled it
+      // to the top, so back from the post landed on a reloaded feed instead of the reader's place
+      if (isPostOverlayOpen()) return
 
       startX = event.touches[0].clientX
       startY = event.touches[0].clientY

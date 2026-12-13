@@ -455,8 +455,11 @@ export default function HomeFeedTab({
   // The viewer's own post just finished indexing (lib/postPublication.js). Merge it straight in
   // while they are still parked at the top — that is the whole point of the wait — but if they
   // have scrolled away in the meantime, queue it behind the pill instead of snatching the page.
+  // Hidden under a post opened in place, window.scrollY is the post's, not the feed's: a quote
+  // published from there must queue too, or the reader returns to a feed reset to the top.
   const handleAuthoredPost = useCallback(async () => {
-    if (window.scrollY <= AUTHORED_MERGE_MAX_SCROLL_PX) await handleManualRefresh()
+    const hidden = containerRef.current?.getClientRects().length === 0
+    if (!hidden && window.scrollY <= AUTHORED_MERGE_MAX_SCROLL_PX) await handleManualRefresh()
     else await pollNewPosts()
   }, [handleManualRefresh, pollNewPosts])
 

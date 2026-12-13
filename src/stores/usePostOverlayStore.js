@@ -37,6 +37,14 @@ export const setPostOverlayHostMounted = (value) => {
 }
 
 /**
+ * Whether a post is showing in place right now, with the page it opened from hidden under it.
+ * That page stays mounted, so anything it binds to the document (touch gestures, the window's
+ * scroll) must check this before acting: the reader is on the post, not on it.
+ */
+export const isPostOverlayOpen = () =>
+  typeof window !== 'undefined' && usePostOverlayStore.getState().entry?.path === window.location.pathname
+
+/**
  * Opens a post in place when the shell can show it, else falls back to a real navigation.
  * @param {Object} item Post row with id and network_id.
  * @param {{ push: Function }} router Next's router, for the fallback.
@@ -44,8 +52,7 @@ export const setPostOverlayHostMounted = (value) => {
 export function openPost(item, router) {
   // One overlay at a time: replacing an open entry would leave back on the old post's path with
   // nothing to show but the hidden page, so a post opened from inside the overlay navigates
-  const overlayOpen = typeof window !== 'undefined' && usePostOverlayStore.getState().entry?.path === window.location.pathname
-  if (hostMounted && !overlayOpen && typeof window !== 'undefined') {
+  if (hostMounted && !isPostOverlayOpen() && typeof window !== 'undefined') {
     usePostOverlayStore.getState().open(item)
     return
   }

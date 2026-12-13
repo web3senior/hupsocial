@@ -31,6 +31,18 @@ export default function PostOverlayHost({ children }) {
     return () => setPostOverlayHostMounted(false)
   }, [])
 
+  // The browser's own pull-to-reload (Chrome on Android, Safari on iOS) would reload the post's
+  // URL as a real document and throw away the page kept under it, so back had to load the feed
+  // from scratch. The overlay is a layer of this page, not a page of its own: it turns that off.
+  useEffect(() => {
+    if (!isOpen) return
+    const root = document.documentElement
+    root.style.overscrollBehaviorY = 'contain'
+    return () => {
+      root.style.overscrollBehaviorY = ''
+    }
+  }, [isOpen])
+
   // Runs after the commit that swapped what is shown, before paint, so neither view flashes at
   // the other's offset. 'instant' overrides the app's global scroll-behavior: smooth.
   useLayoutEffect(() => {
