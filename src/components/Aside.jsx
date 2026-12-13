@@ -7,7 +7,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useActiveWallet } from '@/hooks/useActiveWallet'
 import clsx from 'clsx'
-import { CaretDoubleLeftIcon, CaretDoubleRightIcon, CircleIcon, EqualsIcon, UserIcon, XIcon } from '@phosphor-icons/react'
+import { SidebarSimpleIcon, CircleIcon, EqualsIcon, UserIcon, XIcon } from '@phosphor-icons/react'
 import logo from '@/../public/logo.svg'
 import NewPost from '@/components/NewPost'
 import { toast } from '@/components/NextToast'
@@ -20,14 +20,15 @@ import { profilePath } from '@/lib/username'
 import { MORE_NAV_ITEMS_SCHEMA, useSidebarStore } from '@/stores/useSidebarStore'
 import { usePostStore } from '@/stores/usePostStore'
 import { openConnect } from '@/lib/connectDialog'
+import { wordmarkFont } from '@/lib/wordmarkFont'
 import BatchLikeTrigger from './BatchLikeTrigger'
 import MoreMenu from './MoreMenu'
 import NativeDialog from './ui/NativeDialog'
 import Tooltip from './ui/Tooltip'
 import NavBadge from './ui/NavBadge'
 import Avatar from './ui/Avatar'
-import styles from './Aside.module.scss'
 import RadioDock from '@/components/radio/RadioDock'
+import styles from './Aside.module.scss'
 
 // A visible tab revalidates on focus and on every client-side navigation, so its tick only has to
 // cover a reader sitting still on one page. A hidden tab polls for one reason — raising the
@@ -41,7 +42,8 @@ const subscribeViewport = (onChange) => {
   queries.forEach((query) => query.addEventListener('change', onChange))
   return () => queries.forEach((query) => query.removeEventListener('change', onChange))
 }
-const getViewport = () => (window.matchMedia(DESKTOP_QUERY).matches ? 'desktop' : window.matchMedia(TABLET_QUERY).matches ? 'tablet' : 'mobile')
+const getViewport = () =>
+  window.matchMedia(DESKTOP_QUERY).matches ? 'desktop' : window.matchMedia(TABLET_QUERY).matches ? 'tablet' : 'mobile'
 const getServerViewport = () => 'desktop'
 
 const NOTIFICATION_POLL_MS = 120_000
@@ -55,18 +57,24 @@ const NAV_COMPONENTS = {
 // (Globals.scss defines each pair per theme), so nothing here changes per theme.
 const NAV_BADGES = {
   new: { label: 'NEW', background: 'var(--new-badge-background)', color: 'var(--new-badge-color)' },
-  'new-orange': { label: 'NEW', background: 'var(--new-orange-badge-background)', color: 'var(--new-orange-badge-color)' },
+  orange: { label: 'NEW', background: 'var(--new-orange-badge-background)', color: 'var(--new-orange-badge-color)' },
 }
 
 // Split the flat nav list on its dividers so each group renders as its own section
-const groupNavItems = (items) => items.reduce((groups, item) => {
-  if (item.type === 'divider') {
-    groups.push({ id: item.id, items: [] })
-  } else {
-    groups[groups.length - 1].items.push(item)
-  }
-  return groups
-}, [{ id: 'primary', items: [] }]).filter((group) => group.items.length > 0)
+const groupNavItems = (items) =>
+  items
+    .reduce(
+      (groups, item) => {
+        if (item.type === 'divider') {
+          groups.push({ id: item.id, items: [] })
+        } else {
+          groups[groups.length - 1].items.push(item)
+        }
+        return groups
+      },
+      [{ id: 'primary', items: [] }]
+    )
+    .filter((group) => group.items.length > 0)
 
 const isActivePath = (pathname, path) => {
   if (!pathname || !path) return false
@@ -126,11 +134,7 @@ const NavLink = ({ item, label, unreadText, isActive, isCompact, showTooltip, un
     <>
       <div className={styles.iconWrapper} data-icon={item.name}>
         {item.avatarSrc !== undefined ? (
-          <Avatar
-            className={clsx(styles.navAvatar, isActive && styles.navAvatarActive)}
-            src={item.avatarSrc}
-            size={20}
-          />
+          <Avatar className={clsx(styles.navAvatar, isActive && styles.navAvatarActive)} src={item.avatarSrc} size={20} />
         ) : (
           <Icon size={20} weight={isActive ? 'fill' : 'regular'} aria-hidden="true" />
         )}
@@ -253,25 +257,28 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
   const isTablet = viewport === 'tablet'
   const drawerRef = useRef(null)
 
-  const navLinks = useMemo(() => navItems
-    .map(normalizeNavItem)
-    .filter((item) => item.id !== 'profile' && (item.type === 'divider' || item.path || item.component)), [navItems])
+  const navLinks = useMemo(
+    () =>
+      navItems.map(normalizeNavItem).filter((item) => item.id !== 'profile' && (item.type === 'divider' || item.path || item.component)),
+    [navItems]
+  )
   const hasWallet = Boolean(isConnected && address)
   const { profile } = useProfile(hasWallet ? address : null)
 
-  // Profile closes the account group (after Money): the connected wallet's picture and page, or
+  // Profile closes the account group (after Insights): the connected wallet's picture and page, or
   // the connect flow for a signed-out visitor
-  const profileItem = useMemo(() => (hasWallet
-    ? { id: 'profile', name: 'Profile', path: profilePath(address, profile?.username), avatarSrc: profile?.profileImage ?? '' }
-    : { id: 'profile', name: 'Profile', path: '/connect', icon: UserIcon, prefetch: false }
-  ), [hasWallet, address, profile?.username, profile?.profileImage])
+  const profileItem = useMemo(
+    () =>
+      hasWallet
+        ? { id: 'profile', name: 'Profile', path: profilePath(address, profile?.username), avatarSrc: profile?.profileImage ?? '' }
+        : { id: 'profile', name: 'Profile', path: '/connect', icon: UserIcon, prefetch: false },
+    [hasWallet, address, profile?.username, profile?.profileImage]
+  )
 
   const navGroups = useMemo(() => {
     const groups = groupNavItems(navLinks)
     const last = groups[groups.length - 1]
-    return last
-      ? [...groups.slice(0, -1), { ...last, items: [...last.items, profileItem] }]
-      : [{ id: 'primary', items: [profileItem] }]
+    return last ? [...groups.slice(0, -1), { ...last, items: [...last.items, profileItem] }] : [{ id: 'primary', items: [profileItem] }]
   }, [navLinks, profileItem])
 
   // drawerOnly (Hup Island's full-window world): no rail at any width, just the drawer its own
@@ -372,15 +379,17 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
   const renderMoreMenu = (trigger, placement) => <MoreMenu trigger={trigger} placement={placement} />
 
   const SidebarSurface = isMobileLayout ? NativeDialog : 'aside'
-  const surfaceProps = isMobileLayout ? {
-    ref: drawerRef,
-    lightDismiss: true,
-    onCancel: (event) => event.stopPropagation(),
-    onClose: (event) => {
-      event.stopPropagation()
-      closeMobileMenu()
-    },
-  } : { ref: asideRef }
+  const surfaceProps = isMobileLayout
+    ? {
+        ref: drawerRef,
+        lightDismiss: true,
+        onCancel: (event) => event.stopPropagation(),
+        onClose: (event) => {
+          event.stopPropagation()
+          closeMobileMenu()
+        },
+      }
+    : { ref: asideRef }
 
   return (
     <>
@@ -389,16 +398,26 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
         id="main-sidebar"
         aria-label={t('aside.mainMenu')}
         lang={language}
-        className={clsx(styles.aside, inLayoutGrid && styles['aside--grid'], isMobileLayout ? styles.aside__drawer : (isExpanded ? styles.expanded : styles.compact))}
+        className={clsx(
+          styles.aside,
+          inLayoutGrid && styles['aside--grid'],
+          isMobileLayout ? styles.aside__drawer : isExpanded ? styles.expanded : styles.compact
+        )}
       >
         <div className={styles.navContainer}>
           <header className={styles.header}>
             <div className={styles.logoWrapper}>
               <Link href="/" className="flex align-items-center gap-025" aria-label={t('nav.foryou')}>
-                {/* No `priority`: a 24px mark is never the LCP element, and preloading it at high
-                    priority on every route competed with the image that is */}
-                <Image src={logo} alt={`${process.env.NEXT_PUBLIC_NAME || 'Hup'} logo`} width={24} height={24} />
-                {isExpanded && <span className={styles.logoCap}>hup.social</span>}
+                {/* Expanded: a text wordmark while the logo mark is being redrawn. Compact: the
+                    64px rail has no room for text (it runs under the rail toggle), so the mark stays.
+                    No `priority`: a 24px mark is never the LCP element. */}
+                {isExpanded ? (
+                  <span className={clsx(styles.wordmark, wordmarkFont.className)}>
+                    hup<span className={styles.wordmark__tld}>.social</span>
+                  </span>
+                ) : (
+                  <Image src={logo} alt={`${process.env.NEXT_PUBLIC_NAME || 'HUP'} logo`} width={24} height={24} />
+                )}
               </Link>
             </div>
 
@@ -439,7 +458,11 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
                     <li>
                       {renderMoreMenu(
                         <Tooltip content={tooltipReady ? moreLabel : null} placement="right" size="compact" hoverOnly>
-                          <button type="button" className={clsx(styles.link, styles.moreButton, isMoreActive && styles.linkActive)} aria-label={isCompact ? moreLabel : undefined}>
+                          <button
+                            type="button"
+                            className={clsx(styles.link, styles.moreButton, isMoreActive && styles.linkActive)}
+                            aria-label={isCompact ? moreLabel : undefined}
+                          >
                             <div className={styles.iconWrapper}>
                               <EqualsIcon size={20} aria-hidden="true" />
                             </div>
@@ -470,7 +493,8 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
               aria-expanded={isExpanded}
               aria-controls="main-sidebar"
             >
-              {isExpanded ? <CaretDoubleLeftIcon size={12} aria-hidden="true" /> : <CaretDoubleRightIcon size={12} aria-hidden="true" />}
+              {/* One sidebar glyph in both states, mirrored when compact so it points the way the rail will move */}
+              <SidebarSimpleIcon size={16} mirrored={isCompact} aria-hidden="true" />
             </button>
           </Tooltip>
         </div>
@@ -479,14 +503,14 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
       {/* The composer must stay outside the drawer that closes when Post is tapped. */}
       {isComponentOpen && <NewPost onClose={() => setIsComponentOpen(false)} />}
 
-      {!hideFloatingActions && <div className={styles.floatingActions}>
-        {/* Hup Radio's player, a little tabletop set in the corner (components/radio/RadioDock) */}
-        <RadioDock />
+      {!hideFloatingActions && (
+        <div className={styles.floatingActions}>
+          {/* Hup Radio's player, a little tabletop set in the corner (components/radio/RadioDock) */}
+          <RadioDock />
 
-        {!isAgentsPage && (
-          <BatchLikeTrigger className={styles.floatingActions__button} badgeClassName={styles.floatingActions__badge} />
-        )}
-      </div>}
+          {!isAgentsPage && <BatchLikeTrigger className={styles.floatingActions__button} badgeClassName={styles.floatingActions__badge} />}
+        </div>
+      )}
     </>
   )
 }

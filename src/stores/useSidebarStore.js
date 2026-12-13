@@ -46,7 +46,7 @@ import { SECTIONS, sectionLanding, sectionPaths } from '@/config/sections'
 // reached through the tab strip on its pages, and it stays highlighted on all of them.
 // Rows that do nothing without a wallet behind them, so a signed-out visitor never sees them.
 // Tighten this to hide more of the surface from a stranger; every other row stays browsable.
-const WALLET_ONLY_NAV = new Set(['new-post', 'notifications', 'saved', 'activity', 'insights', 'revenue'])
+const WALLET_ONLY_NAV = new Set(['new-post', 'notifications', 'activity', 'insights'])
 
 // Filtering a group empty leaves its divider drawing a line under nothing, so drop any divider
 // that ends up leading, trailing, or doubled.
@@ -63,10 +63,8 @@ const withoutStrandedDividers = (items) =>
 const HIDDEN_NAV = new Set(['token'])
 
 export const NAV_ITEMS_SCHEMA = [
-  { id: 'foryou', name: 'Home', path: '/', icon: HouseIcon },
+  { id: 'foryou', name: 'Home', path: '/', icon: HouseIcon},
   { id: 'shorts', name: 'Shorts', path: '/shorts', icon: PlayCircleIcon },
-  // Live stations on a 88.0–108.0 dial; owners buy a frequency by the year (config/radio.js)
-  { id: 'radio', name: 'Radio', path: '/radio', icon: RadioIcon },
   { id: 'new-post', name: 'New Post', component: 'new-post', icon: PlusIcon },
   { id: 'search', name: 'Search', path: '/search', icon: MagnifyingGlassIcon },
   { id: 'notifications', name: 'Notifications', path: '/notifications', icon: BellIcon, hasBadge: true },
@@ -77,8 +75,6 @@ export const NAV_ITEMS_SCHEMA = [
   { id: 'bazaar', name: 'Marketplace', path: sectionLanding(SECTIONS.bazaar), icon: ImageIcon, activePaths: sectionPaths(SECTIONS.bazaar) },
   { id: 'token', name: '$HUP', path: '/token', icon: CoinVerticalIcon },
   { id: 'launchpad', name: 'Launchpad', path: '/launchpad', icon: RocketLaunchIcon },
-  // Tickets, passes, products, items, certificates and points as tokens (config/tokenize.js)
-  { id: 'tokenize', name: 'Tokenize', path: '/tokenize', icon: CubeIcon },
   { id: 'predict', name: 'Predict', path: '/predict', icon: ChartLineUpIcon },
   { id: 'stocks', name: 'Stocks', path: sectionLanding(SECTIONS.stocks), icon: ChartPieSliceIcon, activePaths: sectionPaths(SECTIONS.stocks) },
   { id: 'apps', name: 'Apps', path: '/apps', icon: SquaresFourIcon },
@@ -86,29 +82,35 @@ export const NAV_ITEMS_SCHEMA = [
   { id: 'games', name: 'Games', path: '/games', icon: GameControllerIcon },
   // Hup Island: one walkable summer map ringed by mini islands people own and decorate
   { id: 'islands', name: 'Island', path: '/islands', icon: IslandIcon },
-  { id: 'hupi', name: 'Hupi', path: '/hupi', icon: SparkleIcon },
   // The owner's own hosted agents; sending an outside agent is documented on /docs#agents
   { id: 'agents', name: 'Agents', path: '/agents', icon: RobotIcon },
   { id: 'divider-secondary', type: 'divider' },
-  { id: 'saved', name: 'Saved', path: '/saved', icon: BookmarkSimpleIcon },
   // Reads with Insights as a pair: what the network did, then what you did.
   { id: 'activity', name: 'Activity', path: '/activity', icon: PulseIcon },
   { id: 'insights', name: 'Insights', path: '/insights', icon: ChartBarIcon },
-  // Your own sales, so it sits with the rest of your account rather than in the market block
-  { id: 'revenue', name: 'Money', path: '/revenue', icon: CurrencyDollarIcon },
-  { id: 'personal-vault', name: 'Vault', path: '/vault', icon: VaultIcon },
 ].filter((item) => !HIDDEN_NAV.has(item.id))
 
+// Rows behind the aside's More button. `group` names the MoreMenu sub-page each one is listed on
+// (SUBMENUS in components/MoreMenu.jsx); the button stays lit on any of these routes.
 export const MORE_NAV_ITEMS_SCHEMA = [
-  { id: 'token', name: '$HUP', path: '/token', icon: CoinVerticalIcon },
-  { id: 'achievements', name: 'Achievements', path: '/achievements', icon: MedalIcon },
-  { id: 'live', name: 'Live', path: '/live', icon: BroadcastIcon },
-  { id: 'polls', name: 'Polls', path: '/polls', icon: ListChecksIcon },
-  { id: 'fund', name: 'Fundraise', path: '/fund', icon: CurrencyCircleDollarIcon },
-  { id: 'articles', name: 'Articles', path: '/articles', icon: ArticleIcon },
-  { id: 'p2p', name: 'P2P', path: '/p2p', icon: HandshakeIcon },
-  { id: 'events', name: 'Events', path: '/events', icon: CalendarBlankIcon },
-  { id: 'tasks', name: 'Tasks', path: '/tasks', icon: ToolboxIcon },
+  // Live stations on a 88.0–108.0 dial; owners buy a frequency by the year (config/radio.js)
+  { id: 'radio', name: 'Radio', path: '/radio', icon: RadioIcon, group: 'explore' },
+  { id: 'hupi', name: 'Hupi', path: '/hupi', icon: SparkleIcon, group: 'explore' },
+  { id: 'live', name: 'Live', path: '/live', icon: BroadcastIcon, group: 'explore' },
+  { id: 'articles', name: 'Articles', path: '/articles', icon: ArticleIcon, group: 'explore' },
+  { id: 'polls', name: 'Polls', path: '/polls', icon: ListChecksIcon, group: 'explore' },
+  { id: 'events', name: 'Events', path: '/events', icon: CalendarBlankIcon, group: 'explore' },
+  { id: 'achievements', name: 'Achievements', path: '/achievements', icon: MedalIcon, group: 'explore' },
+  { id: 'tasks', name: 'Tasks', path: '/tasks', icon: ToolboxIcon, group: 'explore' },
+  // Your own sales and the vault that holds your funds
+  { id: 'revenue', name: 'Money', path: '/revenue', icon: CurrencyDollarIcon, group: 'money' },
+  { id: 'personal-vault', name: 'Vault', path: '/vault', icon: VaultIcon, group: 'money' },
+  { id: 'token', name: '$HUP', path: '/token', icon: CoinVerticalIcon, group: 'money' },
+  // Tickets, passes, products, items, certificates and points as tokens (config/tokenize.js)
+  { id: 'tokenize', name: 'Tokenize', path: '/tokenize', icon: CubeIcon, group: 'money' },
+  { id: 'fund', name: 'Fundraise', path: '/fund', icon: CurrencyCircleDollarIcon, group: 'money' },
+  { id: 'p2p', name: 'P2P', path: '/p2p', icon: HandshakeIcon, group: 'money' },
+  { id: 'saved', name: 'Saved', path: '/saved', icon: BookmarkSimpleIcon, group: 'activity' },
 ]
 
 // Baskets migrated from the pre-wallet era live under this key until the

@@ -260,16 +260,17 @@
 .railToggle {
   position: fixed;
   top: calc(1rem + 6px);
-  left: calc(var(--aside-width, 220px) - 12px);
+  // Half the button's width, so it straddles the rail's edge in both states
+  left: calc(var(--aside-width, 220px) - 14px);
   z-index: 4;
 
   &__button {
     display: flex;
     align-items: center;
     justify-content: center;
-    min-inline-size: 24px;
-    min-block-size: 24px;
-    padding: 4px;
+    inline-size: 28px;
+    block-size: 28px;
+    padding: 0;
     border: 0;
     border-radius: 50%;
     background-color: var(--background);
@@ -321,11 +322,16 @@
   filter: invert(1);
 }
 
-.logoCap {
-  font-size: 1.25rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 0;
+.wordmark {
+  font-size: 1.3rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: var(--foreground);
+
+  &__tld {
+    color: var(--text-muted, #8a96a3);
+  }
 }
 
 .divider {

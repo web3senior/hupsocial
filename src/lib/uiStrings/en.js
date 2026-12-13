@@ -37,6 +37,7 @@ const en = {
   // More menu (components/MoreMenu.jsx)
   'more.settings': 'Settings',
   'more.explore': 'Explore',
+  'more.money': 'Money & assets',
   'more.activity': 'Your activity',
   'more.appearance': 'Appearance',
   'more.resources': 'Resources',

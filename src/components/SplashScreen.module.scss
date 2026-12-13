@@ -1,4 +1,4 @@
-.wrapper {
+.splash {
   position: fixed;
   inset: 0;
   z-index: 9999;
@@ -6,7 +6,7 @@
   display: grid;
   grid-template-rows: 1fr auto;
   place-items: center;
-  padding: 2rem 1rem;
+  padding: 2rem 1rem max(2.5rem, env(safe-area-inset-bottom));
   overflow: hidden;
   background-color: var(--background);
   color: var(--foreground);
@@ -25,43 +25,55 @@
     // whose JS never runs would otherwise sit under an opaque curtain indefinitely.
     animation: splash-out 1ms linear 900ms forwards;
   }
+
+  &__logo {
+    width: 44px;
+    height: auto;
+
+    // SVG loaded as <img> doesn't inherit CSS color — use filter per theme
+    :global([data-theme='dark']) & {
+      filter: invert(1);
+    }
+
+    :global([data-theme='terminal']) & {
+      // invert to white, then shift to the terminal green (#a3ffad)
+      filter: invert(1) sepia(1) saturate(3) hue-rotate(95deg);
+    }
+  }
+
+  &__footer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    line-height: 1;
+  }
+
+  &__from {
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: #8a96a3;
+
+    :global([data-theme='dark']) & {
+      color: var(--text-muted, #a1a1aa);
+    }
+
+    :global([data-theme='terminal']) & {
+      color: var(--footer-link-color, #6ee77d);
+    }
+  }
+
+  &__brand {
+    font-size: 0.95rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--foreground);
+  }
+
 }
 
 @keyframes splash-out {
   to {
     opacity: 0;
-  }
-}
-
-.logo {
-  // SVG loaded as <img> doesn't inherit CSS color — use filter per theme
-  :global([data-theme='dark']) & {
-    filter: invert(1);
-  }
-
-  :global([data-theme='terminal']) & {
-    // invert to white, then shift to the terminal green (#a3ffad)
-    filter: invert(1) sepia(1) saturate(3) hue-rotate(95deg);
-  }
-}
-
-.footer {
-  justify-self: center;
-  text-align: center;
-  padding-bottom: 0.5rem;
-}
-
-.label {
-  font-size: var(--fs-sm, 0.75rem);
-  font-weight: 500;
-  text-transform: lowercase;
-  color: #63798c;
-
-  :global([data-theme='dark']) & {
-    color: var(--text-muted, #a1a1aa);
-  }
-
-  :global([data-theme='terminal']) & {
-    color: var(--footer-link-color, #6ee77d);
   }
 }

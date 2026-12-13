@@ -32,6 +32,7 @@ const zhTW = {
 
   'more.settings': '設定',
   'more.explore': '探索',
+  'more.money': '資金與資產',
   'more.activity': '你的動態',
   'more.appearance': '外觀',
   'more.resources': '資源',

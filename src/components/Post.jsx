@@ -89,7 +89,6 @@ import { shortTxError } from '@/lib/utils'
 import CommentAction from './ui/CommentAction'
 import Repost from './ui/Repost'
 import Tip from './ui/Tip'
-import View from './ui/View'
 import Bookmark from './ui/Bookmark'
 import Share from './ui/Share'
 import { PostSkeleton } from './ui/PostSkeleton'
@@ -524,8 +523,10 @@ export default function Post({ item, showContent, actions, chainId, hasCommentBe
               // action-bar space still opens the details view like the rest of the card
               if (e.target.closest('button, a, [popover]')) e.stopPropagation()
             }}
-            className={clsx(styles.post__actions, 'flex flex-row align-items-center justify-content-between')}
+            className={clsx(styles.post__actions, 'flex flex-row align-items-center')}
           >
+            {/* Threads' row: every action packed together at the start, bookmark last. Views
+                live in the post meta line, not here */}
             <div className={clsx(styles.post__actions__group, styles['post__actions__group--primary'], 'flex flex-row align-items-center')}>
               {actionsSet.has('like') && <Like post={displayItem || item} />}
 
@@ -535,12 +536,10 @@ export default function Post({ item, showContent, actions, chainId, hasCommentBe
 
               {actionsSet.has('tip') && <Tip post={displayItem || item} onTip={setShowTipModal} />}
 
-              {actionsSet.has('view') && <View post={displayItem || item} />}
-            </div>
-            <div className={clsx(styles.post__actions__group, 'flex align-items-center')}>
-              {actionsSet.has('bookmark') && <Bookmark post={displayItem || item} />}
               {/* captureRef: the card copies itself, exactly as it is on screen */}
               {actionsSet.has('share') && <Share item={displayItem || item} captureRef={sectionRef} />}
+
+              {actionsSet.has('bookmark') && <Bookmark post={displayItem || item} />}
             </div>
           </div>
         </footer>

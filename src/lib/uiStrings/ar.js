@@ -32,6 +32,7 @@ const ar = {
 
   'more.settings': 'الإعدادات',
   'more.explore': 'استكشاف',
+  'more.money': 'المال والأصول',
   'more.activity': 'نشاطك',
   'more.appearance': 'المظهر',
   'more.resources': 'الموارد',

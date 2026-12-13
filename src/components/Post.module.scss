@@ -47,7 +47,8 @@
 // --- Post ---
 .post {
   --post-button-bg: var(--surface-muted);
-  --post-hover-bg: var(--gray-50);
+  // The action hover pill: translucent, so it reads the same on any card background
+  --post-action-hover-bg: rgb(0 0 0 / 0.06);
   // Threads' type and palette, as tokens so the light and dark blocks at the end of this file can
   // set them and the terminal theme keeps its own greens. The byline (Profile.module.scss) reads
   // --post-muted / --post-meta-size with its old values as fallbacks, so only posts change.
@@ -72,12 +73,6 @@
   cursor: pointer;
   padding: 16px var(--post-gutter) 4px;
   place-items: stretch;
-
-  @media (hover: hover) {
-    &:hover {
-      background-color: var(--post-hover-bg);
-    }
-  }
 
   @media (max-width: 640px) {
     --post-gutter: 16px;
@@ -474,8 +469,8 @@
     color: var(--post-action-color);
     padding-top: 6px;
     padding-bottom: 4px;
-    // Threads' counts: 13px beside the glyph
-    font-size: 13px;
+    // Threads' counts: 14px beside the glyph
+    font-size: 14px;
     font-weight: 400;
     gap: 4px;
     cursor: default;
@@ -502,12 +497,9 @@
       }
     }
 
+    // Bookmark stays in the row on phones too, last, as Threads keeps it
     @media (max-width: 600px) {
       gap: 2px;
-
-      button[data-action='bookmark'] {
-        display: none;
-      }
     }
 
     button,
@@ -545,17 +537,19 @@
         padding: 6px 8px;
       }
 
-      // The same pill the mobile nav uses (Footer.module.scss): full size behind the button,
-      // it grows into place from 72% with a slight overshoot instead of fading in flat
+      // Threads' hover pill: one soft grey behind the glyph and its count, growing out of the
+      // centre until it covers the whole button. A strong ease-out puts most of the growth in
+      // the first frames, so it answers the pointer at once and only settles slowly; the
+      // opacity runs faster still, so the pill is solid while it is still growing.
       &:before {
         @extend %icon-ripple;
         width: 100%;
         height: 100%;
-        background-color: var(--post-button-bg);
-        transform: translate(-50%, -50%) scale(0.72);
+        background-color: var(--post-action-hover-bg);
+        transform: translate(-50%, -50%) scale(0.1);
         transition:
-          transform 0.18s cubic-bezier(0.34, 1.46, 0.64, 1),
-          opacity 0.2s ease;
+          transform 0.25s cubic-bezier(0.2, 0, 0, 1),
+          opacity 0.08s ease-out;
       }
 
       // No count yet: the button is wider than tall (inline padding keeps the row's rhythm), so
@@ -565,53 +559,11 @@
         aspect-ratio: 1;
       }
 
-      [data-theme='dark'] & {
-        &:before {
-          background-color: var(--background);
-        }
-      }
-
       // Fine pointers only, so tapping does not leave a hover halo on touch screens.
       @media (hover: hover) and (pointer: fine) {
         &:hover:before {
           opacity: 1;
           transform: translate(-50%, -50%) scale(1);
-          background-color: var(--post-button-bg);
-        }
-
-        &[data-action='like'] {
-          --action-hover-color: #ff007a;
-        }
-
-        &[data-action='repost'] {
-          --action-hover-color: #00ba7c;
-        }
-
-        &[data-action='tip'] {
-          --action-hover-color: #22c55e;
-        }
-
-        &[data-action='comment'],
-        &[data-action='view'] {
-          --action-hover-color: #1d9bf0;
-        }
-
-        &[data-action='like'],
-        &[data-action='repost'],
-        &[data-action='tip'],
-        &[data-action='comment'],
-        &[data-action='view'] {
-          &:hover:not(:disabled) {
-            color: var(--action-hover-color);
-
-            > svg {
-              color: inherit;
-            }
-
-            &:before {
-              background-color: color-mix(in srgb, var(--action-hover-color) 10%, transparent);
-            }
-          }
         }
       }
 
@@ -724,8 +676,8 @@
 }
 
 :global([data-theme='dark']) .post {
-  --post-hover-bg: var(--black-50, #181818);
   --post-button-bg: #20232a;
+  --post-action-hover-bg: rgb(255 255 255 / 0.08);
   // Threads' dark palette: off-white text, #777 secondary
   --post-text: #f3f5f7;
   --post-muted: #777777;
@@ -734,8 +686,8 @@
 }
 
 :global([data-theme='terminal']) .post {
-  --post-hover-bg: var(--hover);
   --post-button-bg: #12301c;
+  --post-action-hover-bg: #12301c;
 }
 
 // A light subtree inside a dark page (the copy-as-image sheet): the page's own [data-theme]
@@ -743,8 +695,8 @@
 // win on specificity instead.
 :global([data-theme='dark'] [data-theme='light']) .post,
 :global([data-theme='terminal'] [data-theme='light']) .post {
-  --post-hover-bg: var(--gray-50);
   --post-button-bg: var(--surface-muted);
+  --post-action-hover-bg: rgb(0 0 0 / 0.06);
   --post-text: #000000;
   --post-muted: #999999;
   --post-link: #0095f6;

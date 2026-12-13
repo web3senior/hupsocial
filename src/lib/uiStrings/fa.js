@@ -34,6 +34,7 @@ const fa = {
 
   'more.settings': 'تنظیمات',
   'more.explore': 'کاوش',
+  'more.money': 'پول و دارایی‌ها',
   'more.activity': 'فعالیت شما',
   'more.appearance': 'ظاهر',
   'more.resources': 'منابع',

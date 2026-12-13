@@ -3,7 +3,7 @@
 import Tooltip from './Tooltip'
 
 import { useEffect, useRef } from 'react'
-import { QuotesIcon, RepeatIcon } from '@phosphor-icons/react'
+import { ArrowsClockwiseIcon, QuotesIcon } from '@phosphor-icons/react'
 import { useConnection, usePublicClient, useSignTypedData, useWaitForTransactionReceipt, useWriteContract } from 'wagmi'
 import { getPublicClient } from 'wagmi/actions'
 import { useClientMounted } from '@/hooks/useClientMount'
@@ -321,7 +321,7 @@ export const Repost = ({ post, onQuote }) => {
       trigger={
         <Tooltip content={isReposted ? 'Reposted' : 'Repost'} placement="bottom" size="compact" hoverOnly>
           <button data-action="repost" aria-label="Repost" disabled={isPending || isConfirming} onClick={(e) => e.stopPropagation()}>
-            <RepeatIcon width={20} height={20} />
+            <ArrowsClockwiseIcon width={20} height={20} />
             {repostCount > 0 && <Counter value={repostCount} />}
           </button>
         </Tooltip>
@@ -342,7 +342,7 @@ export const Repost = ({ post, onQuote }) => {
             }}
           >
             <span>{isReposted ? `Undo repost` : `Repost`}</span>
-            <RepeatIcon width={17} height={17} />
+            <ArrowsClockwiseIcon width={17} height={17} />
           </button>
           <button
             className={postStyles.post__repostMenu__option}

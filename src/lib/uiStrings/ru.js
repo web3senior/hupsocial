@@ -32,6 +32,7 @@ const ru = {
 
   'more.settings': 'Настройки',
   'more.explore': 'Обзор',
+  'more.money': 'Деньги и активы',
   'more.activity': 'Ваша активность',
   'more.appearance': 'Оформление',
   'more.resources': 'Ресурсы',

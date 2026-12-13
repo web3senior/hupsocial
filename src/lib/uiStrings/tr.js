@@ -32,6 +32,7 @@ const tr = {
 
   'more.settings': 'Ayarlar',
   'more.explore': 'Keşfet',
+  'more.money': 'Para ve varlıklar',
   'more.activity': 'Aktiviten',
   'more.appearance': 'Görünüm',
   'more.resources': 'Kaynaklar',

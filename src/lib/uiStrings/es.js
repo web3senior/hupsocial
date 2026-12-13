@@ -32,6 +32,7 @@ const es = {
 
   'more.settings': 'Configuración',
   'more.explore': 'Explorar',
+  'more.money': 'Dinero y activos',
   'more.activity': 'Tu actividad',
   'more.appearance': 'Apariencia',
   'more.resources': 'Recursos',

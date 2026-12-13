@@ -27,22 +27,30 @@ const THEME_OPTIONS = [
 // Sub-pages reachable from the root menu. Link lists render as rows; Appearance is custom.
 // Names here are the English fallback; rows render `labelKey` (or `more.<id>`) through the
 // reader's interface language, and a row with no translation at all (a brand) keeps its name.
+// Schema rows (stores/useSidebarStore) lead each sub-page their `group` names.
+const schemaRows = (group) =>
+  MORE_NAV_ITEMS_SCHEMA.filter((item) => item.group === group).map((item) => ({ ...item, labelKey: `nav.${item.id}` }))
+
 const SUBMENUS = {
   explore: {
     title: 'more.explore',
     items: [
-      ...MORE_NAV_ITEMS_SCHEMA.map((item) => ({ ...item, labelKey: `nav.${item.id}` })),
+      ...schemaRows('explore'),
       { id: 'networks', name: 'Networks', path: '/networks', icon: StackIcon },
       { id: 'bridge', name: 'LUKSO Bridge', path: '/bridge', icon: BridgeIcon },
     ],
   },
+  money: {
+    title: 'more.money',
+    items: [...schemaRows('money'), { id: 'gas', name: 'Gas tank', path: '/gas', icon: GasPumpIcon }],
+  },
   activity: {
     title: 'more.activity',
     items: [
+      ...schemaRows('activity'),
       { id: 'liked', name: 'Liked', path: '/liked', icon: HeartIcon },
       { id: 'scheduled', name: 'Scheduled posts', path: '/scheduled', icon: CalendarDotsIcon },
       { id: 'write', name: 'Write an article', path: '/compose/article', icon: ArticleIcon },
-      { id: 'gas', name: 'Gas tank', path: '/gas', icon: GasPumpIcon },
       { id: 'premium', name: 'Premium', path: '/premium', icon: SealCheckIcon },
     ],
   },
@@ -144,6 +152,7 @@ export default function MoreMenu({ trigger, placement }) {
                     Hupsters
                   </Link>
                   <SubmenuRow id="explore" label={t('more.explore')} onOpen={openSubmenu} />
+                  <SubmenuRow id="money" label={t('more.money')} onOpen={openSubmenu} />
                   <SubmenuRow id="activity" label={t('more.activity')} onOpen={openSubmenu} />
                   <SubmenuRow id="appearance" label={t('more.appearance')} onOpen={openSubmenu} />
                 </div>

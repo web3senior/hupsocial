@@ -32,6 +32,7 @@ const zhCN = {
 
   'more.settings': '设置',
   'more.explore': '探索',
+  'more.money': '资金与资产',
   'more.activity': '你的动态',
   'more.appearance': '外观',
   'more.resources': '资源',
