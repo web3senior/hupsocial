@@ -226,7 +226,8 @@ function SealedDoor({ glyphs, glyphRefs, socketGlows, keyGlow, glowMap }) {
   const top = DOOR_STRAIGHT + DOOR_HALF
   return (
     <group position={[FALLS.x, ground, FALLS.z]} rotation-y={FALLS.facing}>
-      <group position-z={DOOR_Z}>
+      {/* The waterfall is drawn FALLS.scale times life size; the door keeps its size and stands as far back behind the water */}
+      <group position-z={DOOR_Z * FALLS.scale}>
         {/* The slab: straight below, arched above */}
         <Part geometry={s.box} color={DOOR_STONE} position={[0, DOOR_STRAIGHT / 2, 0]} scale={[DOOR_HALF * 2, DOOR_STRAIGHT, 0.22]} />
         <Part geometry={s.arch} color={DOOR_STONE} position={[0, DOOR_STRAIGHT, 0]} scale={[DOOR_HALF, DOOR_HALF, 0.22]} />

@@ -5,9 +5,10 @@
  * @description Three seals off the arrival beach. Two lie hauled out on a low rock in the shallows
  * (terrain's SEAL_ROCK, which walkers go round): they breathe slowly, lift their heads now and then
  * to look about, and every so often one barks, nodding as it calls, its tail flippers waving. The
- * third swims slow loops round the rock with its head above the water, diving now and then and
- * coming back up in a spreading ripple. Scenery: every visitor sees the same seals, and none of it
- * is shared.
+ * third swims slow loops round the rock with its head above the water, taking turns between diving
+ * and leaping clear in an arc that lands with a splash. Walk up to the rock and the basking pair
+ * lift their heads to watch you and bark more often. Scenery: every visitor sees the same seals,
+ * and only their own walker is watched.
  */
 
 import { useRef } from 'react'
@@ -15,6 +16,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { SEAL_ROCK } from './terrain'
 import { outline, toon } from './toon'
+import { visitorDistance, visitorPosition } from './visitor'
 
 // --- Shapes and colours ---
 
@@ -52,6 +54,11 @@ const LOOP = { x: 0, z: 2, rx: 4.5, rz: 2.8, speed: 0.22 }
 // How often the swimmer dives (seconds), and how long it stays under
 const DIVE_EVERY = 15
 const DIVE_FOR = 4
+// Every other turn is a leap instead of a dive: how long it is in the air, and how high it goes
+const LEAP_FOR = 1.5
+const LEAP_HEIGHT = 0.8
+// How close (metres) someone must come before the basking seals watch them
+const SEALS_NOTICE = 6
 
 const smooth = (from, to, value) => THREE.MathUtils.smoothstep(value, from, to)
 
@@ -141,18 +148,28 @@ function Seal({ coat, belly, parts }) {
 /** A seal lying on the rock: breathing, looking about, and now and then barking. */
 function BaskingSeal({ look, position, turn, phase }) {
   const parts = useRef({})
-  useFrame(({ clock }) => {
+  const watch = useRef(0)
+  useFrame(({ clock, scene }, delta) => {
     const t = clock.elapsedTime + phase
     const { body, head, tail } = parts.current
     if (!body || !head || !tail) return
     body.scale.y = 1 + Math.sin(t * 1.1) * 0.035
-    // Every 11 s it lifts its head for a few seconds and looks about; every other time it barks
+    // Someone close by: it eases into watching them, head up and turned their way
+    const visitor = visitorPosition(scene, clock.elapsedTime)
+    const x = SEAL_ROCK.x + position[0]
+    const z = SEAL_ROCK.z + position[2]
+    const near = visitorDistance(visitor, x, z) < SEALS_NOTICE
+    watch.current += ((near ? 1 : 0) - watch.current) * Math.min(1, Math.min(delta, 0.1) * 2.5)
+    // Every 11 s it lifts its head for a few seconds and looks about; every other time it barks,
+    // and every time while it is watching someone
     const cycle = t % 11
-    const lift = smooth(0, 0.8, cycle) * (1 - smooth(4.2, 5.2, cycle))
-    const barking = Math.floor(t / 11) % 2 === 0 && cycle > 1.2 && cycle < 2.6
+    const lift = Math.max(watch.current, smooth(0, 0.8, cycle) * (1 - smooth(4.2, 5.2, cycle)))
+    const barking = (near || Math.floor(t / 11) % 2 === 0) && cycle > 1.2 && cycle < 2.6
     const nod = barking ? Math.abs(Math.sin(t * 11)) * 0.18 : 0
     head.rotation.x = -0.55 * lift + nod
-    head.rotation.y = Math.sin(t * 0.7) * 0.55 * lift
+    const toward = visitor ? Math.atan2(visitor.x - x, visitor.z - z) - turn : 0
+    const glance = THREE.MathUtils.clamp(Math.atan2(Math.sin(toward), Math.cos(toward)), -1.1, 1.1)
+    head.rotation.y = Math.sin(t * 0.7) * 0.55 * lift * (1 - watch.current) + glance * watch.current
     // The banana pose: tail flippers up, waving lazily (harder while barking)
     tail.rotation.x = -0.35 - Math.sin(t * (barking ? 6 : 1.6)) * (barking ? 0.25 : 0.12)
   })
@@ -168,6 +185,8 @@ function SwimmingSeal({ look }) {
   const seal = useRef(null)
   const parts = useRef({})
   const ripple = useRef(null)
+  const splash = useRef(null)
+  const drops = useRef([])
   useFrame(({ clock }) => {
     const t = clock.elapsedTime
     const group = seal.current
@@ -177,14 +196,39 @@ function SwimmingSeal({ look }) {
     const z = SEAL_ROCK.z + LOOP.z + Math.sin(a) * LOOP.rz
     // Along the loop: its tangent, as a heading
     const heading = Math.atan2(-Math.sin(a) * LOOP.rx, Math.cos(a) * LOOP.rz)
-    // Under for DIVE_FOR seconds of every DIVE_EVERY, easing down and back up
+    // Every DIVE_EVERY seconds it either dives (under for DIVE_FOR, easing down and back up) or,
+    // every other time, leaps clear in an arc
     const u = t % DIVE_EVERY
-    const under = smooth(0, 0.9, u) * (1 - smooth(DIVE_FOR - 0.9, DIVE_FOR, u))
+    const leaping = Math.floor(t / DIVE_EVERY) % 2 === 1
+    const air = leaping && u < LEAP_FOR ? u / LEAP_FOR : -1
+    const under = leaping ? 0 : smooth(0, 0.9, u) * (1 - smooth(DIVE_FOR - 0.9, DIVE_FOR, u))
     const bob = Math.sin(t * 2.1) * 0.025
-    group.position.set(x, -0.27 - under * 0.2 + bob * (1 - under), z)
-    // Nose down going under, up coming back
-    const change = smooth(0, 0.9, u + 0.3) * (1 - smooth(DIVE_FOR - 0.9, DIVE_FOR, u + 0.3)) - under
-    group.rotation.set(Math.max(-0.4, Math.min(0.4, change * 3)), heading, Math.sin(t * 1.3) * 0.08, 'YXZ')
+    const lift = air >= 0 ? Math.sin(air * Math.PI) * LEAP_HEIGHT : 0
+    group.position.set(x, -0.27 - under * 0.2 + bob * (1 - under) + lift, z)
+    // Nose down going under, up coming back; in a leap, nose up on the way up and down on the way in
+    const change = leaping ? 0 : smooth(0, 0.9, u + 0.3) * (1 - smooth(DIVE_FOR - 0.9, DIVE_FOR, u + 0.3)) - under
+    const pitch = air >= 0 ? -Math.cos(air * Math.PI) * 0.8 : Math.max(-0.4, Math.min(0.4, change * 3))
+    group.rotation.set(pitch, heading, Math.sin(t * 1.3) * 0.08, 'YXZ')
+    // A splash ring and a burst of drops where it lands
+    const landed = leaping ? u - LEAP_FOR : -1
+    const s = splash.current
+    if (s) {
+      const grow = landed / 1.2
+      s.visible = grow >= 0 && grow < 1
+      if (s.visible) {
+        s.position.set(x, 0.03, z)
+        s.scale.setScalar(0.4 + grow * 1.4)
+        s.material.opacity = (1 - grow) * 0.7
+      }
+    }
+    drops.current.forEach((drop, i) => {
+      if (!drop) return
+      const fly = landed / 0.7
+      drop.visible = fly >= 0 && fly < 1
+      if (!drop.visible) return
+      const angle = (i / drops.current.length) * Math.PI * 2 + 0.3
+      drop.position.set(x + Math.cos(angle) * fly * 0.55, 0.05 + Math.sin(fly * Math.PI) * 0.45, z + Math.sin(angle) * fly * 0.55)
+    })
     const { head, tail } = parts.current
     // Head held up above the water while it swims at the surface
     if (head) head.rotation.x = -0.45 * (1 - under)
@@ -207,6 +251,12 @@ function SwimmingSeal({ look }) {
       <mesh ref={ripple} geometry={ring} visible={false}>
         <meshBasicMaterial color={RIPPLE} transparent opacity={0} depthWrite={false} />
       </mesh>
+      <mesh ref={splash} geometry={ring} visible={false}>
+        <meshBasicMaterial color={RIPPLE} transparent opacity={0} depthWrite={false} />
+      </mesh>
+      {Array.from({ length: 7 }, (_, i) => (
+        <mesh key={i} ref={(node) => { drops.current[i] = node }} geometry={ball} material={toon('#e8f6ff')} scale={0.04} visible={false} />
+      ))}
     </>
   )
 }

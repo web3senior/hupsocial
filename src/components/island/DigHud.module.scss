@@ -36,7 +36,7 @@ $hud-pill-height: 2.7rem;
   // When you're out of digs, or today's spots are all dug: a short pill with when the next ones
   // come, opening the popover (.next) that explains
   &__next {
-    @include liquid-glass;
+    @include satin-glass;
 
     display: inline-flex;
     align-items: center;
@@ -44,7 +44,7 @@ $hud-pill-height: 2.7rem;
     box-sizing: border-box;
     gap: 0.4rem;
     padding: 0.4rem 0.85rem;
-    border: 0;
+    border: 1px solid rgb(255 255 255 / 40%);
     border-radius: 999px;
     font: inherit;
     font-size: $hud-font;
@@ -74,7 +74,7 @@ $hud-pill-height: 2.7rem;
 
   &__open,
   &__cta {
-    @include liquid-glass;
+    @include satin-glass;
 
     display: inline-flex;
     align-items: center;
@@ -82,7 +82,7 @@ $hud-pill-height: 2.7rem;
     box-sizing: border-box;
     gap: 0.75rem;
     padding: 0.4rem 0.85rem;
-    border: 0;
+    border: 1px solid rgb(255 255 255 / 40%);
     border-radius: 999px;
     font: inherit;
     font-size: $hud-font;
@@ -96,16 +96,16 @@ $hud-pill-height: 2.7rem;
     }
   }
 
-  // The call to action keeps its gold, as tinted glass
+  // The action uses the satin surface too; the jackpot keeps its gold ring below.
   &__cta {
     gap: 0.4rem;
-    background: rgb(230 184 74 / 72%);
+    background: #faf9f68c;
     color: $ink;
     text-shadow: none;
   }
 
   &__board {
-    @include liquid-glass;
+    @include satin-glass;
 
     display: inline-flex;
     align-items: center;
@@ -113,7 +113,7 @@ $hud-pill-height: 2.7rem;
     box-sizing: border-box;
     gap: 0.25rem;
     padding: 0.4rem 0.85rem;
-    border: 0;
+    border: 1px solid rgb(255 255 255 / 40%);
     border-radius: 999px;
     color: var(--glass-gold, #9a6b00);
     font: inherit;
@@ -131,12 +131,11 @@ $hud-pill-height: 2.7rem;
   height: $hud-pill-height;
   box-sizing: border-box;
   gap: 0.6rem;
-  @include liquid-glass;
+  @include satin-glass;
 
   padding: 0.4rem 0.85rem;
-  border: 0;
+  border: 1px solid rgb(255 255 255 / 40%);
   border-radius: 999px;
-  background: rgb(255 214 120 / 22%);
   font: inherit;
   font-size: $hud-font;
   font-weight: 600;

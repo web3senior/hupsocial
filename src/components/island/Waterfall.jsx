@@ -2,18 +2,18 @@
 
 /**
  * @file components/island/Waterfall.jsx
- * @description The waterfall at the volcano's foot (terrain FALLS), in the island's toon look: a cliff
+ * @description The waterfall against the volcano's foot (terrain FALLS), in the island's toon look: a cliff
  * of stacked round boulders with moss on their tops, water streaming off its lip in a sheet that
  * bows out as it falls, white foam churning where it lands, and a stone-rimmed pool rippling out
  * from the splash, with lily pads, frogs and fish (PondLife). Built in its own frame: the pool's middle on the ground, +z toward where
- * visitors arrive. The pool's rim stands proud of the ground, so it sits level on the meadow
- * without reshaping the island.
+ * visitors arrive. The pool sits on a level terrace cut into the volcano's foot (terrain), and
+ * spills over its front into a stream that runs down to the east beach.
  */
 
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { FALLS, heightAt } from './terrain'
+import { FALLS, STREAM, STREAM_WIDTH, bankHeightAt, heightAt } from './terrain'
 import { PALETTE, gradientMap, outline, toon } from './toon'
 import { SEA_UNIFORMS } from './daylight'
 import PondLife from './PondLife'
@@ -236,13 +236,134 @@ function Foam({ poolY }) {
   ))
 }
 
+// --- The creek: the pool spilling down to the beach ---
+
+// The creek: bright shallow water over its sandy bed, darker down its middle, ripples racing
+// downstream (v runs along it, in metres / 4), white where it laps its banks (u across, 0 to 1)
+const CREEK_FRAGMENT = /* glsl */ `
+  vec2 uv = vWaterUv;
+  float across = abs(uv.x - 0.5) * 2.0;
+  float flow = fallNoise(vec2(uv.x * 6.0, uv.y * 5.0 - uTime * 1.4)) * 0.6 + fallNoise(vec2(uv.x * 14.0 + 3.0, uv.y * 11.0 - uTime * 2.3)) * 0.4;
+  float glint = smoothstep(0.68, 0.82, flow);
+  float bank = smoothstep(0.62, 0.92, across) * (0.55 + 0.45 * fallNoise(vec2(uv.y * 9.0 - uTime * 0.8, uv.x * 3.0)));
+  water = mix(uShallow * vec3(0.92, 1.02, 1.0), uShallow * vec3(0.5, 0.74, 0.82), (1.0 - across) * 0.65);
+  water = mix(water, uFoam, clamp(glint * 0.55 + bank * 0.8, 0.0, 1.0));
+  // Clear enough to see the bed through, misting white at the banks, fading into them at the very edge
+  alpha = (0.62 + 0.3 * clamp(glint * 0.5 + bank, 0.0, 1.0)) * smoothstep(1.0, 0.94, across);
+`
+
+// The creek's ribbon reaches a little up its banks, so its edge tucks under the grass
+const CREEK_HALF = STREAM_WIDTH / 2 + 0.55
+
+/** A ribbon laid along the creek's line (terrain STREAM), its surface just under the banks. */
+function creekGeometry() {
+  const positions = []
+  const uvs = []
+  const index = []
+  let along = 0
+  STREAM.forEach((point, i) => {
+    const next = STREAM[Math.min(i + 1, STREAM.length - 1)]
+    const back = STREAM[Math.max(i - 1, 0)]
+    const dx = next.x - back.x
+    const dz = next.z - back.z
+    const length = Math.hypot(dx, dz) || 1
+    const sideX = (-dz / length) * CREEK_HALF
+    const sideZ = (dx / length) * CREEK_HALF
+    if (i > 0) along += Math.hypot(point.x - STREAM[i - 1].x, point.z - STREAM[i - 1].z)
+    // A little under the lower bank, so the water lies in its bed; never under the sea
+    const bank = Math.min(bankHeightAt(point.x, point.z), bankHeightAt(point.x + sideX * 0.6, point.z + sideZ * 0.6), bankHeightAt(point.x - sideX * 0.6, point.z - sideZ * 0.6))
+    const y = Math.max(0.02, bank - 0.12)
+    positions.push(point.x + sideX, y, point.z + sideZ, point.x - sideX, y, point.z - sideZ)
+    uvs.push(0, along / 4, 1, along / 4)
+    if (i < STREAM.length - 1) {
+      const k = i * 2
+      index.push(k, k + 2, k + 1, k + 1, k + 2, k + 3)
+    }
+  })
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+  geometry.setIndex(index)
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+/**
+ * Pebbles along both banks and a few rocks breaking the water, laid from a fixed seed so every
+ * visitor sees the same creek. Each is a matrix for Boulders.
+ */
+function creekStones() {
+  let seed = 20261215
+  const random = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0
+    return seed / 4294967296
+  }
+  const banks = []
+  const midstream = []
+  let walked = 0
+  for (let i = 1; i < STREAM.length; i++) {
+    const a = STREAM[i - 1]
+    const b = STREAM[i]
+    const length = Math.hypot(b.x - a.x, b.z - a.z) || 1
+    walked += length
+    // Out past the beach the creek runs into the sea: no stones there
+    if (bankHeightAt(b.x, b.z) < 0.15) break
+    const nx = -(b.z - a.z) / length
+    const nz = (b.x - a.x) / length
+    // A few pebbles each side every metre or so, clustered unevenly along the waterline
+    for (const side of [-1, 1]) {
+      const count = random() < 0.35 ? 2 : 1
+      for (let k = 0; k < count; k++) {
+        const out = STREAM_WIDTH / 2 + 0.05 + random() * 0.55
+        const t = random()
+        const x = a.x + (b.x - a.x) * t + nx * side * out
+        const z = a.z + (b.z - a.z) * t + nz * side * out
+        const size = 0.09 + random() * 0.16
+        banks.push(matrixOf([x, heightAt(x, z) + size * 0.25, z], [size * 1.3, size * 0.7, size], random() * Math.PI))
+      }
+    }
+    // Every few metres, a bigger rock in the water itself
+    if (walked > 4.5 && random() < 0.5) {
+      walked = 0
+      const off = (random() - 0.5) * STREAM_WIDTH * 0.6
+      const x = b.x + nx * off
+      const z = b.z + nz * off
+      const size = 0.22 + random() * 0.18
+      midstream.push(matrixOf([x, heightAt(x, z) + size * 0.55, z], [size * 1.3, size, size * 1.1], random() * Math.PI))
+    }
+  }
+  return { banks, midstream }
+}
+
+function Creek() {
+  const geometry = useMemo(() => creekGeometry(), [])
+  const material = useMemo(() => waterMaterial('hup-creek', CREEK_FRAGMENT, 0.35), [])
+  const stones = useMemo(() => creekStones(), [])
+  useLayoutEffect(
+    () => () => {
+      geometry.dispose()
+      material.dispose()
+    },
+    [geometry, material],
+  )
+  return (
+    <>
+      <Boulders matrices={stones.banks} color="#a89b90" />
+      <Boulders matrices={stones.midstream} color={STONE} />
+      <mesh geometry={geometry} material={material} renderOrder={1} />
+    </>
+  )
+}
+
 export default function Waterfall() {
   const ground = useMemo(() => heightAt(FALLS.x, FALLS.z), [])
   const built = useMemo(() => {
     const cos = Math.cos(FALLS.facing)
     const sin = Math.sin(FALLS.facing)
-    // The ground under a point of the waterfall's frame, relative to the pool's middle
-    const groundAt = (x, z) => heightAt(FALLS.x + x * cos + z * sin, FALLS.z - x * sin + z * cos) - ground
+    // The ground under a point of the waterfall's frame, relative to the pool's middle, in the
+    // frame's own (unscaled) units: the whole waterfall is drawn FALLS.scale times life size
+    const S = FALLS.scale
+    const groundAt = (x, z) => (heightAt(FALLS.x + (x * cos + z * sin) * S, FALLS.z + (-x * sin + z * cos) * S) - ground) / S
     // The water stands just over the highest ground under the pool, so none shows through
     let highest = -Infinity
     for (let k = 0; k < 24; k++) {
@@ -289,16 +410,19 @@ export default function Waterfall() {
     [water],
   )
   return (
-    <group position={[FALLS.x, ground, FALLS.z]} rotation-y={FALLS.facing}>
-      <Boulders matrices={built.cliff} color={STONE} />
-      <Boulders matrices={built.rim} color={STONE} />
-      <Boulders matrices={built.moss} color={MOSS_GREEN} />
-      <mesh geometry={water.bed} material={toon('#2f8a8f')} receiveShadow />
-      <PondLife poolY={built.poolY} stones={built.stones} />
-      <mesh geometry={water.pool} material={water.poolMaterial} renderOrder={1} />
-      <mesh geometry={water.stream} material={water.streamMaterial} renderOrder={1} />
-      <mesh geometry={water.sheet} material={water.sheetMaterial} renderOrder={2} />
-      <Foam poolY={built.poolY} />
-    </group>
+    <>
+      <Creek />
+      <group position={[FALLS.x, ground, FALLS.z]} rotation-y={FALLS.facing} scale={FALLS.scale}>
+        <Boulders matrices={built.cliff} color={STONE} />
+        <Boulders matrices={built.rim} color={STONE} />
+        <Boulders matrices={built.moss} color={MOSS_GREEN} />
+        <mesh geometry={water.bed} material={toon('#2f8a8f')} receiveShadow />
+        <PondLife poolY={built.poolY} stones={built.stones} />
+        <mesh geometry={water.pool} material={water.poolMaterial} renderOrder={1} />
+        <mesh geometry={water.stream} material={water.streamMaterial} renderOrder={1} />
+        <mesh geometry={water.sheet} material={water.sheetMaterial} renderOrder={2} />
+        <Foam poolY={built.poolY} />
+      </group>
+    </>
   )
 }

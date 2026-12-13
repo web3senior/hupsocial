@@ -77,46 +77,60 @@ $hud-pill-height: 2.7rem;
     display: contents;
   }
 
-  &__modes {
-    @include liquid-glass;
+  &__switch {
+    @include satin-glass;
 
-    display: flex;
+    display: grid;
+    width: $hud-pill-height;
     height: $hud-pill-height;
     box-sizing: border-box;
-    padding: 0.2rem;
+    place-items: center;
+    padding: 0.3rem;
     border-radius: 999px;
-  }
-
-  &__mode {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    padding: 0.4rem 0.85rem;
-    border: 0;
-    border-radius: 999px;
-    background: transparent;
-    color: inherit;
+    color: var(--glass-ink, #1b1b24);
     font: inherit;
     font-size: $hud-font;
-    font-weight: 600;
-    text-shadow: inherit;
+    font-weight: 700;
     cursor: pointer;
 
-    &--on {
-      background: #1b1b24;
-      color: #ffffff;
-      text-shadow: none;
+    &:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: 2px;
     }
   }
 
+  &__switch-art {
+    position: relative;
+    display: grid;
+    width: 1.8rem;
+    height: 1.8rem;
+    flex: none;
+    place-items: center;
+    border-radius: 0.55rem;
+    background: #f4dfb8;
+    color: #855126;
+    box-shadow: inset 0 1px 2px rgb(124 77 30 / 20%);
+  }
+
+  &__switch-art--map::after {
+    position: absolute;
+    top: 0.05rem;
+    right: 0.22rem;
+    color: #d9484a;
+    content: '×';
+    font-size: 0.65rem;
+    font-weight: 900;
+    line-height: 1;
+  }
+
   &__icon {
-    @include liquid-glass;
+    @include satin-glass;
 
     display: grid;
     width: $hud-pill-height;
     height: $hud-pill-height;
     place-items: center;
-    border: 0;
+    border: 1px solid rgb(255 255 255 / 40%);
     border-radius: 999px;
     cursor: pointer;
   }
@@ -130,7 +144,7 @@ $hud-pill-height: 2.7rem;
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    @include liquid-glass;
+    @include satin-glass;
 
     padding: 0.3rem 0.4rem 0.3rem 0.9rem;
     border-radius: 999px;
@@ -295,25 +309,12 @@ $hud-pill-height: 2.7rem;
     gap: 0.25rem;
   }
 
-  .world__mode {
-    padding-inline: 0.5rem;
-  }
-
   .world__bar > * {
     flex-shrink: 0;
   }
 }
 
-// Phones: Walk and Map as icons only
 @media (max-width: 767px) {
-  .world__label {
-    display: none;
-  }
-
-  .world__mode {
-    padding: 0.4rem 0.65rem;
-  }
-
   // Who's here: up beside the short bar, clear of the jackpot banner and digs below
   .world__people {
     top: calc(var(--island-top) + 0.75rem);

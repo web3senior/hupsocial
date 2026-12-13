@@ -7,7 +7,8 @@
  * seaweed swaying in the swell, spiny sea urchins and sea stars on the sand; schools of bright fish
  * circling over them, sea turtles rowing slow loops (and out in the open sea, coming up to breathe
  * now and then, ripples spreading round their shells), rays gliding low over the floor, and crabs
- * scuttling sideways at the water's edge, and seals off the arrival beach (Seals). Placed once from a seeded random, only where the water is
+ * scuttling sideways at the water's edge, seals off the arrival beach (Seals) and the swamp beside
+ * them (Swamp). Placed once from a seeded random, only where the water is
  * shallow enough to see them. Scenery: every visitor sees the same sea, and none of it is shared.
  */
 
@@ -19,6 +20,7 @@ import { SEA_UNIFORMS } from './daylight'
 import { SPAWN, WORLD_RADIUS, heightAt } from './terrain'
 import { gradientMap, outline, toon } from './toon'
 import Seals from './Seals'
+import Swamp from './Swamp'
 
 // --- Palette ---
 
@@ -124,6 +126,14 @@ const crabLegs = (() => {
   }
   return mergeGeometries(legs)
 })()
+const barrelBody = new THREE.LatheGeometry(
+  [[0, 0], [0.21, 0], [0.26, 0.05], [0.3, 0.2], [0.31, 0.36], [0.3, 0.53], [0.26, 0.68], [0.21, 0.72], [0, 0.72]].map(([r, y]) => new THREE.Vector2(r, y)),
+  12,
+)
+const barrelHoop = new THREE.TorusGeometry(0.3, 0.035, 6, 12).rotateX(Math.PI / 2)
+const barrelLid = new THREE.CylinderGeometry(0.225, 0.225, 0.025, 12)
+const barrelStave = new THREE.BoxGeometry(0.012, 0.48, 0.006)
+const barrelLidStave = new THREE.BoxGeometry(0.36, 0.008, 0.05)
 
 // --- Materials ---
 
@@ -344,8 +354,11 @@ function layOut() {
   const rays = [0, 1, 2].map((i) => loopIn(rand, { min: 1, max: 3.6, radius: [4, 8], near: i === 0 })).filter(Boolean)
   // Crabs scuttle where the water is barely ankle deep
   const crabs = scatter(rand, 9, { min: 0.15, max: 0.55, gap: 8 }, []).map((spot) => ({ ...spot, phase: rand() * Math.PI * 2 }))
+  // A barrel drifts just beyond the swamp, beside the seal rock.
+  const barrelRandom = seeded(20261211)
+  const barrel = { x: 14, z: 67, rx: 3, rz: 2, phase: barrelRandom() * Math.PI * 2, way: barrelRandom() < 0.5 ? -1 : 1 }
 
-  return { beds: beds.filter((entry) => entry.matrices.length), fish, turtles, rays, crabs }
+  return { beds: beds.filter((entry) => entry.matrices.length), fish, turtles, rays, crabs, barrel }
 }
 
 // --- Pieces ---
@@ -541,6 +554,43 @@ function Ray({ loop, index }) {
   )
 }
 
+/** A wooden barrel bobbing and drifting across the sea surface. */
+function FloatingBarrel({ loop }) {
+  const barrel = useRef(null)
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime
+    const { x, z, heading } = alongLoop(loop, t + loop.phase, 0.12 / loop.rx)
+    if (!barrel.current) return
+    barrel.current.position.set(x, -0.15 + Math.sin(t * 1.1 + loop.phase) * 0.025, z)
+    barrel.current.rotation.set(Math.sin(t * 0.8 + loop.phase) * 0.035, heading, Math.sin(t * 0.6 + loop.phase) * 0.07, 'YXZ')
+  })
+  return (
+    <group ref={barrel}>
+      <Part geometry={barrelBody} color="#d58a3d" />
+      {[0.16, 0.56].map((y) => (
+        <Part key={y} geometry={barrelHoop} color="#69777b" position={[0, y, 0]} scale={[1.04, 1.04, 1]} />
+      ))}
+      <Part geometry={barrelLid} color="#e9a34b" position-y={0.71} />
+      {[-1, 0, 1].map((i) => (
+        <Part key={i} geometry={barrelLidStave} color={i ? '#bd7837' : '#d79549'} position={[0, 0.728, i * 0.07]} />
+      ))}
+      {Array.from({ length: 10 }, (_, i) => {
+        const angle = (i / 10) * Math.PI * 2
+        return (
+          <Part
+            key={i}
+            geometry={barrelStave}
+            color="#a86631"
+            position={[Math.sin(angle) * 0.3, 0.36, Math.cos(angle) * 0.3]}
+            rotation-y={angle}
+          />
+        )
+      })}
+      <Part geometry={ball} color="#86532f" position={[0.07, 0.73, 0.04]} scale={[0.035, 0.012, 0.035]} line={false} />
+    </group>
+  )
+}
+
 /** A crab scuttling sideways back and forth along the sand, pausing at each end. */
 function Crab({ spot }) {
   const crab = useRef(null)
@@ -582,6 +632,8 @@ export default function SeaLife() {
       {life.rays.map((loop, i) => (
         <Ray key={i} loop={loop} index={i} />
       ))}
+      <Swamp />
+      {life.barrel && <FloatingBarrel loop={life.barrel} />}
       {life.crabs.map((spot, i) => (
         <Crab key={i} spot={spot} />
       ))}

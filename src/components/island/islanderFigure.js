@@ -649,9 +649,9 @@ export function buildIslander(look, { crown = false } = {}) {
   const onHips = (x, y, face = 1, grow = 1.04) => face * hips[2] * grow * Math.sqrt(Math.max(0, 1 - (x / hips[0]) ** 2 - (y / hips[1]) ** 2)) - 0.006
   // The seat: two glutes behind the hips, worn over by bottoms and swimwear like the hips; full and
   // round on her, smaller and firmer on him
-  const glutes = [-1, 1].map((side) => (woman ? { side, at: [side * 0.074, -0.055, -0.06], radii: [0.09, 0.096, 0.09] } : { side, at: [side * 0.054, -0.05, -0.04], radii: [0.074, 0.08, 0.064] }))
+  const glutes = [-1, 1].map((side) => (woman ? { side, at: [side * 0.062, -0.05, -0.052], radii: [0.105, 0.09, 0.078] } : { side, at: [side * 0.047, -0.05, -0.04], radii: [0.09, 0.082, 0.064] }))
   // His sit flush in the hips with no ink of their own, so the seat reads as one body, not stuck-on parts
-  for (const { at, radii } of glutes) ellipsoid(pelvis, radii, at, skin, { line: woman, fine: true })
+  for (const { at, radii } of glutes) ellipsoid(pelvis, radii, at, skin, { line: false, fine: true })
   // A point on a glute's surface (a touch outside it)
   const onGlute = ({ at, radii }, x, y, grow = 1.05) => at[2] - radii[2] * grow * Math.sqrt(Math.max(0, 1 - ((x - at[0]) / radii[0]) ** 2 - ((y - at[1]) / radii[1]) ** 2))
   // A garment over the hips and her seat: `keep(x, y, z)` in the pelvis's frame (a distance inside its
@@ -737,6 +737,22 @@ export function buildIslander(look, { crown = false } = {}) {
     const groinZ = Math.max(onHips(0, -0.09, 1, 1), 0.064)
     ellipsoid(pelvis, [0.034, 0.03, 0.028], [0, -0.108, groinZ - 0.018], shade, { line: false })
     taper(pelvis, [0, -0.07, groinZ - 0.004], [0, -0.132, groinZ + 0.014], 0.018, 0.016, skin, { line: false })
+
+    // A soft, narrow crease helps the broader cheek shapes read as one joined form from behind.
+    const rearReach = ([cx, cy, cz], [rx, ry, rz], x, y) => {
+      const inside = 1 - ((x - cx) / rx) ** 2 - ((y - cy) / ry) ** 2
+      return inside > 0 ? cz - rz * Math.sqrt(inside) : null
+    }
+    const rearSurface = (x, y) => {
+      const surfaces = [rearReach([0, 0, -0.006], hips, x, y), ...glutes.map(({ at, radii }) => rearReach(at, radii, x, y))].filter(Number.isFinite)
+      return Math.min(...surfaces) - 0.001
+    }
+    const crease = toon(darker(look.skin, 0.9))
+    const points = Array.from({ length: 9 }, (_, i) => {
+      const y = -0.015 - i * 0.012
+      return new THREE.Vector3(0, y, rearSurface(0, y))
+    })
+    add(pelvis, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 24, 0.0018, 5, false), crease, quiet)
   }
 
   // Nude (18+) on a woman: the same simple, toon-smooth anatomy. Behind, the cleft between her glutes
@@ -1006,8 +1022,29 @@ export function buildIslander(look, { crown = false } = {}) {
     splay.add(elbow)
     taper(elbow, [0, 0, 0], [0, -foreLength, 0], foreTop, foreBottom)
     const handY = -foreLength - D.hand[1] * 0.75
-    ellipsoid(elbow, D.hand, [0, handY, 0.004], skin)
-    ellipsoid(elbow, [D.hand[0] * 0.55, D.hand[1] * 0.45, D.hand[2] * 0.6], [-side * D.hand[0] * 0.7, handY + 0.012, 0.018], skin, quiet)
+    ellipsoid(elbow, [D.hand[0], D.hand[1] * 0.78, D.hand[2] * 0.88], [0, handY + D.hand[1] * 0.06, 0.004], skin)
+    // Four gently tapered fingers extend beyond the palm, with a little space between them.
+    const fingerLengths = [0.76, 1, 0.94, 0.72]
+    for (let finger = 0; finger < fingerLengths.length; finger++) {
+      const length = D.hand[1] * 0.55 * fingerLengths[finger]
+      const x = (finger - 1.5) * D.hand[0] * 0.44
+      ellipsoid(
+        elbow,
+        [D.hand[0] * 0.15, length, D.hand[2] * 0.2],
+        [x, handY - D.hand[1] * 0.53 - length * 0.62, 0.012],
+        skin,
+        quiet,
+      )
+    }
+    // A short thumb angles away from the fingers instead of forming a second palm-sized lump.
+    const thumb = ellipsoid(
+      elbow,
+      [D.hand[0] * 0.2, D.hand[1] * 0.31, D.hand[2] * 0.22],
+      [side * D.hand[0] * 0.82, handY - D.hand[1] * 0.12, 0.016],
+      skin,
+      quiet,
+    )
+    thumb.rotation.z = -side * 0.55
     if (side === 1 && look.wrist !== 'none') {
       const band = { watch: toon('#1f2a36'), bangle: gold, band: toon(look.stripe) }[look.wrist]
       ring(elbow, foreBottom * 1.15, look.wrist === 'watch' ? 0.009 : 0.005, [0, -foreLength + 0.025, 0], [Math.PI / 2, 0, 0], band)

@@ -68,8 +68,32 @@ function makeMinis() {
 
 const MINIS = makeMinis()
 
-/** A mini island's shoreline radius at a bearing from its centre: a gentle wobble, never round. */
-const miniShore = (mini, angle) => MINI_RADIUS + 0.8 * Math.sin(3 * angle + mini.id * 1.7) + 0.4 * Math.sin(5 * angle + mini.id)
+/**
+ * The sandbanks that make each mini island its own shape: one or two spits of sand and grass
+ * reaching out past the round shore, at bearings and sizes fixed by the island's number. They only
+ * ever add land outside the shore, so an owner's buildable circle (PLOT_RADIUS) is never touched.
+ */
+const MINI_LOBES = new Map()
+const lobesOf = (mini) => {
+  if (!MINI_LOBES.has(mini.id)) {
+    const count = 1 + (mini.id % 3 === 0 ? 1 : 0)
+    MINI_LOBES.set(
+      mini.id,
+      Array.from({ length: count }, (_, k) => ({
+        angle: mini.id * 2.399 + k * 2.6,
+        reach: 2.6 + ((mini.id * 7 + k * 3) % 5) * 0.45,
+      })),
+    )
+  }
+  return MINI_LOBES.get(mini.id)
+}
+
+/** How far a mini island's sandbanks push its shore out at a bearing from its centre. */
+const lobeReach = (mini, angle) =>
+  lobesOf(mini).reduce((most, lobe) => Math.max(most, lobe.reach * Math.max(0, Math.cos(angle - lobe.angle)) ** 6), 0)
+
+/** A mini island's shoreline radius at a bearing from its centre: a gentle wobble plus its sandbanks, never round. */
+const miniShore = (mini, angle) => MINI_RADIUS + 0.8 * Math.sin(3 * angle + mini.id * 1.7) + 0.4 * Math.sin(5 * angle + mini.id) + lobeReach(mini, angle)
 
 /** A wooden bridge from circle `a` to circle `b`, landing `into` metres inside each shore. */
 const bridgeBetween = (a, aRadius, b, bRadius, into = 3) => {
@@ -147,21 +171,27 @@ const profile = (inland, peak) => {
 /** Rolling hills inland on the main island, highest a little north of the middle. */
 const hills = (x, z) => 4.2 * Math.exp(-((x + 6) ** 2 + (z + 14) ** 2) / 900) + 0.8 * Math.sin(x * 0.09 + 1.3) * Math.cos(z * 0.08 - 0.7) + 0.4 * Math.sin(x * 0.21 + z * 0.17)
 
+/** The volcano's crater axis, a little north of the island's middle. */
+export const VOLCANO = { x: -7, z: -14 }
+
 /** Distance from the crater axis in units of the local foothill radius. */
 export function volcanoRadius(x, z) {
-  const dx = x + 7
-  const dz = z + 14
+  const dx = x - VOLCANO.x
+  const dz = z - VOLCANO.z
   if (Math.abs(dx) > 30 || Math.abs(dz) > 30) return 1
   const angle = Math.atan2(dz, dx)
   const ridge = 1 + 0.075 * Math.cos(angle * 7) + 0.045 * Math.sin(angle * 11)
   return Math.min(1, Math.hypot(dx, dz * 1.08) / (25 * ridge))
 }
 
+/** How high the volcano stands over the island round it, at its crater rim. */
+const VOLCANO_HEIGHT = 28
+
 function volcanoRise(x, z) {
   const radius = volcanoRadius(x, z)
   if (radius >= 1) return 0
-  if (radius < 0.26) return 9 + 9 * smooth(0.10, 0.26, radius)
-  return 18 * (1 - smooth(0.26, 1, radius)) ** 1.5
+  if (radius < 0.26) return VOLCANO_HEIGHT * (0.5 + 0.5 * smooth(0.1, 0.26, radius))
+  return VOLCANO_HEIGHT * (1 - smooth(0.26, 1, radius)) ** 1.5
 }
 
 /** How high a mini island's flat green top stands. */
@@ -174,8 +204,43 @@ const miniProfile = (inland) => {
   return 0.7 + (MINI_TOP - 0.7) * smooth(2.2, 3.4, inland)
 }
 
+/**
+ * The terrace the waterfall's pool sits on: the volcano's foot cut level for `FALLS_TERRACE` metres
+ * round the pool's middle, easing back into the slope over `FALLS_TERRACE_EASE` beyond. The cliff
+ * stands at the terrace's back edge, so the cut is hidden behind it.
+ */
+const FALLS_TERRACE = 8.5
+const FALLS_TERRACE_EASE = 5
+let fallsLevel = null
+
+/** How deep the creek's bed is cut below its banks, at its middle. */
+export const CREEK_DEPTH = 0.45
+
+/** How far the creek's bed is cut down at (x, z): full depth across its middle, easing up its banks. */
+export function creekCut(x, z) {
+  // Cheap reject: the creek runs east from the waterfall's pool to the beach
+  if (x < 2 || x > 78 || z < 8 || z > 32) return 0
+  const half = STREAM_WIDTH / 2
+  return CREEK_DEPTH * (1 - smooth(half - 0.5, half + 0.9, streamDistance(x, z)))
+}
+
+/** The land under (x, z) before the creek's bed was cut: its banks, where the water's surface is drawn from. */
+export function bankHeightAt(x, z) {
+  const height = naturalHeight(x, z)
+  const from = Math.hypot(x - FALLS.x, z - FALLS.z)
+  if (from >= FALLS_TERRACE + FALLS_TERRACE_EASE) return height
+  fallsLevel ??= naturalHeight(FALLS.x, FALLS.z)
+  const cut = 1 - smooth(FALLS_TERRACE, FALLS_TERRACE + FALLS_TERRACE_EASE, from)
+  return height + (fallsLevel - height) * cut
+}
+
 /** The land or sea floor under (x, z). */
 export function heightAt(x, z) {
+  return bankHeightAt(x, z) - creekCut(x, z)
+}
+
+/** The land or sea floor under (x, z), before the waterfall's terrace was cut. */
+function naturalHeight(x, z) {
   const inland = mainInland(x, z)
   let height = profile(inland, 1.4 + Math.max(0, hills(x, z))) + volcanoRise(x, z)
   for (const islet of ISLETS) {
@@ -186,7 +251,7 @@ export function heightAt(x, z) {
     const dx = x - mini.x
     const dz = z - mini.z
     const r = Math.hypot(dx, dz)
-    if (r > MINI_RADIUS + 30) continue
+    if (r > MINI_RADIUS + 36) continue
     height = Math.max(height, miniProfile(miniShore(mini, Math.atan2(dz, dx)) - r))
   }
   return height
@@ -270,24 +335,106 @@ export const OFFICE = {
   facing: Math.atan2(SPAWN.x - officeX, SPAWN.z - officeZ),
 }
 
-// The waterfall: a rock outcrop on the meadow at the volcano's south-west foot, its water pouring
-// into a stone-rimmed pool and its face turned toward where visitors arrive. On flat ground no
-// seeded prop stands within 9 m of, so placing it moved nothing
-const FALLS_X = -24
-const FALLS_Z = 19.5
-export const FALLS = {
-  x: FALLS_X,
-  z: FALLS_Z,
-  facing: Math.atan2(SPAWN.x - FALLS_X, SPAWN.z - FALLS_Z),
+/**
+ * A spot `out` metres from the crater's axis at `bearing` (0 is due south, toward the arrival beach;
+ * positive is east, on your right as you look up at the mountain from the beach), turned halfway
+ * between straight out from the mountain and toward where visitors arrive, so it backs into the
+ * slope and still faces the beach.
+ */
+const onVolcano = (bearing, out) => {
+  const x = VOLCANO.x + Math.sin(bearing) * out
+  const z = VOLCANO.z + Math.cos(bearing) * out
+  const toSpawn = Math.atan2(SPAWN.x - x, SPAWN.z - z)
+  return { x, z, facing: Math.atan2(Math.sin(bearing) + Math.sin(toSpawn), Math.cos(bearing) + Math.cos(toSpawn)) }
 }
-/** How far from the pool's middle the waterfall and its cliff reach. */
-export const FALLS_REACH = 6.5
 
-/** A point given in the waterfall's own frame (+z toward where visitors arrive), on the island. */
+// The waterfall: against the volcano's east foot (on the right, seen from the beach), its cliff
+// backed into the mountain's slope, pouring into a wide pool that spills down to the east beach
+// (STREAM). Built `scale` times the size of the outcrop it once was on the open meadow, everything
+// in its frame growing with it
+export const FALLS = { ...onVolcano(0.61, 28), scale: 2 }
+/** How far from the pool's middle the waterfall and its cliff reach. */
+export const FALLS_REACH = 6.5 * FALLS.scale
+
+/**
+ * Where the waterfall stood on the meadow before it moved against the volcano. The seeded props
+ * were laid out round this spot and still are, so none of them moved; the few standing where the
+ * waterfall and the cave are now are cleared afterwards (islandProps).
+ */
+const PROPS_FALLS_GAP = { x: -24, z: 19.5, reach: 6.5 }
+
+/** A point given in the waterfall's own frame (+z toward where visitors arrive, in its unscaled metres), on the island. */
 export const fallsFrame = (x, z) => ({
-  x: FALLS.x + x * Math.cos(FALLS.facing) + z * Math.sin(FALLS.facing),
-  z: FALLS.z - x * Math.sin(FALLS.facing) + z * Math.cos(FALLS.facing),
+  x: FALLS.x + (x * Math.cos(FALLS.facing) + z * Math.sin(FALLS.facing)) * FALLS.scale,
+  z: FALLS.z + (-x * Math.sin(FALLS.facing) + z * Math.cos(FALLS.facing)) * FALLS.scale,
 })
+
+// The cave in the volcano's west slope (on the left, seen from the beach), sealed with a golden
+// cover, part way up the mountain where the path from the beach ends. Nobody can open it yet
+export const CAVE = onVolcano(-0.61, 19)
+/** How far round its mouth the cave and its rocks reach. */
+export const CAVE_REACH = 4.5
+
+// --- Trails: the dirt path and the waterfall's stream ---
+
+/** A point `ahead` metres in front of the cave's mouth, or of the waterfall's pool's middle. */
+const caveAhead = (ahead) => ({ x: CAVE.x + Math.sin(CAVE.facing) * ahead, z: CAVE.z + Math.cos(CAVE.facing) * ahead })
+const fallsFront = (ahead) => ({ x: FALLS.x + Math.sin(FALLS.facing) * ahead, z: FALLS.z + Math.cos(FALLS.facing) * ahead })
+
+/** Points smoothed into a dense line (uniform Catmull-Rom), about `step` metres apart. */
+const smoothLine = (points, step = 0.8) => {
+  const line = []
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[Math.max(0, i - 1)]
+    const p1 = points[i]
+    const p2 = points[i + 1]
+    const p3 = points[Math.min(points.length - 1, i + 2)]
+    const count = Math.max(2, Math.ceil(Math.hypot(p2.x - p1.x, p2.z - p1.z) / step))
+    for (let k = 0; k < count; k++) {
+      const t = k / count
+      const t2 = t * t
+      const t3 = t2 * t
+      const at = (a, b, c, d) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (3 * b - a - 3 * c + d) * t3)
+      line.push({ x: at(p0.x, p1.x, p2.x, p3.x), z: at(p0.z, p1.z, p2.z, p3.z) })
+    }
+  }
+  line.push(points[points.length - 1])
+  return line
+}
+
+/**
+ * The dirt paths, each a dense line: from the beach (between Coco's kennel and the Christmas tree's spot)
+ * winding up to the cave, a branch across to the waterfall's pool, and switchbacks from the cave up
+ * the mountain to the crater's rim.
+ */
+export const PATHS = [
+  smoothLine([{ x: -9.5, z: 50.5 }, { x: -10.5, z: 40 }, { x: -13.5, z: 30 }, { x: -16, z: 21 }, { x: -18, z: 13 }, caveAhead(3)]),
+  smoothLine([{ x: -13.5, z: 30 }, { x: -5, z: 26.5 }, { x: 3, z: 25 }, fallsFront(11.5)]),
+  smoothLine([caveAhead(3), { x: -12.5, z: 3.5 }, { x: -17, z: -2.5 }, { x: -11.5, z: -5 }, { x: -14.5, z: -10.5 }]),
+]
+/** How wide the dirt paths are. */
+export const PATH_WIDTH = 2.2
+
+/** The stream the waterfall's pool spills into, running east down to the beach. */
+export const STREAM = smoothLine([fallsFront(7), { x: 24, z: 18 }, { x: 36, z: 17 }, { x: 48, z: 19 }, { x: 60, z: 21 }, { x: 70, z: 23 }])
+/** How wide the stream is. */
+export const STREAM_WIDTH = 2.4
+
+/** Distance from (x, z) to the nearest point of a dense line. */
+const toLine = (x, z, line) => {
+  let best = Infinity
+  for (let i = 0; i < line.length - 1; i++) best = Math.min(best, alongSegment(x, z, line[i], line[i + 1]).distance)
+  return best
+}
+
+/** Distance from (x, z) to the nearest dirt path's middle. */
+export const pathDistance = (x, z) => Math.min(...PATHS.map((line) => toLine(x, z, line)))
+
+/** Distance from (x, z) to the stream's middle. */
+export const streamDistance = (x, z) => toLine(x, z, STREAM)
+
+/** Whether (x, z) is on a path or in the stream, with `pad` metres to spare. */
+export const onTrail = (x, z, pad = 0) => pathDistance(x, z) < PATH_WIDTH / 2 + pad || streamDistance(x, z) < STREAM_WIDTH / 2 + pad
 
 // The Book of Hup (HupLore): on a stone lectern on the grass at the pool's front left, turned to
 // whoever walks up from the arrival beach. Inside the waterfall's clearing, so no prop moved
@@ -336,18 +483,20 @@ export const YOGA_REACH = 1.9
 export const SEAL_ROCK = { x: -1.5, z: 64.9, r: 1.5 }
 
 /** A point `ahead` metres out in front of the waterfall's pool (negative: behind it, toward the cliff). */
-const fallsAhead = (ahead) => ({ x: FALLS.x + Math.sin(FALLS.facing) * ahead, z: FALLS.z + Math.cos(FALLS.facing) * ahead })
+const fallsAhead = (ahead) => ({ x: FALLS.x + Math.sin(FALLS.facing) * ahead * FALLS.scale, z: FALLS.z + Math.cos(FALLS.facing) * ahead * FALLS.scale })
 
 /**
  * What a walker can't walk through, as circles on the ground: the waterfall's pool with its rim of
- * stones, the cliff behind it, the statue's base, the yoga mats, the Book of Hup and its board, and
+ * stones, the cliff behind it, the cave's sealed mouth, the statue's base, the yoga mats, the Book of Hup and its board, and
  * the ad billboard, and the seals' rock. Walker keeps visitors out of
  * these as it keeps them out of each other; the island's own folk (the beach-goers, Coco) never step
  * into them (insideSolid).
  */
 export const SOLIDS = [
-  { ...fallsAhead(0), r: 4.25 },
-  { ...fallsAhead(-3.9), r: 4.1 },
+  { ...fallsAhead(0), r: 4.25 * FALLS.scale },
+  { ...fallsAhead(-3.9), r: 4.1 * FALLS.scale },
+  // The cave's golden cover and the rocks framing its mouth
+  { x: CAVE.x, z: CAVE.z, r: 2.2 },
   { x: STATUE.x, z: STATUE.z, r: 1.15 },
   { x: YOGA.x, z: YOGA.z, r: YOGA_REACH },
   { x: LORE.x, z: LORE.z, r: 0.5 },
@@ -413,7 +562,7 @@ function scatter(random, count, { minInland, maxInland, spacing, taken = [], att
     // and the trader's stall and the real estate office clear of clutter
     if (Math.hypot(x - TRADER.x, z - TRADER.z) < 7) continue
     if (Math.hypot(x - OFFICE.x, z - OFFICE.z) < 6) continue
-    if (Math.hypot(x - FALLS.x, z - FALLS.z) < FALLS_REACH) continue
+    if (Math.hypot(x - PROPS_FALLS_GAP.x, z - PROPS_FALLS_GAP.z) < PROPS_FALLS_GAP.reach) continue
     // Plots are their owners' to fill
     if (!clearOfPlots(x, z, 1.2)) continue
     if ([...taken, ...spots].some((spot) => Math.hypot(spot.x - x, spot.z - z) < spacing)) continue
@@ -422,8 +571,59 @@ function scatter(random, count, { minInland, maxInland, spacing, taken = [], att
   return spots
 }
 
-/** Everything placed on the island, worked out once. */
+/** Whether a spot stands where the waterfall (since it moved), the cave or a trail is, with `pad` to spare. */
+const inFallsOrCave = (x, z, pad) =>
+  Math.hypot(x - FALLS.x, z - FALLS.z) < FALLS_REACH + pad || Math.hypot(x - CAVE.x, z - CAVE.z) < CAVE_REACH + pad || onTrail(x, z, pad)
+
+/** Round trees scattered up the volcano's green slopes, from their own seed so nothing else moved. */
+function slopeTrees(taken) {
+  const random = seeded(20261214)
+  const trees = []
+  for (let tries = 0; trees.length < 34 && tries < 3000; tries++) {
+    const angle = random() * Math.PI * 2
+    const out = 13 + random() * 13
+    const x = VOLCANO.x + Math.sin(angle) * out
+    const z = VOLCANO.z + Math.cos(angle) * out
+    const radius = volcanoRadius(x, z)
+    if (radius < 0.55 || radius > 0.97) continue
+    if (inFallsOrCave(x, z, 2) || !clearOfDecks(x, z, 2)) continue
+    if ([...taken, ...trees].some((tree) => Math.hypot(tree.x - x, tree.z - z) < 4.6)) continue
+    trees.push({ x, z, y: heightAt(x, z), angle, turn: random() * Math.PI * 2, size: 0.8 + random() * 0.35 })
+  }
+  return trees
+}
+
+/**
+ * Palms on the mini islands' sandbanks, from their own seed so nothing else moved. They stand past
+ * the buildable circle, so unlike the rim palms they stay once an island is sold.
+ */
+function sandbankPalms() {
+  const random = seeded(20261213)
+  return MINIS.flatMap((mini) =>
+    lobesOf(mini).flatMap((lobe) => {
+      const shore = miniShore(mini, lobe.angle)
+      const room = shore - 1.6 - (PLOT_RADIUS + 1)
+      if (room <= 0) return []
+      return Array.from({ length: room > 1.5 ? 2 : 1 }, (_, k) => {
+        const angle = lobe.angle + (k ? 1 : -1) * (0.05 + random() * 0.1)
+        const r = PLOT_RADIUS + 1 + random() * room
+        const x = mini.x + Math.cos(angle) * r
+        const z = mini.z + Math.sin(angle) * r
+        return { x, z, y: heightAt(x, z), angle, turn: random() * Math.PI * 2, size: 0.8 + random() * 0.35 }
+      })
+    }),
+  ).filter((palm) => clearOfDecks(palm.x, palm.z, 1.2))
+}
+
+let PROPS = null
+
+/** Everything placed on the island, worked out once and shared. */
 export function islandProps() {
+  PROPS ??= layProps()
+  return PROPS
+}
+
+function layProps() {
   const random = seeded(20261201)
   const huts = scatter(random, 4, { minInland: 12, maxInland: 16, spacing: 30 })
   const umbrellas = scatter(random, 16, { minInland: 2.5, maxInland: 7, spacing: 9, taken: huts })
@@ -481,5 +681,22 @@ export function islandProps() {
       return { plot: mini.id, x, z, y: heightAt(x, z), angle, turn: random() * Math.PI * 2, size: 0.75 + random() * 0.3 }
     }).filter((palm) => clearOfDecks(palm.x, palm.z, 1.2)),
   )
-  return { huts, umbrellas, palms, rocks, trees, starfish, balls, sunbathers, mushrooms, farm, rimPalms, lighthouse: { x: ISLETS[0].x, z: ISLETS[0].z, y: heightAt(ISLETS[0].x, ISLETS[0].z) } }
+  // The waterfall moved against the volcano and the cave opened in its slope after all of the above
+  // was placed: whatever stood there now gives way, and nothing else moves
+  const clear = (list, pad) => list.filter((prop) => !inFallsOrCave(prop.x, prop.z, pad))
+  return {
+    huts: clear(huts, 3),
+    umbrellas: clear(umbrellas, 1),
+    palms: clear(palms, 1.5),
+    rocks: clear(rocks, 0.5),
+    trees: [...clear(trees, 2), ...slopeTrees(clear(trees, 2))],
+    starfish,
+    balls: clear(balls, 0.5),
+    sunbathers: clear(sunbathers, 1),
+    mushrooms: clear(mushrooms, 1),
+    farm: farm && !inFallsOrCave(farm.x, farm.z, 6) ? farm : null,
+    rimPalms,
+    sandbankPalms: sandbankPalms(),
+    lighthouse: { x: ISLETS[0].x, z: ISLETS[0].z, y: heightAt(ISLETS[0].x, ISLETS[0].z) },
+  }
 }

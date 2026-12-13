@@ -520,6 +520,18 @@ export default function IslandWorld() {
     })
   }
 
+  const switchToWalk = mode === 'map' || Boolean(draft)
+  const switchLabel = switchToWalk ? 'Walk' : 'Map'
+  const SwitchIcon = switchToWalk ? PersonSimpleWalkIcon : MapTrifoldIcon
+  const switchView = () => {
+    if (draft) {
+      stopEditing()
+      return
+    }
+    setDraft(null)
+    setMode(mode === 'map' ? 'walk' : 'map')
+  }
+
   return (
     <div className={clsx(styles.world, night && styles['world--night'])}>
       <Canvas
@@ -556,7 +568,7 @@ export default function IslandWorld() {
         <CompassWatch dialRef={compassRef} />
       </Canvas>
 
-      {/* The top row: the view bar, then your digs and the jackpot (DigHud portals them into the
+      {/* The top row: the view switch, then your digs and the jackpot (DigHud portals them into the
           slot), then who is here, wrapping onto a second row only when the screen runs out */}
       <div className={styles.world__top}>
         <div className={styles.world__bar}>
@@ -564,16 +576,17 @@ export default function IslandWorld() {
           <button type="button" className={styles.world__icon} onClick={openMobileMenu} aria-label="Open menu" title="Menu" data-mobile-menu-trigger>
             <ListIcon size={16} weight="bold" aria-hidden="true" />
           </button>
-          <div className={styles.world__modes} role="group" aria-label="View">
-            <button type="button" className={clsx(styles.world__mode, mode === 'walk' && styles['world__mode--on'])} aria-pressed={mode === 'walk'} onClick={() => (draft ? stopEditing() : setMode('walk'))}>
-              <PersonSimpleWalkIcon size={16} weight="bold" aria-hidden="true" />
-              <span className={styles.world__label}>Walk</span>
-            </button>
-            <button type="button" className={clsx(styles.world__mode, mode === 'map' && styles['world__mode--on'])} aria-pressed={mode === 'map'} onClick={() => { setDraft(null); setMode('map') }}>
-              <MapTrifoldIcon size={16} weight="bold" aria-hidden="true" />
-              <span className={styles.world__label}>Map</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            className={styles.world__switch}
+            onClick={switchView}
+            aria-label={`Switch to ${switchLabel === 'Map' ? 'map view' : 'walk mode'}`}
+            title={`Switch to ${switchLabel}`}
+          >
+            <span className={clsx(styles['world__switch-art'], !switchToWalk && styles['world__switch-art--map'])} aria-hidden="true">
+              <SwitchIcon size={20} weight="fill" />
+            </span>
+          </button>
           {/* Everything used now and then in one menu, so the bar stays short at every width */}
           <NativePopover
             placement="bottom-start"

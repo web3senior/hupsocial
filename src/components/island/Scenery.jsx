@@ -15,7 +15,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { loadIslandFont } from './islandFont'
-import { BRIDGES, PIER, SPAWN, heightAt, islandProps, volcanoRadius } from './terrain'
+import { BRIDGES, CREEK_DEPTH, PATH_WIDTH, PIER, SPAWN, creekCut, heightAt, islandProps, pathDistance, volcanoRadius } from './terrain'
 import { PALETTE, gradientMap, landColor, outline, toon } from './toon'
 import { GlobeProp } from './DecorObject'
 import Boats from './Boats'
@@ -30,6 +30,7 @@ import BeachWalkers from './BeachWalkers'
 import YogaClass from './YogaClass'
 import Farmstead from './Farmstead'
 import Waterfall from './Waterfall'
+import Volcano from './Volcano'
 import VogelstellerStatue from './VogelstellerStatue'
 import LighthouseBeam from './LighthouseBeam'
 import { lawnTexture } from './lawnTexture'
@@ -106,8 +107,14 @@ const striped = (geometry, colors, segments) => {
 // --- Land ---
 
 const craterRock = new THREE.Color('#413733')
-const summitRock = new THREE.Color('#b86842')
+const crateredGlow = new THREE.Color('#e0662a')
+const summitRock = new THREE.Color('#9c5f3c')
 const forestGreen = new THREE.Color('#467d4b')
+const dirt = new THREE.Color('#c9a26a')
+const creekBed = new THREE.Color('#b8a274')
+
+/** Whether a point is near enough the dirt paths (which all run on the volcano's south side) to look. */
+const nearPaths = (x, z) => x > -26 && x < 20 && z > -18 && z < 56
 
 const SWASH_VERTEX = /* glsl */ `
   #include <project_vertex>
@@ -220,10 +227,20 @@ function Land() {
       landColor(height, color)
       const radius = volcanoRadius(position.getX(i), position.getZ(i))
       if (radius < 1) {
+        // Green slopes, a bare brown cone above them, dark rock in the crater and lava's glow on its floor
         color.lerp(forestGreen, 1 - THREE.MathUtils.smoothstep(radius, 0.65, 1))
-        color.lerp(summitRock, 1 - THREE.MathUtils.smoothstep(radius, 0.33, 0.55))
+        color.lerp(summitRock, 1 - THREE.MathUtils.smoothstep(radius, 0.46, 0.6))
         color.lerp(craterRock, 1 - THREE.MathUtils.smoothstep(radius, 0.18, 0.26))
+        color.lerp(crateredGlow, 1 - THREE.MathUtils.smoothstep(radius, 0.1, 0.17))
       }
+      // The dirt paths, soft at their edges
+      if (nearPaths(position.getX(i), position.getZ(i))) {
+        const away = pathDistance(position.getX(i), position.getZ(i))
+        color.lerp(dirt, 1 - THREE.MathUtils.smoothstep(away, PATH_WIDTH / 2 - 0.4, PATH_WIDTH / 2 + 0.5))
+      }
+      // The creek's sandy bed, seen through its water
+      const cut = creekCut(position.getX(i), position.getZ(i))
+      if (cut > 0) color.lerp(creekBed, Math.min(1, (cut / CREEK_DEPTH) * 1.4))
       color.toArray(colors, i * 3)
     }
     plane.setAttribute('color', new THREE.BufferAttribute(colors, 3))
@@ -746,6 +763,7 @@ export default function Scenery() {
       <BeachPriceBoards />
       <AdBoard />
       <Palms palms={props.palms} />
+      <Palms palms={props.sandbankPalms} />
       <Trees trees={props.trees} />
       <BananaGrove />
       <BeachWalkers />
@@ -755,6 +773,7 @@ export default function Scenery() {
       <MagicMushrooms patches={props.mushrooms} />
       {props.farm && <Farmstead farm={props.farm} />}
       <Waterfall />
+      <Volcano />
       <VogelstellerStatue />
       <Starfish spots={props.starfish} />
       <Balls spots={props.balls} />
