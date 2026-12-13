@@ -478,25 +478,27 @@
 
 // Dark in both themes on purpose: the pill floats over the cards and reads as an overlay.
 .new-posts__pill {
-  --pill-bg: #101010;
+  --pill-bg: var(--black-800, #101010);
 
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 10px;
   margin-top: 0.6rem;
-  padding: 0.4rem 1.1rem 0.4rem 0.45rem;
+  padding: 5px 18px 5px 5px;
   border: 1px solid rgb(255 255 255 / 0.12);
   border-radius: 999px;
   background-color: var(--pill-bg);
   color: #fff;
   color-scheme: dark;
-  font-weight: 600;
-  font-size: 0.95rem;
+  // Threads' size and weight: 15px medium stays open and legible where 12px bold clots
+  font-weight: 500;
+  font-size: 15px;
+  letter-spacing: -0.01em;
   white-space: nowrap;
   cursor: pointer;
   pointer-events: auto;
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.28);
-  transition: opacity 0.2s ease, translate 0.2s ease, background-color 0.15s ease;
+  transition: background-color 0.15s ease;
 
   &:hover {
     --pill-bg: #1c1c1c;
@@ -508,45 +510,37 @@
   }
 }
 
-.new-posts__faces {
+// Faces then the arrow, overlapping left to right; each disc wears a ring in the pill's
+// own colour, so the stack reads as outlined circles rather than one blob.
+.new-posts__stack {
   display: inline-flex;
   align-items: center;
 }
 
-.new-posts__face {
+.new-posts__face,
+.new-posts__arrow {
   flex-shrink: 0;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
-  // A ring in the pill's own colour separates the overlapping faces
   box-shadow: 0 0 0 2px var(--pill-bg);
 
-  & + & {
-    margin-inline-start: -0.5rem;
+  &:not(:first-child) {
+    margin-inline-start: -7px;
   }
+}
+
+.new-posts__face {
+  object-fit: cover;
 }
 
 .new-posts__arrow {
   display: inline-grid;
   place-items: center;
-  flex-shrink: 0;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
   background-color: #fff;
   color: #101010;
 }
 
-// The arrow alone carries the pill when no faces resolved; keep the padding even
-.new-posts__pill:not(:has(.new-posts__faces)) {
-  padding-inline-start: 0.4rem;
-}
-
 .new-posts__label {
-  line-height: 1;
-}
-
-// Out of the way mid-swipe; it settles back once the scroll stops.
-.new-posts--scrolling .new-posts__pill {
-  opacity: 0;
-  translate: 0 -0.5rem;
-  pointer-events: none;
+  line-height: 1.2;
 }

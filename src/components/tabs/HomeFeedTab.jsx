@@ -47,9 +47,6 @@ const CATCH_UP_MIN_GAP_MS = 30_000
 // being queued — roughly "hasn't really left the top of the feed yet".
 const AUTHORED_MERGE_MAX_SCROLL_PX = 200
 
-// How long the page must sit still before the "See more posts" pill fades back in after a swipe.
-const PILL_SCROLL_IDLE_MS = 600
-
 // Distinct authors of the waiting posts shown as overlapping faces on the pill.
 const PILL_MAX_FACES = 3
 
@@ -72,7 +69,7 @@ const GHOST_MATCH_SKEW_S = 60
 // fetched profile replaces it, as the status strip does.
 function PillFace({ row }) {
   const { profile } = useProfile(row.wallet_address, profileFallbackFromRow(row))
-  return <Avatar className={styles['new-posts__face']} src={profile?.profileImage ?? row.profile_image} alt="" size={24} />
+  return <Avatar className={styles['new-posts__face']} src={profile?.profileImage ?? row.profile_image} alt="" size={26} />
 }
 
 // First occurrence wins, so callers put the copy they want to keep first.
@@ -530,27 +527,7 @@ export default function HomeFeedTab({
     return faces
   }, [pillPosts])
 
-  // The pill floats over the cards, so it steps aside while the reader is swiping and comes
-  // back once the page settles. Only listens while there is a pill to hide.
-  const [isPillScrolling, setIsPillScrolling] = useState(false)
   const hasPill = pillCount > 0
-  useEffect(() => {
-    if (!hasPill) return
-
-    let idleTimer = 0
-    const handleScroll = () => {
-      setIsPillScrolling(true)
-      clearTimeout(idleTimer)
-      idleTimer = setTimeout(() => setIsPillScrolling(false), PILL_SCROLL_IDLE_MS)
-    }
-
-    window.addEventListener('scroll', handleScroll, { passive: true })
-    return () => {
-      window.removeEventListener('scroll', handleScroll)
-      clearTimeout(idleTimer)
-      setIsPillScrolling(false)
-    }
-  }, [hasPill])
 
   const lastAuthoredNonceRef = useRef(authoredPostNonce)
   useEffect(() => {
@@ -565,24 +542,23 @@ export default function HomeFeedTab({
 
       <div className={clsx('__container')} data-width={containerWidth}>
         {hasPill && (
-          <div className={clsx(styles['new-posts'], isPillScrolling && styles['new-posts--scrolling'])}>
+          <div className={styles['new-posts']}>
             <button
               type="button"
               className={styles['new-posts__pill']}
               onClick={handleMergeNewPosts}
               aria-label={`See ${pillCount} new post${pillCount > 1 ? 's' : ''}`}
             >
-              {pillFaces.length > 0 && (
-                <span className={styles['new-posts__faces']} aria-hidden="true">
-                  {pillFaces.map((row) => (
-                    <PillFace key={row.wallet_address} row={row} />
-                  ))}
+              {/* Faces and the arrow share one overlapping stack: the arrow is its last disc */}
+              <span className={styles['new-posts__stack']} aria-hidden="true">
+                {pillFaces.map((row) => (
+                  <PillFace key={row.wallet_address} row={row} />
+                ))}
+                <span className={styles['new-posts__arrow']}>
+                  <ArrowUpIcon size={14} weight="bold" />
                 </span>
-              )}
-              <span className={styles['new-posts__arrow']} aria-hidden="true">
-                <ArrowUpIcon size={14} weight="bold" />
               </span>
-              <span className={styles['new-posts__label']}>See more posts</span>
+              <span className={styles['new-posts__label']}>See {pillCount} more {pillCount === 1 ? 'post' : 'posts'}</span>
             </button>
           </div>
         )}
