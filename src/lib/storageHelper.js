@@ -22,7 +22,11 @@ const IPFS_URI_PREFIX = /^(?:ipfs:\/\/)+/
  * @param {string} src - A stored reference of any shape.
  * @returns {string} The same reference carrying at most one `ipfs://`.
  */
-export const collapseIpfsPrefix = (src) => (typeof src === 'string' ? src.replace(IPFS_URI_PREFIX, 'ipfs://') : src)
+/* Hup storage hands out plain web URLs, and posts written with it still tag their media
+   `storage: 'IPFS'`. Every IPFS resolver passes these through: no gateway can serve one. */
+const WEB_URL = /^https?:\/\//i
+
+export const collapseIpfsPrefix =(src) => (typeof src === 'string' ? src.replace(IPFS_URI_PREFIX, 'ipfs://') : src)
 
 /**
  * Puts a freshly pinned CID into the one shape written onchain. Takes a bare CID or an
@@ -38,6 +42,7 @@ export const normalizeIpfsUri = (value) => (value ? `ipfs://${String(value).repl
  * @returns {string|null} The gateway endpoint URL, or null if invalid.
  */
 export const resolveIPFSUrl = (ipfsUrl) => {
+  if (typeof ipfsUrl === 'string' && WEB_URL.test(ipfsUrl)) return ipfsUrl
   if (!ipfsUrl || !isIPFSHash(ipfsUrl)) return null
 
   /* Strip the protocol prefix to isolate the hash */
@@ -86,6 +91,7 @@ export const resolveIPFSStreamUrls = (ipfsUrl) => {
  */
 export const resolveIPFSImageUrl = (ipfsUrl, options = {}) => {
   if (!ipfsUrl || typeof ipfsUrl !== 'string') return null
+  if (WEB_URL.test(ipfsUrl)) return ipfsUrl
 
   /* Accept both ipfs:// URIs and raw CIDs */
   const hash = ipfsUrl.replace(IPFS_URI_PREFIX, '')

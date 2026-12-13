@@ -456,13 +456,14 @@ export default function MediaGallery({ data = [], priority }) {
      rendition of an animated GIF, and a lighter download than the animated one */
   const resolveUrl = (item, still = false) => {
     const imageOptions = still ? { still: true } : {}
+    /* Hup-hosted media is a plain URL even when the post tagged it IPFS */
+    if (item?.cid?.startsWith('http')) return item.cid
     if (item?.storage === 'IPFS') {
       /* Images go through the sharp compression proxy; video/audio keep native gateway streaming */
       if (item.type === 'video' || item.type === 'audio') return resolveIPFSUrl(item.cid)
       return resolveIPFSImageUrl(item.cid, imageOptions)
     }
     if (item.cid) {
-      if (item.cid.startsWith('http')) return item.cid
       if (item.type === 'video' || item.type === 'audio') return `${GATEWAY_URL}${item.cid}`
       return resolveIPFSImageUrl(item.cid, imageOptions)
     }

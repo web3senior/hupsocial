@@ -675,6 +675,9 @@ export async function GET(req) {
   // Stripped before the cache key is built, so `ipfs://<cid>` and the bare CID are one entry —
   // and a document's doubled prefix cannot poison the durable-failure table with a dead key
   const cid = (searchParams.get('cid') || '').replace(/^(?:ipfs:\/\/)+/, '').trim()
+  /* A web URL is not a CID: racing gateways for one only ends in a handoff to a gateway path
+     that cannot exist (`…/ipfs/https:/…`) */
+  if (/^https?:/i.test(cid)) return NextResponse.json({ error: 'cid must be an IPFS CID, not a URL' }, { status: 400 })
   if (await isStorageDeleted(`ipfs://${cid}`)) return new NextResponse(null, { status: 410, headers: { 'Cache-Control': 'no-store' } })
 
   const width = intParam(searchParams.get('w'), null, 1, 4096)
