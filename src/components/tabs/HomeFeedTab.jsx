@@ -69,7 +69,7 @@ const GHOST_MATCH_SKEW_S = 60
 // fetched profile replaces it, as the status strip does.
 function PillFace({ row }) {
   const { profile } = useProfile(row.wallet_address, profileFallbackFromRow(row))
-  return <Avatar className={styles['new-posts__face']} src={profile?.profileImage ?? row.profile_image} alt="" size={26} />
+  return <Avatar className={styles['new-posts__face']} src={profile?.profileImage ?? row.profile_image} alt="" size={20} />
 }
 
 // First occurrence wins, so callers put the copy they want to keep first.
