@@ -36,7 +36,7 @@ const MAX_COMPLETION_TOKENS = 6000
 const TEXT_MAX = 400
 // The scoring round weighs real evidence, so it gets a stronger model than the shortlist; if the
 // provider doesn't offer it, the default model answers instead
-const RESEARCH_MODEL = process.env.STOCKS_RESEARCH_MODEL || 'openai/gpt-5-mini-2025-08-07'
+const RESEARCH_MODEL = process.env.STOCKS_RESEARCH_MODEL || 'openai/gpt-5.4-mini'
 
 const money = (value, unit = 'USD') => {
   const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(Math.abs(value))

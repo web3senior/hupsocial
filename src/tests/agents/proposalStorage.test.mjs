@@ -26,7 +26,7 @@ const modules = {
   '@/lib/address': { normalizeAddress: (value) => value, isEvmAddress: () => true },
   '@/lib/drops': { INTERFACEID_LSP0: '0x' },
   '@/lib/serverRpc': { getServerProvider: async () => null },
-  '@/config/agentModels': { DEFAULT_AGENT_MODEL: 'test', isAgentModel: () => true },
+  '@/config/agentModels': { DEFAULT_AGENT_MODEL: 'test', isAgentModel: () => true, resolveAgentModel: (id) => id },
   '@/lib/storageHelper': { AVATAR_MAX_SIZE: 1000, resolveAvatarImageUrl: () => null },
   '@/lib/botAvatar': { BOT_TRAITS: {}, isBotTraits: () => false },
 }

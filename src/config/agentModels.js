@@ -7,18 +7,37 @@
  */
 
 export const AGENT_MODELS = Object.freeze([
-  { id: 'openai/gpt-5-nano-2025-08-07', label: 'GPT-5 nano', tier: 'Lowest cost' },
+  { id: 'openai/gpt-5.4-nano', label: 'GPT-5.4 nano', tier: 'Lowest cost' },
   { id: 'deepseek/deepseek-chat', label: 'DeepSeek Chat', tier: 'Low cost' },
-  { id: 'openai/gpt-5-mini-2025-08-07', label: 'GPT-5 mini', tier: 'Medium cost' },
+  { id: 'openai/gpt-5.4-mini', label: 'GPT-5.4 mini', tier: 'Medium cost' },
   { id: 'anthropic/claude-haiku-5.5', label: 'Claude Haiku 5.5', tier: 'Medium cost' },
   { id: 'anthropic/claude-sonnet-5.5', label: 'Claude Sonnet 5.5', tier: 'Higher cost' },
 ])
 
 export const DEFAULT_AGENT_MODEL = AGENT_MODELS[0].id
 
+/* Models AIML has retired, mapped to their direct successor, so an agent saved on one keeps its
+   tier instead of failing every run (AIML answers a retired id with a 404) */
+const RETIRED_MODELS = Object.freeze({
+  'openai/gpt-5-nano-2025-08-07': 'openai/gpt-5.4-nano',
+  'openai/gpt-5-mini-2025-08-07': 'openai/gpt-5.4-mini',
+})
+
 export const isAgentModel = (id) => AGENT_MODELS.some((model) => model.id === id)
 
-export const agentModelLabel = (id) => AGENT_MODELS.find((model) => model.id === id)?.label ?? id
+/** The model a stored id runs on now: itself, its successor if retired, else the default. */
+export const resolveAgentModel = (id) => {
+  const current = RETIRED_MODELS[id] ?? id
+  return isAgentModel(current) ? current : DEFAULT_AGENT_MODEL
+}
+
+// Past usage rows keep the id they ran on, retired ones included
+const RETIRED_LABELS = Object.freeze({
+  'openai/gpt-5-nano-2025-08-07': 'GPT-5 nano',
+  'openai/gpt-5-mini-2025-08-07': 'GPT-5 mini',
+})
+
+export const agentModelLabel = (id) => AGENT_MODELS.find((model) => model.id === id)?.label ?? RETIRED_LABELS[id] ?? id
 
 // --- Credits ---
 

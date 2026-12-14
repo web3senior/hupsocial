@@ -18,7 +18,7 @@ import { isEvmAddress, normalizeAddress } from '@/lib/address'
 import { AGENT_LIMIT, AGENT_NAME_MAX, AGENT_PERSONA_MAX, AGENT_POST_MAX, agentKeyMessage, agentOwnershipMessage } from '@/lib/hostedAgentMessages'
 import { INTERFACEID_LSP0 } from '@/lib/drops'
 import { getServerProvider } from '@/lib/serverRpc'
-import { DEFAULT_AGENT_MODEL, isAgentModel } from '@/config/agentModels'
+import { isAgentModel, resolveAgentModel } from '@/config/agentModels'
 import { AVATAR_MAX_SIZE, resolveAvatarImageUrl } from '@/lib/storageHelper'
 import { BOT_TRAITS, isBotTraits } from '@/lib/botAvatar'
 import { EDITABLE_PROPOSAL_KINDS, proposalAttachmentsSchema, withLaunchImage } from '@/lib/agentProposalContent'
@@ -95,8 +95,8 @@ const present = (row) => ({
   persona: row.persona,
   showOwner: Boolean(row.show_owner),
   paused: Boolean(row.paused),
-  // A model since removed from the list falls back to the default rather than failing the run
-  model: isAgentModel(row.model) ? row.model : DEFAULT_AGENT_MODEL,
+  // A retired model runs on its successor, one since removed on the default, rather than failing the run
+  model: resolveAgentModel(row.model),
   credits: Number(row.credits ?? 0),
   // An imported wallet's key, encrypted under the owner's Key Vault; null for a derived one
   keyCiphertext: row.key_ciphertext ?? null,

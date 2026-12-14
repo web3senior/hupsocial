@@ -12,7 +12,7 @@
 import { createModelClient, streamRound } from '@/lib/hupiModel'
 import { chargeRun } from '@/lib/agentBilling'
 import { moderateContent } from '@/lib/moderation'
-import { DEFAULT_AGENT_MODEL, isAgentModel } from '@/config/agentModels'
+import { resolveAgentModel } from '@/config/agentModels'
 import { CLASH_MAX_ROUNDS, CLASH_PLAN_MAX_RULES, CLASH_SPECIALS, CLASH_STYLES, normalizeSpecials } from '@/config/clash'
 import { parsePlan } from '@/lib/clash/plan'
 import { cannotFight } from '@/lib/clash/store'
@@ -86,7 +86,7 @@ const ask = async (player, messages) => {
   if (isScripted(player) || cannotFight(player)) return null
   const modelClient = createModelClient()
   if (!modelClient) return null
-  const model = isAgentModel(player.model) ? player.model : DEFAULT_AGENT_MODEL
+  const model = resolveAgentModel(player.model)
   try {
     const { text, creditsUsed } = await streamRound({
       client: modelClient.client,

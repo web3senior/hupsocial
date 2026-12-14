@@ -10,7 +10,7 @@
 import OpenAI from 'openai'
 
 const AIML_BASE_URL = 'https://api.aimlapi.com/v1'
-const DEFAULT_MODEL = 'openai/gpt-5-nano-2025-08-07'
+const DEFAULT_MODEL = 'openai/gpt-5.4-nano'
 /* GPT-5 models think before every round, and a turn has at least two rounds. Picking tools and
    phrasing counts needs no deliberation, so minimal is the default; the env can raise it. */
 const DEFAULT_REASONING_EFFORT = 'minimal'
