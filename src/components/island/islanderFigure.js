@@ -744,6 +744,9 @@ export function buildIslander(look, { crown = false } = {}) {
     part.scale.z = depth
     return part
   }
+  // A thin gold line through points on a surface: a classic hero suit's piping
+  const piping = (parent, points, material) =>
+    add(parent, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((point) => new THREE.Vector3(...point))), points.length * 6, 0.0055, 5), material, quiet)
   // A tattoo (a Closet item) and where on the body it's worn (the look's own choice)
   const tattoo = look.wear?.tattoo ?? null
   const tattooMat = tattoo ? markMaterial(tattoo.design, tattoo.colors.ink) : null
@@ -1010,13 +1013,13 @@ export function buildIslander(look, { crown = false } = {}) {
 
   // A hand, hanging from the wrist at the group's origin: `side` is its arm's, `size` BUILD's
   // [thickness, length, width]. The palm faces the body (-side x), the thumb forward (+z)
-  const handOf = (hand, side, [thick, length, width]) => {
+  const handOf = (hand, side, [thick, length, width], material = skin) => {
     const th = thick * 0.6
     const inward = -side
     const palmY = -length * 0.6
     // The palm, flat and a touch wider across the knuckles, and the pad at the thumb's root
-    ellipsoid(hand, [th, length * 0.55, width * 0.8], [0, palmY, 0], skin)
-    ellipsoid(hand, [th * 0.95, length * 0.3, width * 0.38], [inward * th * 0.3, palmY + length * 0.14, width * 0.46], skin, { line: false })
+    ellipsoid(hand, [th, length * 0.55, width * 0.8], [0, palmY, 0], material)
+    ellipsoid(hand, [th * 0.95, length * 0.3, width * 0.38], [inward * th * 0.3, palmY + length * 0.14, width * 0.46], material, { line: false })
     // A bone and its far joint, from `from` along `angles` ([curl in toward the palm, fan across])
     const along = (from, curl, fan, reach) => {
       const dir = new THREE.Vector3(inward * Math.sin(curl), -Math.cos(curl), Math.sin(fan)).normalize()
@@ -1030,16 +1033,16 @@ export function buildIslander(look, { crown = false } = {}) {
       const knuckle = new THREE.Vector3(inward * th * 0.1, knuckleY + r, across * width * 0.66)
       const joint = along(knuckle, 0.32, fan, length * 0.42 * size)
       const tip = along(joint, 0.85, fan, length * 0.34 * size)
-      taper(hand, knuckle.toArray(), joint.toArray(), r, r * 0.92, skin, { cast: false })
-      taper(hand, joint.toArray(), tip.toArray(), r * 0.92, r * 0.78, skin, { cast: false })
+      taper(hand, knuckle.toArray(), joint.toArray(), r, r * 0.92, material, { cast: false })
+      taper(hand, joint.toArray(), tip.toArray(), r * 0.92, r * 0.78, material, { cast: false })
     }
     // The thumb: from the pad, forward and down, its tip turning in toward the fingers
     const r = width * 0.19
     const root = new THREE.Vector3(inward * th * 0.35, palmY + length * 0.12, width * 0.72)
     const joint = root.clone().add(new THREE.Vector3(inward * 0.3, -0.72, 0.62).normalize().multiplyScalar(length * 0.34))
     const tip = joint.clone().add(new THREE.Vector3(inward * 0.62, -0.72, 0.3).normalize().multiplyScalar(length * 0.28))
-    taper(hand, root.toArray(), joint.toArray(), r, r * 0.9, skin, { cast: false })
-    taper(hand, joint.toArray(), tip.toArray(), r * 0.9, r * 0.75, skin, { cast: false })
+    taper(hand, root.toArray(), joint.toArray(), r, r * 0.9, material, { cast: false })
+    taper(hand, joint.toArray(), tip.toArray(), r * 0.9, r * 0.75, material, { cast: false })
   }
 
   const root = new THREE.Group()
@@ -1081,7 +1084,8 @@ export function buildIslander(look, { crown = false } = {}) {
     seatPatch((x, y) => waist - y, 1.035, bottomMat)
     const across = Math.sqrt(1 - (waist / hips[1]) ** 2)
     const beltMat = hero ? trimMat : look.bottom === 'chino' ? toon('#3a2a20') : bottomMat
-    ring(pelvis, 1, 0.055, [0, waist, -0.006], [Math.PI / 2, 0, 0], beltMat, [hips[0] * across * 1.06, hips[2] * across * 1.06, 0.12])
+    // A hero suit's belt is a band round the suit itself (with the torso, below)
+    if (!hero) ring(pelvis, 1, 0.055, [0, waist, -0.006], [Math.PI / 2, 0, 0], beltMat, [hips[0] * across * 1.06, hips[2] * across * 1.06, 0.12])
     if (look.bottom === 'chino') ellipsoid(pelvis, [0.016, 0.012, 0.006], [0, waist, onHips(0, waist, 1, 1.08)], gold, quiet)
     if (look.bottom === 'denim' || look.bottom === 'shorts') ellipsoid(pelvis, [0.007, 0.007, 0.004], [0, waist - 0.012, onHips(0, waist - 0.012, 1, 1.06)], gold, quiet)
     if (look.bottom === 'denim') {
@@ -1210,6 +1214,8 @@ export function buildIslander(look, { crown = false } = {}) {
     if (hero) {
       scope = 'jacket'
       limb(thigh, [0, 0.02, 0], [-side * 0.016, -thighLength, 0], D.thighShape.map(([t, r]) => [t, r * 1.04 + 0.002]), topMat, 40)
+      // Classic: gold piping down the outside of the leg
+      if (hero.classic) piping(thigh, [0.12, 0.35, 0.6, 0.85, 1].map((t) => [-side * 0.016 * t + side * (shapeAt(D.thighShape, t) * 1.04 + 0.004), 0.02 - (thighLength + 0.02) * t, 0]), trimMat)
       scope = null
     }
     if (side === -1 && inked('leg')) {
@@ -1239,7 +1245,17 @@ export function buildIslander(look, { crown = false } = {}) {
       limb(knee, [0, 0, 0], [0, -shinLength, -0.008], D.shinShape.map(([t, r]) => [t, r * 1.05 + 0.002]), topMat)
       ellipsoid(knee, D.calf[0].map((r) => r * 1.05 + 0.002), D.calf[1], topMat)
       const from = 0.6
-      limb(knee, [0, -shinLength * from, -0.008 * from], [0, -shinLength, -0.008], [[0, shapeAt(D.shinShape, from) * 1.16 + 0.004], [1, shapeAt(D.shinShape, 1) * 1.2 + 0.004]], trimMat)
+      const shaftTop = shapeAt(D.shinShape, from) * 1.16 + 0.004
+      limb(knee, [0, -shinLength * from, -0.008 * from], [0, -shinLength, -0.008], [[0, shaftTop], [1, shapeAt(D.shinShape, 1) * 1.2 + 0.004]], hero.classic ? topMat : trimMat)
+      if (hero.classic) {
+        // The piping on down to the boot, and the boot's gold top: a band dipping to a V at the front
+        piping(knee, [0, 0.2, 0.4, from].map((t) => [side * (shapeAt(D.shinShape, t) * 1.05 + 0.004), -shinLength * t, -0.008 * t]), trimMat)
+        ring(knee, shaftTop, 0.007, [0, -shinLength * from, -0.008 * from], [Math.PI / 2, 0, 0], trimMat)
+        const notch = add(knee, new THREE.ConeGeometry(0.022, 0.04, 3), trimMat, quiet)
+        notch.rotation.set(0, Math.PI, Math.PI)
+        notch.scale.z = 0.35
+        notch.position.set(0, -shinLength * from - 0.018, shaftTop + 0.002 - 0.008 * from)
+      }
       scope = null
     }
     if (side === -1 && inked('ankle')) {
@@ -1441,7 +1457,7 @@ export function buildIslander(look, { crown = false } = {}) {
     garment(-0.07, neck, 1.05, topMat)
     ring(torso, radiusAt(profile, neck) * 1.05, 0.01, [0, neck, -0.006], [Math.PI / 2, 0, 0], trimMat, [1, D.depth, 1])
     const emblemY = woman ? 0.43 : 0.36
-    const emblem = woman ? 0.1 : 0.13
+    const emblem = (woman ? 0.1 : 0.13) * (hero.classic ? 1.2 : 1)
     // Out past the widest of the chest it spans, so none of it sinks under the suit
     const emblemOut = Math.max(...[-0.5, 0, 0.5].map((t) => radiusAt(profile, emblemY + t * emblem)))
     decal(torso, emblemOut * 1.05 + (woman ? 0.006 : 0.016), emblemY, 0, emblem, emblem, markMaterial(hero.emblem, hero.ink, look.trim), { depth: D.depth, z: -0.006 })
@@ -1450,6 +1466,34 @@ export function buildIslander(look, { crown = false } = {}) {
     const cape = add(torso, new THREE.CylinderGeometry(woman ? 0.17 : 0.2, 0.34, capeLength, 28, 4, true, Math.PI - 1.2, 2.4), toon(hero.cape, { side: THREE.DoubleSide }))
     cape.position.set(0, capeTop - capeLength / 2, -0.03)
     cape.scale.z = 0.72
+    // The belt: a band in the trim round the suit's waist, and on a classic suit a gold V buckle
+    const beltY = woman ? 0.015 : 0.01
+    garment(beltY - 0.016, beltY + 0.016, 1.09, trimMat)
+    if (hero.classic) {
+      const buckle = add(torso, new THREE.ConeGeometry(woman ? 0.03 : 0.036, woman ? 0.04 : 0.048, 3), trimMat, quiet)
+      buckle.rotation.set(0, Math.PI, Math.PI)
+      buckle.scale.z = 0.3
+      buckle.position.set(0, beltY - 0.006, D.depth * (radiusAt(profile, beltY) * 1.09 + 0.003) - 0.006 + 0.004)
+    }
+    if (hero.capeMark) {
+      // A big mark across the back of the cape, laid on its slope so it lies flat on the cloth
+      const markY = capeTop - capeLength * 0.32
+      const size = woman ? 0.2 : 0.24
+      const capeRadius = (y) => (woman ? 0.17 : 0.2) + ((0.34 - (woman ? 0.17 : 0.2)) * (capeTop - y)) / capeLength + 0.004
+      const span = size / capeRadius(markY)
+      const mark = add(torso, new THREE.CylinderGeometry(capeRadius(markY + size / 2), capeRadius(markY - size / 2), size, 16, 1, true, Math.PI - span / 2, span), markMaterial(hero.capeMark, hero.capeInk), quiet)
+      mark.position.set(0, markY, -0.03)
+      mark.scale.z = 0.72
+    }
+    if (hero.classic) {
+      // Piping from each shoulder down round the chest to the belt, on the suit's surface (on her,
+      // from under the bust)
+      const onSuit = (x, y) => D.depth * (radiusAt(profile, y) * 1.05 + 0.003) * Math.sqrt(Math.max(0, 1 - (x / (radiusAt(profile, y) * 1.05)) ** 2)) - 0.006 + 0.003
+      for (const side of [-1, 1]) {
+        const path = (woman ? [[0.115, 0.32], [0.1, 0.24], [0.08, 0.16], [0.06, 0.1]] : [[0.15, 0.48], [0.155, 0.4], [0.13, 0.3], [0.1, 0.2], [0.07, 0.11]]).map(([x, y]) => [side * x, y, onSuit(x, y)])
+        piping(torso, path, trimMat)
+      }
+    }
     scope = null
   } else if (look.top === 'cutout') {
     // The same one-piece with curved openings cut into it: an oval at each side of the waist, a
@@ -1586,6 +1630,11 @@ export function buildIslander(look, { crown = false } = {}) {
     const capRadii = woman ? [0.05, 0.045, 0.048] : [0.07, 0.062, 0.063]
     if (jacket || aloha) scope = 'jacket'
     ellipsoid(torso, jacket ? capRadii.map((r) => r * 1.14) : capRadii, [side * (shoulderX - 0.012), shoulderY + 0.003, -0.012], jacket ? jacketMats.sleeve : aloha ?? (sleeved ? topMat : skin), { line: false })
+    if (hero?.classic) {
+      // A classic hero suit's gold stud on top of each shoulder, where the cape fastens
+      scope = 'jacket'
+      ellipsoid(torso, woman ? [0.03, 0.018, 0.03] : [0.04, 0.022, 0.04], [side * (shoulderX - 0.02), shoulderY + capRadii[1] * 0.8, 0.004], trimMat)
+    }
     scope = null
     const arm = new THREE.Group()
     arm.position.set(side * shoulderX, shoulderY, -0.012)
@@ -1630,7 +1679,8 @@ export function buildIslander(look, { crown = false } = {}) {
       // On down the forearm to a cuff in the suit's trim
       scope = 'jacket'
       ellipsoid(elbow, [armBottom * 1.24, armBottom * 1.24, armBottom * 1.24], [0, 0, 0], topMat, { line: false })
-      taper(elbow, [0, 0, 0], [0, -foreLength + 0.03, 0], foreTop * 1.16, foreBottom * 1.16, topMat, { cap: false })
+      // On a classic suit it runs on into the glove, so no wrist shows between them
+      taper(elbow, [0, 0, 0], [0, -foreLength + (hero.classic ? 0 : 0.03), 0], foreTop * 1.16, foreBottom * 1.16, topMat, { cap: Boolean(hero.classic) })
       ring(elbow, foreBottom * 1.18, 0.012, [0, -foreLength + 0.035, 0], [Math.PI / 2, 0, 0], trimMat)
       scope = null
     }
@@ -1648,7 +1698,8 @@ export function buildIslander(look, { crown = false } = {}) {
     const hand = new THREE.Group()
     hand.position.y = -foreLength
     elbow.add(hand)
-    handOf(hand, side, D.hand)
+    // A classic hero suit's gloves are the suit's own
+    handOf(hand, side, D.hand, hero?.classic ? topMat : skin)
     const wristItem = look.wear?.wrist
     scope = 'wrist'
     if (side === 1 && wristItem) {
