@@ -558,7 +558,7 @@ export default function HomeFeedTab({
                   <PillFace key={row.wallet_address} row={row} />
                 ))}
                 <span className={styles['new-posts__arrow']}>
-                  <ArrowUpIcon size={14} weight="bold" />
+                  <ArrowUpIcon size={11} weight="bold" />
                 </span>
               </span>
               <span className={styles['new-posts__label']}>See {pillCount} more {pillCount === 1 ? 'post' : 'posts'}</span>

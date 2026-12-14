@@ -520,6 +520,8 @@
 .new-posts__face,
 .new-posts__arrow {
   flex-shrink: 0;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   box-shadow: 0 0 0 2px var(--pill-bg);
 
@@ -529,14 +531,10 @@
 }
 
 .new-posts__face {
-  width: 20px;
-  height: 20px;
   object-fit: cover;
 }
 
 .new-posts__arrow {
-  width: 26px;
-  height: 26px;
   display: inline-grid;
   place-items: center;
   background-color: #fff;
