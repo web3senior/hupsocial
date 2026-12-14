@@ -2,8 +2,8 @@
  * @file components/island/terrain.js
  * @description The shape of Hup Island, as pure functions shared by what's drawn and where you can
  * walk: one main island with lobed beaches and a green hill, open to everyone, ringed by mini
- * islands people own (an inner Lagoon ring, each bridged to the main island, and an outer
- * Reef ring, each bridged in to its nearest Lagoon island), the Lighthouse Rock and a pier out to sea. Sea level is y = 0; `heightAt` is the land (or sea floor)
+ * islands people own (an inner Lagoon ring and an outer Reef ring, reached by boat), the Lighthouse
+ * Rock, a pier out to sea and the club's island with its bridge. Sea level is y = 0; `heightAt` is the land (or sea floor)
  * under any point, `groundAt` the height a walker stands at there, or undefined where the water
  * is too deep to wade (`footingAt` lets you swim there). Props (palms, umbrellas, rocks, huts) are placed from a fixed seed, so
  * every visitor sees the same island.
@@ -17,6 +17,24 @@ const MAIN_RADIUS = (angle) => 64 + 9 * Math.sin(3 * angle + 1.1) + 5.5 * Math.s
 /** The Lighthouse Rock: a public islet, the one place in the island rings nobody owns. */
 const LIGHTHOUSE_ANGLE = Math.atan2(-112, 18)
 export const ISLETS = [{ name: 'Lighthouse Rock', x: 18, z: -112, radius: 12.5, peak: 3.2 }]
+
+/**
+ * The club's island (HupClub): out past the Reef ring beside the pier, on the side where visitors
+ * arrive, reached by its own long bridge (CLUB_BRIDGE) through a gap in the rings that keeps clear
+ * of every plot. `facing` points from it back to the main island; the club floor's middle sits
+ * `back` metres behind the island's, leaving room at its front for the gate where the bridge lands.
+ */
+const CLUB_ISLAND_ANGLE = (115 * Math.PI) / 180
+const CLUB_ISLAND_OUT = 175
+export const CLUB_ISLAND = {
+  x: Math.cos(CLUB_ISLAND_ANGLE) * CLUB_ISLAND_OUT,
+  z: Math.sin(CLUB_ISLAND_ANGLE) * CLUB_ISLAND_OUT,
+  r: 15.5,
+  back: 2,
+  facing: Math.atan2(-Math.cos(CLUB_ISLAND_ANGLE), -Math.sin(CLUB_ISLAND_ANGLE)),
+}
+/** The club island's shoreline radius at bearing `angle` (radians) from its middle. */
+const clubIslandShore = (angle) => CLUB_ISLAND.r + 0.8 * Math.sin(3 * angle + 0.6) + 0.5 * Math.sin(5 * angle + 2.1)
 
 /** The pier: straight out from the south beach. */
 const PIER_ANGLE = Math.PI / 2 + 0.25
@@ -128,7 +146,12 @@ const bridgeFromMain = (to, toRadius) => {
   return bridgeBetween(start, 0, to, toRadius)
 }
 
-/** Every bridge: main island out to the Lighthouse and each Lagoon island, and each Reef island in to its nearest. Lagoon neighbours aren't bridged to each other. */
+/**
+ * Where the bridges out to the Lighthouse and the plots ran (main island to each Lagoon island, each
+ * Reef island in to its nearest). They're gone: the plots and the rock are reached by boat or a swim,
+ * and only the club has a bridge (CLUB_BRIDGE). Their lines still lay out the island's seeded props
+ * and the dig spots of periods laid before they went, so nothing moved when they did.
+ */
 export const BRIDGES = (() => {
   const lagoon = MINIS.filter((mini) => mini.tier === 'lagoon')
   const rock = { ...ISLETS[0], angle: LIGHTHOUSE_ANGLE }
@@ -141,6 +164,12 @@ export const BRIDGES = (() => {
   }
   return bridges
 })()
+
+/**
+ * The club island's bridge, from the main island's arrival beach out through a gap in the rings.
+ * Kept out of BRIDGES so nothing seeded off them (props, dig spots) moved when the club came.
+ */
+export const CLUB_BRIDGE = bridgeFromMain(CLUB_ISLAND, CLUB_ISLAND.r)
 const pierStart = { x: Math.cos(PIER_ANGLE) * (MAIN_RADIUS(PIER_ANGLE) - 4), z: Math.sin(PIER_ANGLE) * (MAIN_RADIUS(PIER_ANGLE) - 4) }
 export const PIER = {
   start: pierStart,
@@ -392,6 +421,10 @@ export function heightAt(x, z) {
 function naturalHeight(x, z) {
   const inland = mainInland(x, z)
   let height = profile(inland, 1.4 + Math.max(0, hills(x, z))) + volcanoRise(x, z)
+  // The club's island: a sand rim up to a flat grass top, as a mini island has
+  const clubDx = x - CLUB_ISLAND.x
+  const clubDz = z - CLUB_ISLAND.z
+  if (Math.abs(clubDx) < 45 && Math.abs(clubDz) < 45) height = Math.max(height, miniProfile(clubIslandShore(Math.atan2(clubDz, clubDx)) - Math.hypot(clubDx, clubDz)))
   for (const islet of ISLETS) {
     const d = islet.radius + 1.6 * Math.sin(Math.atan2(z - islet.z, x - islet.x) * 4 + islet.x) - Math.hypot(x - islet.x, z - islet.z)
     height = Math.max(height, profile(d * 1.3, islet.peak))
@@ -419,14 +452,22 @@ const alongSegment = (px, pz, a, b) => {
   return { distance: Math.hypot(px - (a.x + dx * t), pz - (a.z + dz * t)), t }
 }
 
-/** The deck height under (x, z) if it's on a bridge or the pier, else null. */
-export function deckAt(x, z) {
-  for (const deck of [...BRIDGES, PIER, ...COVE_DECKS]) {
+/**
+ * The deck height under (x, z) if it's on the pier, the club island's bridge or one of Skull Cove's
+ * decks, else null. `legacy` asks of the decks as they stood before the club came, the bridges out
+ * to the plots and the Lighthouse Rock included (dig spots laid back then).
+ */
+export function deckAt(x, z, { legacy = false } = {}) {
+  for (const deck of legacy ? LEGACY_DECKS : DECKS) {
     const { distance, t } = alongSegment(x, z, deck.start, deck.end)
     if (distance < deck.width / 2) return deckHeight(deck, t)
   }
   return null
 }
+
+const LEGACY_DECKS = [...BRIDGES, PIER, ...COVE_DECKS]
+/** Every deck you can walk on now: the pier, Skull Cove's, and the bridge out to the club. */
+export const DECKS = [PIER, ...COVE_DECKS, CLUB_BRIDGE]
 
 /** Where a walker stands at (x, z): a deck, the land, shallow water, or undefined (too deep). */
 export function groundAt(x, z) {
@@ -434,6 +475,8 @@ export function groundAt(x, z) {
   const deck = deckAt(x, z)
   const land = heightAt(x, z)
   if (deck !== null) return Math.max(deck, land)
+  const floor = clubFloorAt(x, z)
+  if (floor !== null) return Math.max(floor, land)
   if (land < WADE_DEPTH) return undefined
   return Math.max(land, land < 0 ? land : 0)
 }
@@ -631,6 +674,86 @@ export const YOGA = { x: 19.5, z: 45.5 }
 /** How far from the middle of the yoga class its mats reach. */
 export const YOGA_REACH = 1.9
 
+// The Hup Club (HupClub): an open-air nightclub on its own island (CLUB_ISLAND), its DJ at the back
+// and its open front turned to the bridge and the main island. Laid out in its own frame (clubAt):
+// +z toward its open front, its middle the middle of the floor
+export const CLUB = {
+  x: CLUB_ISLAND.x - Math.sin(CLUB_ISLAND.facing) * CLUB_ISLAND.back,
+  z: CLUB_ISLAND.z - Math.cos(CLUB_ISLAND.facing) * CLUB_ISLAND.back,
+  facing: CLUB_ISLAND.facing,
+}
+/** The club's round wooden floor: walked on all over, `ramp` metres of sloping edge back down to the grass. */
+export const CLUB_FLOOR = { r: 7.5, ramp: 1.6, lift: 0.3 }
+/** A point given in the club's frame (+z its open front, +x its right seen from there), on the island. */
+export const clubAt = (lx, lz) => {
+  const c = Math.cos(CLUB.facing)
+  const s = Math.sin(CLUB.facing)
+  return { x: CLUB.x + lx * c + lz * s, z: CLUB.z - lx * s + lz * c }
+}
+/** Where things stand in the club, in its frame: the DJ's booth, the speakers, the four dancers' podiums, the fog machines and the gate. */
+export const CLUB_SPOTS = {
+  dj: { x: 0, z: -5 },
+  speakers: [
+    { x: -2.9, z: -5.2 },
+    { x: 2.9, z: -5.2 },
+  ],
+  podiums: [
+    { x: -5, z: -2.3 },
+    { x: 5, z: -2.3 },
+    { x: -4.6, z: 3.2 },
+    { x: 4.6, z: 3.2 },
+  ],
+  truss: [
+    { x: -4.6, z: -6.3 },
+    { x: 4.6, z: -6.3 },
+  ],
+  // The gate where the bridge lands: its two posts either side of the way in, and the ticket booth
+  gate: { z: 13.6, half: 1.75, booth: { x: -3.7, z: 12.9 } },
+  // The fog machines, either side of the floor's back edge, blowing out across it
+  steam: [
+    { x: -2.3, z: -3.75 },
+    { x: 2.3, z: -3.75 },
+  ],
+  // The bar, on the floor's left between the podiums: a counter `length` long down the club, its
+  // front facing the dance floor (+x), the shelf of bottles behind it
+  bar: { x: -6, z: 0.45, length: 2.4 },
+}
+let clubFloorY = null
+/** How high the club's floor stands: a step up over the highest grass under it. */
+export const clubFloorHeight = () => {
+  if (clubFloorY === null) {
+    let top = -Infinity
+    for (let a = 0; a < 32; a++)
+      for (const r of [0, CLUB_FLOOR.r / 2, CLUB_FLOOR.r]) top = Math.max(top, heightAt(CLUB.x + Math.cos((a / 32) * Math.PI * 2) * r, CLUB.z + Math.sin((a / 32) * Math.PI * 2) * r))
+    clubFloorY = top + CLUB_FLOOR.lift
+  }
+  return clubFloorY
+}
+/** The club floor's walking height at (x, z), its sloping edge included, or null off it. */
+function clubFloorAt(x, z) {
+  const d = Math.hypot(x - CLUB.x, z - CLUB.z)
+  if (d > CLUB_FLOOR.r + CLUB_FLOOR.ramp) return null
+  const floor = clubFloorHeight()
+  if (d <= CLUB_FLOOR.r) return floor
+  return floor + (heightAt(x, z) - floor) * ((d - CLUB_FLOOR.r) / CLUB_FLOOR.ramp)
+}
+/** How far from its middle the club and its sloping edge reach. */
+export const CLUB_REACH = CLUB_FLOOR.r + CLUB_FLOOR.ramp
+const CLUB_SOLIDS = [
+  ...[-0.8, 0, 0.8].map((x) => ({ ...clubAt(x, CLUB_SPOTS.dj.z), r: 0.75 })),
+  ...CLUB_SPOTS.speakers.map((spot) => ({ ...clubAt(spot.x, spot.z), r: 0.7 })),
+  ...CLUB_SPOTS.podiums.map((spot) => ({ ...clubAt(spot.x, spot.z), r: 0.85 })),
+  ...CLUB_SPOTS.truss.map((spot) => ({ ...clubAt(spot.x, spot.z), r: 0.3 })),
+  ...CLUB_SPOTS.steam.map((spot) => ({ ...clubAt(spot.x, spot.z), r: 0.4 })),
+  ...[-1, 1].map((side) => ({ ...clubAt(side * CLUB_SPOTS.gate.half, CLUB_SPOTS.gate.z), r: 0.35 })),
+  { ...clubAt(CLUB_SPOTS.gate.booth.x, CLUB_SPOTS.gate.booth.z), r: 1.05 },
+  ...[-1, 0, 1].map((k) => ({ ...clubAt(CLUB_SPOTS.bar.x - 0.1, CLUB_SPOTS.bar.z + k * 0.85), r: 0.6 })),
+]
+
+/** Where a visitor stands to order at the club's bar (in front of the counter), and how near counts. */
+export const BAR_SPOT = clubAt(CLUB_SPOTS.bar.x + 1.1, CLUB_SPOTS.bar.z)
+export const BAR_REACH = 2.4
+
 // The seals' rock (Seals): a low rock in the shallows straight out from where visitors come
 // ashore, about 11 m off the beach in a metre of water, clear of the pier. `r` is how far round it
 // a walker is kept
@@ -661,6 +784,8 @@ export const SOLIDS = [
   { x: BOATYARD.sam.x, z: BOATYARD.sam.z, r: 0.35 },
   // The pirates' island: the skull rock, the tavern, the fort and the rest
   ...COVE_SOLIDS,
+  // The club's DJ booth, speakers, dancers' podiums, light truss, fog machines and gate
+  ...CLUB_SOLIDS,
   // The billboard: its face down to knee height, wall to wall between its posts, and its torches
   ...[-2.4, -1.2, 0, 1.2, 2.4].map((across) => ({ ...adBoardAt(across), r: 0.45 })),
   ...[-1, 1].map((side) => ({ ...adBoardAt(side * AD_BOARD.post), r: 0.3 })),
@@ -796,6 +921,23 @@ const covePalms = () =>
     return { x, z, y: heightAt(x, z) + lift, angle: 0, turn: k * 1.7, size }
   })
 
+/** Palms round the club's island, in the club's frame (clubAt): either side of the floor and by the gate. */
+const CLUB_PALMS = [
+  [11, 3],
+  [-11, 3.5],
+  [10.5, -5],
+  [-10.5, -4.5],
+  [6, -9.8],
+  [-6.2, -9.6],
+  [6.8, 10.2],
+  [-7.4, 9.4],
+]
+const clubPalms = () =>
+  CLUB_PALMS.map(([lx, lz], k) => {
+    const { x, z } = clubAt(lx, lz)
+    return { x, z, y: heightAt(x, z), angle: 0, turn: k * 1.3, size: 0.85 + (k % 3) * 0.08 }
+  })
+
 let PROPS = null
 
 /** Everything placed on the island, worked out once and shared. */
@@ -880,5 +1022,6 @@ function layProps() {
     sandbankPalms: sandbankPalms(),
     lighthouse: { x: ISLETS[0].x, z: ISLETS[0].z, y: heightAt(ISLETS[0].x, ISLETS[0].z) },
     covePalms: covePalms(),
+    clubPalms: clubPalms(),
   }
 }

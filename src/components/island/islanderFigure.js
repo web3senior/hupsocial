@@ -112,7 +112,8 @@ export function islanderLook(seed, gender, style = null, adult = false) {
 export const LOOK_CHOICES = {
   skin: SKINS,
   hairColor: [...HAIR, ...DYED],
-  outfit: TOPS,
+  // Black is chosen only, never seeded (seeds pick from TOPS, which stays as it was, so nobody's look moves)
+  outfit: [...TOPS, '#18161d'],
   hair: { girl: ['waves', 'ponytail', 'bob', 'bun', 'quiff', 'buzz', 'curls', 'tied'], boy: ['quiff', 'buzz', 'curls', 'tied', 'waves', 'ponytail', 'bob', 'bun'] },
   // 'nude' (18+, no bottoms either) is offered only behind the look panel's 18+ switch, and so is
   // 'shirtless' on Body 2 (topless): see `toplessOn`. Aloha shirts and hats are the Closet's

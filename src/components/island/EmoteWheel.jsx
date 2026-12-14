@@ -59,7 +59,7 @@ export default function EmoteWheel({ open, onEmote, away = false, onAway = null,
   }, [open])
 
   const close = () => dialogRef.current?.close()
-  const items = [...EMOTES, ...(onAway ? [away ? BACK : AWAY] : []), ...(onCustomize ? [CUSTOMIZE] : [])]
+  const items = [...EMOTES.filter((emote) => !emote.hidden), ...(onAway ? [away ? BACK : AWAY] : []), ...(onCustomize ? [CUSTOMIZE] : [])]
   const slice = 360 / items.length
 
   // A tap or a key: play it (or go away, or open your look), and close the wheel if it's open

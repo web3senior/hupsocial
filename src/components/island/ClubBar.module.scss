@@ -1,0 +1,280 @@
+@use '../game-hud/hud' as *;
+
+// Order at the bar: where the other place buttons sit, in a warm cocktail amber
+.button {
+  position: absolute;
+  z-index: 2;
+  bottom: 4.6rem;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.75rem 1.2rem;
+  border: 0;
+  border-radius: 999px;
+  background: #e2862a;
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  box-shadow: 0 8px 24px rgb(90 45 10 / 35%);
+  cursor: pointer;
+  transform: translateX(-50%);
+
+  @media #{$hud-compact} {
+    bottom: calc(max(0.5rem, env(safe-area-inset-bottom)) + 96px);
+    left: auto;
+    right: max(0.5rem, env(safe-area-inset-right));
+    transform: none;
+    padding: 0.5rem 0.75rem;
+  }
+
+  // A kiss for the club's own
+  &--kiss {
+    background: #e0457f;
+    box-shadow: 0 8px 24px rgb(110 20 55 / 35%);
+  }
+
+  // Switching between your drinks anywhere in the club: quieter than ordering
+  &--mine {
+    padding: 0.55rem 1rem;
+    background: rgb(36 19 54 / 88%);
+    border: 1px solid rgb(255 79 216 / 45%);
+    box-shadow: 0 6px 18px rgb(90 15 70 / 30%);
+  }
+}
+
+// The menu (IslandSheet places and animates it): the club's night colours
+.bar {
+  width: min(380px, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  flex-direction: column;
+  gap: 0.8rem;
+  padding: 1rem;
+  overflow-y: auto;
+  color: $hud-ink;
+  background: linear-gradient(160deg, #241336, #120a1c);
+  border: 1px solid rgb(255 79 216 / 35%);
+  border-radius: var(--global-border-radius);
+  box-shadow: 0 0 32px rgb(255 79 216 / 25%);
+
+  &[open] {
+    display: flex;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-width: 0;
+  }
+
+  &__badge {
+    display: grid;
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    background: rgb(255 79 216 / 18%);
+    border-radius: 50%;
+    font-size: 1.5rem;
+    line-height: 1;
+  }
+
+  &__who {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+  }
+
+  &__title {
+    font-size: var(--font-size-14);
+  }
+
+  &__sub {
+    color: $hud-muted;
+    font-size: 0.78rem;
+  }
+
+  &__close {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 50%;
+    background: rgb(255 255 255 / 8%);
+    color: $hud-ink;
+    cursor: pointer;
+
+    &:hover {
+      background: rgb(255 255 255 / 16%);
+    }
+  }
+
+  &__gate {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    font-size: 0.9rem;
+  }
+
+  &__yes {
+    padding: 0.65rem 1rem;
+    border: 0;
+    border-radius: 999px;
+    background: #d63fb4;
+    color: #fff;
+    font: inherit;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  &__running {
+    margin: 0;
+    padding: 0.55rem 0.7rem;
+    border-radius: 0.65rem;
+    background: rgb(63 224 255 / 12%);
+    font-size: 0.8rem;
+  }
+
+  &__section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  &__heading {
+    margin: 0;
+    color: #ff8fe6;
+    font-size: 0.75rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  &__note {
+    margin: 0;
+    color: $hud-muted;
+    font-size: 0.75rem;
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__item {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.45rem 0.55rem;
+    border: 1px solid $hud-line;
+    border-radius: 0.75rem;
+    background: rgb(255 255 255 / 4%);
+  }
+
+  &__item--on {
+    border-color: rgb(63 224 255 / 55%);
+    background: rgb(63 224 255 / 10%);
+  }
+
+  &__use {
+    flex-shrink: 0;
+    padding: 0.4rem 0.85rem;
+    border: 1px solid $hud-line;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 8%);
+    color: $hud-ink;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 800;
+    cursor: pointer;
+
+    &:hover {
+      background: rgb(255 255 255 / 16%);
+    }
+
+    &--on,
+    &--on:hover {
+      border-color: transparent;
+      background: #3fb8d6;
+      color: #fff;
+      cursor: default;
+    }
+
+    &:focus-visible {
+      outline: 2px solid #fff;
+      outline-offset: 2px;
+    }
+  }
+
+  &__emoji {
+    display: grid;
+    flex-shrink: 0;
+    width: 36px;
+    height: 36px;
+    place-items: center;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--glow) 22%, transparent);
+    box-shadow: 0 0 12px color-mix(in srgb, var(--glow) 45%, transparent);
+    font-size: 1.2rem;
+  }
+
+  &__text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.05rem;
+    min-width: 0;
+    font-size: 0.85rem;
+  }
+
+  &__dance {
+    color: $hud-muted;
+    font-size: 0.75rem;
+  }
+
+  &__buy {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.4rem 0.75rem;
+    border: 0;
+    border-radius: 999px;
+    background: $hud-accent;
+    color: #fff;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 800;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+
+    &--busy:disabled {
+      opacity: 1;
+    }
+
+    &:focus-visible {
+      outline: 2px solid #fff;
+      outline-offset: 2px;
+    }
+  }
+
+  &__fine {
+    margin: 0;
+    color: $hud-muted;
+    font-size: 0.72rem;
+  }
+}

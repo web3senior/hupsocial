@@ -131,7 +131,7 @@ export async function confirmPendingIslandOrders() {
 /**
  * Buys islands, a dig pack, Closet items and the rest: quote, one transfer, confirm. Closet items
  * (kind 'wear') can be a gift: `gift.to` is the wallet they're for, `gift.note` a line for them.
- * @param {{ config: object, address: string, walletChainId?: number, chainId: number, kind: 'plot'|'shovels'|'upgrade'|'treats'|'ad'|'wear', items: string[], gift?: { to: string, note?: string }, onStep?: (label: string) => void }} params
+ * @param {{ config: object, address: string, walletChainId?: number, chainId: number, kind: 'plot'|'shovels'|'upgrade'|'treats'|'ad'|'wear'|'drink', items: string[], gift?: { to: string, note?: string }, onStep?: (label: string) => void }} params
  * @returns {Promise<{ kind: string, items: string[], inventory: object } | null>} null when paid but
  *   not confirmed yet (it will be on a later visit)
  */

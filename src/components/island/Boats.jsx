@@ -11,7 +11,7 @@
 import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { PIER } from './terrain'
+import { CLUB_ISLAND, PIER } from './terrain'
 import { outline, toon } from './toon'
 
 // --- Shapes, shared by every boat ---
@@ -133,6 +133,21 @@ const laneStart = { x: PIER.end.x + laneDir.x * 6, z: PIER.end.z + laneDir.z * 6
 const LANE_LENGTH = 24
 const LANE_SPEED = 1.6
 
+// The club's island sits out on the loops' water, so they swing wide round its seaward side:
+// within CLUB_SWING radians either side of it a loop bulges out to CLUB_WIDE from the centre
+const CLUB_ANGLE = Math.atan2(CLUB_ISLAND.z, CLUB_ISLAND.x)
+const CLUB_OUT = Math.hypot(CLUB_ISLAND.x, CLUB_ISLAND.z)
+const CLUB_WIDE = CLUB_OUT + CLUB_ISLAND.r + 12
+const CLUB_SWING = 0.3
+
+/** How far out a loop of `radius` runs at `angle`, bulging round the club's island. */
+function loopRadius(radius, angle) {
+  const off = Math.atan2(Math.sin(angle - CLUB_ANGLE), Math.cos(angle - CLUB_ANGLE))
+  if (Math.abs(off) >= CLUB_SWING) return radius
+  const bulge = Math.cos(((off / CLUB_SWING) * Math.PI) / 2) ** 2
+  return Math.max(radius, CLUB_OUT + (CLUB_WIDE - CLUB_OUT) * bulge)
+}
+
 /** Where a boat is at time `t`, and which way it faces (its bow is local +z). */
 function placeBoat(boat, t, out) {
   if (boat.lane) {
@@ -147,10 +162,13 @@ function placeBoat(boat, t, out) {
     return out
   }
   const angle = boat.phase + boat.speed * t
-  out.x = Math.cos(angle) * boat.radius
-  out.z = Math.sin(angle) * boat.radius
-  const direction = Math.sign(boat.speed)
-  out.heading = Math.atan2(-Math.sin(angle) * direction, Math.cos(angle) * direction)
+  const radius = loopRadius(boat.radius, angle)
+  out.x = Math.cos(angle) * radius
+  out.z = Math.sin(angle) * radius
+  // Face along the loop, a step ahead, so the bow follows the swing round the club
+  const ahead = angle + Math.sign(boat.speed) * 0.01
+  const reach = loopRadius(boat.radius, ahead)
+  out.heading = Math.atan2(Math.cos(ahead) * reach - out.x, Math.sin(ahead) * reach - out.z)
   return out
 }
 

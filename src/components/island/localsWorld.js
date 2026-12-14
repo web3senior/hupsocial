@@ -1,7 +1,7 @@
 /**
  * @file components/island/localsWorld.js
- * @description The island's regulars: Mara the fisher, Kai the surfer and Juno the gardener, three
- * locals who walk their own corners of Hup Island, greet the people they know, chat and remember
+ * @description The island's regulars: Mara the fisher, Kai the surfer and Juno the gardener, who
+ * walk their own corners of Hup Island, and Luna the dancer and Rio the host at the Hup Club, all greet the people they know, chat and remember
  * what they're told. What their brain in the presence server (server/islandLocals.mjs) and the page
  * (Locals, LocalCard, Walker) agree on: who they are, where they live, how they look (an islander
  * figure like the players', the same for everyone), the ground they keep to and how well they know
@@ -9,7 +9,7 @@
  */
 
 import { DOG_HOME } from './dogWorld.js'
-import { OFFICE, TRADER, footingAt, insideSolid, islandProps, mainInland } from './terrain.js'
+import { CLUB, CLUB_FLOOR, OFFICE, TRADER, clubAt, footingAt, insideSolid, islandProps, mainInland } from './terrain.js'
 
 /** Every regular's id starts with this, so it never meets a player's (w:… or g:…) or Coco's. */
 export const LOCAL_PREFIX = 'npc:'
@@ -19,7 +19,10 @@ export const isLocal = (id) => typeof id === 'string' && id.startsWith(LOCAL_PRE
  * Who they are. `home` is the middle of the corner they keep to and `roam` how far from it they
  * stray. `gender` and `style` are their figure (islanderFigure's style text: skin, hair colour and
  * outfit colour by index, then hair, top and bottom, and Closet items such as a hat). `emoji` stands in for a picture on their
- * card; `pastime` is what they do now and then when nobody needs them.
+ * card; `pastime` is what they do now and then when nobody needs them (`pastimeChance` how often
+ * they pick it, when it isn't the usual now and then). `ground: 'club'` keeps them on the Hup Club's
+ * floor instead of the main island. `adult` lets them talk flirty with islanders who said they're 18+;
+ * `kiss` lets someone with a drink from the club's bar running kiss them.
  */
 export const LOCALS = [
   {
@@ -57,6 +60,37 @@ export const LOCALS = [
     home: { x: 12, z: 22 },
     roam: 10,
     pastime: null,
+  },
+  {
+    id: 'npc:luna',
+    name: 'Luna',
+    role: 'Dancer',
+    emoji: '💃',
+    about: 'Dances in the middle of the Hup Club’s floor from the first beat to the last. Knows every DJ who’s played and every move they made the crowd do.',
+    gender: 'girl',
+    style: 's=2;c=9;o=11;h=waves;t=bikini;b=tie',
+    home: clubAt(0, 0.4),
+    roam: 2.4,
+    pastime: 'dance',
+    pastimeChance: 0.85,
+    ground: 'club',
+    kiss: true,
+  },
+  {
+    id: 'npc:rio',
+    name: 'Rio',
+    role: 'Club host',
+    emoji: '🍸',
+    about: 'Runs the Hup Club’s door and floor: welcomes everyone in, knows who’s on the decks and the best cocktail on the island. A shameless flirt with the grown-ups.',
+    gender: 'boy',
+    style: 's=4;c=0;o=7;h=quiff;t=shirtless;b=chino',
+    home: clubAt(1.5, 4.6),
+    roam: 3.2,
+    pastime: 'dance',
+    pastimeChance: 0.12,
+    ground: 'club',
+    adult: true,
+    kiss: true,
   },
 ]
 
@@ -98,9 +132,10 @@ const keepOut = () => {
 /**
  * Whether a regular may stand at (x, z): the main island's dry land, clear of the waterline, below
  * the volcano's slopes and out of the island's solid things and the places above, the way the
- * beach-goers keep to it.
+ * beach-goers keep to it. The club's own (`def.ground` 'club') keep to its floor instead.
  */
-export function localGround(x, z) {
+export function localGround(x, z, def = null) {
+  if (def?.ground === 'club') return Math.hypot(x - CLUB.x, z - CLUB.z) < CLUB_FLOOR.r - 0.7 && !insideSolid(x, z, WAIST)
   if (mainInland(x, z) < 2.5 || insideSolid(x, z, WAIST)) return false
   if (keepOut().some((place) => Math.hypot(x - place.x, z - place.z) < place.r)) return false
   const footing = footingAt(x, z)

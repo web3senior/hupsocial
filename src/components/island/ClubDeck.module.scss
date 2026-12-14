@@ -1,0 +1,222 @@
+@use '../game-hud/hud' as *;
+
+// Who's on the decks, top middle while you're in the club (clear of the HUD's corners)
+.playing {
+  position: absolute;
+  z-index: 2;
+  top: max(0.75rem, env(safe-area-inset-top));
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.45rem 0.85rem;
+  transform: translateX(-50%);
+  pointer-events: none;
+
+  &__text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.2;
+  }
+
+  &__track {
+    color: $hud-muted;
+    font-size: 0.75rem;
+  }
+}
+
+// Take the decks: where the other place buttons sit, in the club's pink
+.take {
+  position: absolute;
+  z-index: 2;
+  bottom: 4.6rem;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.75rem 1.2rem;
+  border: 0;
+  border-radius: 999px;
+  background: #d63fb4;
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  box-shadow: 0 8px 24px rgb(90 15 70 / 35%);
+  cursor: pointer;
+  transform: translateX(-50%);
+
+  @media #{$hud-compact} {
+    bottom: calc(max(0.5rem, env(safe-area-inset-bottom)) + 96px);
+    left: auto;
+    right: max(0.5rem, env(safe-area-inset-right));
+    transform: none;
+    padding: 0.5rem 0.75rem;
+  }
+}
+
+// The DJ's deck panel: docked at the bottom middle, over the talk bar
+.deck {
+  @include hud-glass;
+
+  position: absolute;
+  z-index: 3;
+  bottom: 4.4rem;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  width: min(34rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 9rem);
+  padding: 0.8rem 0.9rem;
+  border-radius: $hud-radius;
+  font-size: $hud-font;
+  overflow-y: auto;
+  transform: translateX(-50%);
+
+  @media #{$hud-compact} {
+    bottom: calc(max(0.5rem, env(safe-area-inset-bottom)) + 4rem);
+    max-height: 52dvh;
+    padding: 0.65rem;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  &__title {
+    flex: 1;
+  }
+
+  &__time {
+    color: $hud-muted;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__leave {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.3rem 0.65rem;
+    border: 1px solid $hud-line;
+    border-radius: 999px;
+    background: transparent;
+    color: $hud-ink;
+    font: inherit;
+    cursor: pointer;
+
+    &:hover {
+      background: rgb(255 255 255 / 10%);
+    }
+  }
+
+  &__row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  &__label {
+    color: $hud-muted;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  &__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  &__chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem 0.7rem;
+    border: 1px solid $hud-line;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 6%);
+    color: $hud-ink;
+    font: inherit;
+    cursor: pointer;
+
+    &:hover {
+      background: rgb(255 255 255 / 12%);
+    }
+
+    &:focus-visible {
+      outline: 2px solid $hud-teal;
+      outline-offset: 2px;
+    }
+
+    &--on {
+      border-color: transparent;
+      background: $hud-accent;
+      color: #fff;
+      font-weight: 700;
+
+      &:hover {
+        background: $hud-accent;
+      }
+    }
+  }
+
+  &__swatch {
+    width: 1.4rem;
+    height: 0.55rem;
+    border-radius: 999px;
+  }
+
+  &__sliders {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+
+    @media #{$hud-compact} {
+      grid-template-columns: 1fr;
+      gap: 0.4rem;
+    }
+  }
+
+  &__slider {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+
+    input {
+      width: 100%;
+      accent-color: $hud-accent;
+    }
+  }
+
+  &__drop {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 0.7rem;
+    border: 0;
+    border-radius: 0.75rem;
+    background: linear-gradient(90deg, #ff4fd8, #9d66ff, #3fe0ff);
+    color: #fff;
+    font: inherit;
+    font-size: 0.95rem;
+    font-weight: 900;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+
+    &:focus-visible {
+      outline: 2px solid #fff;
+      outline-offset: 2px;
+    }
+  }
+}

@@ -25,7 +25,7 @@ const SNAP = 12
 /** The shortest turn from angle a to angle b. */
 const turnBetween = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
 
-function OtherPerson({ id, wallet, gender, style, adult, away, peopleRef, crown, emote, says, effect, onPick }) {
+function OtherPerson({ id, wallet, gender, style, adult, away, peopleRef, crown, emote, says, effect, drink = null, onPick }) {
   const { profile } = useProfile(wallet || undefined)
   const name = wallet ? profile?.username || profile?.name || `${wallet.slice(0, 6)}…${wallet.slice(-4)}` : 'Islander'
   const body = useRef(null)
@@ -74,7 +74,7 @@ function OtherPerson({ id, wallet, gender, style, adult, away, peopleRef, crown,
     body.current.rotation.set(0, p.f, 0)
   })
 
-  return <Person name={name} seed={wallet ?? id} gender={gender} style={style} adult={adult} away={away} body={body} stride={stride} objectName={`person:${id}`} crown={crown} emote={emote} says={says} effect={effect} onPick={onPick ? pick : null} vessel={vessel} />
+  return <Person name={name} seed={wallet ?? id} gender={gender} style={style} adult={adult} away={away} body={body} stride={stride} objectName={`person:${id}`} crown={crown} emote={emote} says={says} effect={effect} drink={drink} onPick={onPick ? pick : null} vessel={vessel} />
 }
 
 /**
@@ -97,6 +97,7 @@ export default function People({ roster, peopleRef, adult = false, champion = nu
         emote={show?.emote ?? null}
         says={muted.has(person.id) ? null : (show?.says ?? null)}
         effect={show?.effect ?? null}
+        drink={show?.drink ?? null}
         onPick={onPick}
       />
     )

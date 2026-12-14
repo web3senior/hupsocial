@@ -19,7 +19,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { SOLID_LISTS, SPAWN, deckAt, footingAt, groundAt, heightAt } from './terrain'
+import { CLUB, CLUB_FLOOR, SOLID_LISTS, SPAWN, deckAt, footingAt, groundAt, heightAt } from './terrain'
+import { findDrink } from '@/config/islandClubBar'
 import { emoteSeconds, findEmote } from './islandSocial'
 import { buildIslander, islanderLook, parseStyle } from './islanderFigure'
 import { findWear } from '@/config/islandWardrobe'
@@ -29,6 +30,8 @@ import { CROWD, VISITOR } from './crowd'
 import { takeKnock } from './coveDanger'
 import { ROWBOAT, boardAt, boatFits, landingNear, nearDock } from './boatWorld'
 import { RowboatModel, strokeAt } from './Rowboat'
+import { dance } from './clubDance'
+import { clubBeat } from './clubLive'
 
 const MOVEMENT = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space'])
 const WALK_SPEED = 4.2
@@ -351,6 +354,29 @@ export function EmoteBadge({ emoji, at, seconds, x = 0.5, y = 2.0 }) {
 const DOZE_SECONDS = 2.6
 
 /** A 💤 drifting up beside the head (from `x`, `y`), over and over, while someone is away or asleep. */
+// A glowing ring round the feet, shared by every drink's glow
+let glowRing = null
+const ringGeometry = () => (glowRing ??= new THREE.RingGeometry(0.32, 0.62, 40).rotateX(-Math.PI / 2))
+
+/**
+ * The glow round someone's feet while a drink from the club's bar runs (`color`, until `until`
+ * ms): pulsing on the club's beat, fading out over its last few seconds.
+ */
+function DrinkGlow({ color, until }) {
+  const mesh = useRef(null)
+  const material = useMemo(() => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), [color])
+  useEffect(() => () => material.dispose(), [material])
+  useFrame(() => {
+    if (!mesh.current) return
+    const left = (until - Date.now()) / 1000
+    const hit = Math.exp(-((clubBeat() % 1) * 4))
+    mesh.current.visible = left > 0
+    mesh.current.scale.setScalar(1 + 0.18 * hit)
+    mesh.current.material.opacity = (0.35 + 0.4 * hit) * Math.min(1, Math.max(0, left / 5))
+  })
+  return <mesh ref={mesh} geometry={ringGeometry()} material={material} position-y={0.04} renderOrder={2} />
+}
+
 export function AwayBadge({ x = -0.42, y = 2.05 }) {
   const sprite = useRef(null)
   const texture = useMemo(() => {
@@ -424,6 +450,7 @@ export function poseIslander({ root, rig }, { phase, amount, swim, time, delta, 
     const easy = Math.max(0, -side * lean)
     const stride = u * STRIDE * amount - easy * 0.12
     thigh.rotation.x = stride + (kick - stride) * swim
+    thigh.rotation.y = 0
     // Walking, her feet come in toward one line
     thigh.rotation.z = -roll * dry - side * (woman ? 0.035 : 0.012) * walking
     // The knee folds most just after the foot leaves the ground, straightens to land, and gives a
@@ -444,10 +471,12 @@ export function poseIslander({ root, rig }, { phase, amount, swim, time, delta, 
   // The head stays facing ahead through all that; standing still they look about, and away the
   // head drops and nods now and then instead
   head.rotation.y = Math.sin(time * 0.37) * 0.28 * still * (1 - doze) - (yaw + torsoYaw)
-  head.rotation.z = -(roll * dry + torsoRoll)
+  // A kiss tips the head a little to one side
+  head.rotation.z = -(roll * dry + torsoRoll) + (act === 'kiss' ? 0.3 * w : 0)
   head.rotation.x = (0.32 + Math.max(0, Math.sin(time * 0.9)) * 0.08) * still * doze
   // Highest over a straight standing leg, dipping as the feet change; settled a touch onto one hip
   root.position.y = -DIP * Math.sin(phase) ** 2 * walking - Math.abs(roll) * 0.09
+  root.rotation.y = 0
   arms.forEach(({ arm, elbow }, i) => {
     // Elbows bend a little more at a run, straighten for the crawl
     elbow.rotation.x = THREE.MathUtils.damp(elbow.rotation.x, swim > 0.5 ? -0.1 : -0.2 - 0.35 * amount, 10, delta)
@@ -551,14 +580,14 @@ function sunbathe({ legs, arms, pelvis, torso, head, woman }, time, lie) {
  * shoulders sway and the hair swings; standing still, they glance about. `away` dozes them where
  * they stand, a 💤 drifting up and "Away" on their name tag. `stride.current.swim`
  * (0 to 1) tips them flat in the water: a front crawl while they move, sculling and bobbing while
- * they tread water. `emote` ({ e, at }) plays a wave, a dance, a cheer or a hop with its emoji beside
+ * they tread water. `emote` ({ e, at, seconds? }) plays a wave, a dance, a cheer or a hop with its emoji beside
  * the head; `says` ([{ text, at }]) shows their recent lines as stacked speech bubbles. `onPick` makes them tappable (others, not
  * yourself). `showName` puts a small name tag over them (others; you know who you are). `effect`
  * ({ e, at, until }) is a magic mushroom they ate: it grows or shrinks them (eased), rocks them,
  * nods them off or makes them hiccup, with its emoji circling their head and any glow round them.
  * `voice` is how their speech bubbles look (SpeechStack's variant: 'local' for the island's regulars).
  */
-export function Person({ name, seed = name, gender = null, style = null, adult = false, away = false, body, stride, objectName = 'visitor', crown = false, emote = null, says = null, effect = null, onPick = null, showName = true, hidden = false, voice = 'person', vessel = null }) {
+export function Person({ name, seed = name, gender = null, style = null, adult = false, away = false, body, stride, objectName = 'visitor', crown = false, emote = null, says = null, effect = null, drink = null, onPick = null, showName = true, hidden = false, voice = 'person', vessel = null }) {
   const tilt = useRef(null)
   // A mushroom's size, eased in and out: the figure grows round its feet, and what floats over the
   // head rises and sinks with it
@@ -571,6 +600,9 @@ export function Person({ name, seed = name, gender = null, style = null, adult =
   // sunbathe for good: `gotUp` holds which one, so stopping again doesn't lay them back down
   const lie = useRef(0)
   const gotUp = useRef(null)
+  // Eases into dancing on the club's floor while a drink from its bar is running, and out again
+  const clubbing = useRef(0)
+  const drinkInfo = drink ? findDrink(drink.d) : null
   const figure = useMemo(() => buildIslander(islanderLook(seed, gender, style, adult), { crown }), [seed, gender, style, adult, crown])
   // Their boat from the Closet (the presence server only passes on what they own), else the plain one
   const boat = useMemo(() => {
@@ -584,11 +616,11 @@ export function Person({ name, seed = name, gender = null, style = null, adult =
     const { phase, amount, swim = 0, row = 0, rowing: stroking = false } = stride.current
     const time = clock.elapsedTime + bob
     // The emote playing, eased in and out, and only on dry land
-    const seconds = emoteInfo ? emoteSeconds(emoteInfo.id) : 0
+    const seconds = emoteInfo ? (emote.seconds ?? emoteSeconds(emoteInfo.id)) : 0
     const t = emoteInfo ? (Date.now() - emote.at) / 1000 : Infinity
     const act = t < seconds ? emoteInfo.move : null
     const w = act ? Math.max(0, Math.min(1, t * 5, (seconds - t) * 5)) * (1 - swim) : 0
-    const hop = act === 'cheer' ? Math.abs(Math.sin(t * 6)) * 0.22 : act === 'dance' ? Math.abs(Math.sin(t * 8)) * 0.1 : act === 'hop' && t < 1.2 ? Math.abs(Math.sin(t * 7.5)) * 0.14 : 0
+    const hop = act === 'cheer' ? Math.abs(Math.sin(t * 6)) * 0.22 : act === 'hop' && t < 1.2 ? Math.abs(Math.sin(t * 7.5)) * 0.14 : 0
     if (act === 'lie' && (amount > 0.05 || swim > 0.1)) gotUp.current = emote.at
     lie.current = THREE.MathUtils.damp(lie.current, act === 'lie' && gotUp.current !== emote.at ? 1 : 0, 3.5, delta)
     const flat = lie.current
@@ -603,10 +635,11 @@ export function Person({ name, seed = name, gender = null, style = null, adult =
     const hiccup = shroom?.hiccup && beat < HICCUP_HOP ? Math.sin((beat / HICCUP_HOP) * Math.PI) * 0.28 * (1 - swim) : 0
     if (tilt.current) {
       // Sunbathing tips them onto their back round the hip, laid down to rest on the ground
-      tilt.current.rotation.x = swim * SWIM_TILT - flat * (Math.PI / 2) + Math.sin(time * 1.7) * 0.09 * sway
+      // A kiss leans them in from the hips
+      tilt.current.rotation.x = swim * SWIM_TILT - flat * (Math.PI / 2) + Math.sin(time * 1.7) * 0.09 * sway + (act === 'kiss' ? 0.2 * w : 0)
       tilt.current.position.y = HIP - (HIP - LIE_HIP) * flat + Math.sin(time * 2.4) * 0.05 * swim + hop * w + hiccup
-      tilt.current.rotation.z = (act === 'dance' ? Math.sin(t * 8) * 0.18 * w : 0) + Math.sin(time * 2.3) * 0.16 * sway
-      tilt.current.rotation.y = act === 'dance' ? Math.sin(t * 3) * 0.7 * w : 0
+      tilt.current.rotation.z = Math.sin(time * 2.3) * 0.16 * sway
+      tilt.current.rotation.y = 0
       // In a boat: sat on its middle seat, turned to face the stern as a rower does
       if (row > 0.001) {
         tilt.current.position.y = mix(tilt.current.position.y, SEAT_PIVOT, row)
@@ -616,6 +649,16 @@ export function Person({ name, seed = name, gender = null, style = null, adult =
     }
     doze.current = THREE.MathUtils.damp(doze.current, Math.max(away && !act ? 1 : 0, shroom?.doze ?? 0), 3, delta)
     poseIslander(figure, { phase, amount, swim, time, delta, act, t, w: act === 'lie' ? 0 : w, doze: doze.current, lie: flat, row, pull: stroking ? strokeAt(phase).pull : 0.35 })
+    // Dancing: the club's moves (hers sultry, his bouncy) on the club's beat, so everyone dancing
+    // anywhere is in time with the music; walking off eases out of it. With a drink from the club's
+    // bar running it's that drink's special dance, and on the club's floor they dance whenever they
+    // stand still
+    const special = drinkInfo && drink.until > Date.now() ? drinkInfo.dance : null
+    const at = body.current?.position
+    const onFloor = special && at && Math.hypot(at.x - CLUB.x, at.z - CLUB.z) < CLUB_FLOOR.r && swim < 0.1 && row < 0.01
+    clubbing.current = THREE.MathUtils.damp(clubbing.current, onFloor ? 1 : 0, 3, delta)
+    const grooving = Math.max(act === 'dance' ? w : 0, clubbing.current) * (1 - amount)
+    if (grooving > 0.001) dance(figure, clubBeat(), Math.floor(bob), grooving, special)
   })
   // Leaving while hovered mustn't leave the page with a pointer cursor
   useEffect(() => {
@@ -654,6 +697,7 @@ export function Person({ name, seed = name, gender = null, style = null, adult =
       {/* The boat they're rowing, its bow ahead the way the body faces */}
       {vessel && <RowboatModel boat={boat} stride={stride} />}
       {effect && <EffectShow key={effect.at} effect={effect} sizeRef={size} />}
+      {drinkInfo && <DrinkGlow key={drink.at} color={drinkInfo.glow} until={drink.until} />}
       <group ref={overhead}>
         {showName && <NameTag name={name} away={away} />}
         {away && !emoteInfo && <AwayBadge />}
@@ -778,7 +822,7 @@ function knockStep(p, dt) {
   if (!footing) Object.assign(p, from)
 }
 
-export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = null, active, name, seed, gender = null, style = null, adult = false, away = false, crown = false, onMove, focus = null, dragRef = null, start = null, onTravel = null, emote = null, says = null, effect = null, onPick = null, hidden = false, onZoomed = null, autoCamera = true, tired = false, onBoat = null }) {
+export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = null, active, name, seed, gender = null, style = null, adult = false, away = false, crown = false, onMove, focus = null, dragRef = null, start = null, onTravel = null, emote = null, says = null, effect = null, drink = null, onPick = null, hidden = false, onZoomed = null, autoCamera = true, tired = false, onBoat = null }) {
   const { get, size } = useThree()
   const pose = useRef(null)
   if (pose.current == null) {
@@ -1240,5 +1284,5 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = nu
     }
   })
 
-  return <Person name={name} seed={seed} gender={gender} style={style} adult={adult} away={away} body={body} stride={stride} crown={crown} emote={emote} says={says} effect={effect} showName={false} onPick={onPick} hidden={hidden} vessel={vessel} />
+  return <Person name={name} seed={seed} gender={gender} style={style} adult={adult} away={away} body={body} stride={stride} crown={crown} emote={emote} says={says} effect={effect} drink={drink} showName={false} onPick={onPick} hidden={hidden} vessel={vessel} />
 }

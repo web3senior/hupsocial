@@ -42,6 +42,9 @@
 // answered by one listener at most: a regular called by name or already chatting with the speaker,
 // else Coco (islandLocals decides, from Coco's `hearing` of the line).
 //
+// The Hup Club's decks live here too (islandClub.mjs): who's DJing, who's in line, and what's
+// playing go out as `club` whenever they change; `deck` messages take, leave and play the decks.
+//
 // Magic mushrooms (components/island/mushroomWorld): anyone standing at a meadow patch may eat one
 // (`shroom`). The server checks they're really there, that the patch hasn't been eaten bare for them
 // and that they're not still under the last one, then rolls what it does (magic or poison) and tells
@@ -49,15 +52,16 @@
 // rides along in the list (`fx`, `fs` its seconds left), so anyone arriving meanwhile sees it too.
 // Why they couldn't eat comes to them alone (`shroomnote`).
 //
-// Protocol (JSON): client → { t: 'hello', token?, guest?, away?, visible?, gender? }, { t: 'move', x, y, z, f, m, v? },
+// Protocol (JSON): client → { t: 'hello', token?, guest?, away?, visible?, gender?, adult? }, { t: 'adult', on }, { t: 'move', x, y, z, f, m, v? },
 //                           { t: 'emote', e }, { t: 'say', text }, { t: 'away', on }, { t: 'tab', visible },
-//                           { t: 'look', gender?, style? }, { t: 'pet' }, { t: 'throw' }, { t: 'treat' }, { t: 'fed' }, { t: 'shroom' }
-//                  server → { t: 'welcome', you, people, dog, diary, bowl, locals }, { t: 'people', list }, { t: 'gone', id },
+//                           { t: 'look', gender?, style? }, { t: 'pet' }, { t: 'throw' }, { t: 'treat' }, { t: 'fed' }, { t: 'shroom' },
+//                           { t: 'deck', a, ... } (islandClub.mjs), { t: 'drank' } (a drink bought at the club's bar), { t: 'usedrink', d } (which of yours is on), { t: 'kiss', id } (one of the club's own)
+//                  server → { t: 'welcome', you, people, dog, diary, bowl, locals, club }, { t: 'club', c }, { t: 'decknote', text }, { t: 'people', list }, { t: 'gone', id },
 //                           { t: 'emote', id, e }, { t: 'say', id, text }, { t: 'you', away, gender, style },
 //                           { t: 'dog', d: { x, z, f, a, c?, ball?, l?, j, e, h } }, { t: 'ball', by, from, to },
 //                           { t: 'dogyou', name, affection, hearts, pets, fetches, treats, talks, notes, treatsLeft, met },
 //                           { t: 'dognote', text }, { t: 'diary', day, entry }, { t: 'bowl', usd, level, chatsLeft },
-//                           { t: 'shroom', id, e, s, p, r }, { t: 'shroomnote', text },
+//                           { t: 'shroom', id, e, s, p, r }, { t: 'shroomnote', text }, { t: 'drink', id, d, s }, { t: 'drinks', list: [{ d, s }] } (yours), (people carry fx/fs, dk/ds too),
 //                           { t: 'locals', list: [{ id, x, z, f, a }] }, { t: 'localsyou', list: [{ id, name, affection, hearts, talks, notes, met }] }
 // Run: node server/islandPresence.mjs (pnpm island-presence)
 
@@ -67,6 +71,8 @@ import { createServer } from 'node:http'
 import { WebSocketServer } from 'ws'
 import { createDog } from './islandDog.mjs'
 import { createLocals } from './islandLocals.mjs'
+import { createClub } from './islandClub.mjs'
+import { findDrink } from '../src/config/islandClubBar.js'
 import { MUSHROOM_WEIGHT, PATCH_REGROW_SECONDS, effectForRoll, patchAt } from '../src/components/island/mushroomWorld.js'
 import { keepOwned, wearSlotOf } from '../src/config/islandWardrobe.js'
 
@@ -96,6 +102,8 @@ const MOVES_PER_SECOND = 14
 const FAR = 400
 // The emotes a walker can play (the client draws them); anything else is dropped
 const EMOTES = new Set(['wave', 'dance', 'cheer', 'hug', 'heart', 'laugh', 'thumbs', 'sunbathe'])
+// One kiss for the club's own every this often
+const KISS_GAP_MS = 8000
 const EMOTE_GAP_MS = 1200
 // Speech: short lines, a few at a time
 const SAY_MAX = 100
@@ -141,6 +149,8 @@ const looksRead = new Map()
 const looksSaving = new Map()
 /** The mushroom each person is under now: { e, until } (ms), by the same id; gone when it wears off. */
 const effects = new Map()
+/** The Hup Club drink each signed-in person has running: { d, until } (ms), by id; gone when it runs out. */
+const drinks = new Map()
 /**
  * Which patches each person ate bare, and when they regrow: id → Map(patch → ms). Kept past their
  * leaving (pruned as patches regrow), so coming back doesn't regrow them early.
@@ -250,7 +260,8 @@ const listOf = () => {
   const now = Date.now()
   return [...people.values()].map(({ id, wallet, x, y, z, f, m, v }) => {
     const effect = effects.get(id)
-    return { id, wallet, x, y, z, f, m, v, b: genders.get(id), st: styles.get(id) || undefined, a: isAway(id) ? 1 : undefined, fx: effect?.e, fs: effect ? Math.ceil((effect.until - now) / 1000) : undefined }
+    const drink = drinks.get(id)
+    return { id, wallet, x, y, z, f, m, v, b: genders.get(id), st: styles.get(id) || undefined, a: isAway(id) ? 1 : undefined, fx: effect?.e, fs: effect ? Math.ceil((effect.until - now) / 1000) : undefined, dk: drink?.d, ds: drink ? Math.ceil((drink.until - now) / 1000) : undefined }
   })
 }
 const finite = (value, max) => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= max
@@ -282,6 +293,12 @@ const connectionsOf = (id) => [...clients].filter((client) => client.id === id)
 const toEveryone = (message) => {
   for (const client of clients) if (client.id) send(client, message)
 }
+/** Told only to the connections that said they're 18+ (adult talk from the club's host). */
+const toAdults = (message) => {
+  for (const client of clients) if (client.id && client.adult) send(client, message)
+}
+/** Whether any of one person's connections said they're 18+. */
+const isAdult = (id) => connectionsOf(id).some((client) => client.adult)
 /** Told to one person's connections. */
 const toPerson = (id, message) => {
   for (const client of connectionsOf(id)) send(client, message)
@@ -289,7 +306,9 @@ const toPerson = (id, message) => {
 
 /** Coco, and the island's regulars. */
 const dog = createDog({ people, awayNow, cleanLine, broadcast: toEveryone, tell: toPerson })
-const locals = createLocals({ people, awayNow, cleanLine, broadcast: toEveryone, tell: toPerson })
+const locals = createLocals({ people, awayNow, cleanLine, broadcast: toEveryone, tell: toPerson, toAdults, isAdult, drinkOf: (id) => (drinks.get(id)?.until > Date.now() ? drinks.get(id).d : null) })
+/** The Hup Club's decks: who's DJing and what they're playing. */
+const club = createClub({ people, broadcast: toEveryone, tell: toPerson })
 
 /** Tells every connection of one person how they stand: away by their say or not, and their figure. */
 const tellSelf = (id) => {
@@ -384,6 +403,36 @@ function eatMushroom(client, now) {
   for (const other of clients) if (other.id) send(other, { t: 'shroom', id, e: effect.id, s: effect.seconds, p: patch, r: PATCH_REGROW_SECONDS })
 }
 
+/**
+ * Reads the drinks a signed-in person has running from the Hup Club's bar (island_club_drinks, which
+ * the site fills when a purchase is confirmed: each runs its own time, side by side), tells them
+ * which they have, and puts one on for everyone to see: `want` if they have it, else the one they
+ * had on, else their latest.
+ */
+async function readDrink(id, want = null) {
+  const wallet = walletOf(id)
+  const db = wallet ? await database() : null
+  if (!db) return
+  try {
+    const now = unix()
+    const [rows] = await db.query('SELECT item_id, MAX(ends_at) AS ends_at, MAX(starts_at) AS latest FROM island_club_drinks WHERE wallet_address = ? AND starts_at <= ? AND ends_at > ? GROUP BY item_id ORDER BY latest DESC', [wallet, now, now])
+    if (!connectionsOf(id).length) return
+    const mine = rows.filter((row) => findDrink(row.item_id))
+    toPerson(id, { t: 'drinks', list: mine.map((row) => ({ d: row.item_id, s: Number(row.ends_at) - now })) })
+    const current = drinks.get(id)
+    const row = mine.find((one) => one.item_id === want) ?? mine.find((one) => one.item_id === current?.d) ?? mine[0]
+    if (!row) return
+    const until = Number(row.ends_at) * 1000
+    if (current?.d === row.item_id && current.until === until) return
+    drinks.set(id, { d: row.item_id, until })
+    if (people.has(id)) dirty = true
+    toEveryone({ t: 'drink', id, d: row.item_id, s: Math.ceil((until - Date.now()) / 1000) })
+  } catch (error) {
+    // Before the bar's migration there's nothing to read
+    if (error?.code !== 'ER_NO_SUCH_TABLE') console.warn('[island-presence] could not read a drink', error.message)
+  }
+}
+
 async function handle(client, message) {
   if (message.t === 'hello') {
     if (client.greeted) return
@@ -406,6 +455,7 @@ async function handle(client, message) {
       if (!clients.has(client)) return
     }
     client.visible = message.visible !== false
+    client.adult = message.adult === true
     // Away or not as this tab has it: the latest word, so it holds for the person's other tabs too
     // (a new tab says not away: whoever opens one is back)
     const gone = message.away === true
@@ -427,9 +477,11 @@ async function handle(client, message) {
       diary: dog.diary(),
       bowl: dog.bowl(),
       locals: locals.snapshot(),
+      club: club.snapshot(),
     })
     dog.welcome({ id: client.id, wallet })
     locals.welcome({ id: client.id, wallet })
+    if (wallet) readDrink(client.id)
     return
   }
   if (message.t === 'look') {
@@ -483,6 +535,18 @@ async function handle(client, message) {
     dirty = true
     return
   }
+  // They bought a drink at the club's bar (read it and show everyone), or chose which of theirs is on
+  if (message.t === 'drank' || message.t === 'usedrink') {
+    if (!client.wallet || Date.now() - (client.drankAt ?? 0) < 1000) return
+    client.drankAt = Date.now()
+    readDrink(client.id, message.t === 'usedrink' && findDrink(message.d) ? message.d : null)
+    return
+  }
+  // This tab said it's 18+, or took it back
+  if (message.t === 'adult') {
+    client.adult = message.on === true
+    return
+  }
   // Someone fed Coco (a treat pack the site has counted): she reads her bowl again and thanks them
   if (message.t === 'fed') {
     if (!client.id || Date.now() - (client.fedAt ?? 0) < 5000) return
@@ -504,6 +568,15 @@ async function handle(client, message) {
   if (message.t === 'throw') return dog.throwBall(people.get(client.id), now)
   if (message.t === 'treat') return dog.treat(people.get(client.id), now)
   if (message.t === 'shroom') return eatMushroom(client, now)
+  if (message.t === 'deck') return club.handle(client, message, now)
+  // A kiss for one of the club's own: for someone with a drink from its bar running who said they're 18+
+  if (message.t === 'kiss') {
+    if (now - (client.kissedAt ?? 0) < KISS_GAP_MS || !(drinks.get(client.id)?.until > now) || !isAdult(client.id)) return
+    if (!locals.kiss(people.get(client.id), String(message.id), now)) return
+    client.kissedAt = now
+    relay(client.id, { t: 'emote', id: client.id, e: 'kiss' })
+    return
+  }
   if (message.t === 'say') {
     if (!client.wallet || now - client.saidAt < SAY_GAP_MS) return
     client.said = client.said.filter((at) => now - at < SAY_BURST_MS)
@@ -550,8 +623,10 @@ wss.on('connection', (socket, request) => {
       styles.delete(client.id)
       looksRead.delete(client.id)
       effects.delete(client.id)
+      drinks.delete(client.id)
       dog.left(client.id)
       locals.left(client.id)
+      club.left(client.id)
     } else if (people.has(client.id)) {
       dirty = true
     }
@@ -566,11 +641,19 @@ setInterval(() => {
   for (const person of people.values()) if (now - person.at > (isAway(person.id) ? AWAY_IDLE_MS : IDLE_MS)) remove(person.id)
   dog.tick(now)
   locals.tick(now)
+  club.tick(now)
   // A mushroom wearing off: everyone sees it go with this round of positions
   for (const [id, effect] of effects) {
     if (effect.until > now) continue
     effects.delete(id)
     if (people.has(id)) dirty = true
+  }
+  for (const [id, drink] of drinks) {
+    if (drink.until > now) continue
+    drinks.delete(id)
+    if (people.has(id)) dirty = true
+    // One queued up after it starts now
+    if (connectionsOf(id).length) readDrink(id)
   }
   if (!dirty) return
   dirty = false

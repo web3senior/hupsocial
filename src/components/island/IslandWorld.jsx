@@ -73,6 +73,8 @@ import { BoatButton, DockBoat } from './Rowboat'
 import CoveHearts from './CoveHearts'
 import { onSunk, restore } from './coveDanger'
 import Shipwright, { ShipwrightButton, ShipwrightWatch } from './Shipwright'
+import ClubDeck, { ClubDeckWatch, useBecameDj } from './ClubDeck'
+import ClubBar, { ClubBarButton, ClubBarWatch, ClubKissButton, ClubKissWatch } from './ClubBar'
 import { HupLore, LoreButton, LoreWatch } from './HupLore'
 import LoreBook from './LoreBook'
 import { MushroomHud, MushroomWatch } from './MushroomEffect'
@@ -163,6 +165,8 @@ export default function IslandWorld() {
   const [atOffice, setAtOffice] = useState(false)
   // Within reach of Sam at the boatyard
   const [atYard, setAtYard] = useState(false)
+  // At the club's DJ booth ('booth'), elsewhere in the club ('club') or away (null)
+  const [clubWhere, setClubWhere] = useState(null)
   // By the tied-up rowboat, or rowing within reach of land or out at sea (the Walker says)
   const [boatState, setBoatState] = useState(null)
   // Standing at the Book of Hup's lectern, and whether the book is open
@@ -384,6 +388,14 @@ export default function IslandWorld() {
   useEffect(() => {
     if (dogNote) toast(dogNote.text, 'info')
   }, [dogNote])
+  // The club's decks: the server's word on why you can't take or play them, or that it's your turn;
+  // and when they become yours, a walk straight to the booth
+  const deckNote = presence.deckNote
+  useEffect(() => {
+    if (deckNote) toast(deckNote.text, 'info')
+  }, [deckNote])
+  const toBooth = useCallback((spot) => setReset((current) => ({ n: current.n + 1, to: spot })), [])
+  useBecameDj(presence.me?.id ?? null, toBooth)
   // Filling her food bowl from her card: a treat pack, paid like an island
   const [dogBusy, setDogBusy] = useState(null)
   const [dogShopRead, setDogShopRead] = useState(0)
@@ -402,6 +414,34 @@ export default function IslandWorld() {
       toast(declined(error) ? 'You declined in the wallet' : islandError(error), 'error')
     } finally {
       setDogBusy(null)
+    }
+  }
+  // The club's bar: a drink paid like a Closet item gives you its special dance for a while
+  const [atBar, setAtBar] = useState(false)
+  // Which of the club's own you stand right by (to kiss, with a drink running), if any
+  const [kissNear, setKissNear] = useState(null)
+  const kissing = useRef(0)
+  const kissLocal = (id) => {
+    if (Date.now() - kissing.current < 8000) return toast('Give it a moment…', 'info')
+    kissing.current = Date.now()
+    presence.kiss(id)
+  }
+  const [barOpen, setBarOpen] = useState(false)
+  const [barBusy, setBarBusy] = useState(null)
+  const buyDrink = async (id) => {
+    if (!address) return openConnect()
+    try {
+      const result = await buyIsland({ config, address, walletChainId: chain?.id, chainId: payChain.id, kind: 'drink', items: [id], onStep: (step) => setBarBusy({ id, step }) })
+      if (!result) toast('Payment sent. Your drink will be ready shortly.', 'info')
+      else {
+        presence.drank()
+        setBarOpen(false)
+        toast('Cheers! Stand still on the floor and the music does the rest.', 'success')
+      }
+    } catch (error) {
+      toast(declined(error) ? 'You declined in the wallet' : islandError(error), 'error')
+    } finally {
+      setBarBusy(null)
     }
   }
   // Talkers whose speech bubbles you hid, for you only, until you leave the page
@@ -567,7 +607,7 @@ export default function IslandWorld() {
         {draft && editingPlot && <PlotEditor plot={editingPlot} draft={draft} onChange={setDraft} dragRef={dragRef} />}
         <PlotWatch onPlot={onPlot} />
         <SoundWatch sounds={sounds} onSound={setEarshot} />
-        <Walker mode={mode} reset={reset} inputRef={inputRef} peopleRef={presence.peopleRef} localsRef={presence.localsRef} active={visible && !draft} name={name} seed={mySeed} gender={myGender} style={presence.style} adult={presence.adult} away={presence.away} crown={Boolean(champion) && sameAddress(champion, address)} onMove={presence.move} focus={editingPlot} dragRef={dragRef} start={startPlot} onTravel={walkHere} emote={myShow?.emote ?? null} says={myShow?.says ?? null} effect={myShow?.effect ?? null} onPick={mode === 'walk' && !draft ? () => setWheel(true) : null} hidden={!meKnown} onZoomed={setZoomed} autoCamera={autoCamera} tired={Boolean(digging.me?.thirsty)} onBoat={setBoatState} />
+        <Walker mode={mode} reset={reset} inputRef={inputRef} peopleRef={presence.peopleRef} localsRef={presence.localsRef} active={visible && !draft} name={name} seed={mySeed} gender={myGender} style={presence.style} adult={presence.adult} away={presence.away} crown={Boolean(champion) && sameAddress(champion, address)} onMove={presence.move} focus={editingPlot} dragRef={dragRef} start={startPlot} onTravel={walkHere} emote={myShow?.emote ?? null} says={myShow?.says ?? null} effect={myShow?.effect ?? null} drink={myShow?.drink ?? null} onPick={mode === 'walk' && !draft ? () => setWheel(true) : null} hidden={!meKnown} onZoomed={setZoomed} autoCamera={autoCamera} tired={Boolean(digging.me?.thirsty)} onBoat={setBoatState} />
         <People roster={presence.roster} peopleRef={presence.peopleRef} adult={presence.adult} champion={champion} shows={presence.shows} muted={muted} onPick={mode === 'walk' && !draft ? pickPerson : null} />
         {presence.dogHere && <IslandDog dogRef={presence.dogRef} peopleRef={presence.peopleRef} me={presence.me} show={presence.shows.get(DOG_ID)} mode={mode} onPick={mode === 'walk' && !draft ? pickDog : null} />}
         <Locals ids={presence.locals} localsRef={presence.localsRef} shows={presence.shows} muted={muted} onPick={mode === 'walk' && !draft ? pickLocal : null} />
@@ -581,6 +621,9 @@ export default function IslandWorld() {
         {(boatState === null || boatState === 'dock') && <DockBoat />}
         <Shipwright />
         <ShipwrightWatch onYard={setAtYard} />
+        <ClubBarWatch onBar={setAtBar} />
+        <ClubKissWatch localsRef={presence.localsRef} onNear={setKissNear} />
+        <ClubDeckWatch onWhere={setClubWhere} />
         <HupLore onRead={mode === 'walk' && !draft ? () => setBook(true) : null} />
         <LoreWatch onNear={setAtLore} />
         <MushroomWatch onNear={setShroomNear} />
@@ -700,12 +743,18 @@ export default function IslandWorld() {
       )}
 
       {mode === 'walk' && <CoveHearts />}
+      {mode === 'walk' && !draft && <ClubDeck where={clubWhere} me={presence.me?.id ?? null} signedIn={Boolean(presence.me?.wallet)} deck={presence.deck} />}
       <DigHud ref={digHud} digging={digging} near={digNear} atTrader={atTrader} needNear={needNear} active={mode === 'walk' && !draft} />
       {/* At the real estate office, unless there's a spot to dig right there */}
       {mode === 'walk' && !draft && atOffice && digNear === null && !market && <OfficeButton onOpen={() => setMarket({ focus: null })} />}
       {/* Row a boat from the pier, and get out (or jump in) again */}
       {mode === 'walk' && !draft && !atOffice && digNear === null && <BoatButton state={boatState} onPress={pressBoat} />}
       {mode === 'walk' && !draft && atYard && !boatState && digNear === null && !lookOpen && <ShipwrightButton onOpen={() => setLookOpen('boats')} />}
+      {mode === 'walk' && !draft && atBar && !barOpen && <ClubBarButton onOpen={() => setBarOpen(true)} />}
+      {/* Anywhere else in the club, with drinks running: switch which one is on */}
+      {mode === 'walk' && !draft && !atBar && !barOpen && kissNear && presence.adult && presence.myDrinks.length > 0 && <ClubKissButton local={kissNear} onKiss={kissLocal} />}
+      {mode === 'walk' && !draft && !atBar && !barOpen && !(kissNear && presence.adult && presence.myDrinks.length > 0) && clubWhere === 'club' && presence.myDrinks.length > 1 && <ClubBarButton mine onOpen={() => setBarOpen(true)} />}
+      <ClubBar open={barOpen} onClose={() => setBarOpen(false)} adult={presence.adult} onAdult={presence.setAdult} signedIn={Boolean(address)} busy={barBusy} drink={myShow?.drink ?? null} mine={presence.myDrinks} onBuy={buyDrink} onUse={presence.chooseDrink} />
       {/* At the Book of Hup's lectern, unless there's a spot to dig right there */}
       {mode === 'walk' && !draft && atLore && !atOffice && digNear === null && !book && <LoreButton onOpen={() => setBook(true)} />}
       {/* At a mushroom patch (unless there's a spot to dig right there), and while one you ate lasts */}

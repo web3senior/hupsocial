@@ -5,6 +5,7 @@
  * waves), so it needs no audio file. An owner's own sound (an upload saved with their island) loops
  * for visitors nearby: it fades in as you walk toward the island, is at its fullest standing on it,
  * and fades out as you leave (`level`, from Plots' SoundWatch), with the sea dipped under it.
+ * The Hup Club's music (clubSound) plays the same way, louder and clearer as you near the club.
  * Browsers only start audio after a tap or key press, so nothing plays until the visitor does
  * something. The on/off choice is remembered per browser.
  */
@@ -12,6 +13,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { SpeakerHighIcon, SpeakerSlashIcon } from '@phosphor-icons/react'
 import { resolveStorageGatewayUrl } from '@/lib/storageHelper'
+import { CLUB_EAR, startClubMusic } from './clubSound'
 
 const SOUND_KEY = 'hup:island-sound'
 const OWNER_FULL = 0.8
@@ -73,6 +75,8 @@ export default function useIslandSound(url, level) {
   const [started, setStarted] = useState(false)
   const player = useRef(null)
   const target = useRef(0)
+  // The switch and how near an owner's sound is, for the steady tick that also plays the club
+  const heard = useRef({ on, owner: 0 })
 
   // Audio may start after the visitor's first tap or key press
   useEffect(() => {
@@ -91,14 +95,25 @@ export default function useIslandSound(url, level) {
     if (!started) return undefined
     const context = new AudioContext()
     const sea = startSea(context)
+    const club = startClubMusic(context)
     const element = new Audio()
     element.loop = true
     element.volume = 0
     player.current = { context, sea, element, url: null }
+    let seaLevel = -1
     const ease = window.setInterval(() => {
       const next = element.volume + (target.current - element.volume) * EASE
       element.volume = Math.abs(next - target.current) < 0.01 ? target.current : next
       if (element.volume === 0 && !element.paused) element.pause()
+      // The club, and the sea dipped under whichever of it and an owner's sound is nearer
+      const { on: playing, owner } = heard.current
+      const clubLevel = playing ? CLUB_EAR.level : 0
+      club.tick(clubLevel)
+      const seaTarget = playing ? SEA_LEVEL - (SEA_LEVEL - SEA_UNDER_OWNER) * Math.max(owner, clubLevel) : 0
+      if (Math.abs(seaTarget - seaLevel) > 0.005) {
+        seaLevel = seaTarget
+        sea.gain.setTargetAtTime(seaTarget, context.currentTime, 0.4)
+      }
     }, 50)
     return () => {
       window.clearInterval(ease)
@@ -113,11 +128,11 @@ export default function useIslandSound(url, level) {
   useEffect(() => {
     const state = player.current
     if (!state) return
-    const { context, sea, element } = state
+    const { context, element } = state
     const source = on && url ? resolveStorageGatewayUrl(url) || url : null
     const owner = source ? level : 0
     if (on && context.state === 'suspended') context.resume()
-    sea.gain.setTargetAtTime(on ? SEA_LEVEL - (SEA_LEVEL - SEA_UNDER_OWNER) * owner : 0, context.currentTime, 0.4)
+    heard.current = { on, owner }
     target.current = OWNER_FULL * owner
     if (source && state.url !== source) {
       element.volume = 0

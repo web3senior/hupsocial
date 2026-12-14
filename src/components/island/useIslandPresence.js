@@ -28,6 +28,9 @@
  * `localsYou` (id → { name, affection, hearts, talks, notes, met }). Their lines reach the feed only
  * from those near you, so three chatty locals across the island don't crowd it.
  *
+ * The Hup Club's decks come from the server too (into clubLive, read by the music and the lights);
+ * `deck()` takes, leaves or plays them, and `deckNote` is the server's word on why not, or your turn.
+ *
  * NEXT_PUBLIC_ISLAND_WS_URL points at the server; by default it's the site's own /island-ws (the
  * proxy forwards it), or port 3012 on this machine in development.
  */
@@ -38,6 +41,8 @@ import { GENDERS, SAY_MAX, SAY_STACK, emoteSeconds, findEmote, saySeconds } from
 import { DOG_FEELINGS, DOG_ID } from './dogWorld'
 import { findLocal, isLocal, localY } from './localsWorld'
 import { findMushroomEffect } from './mushroomWorld'
+import { findDrink } from '@/config/islandClubBar'
+import { clearClub, takeClub } from './clubLive'
 import { STYLE_MAX, STYLE_PATTERN } from './islanderFigure'
 
 const HEARTBEAT_MS = 5000
@@ -88,6 +93,12 @@ const keptSetting = (key, parse) => {
 const genderSetting = keptSetting('hup:island-gender', (text) => (GENDERS.includes(text) ? text : null))
 /** Your own look (islanderFigure's style text); null while your id picks it all. A copy: signed in, the server's saved one wins. */
 const styleSetting = keptSetting('hup:island-style', (text) => (text && text.length <= STYLE_MAX && STYLE_PATTERN.test(text) ? text : null))
+/** What a regular keeps doing until the server says otherwise, as an emote held this many seconds. */
+const HELD = new Map([
+  ['sunbathe', emoteSeconds('sunbathe')],
+  ['dance', 600],
+])
+
 /** Whether you said you're 18+ and want adult looks (nude) shown, yours and others'; off by default. */
 const adultSetting = keptSetting('hup:island-adult', (text) => text === '1')
 // Choosing a look sends it once you pause, so trying colours doesn't trip the server's gap
@@ -172,6 +183,8 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
   const [ate, setAte] = useState(null)
   const [bare, setBare] = useState(() => new Map())
   const [shroomNote, setShroomNote] = useState(null)
+  // Why the server wouldn't let you take or play the club's decks, or that it's your turn
+  const [deckNote, setDeckNote] = useState(null)
   const effectsSeen = useRef(new Map())
   // The island's regulars: where each is and what they're doing (id → { target }, ten times a
   // second, read each frame without re-rendering), which are about, and how you stand with each
@@ -241,6 +254,19 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
   }, [])
 
   /** Plays a mushroom's effect over someone (`me` for you) for the seconds it has left. */
+  /** A drink from the club's bar running for someone (`id`, 'me' for you): its dance and glow, until it runs out. */
+  const drinksSeen = useRef(new Map())
+  // The drinks you have running, each with when it runs out: [{ d, until }]
+  const [myDrinks, setMyDrinks] = useState([])
+  const showDrink = useCallback(
+    (id, d, seconds) => {
+      if (!findDrink(d) || !(seconds > 0)) return
+      const until = Date.now() + seconds * 1000
+      drinksSeen.current.set(id, until)
+      show(id, 'drink', { d, until }, seconds)
+    },
+    [show],
+  )
   const showEffect = useCallback(
     (id, e, seconds) => {
       if (!findMushroomEffect(e) || !(seconds > 0)) return
@@ -297,8 +323,9 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
   }, [])
 
   /**
-   * Where the regulars are now, from the server's list. Sunbathing is shown as the emote while it
-   * lasts (so someone arriving meanwhile sees it too) and ends when they get up for anything else.
+   * Where the regulars are now, from the server's list. Sunbathing and dancing are shown as the
+   * emote while they last (so someone arriving meanwhile sees it too) and end when they get up or
+   * step off for anything else.
    */
   const takeLocals = useCallback(
     (list) => {
@@ -308,8 +335,8 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
         if (!findLocal(entry?.id) || !Number.isFinite(entry.x) || !Number.isFinite(entry.z)) continue
         const was = known.get(entry.id)?.target.a
         known.set(entry.id, { target: { ...entry, y: localY(entry.x, entry.z) } })
-        if (entry.a === 'sunbathe' && was !== 'sunbathe') show(entry.id, 'emote', { e: 'sunbathe' }, emoteSeconds('sunbathe'))
-        else if (was === 'sunbathe' && entry.a !== 'sunbathe') unshow(entry.id, 'emote')
+        if (HELD.has(entry.a) && was !== entry.a) show(entry.id, 'emote', { e: entry.a, seconds: HELD.get(entry.a) }, HELD.get(entry.a))
+        else if (HELD.has(was) && entry.a !== was) unshow(entry.id, 'emote')
       }
       const ids = [...known.keys()]
       setLocals((current) => (current.length === ids.length && current.every((id, i) => id === ids[i]) ? current : ids))
@@ -336,7 +363,7 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
       ws.onopen = () => {
         wait = 1000
         ws.send(
-          JSON.stringify({ t: 'hello', token: token || undefined, guest: guestId(), away: awayRef.current || undefined, visible: frontRef.current, gender: genderSetting.read() || undefined, style: styleSetting.read() || undefined }),
+          JSON.stringify({ t: 'hello', token: token || undefined, guest: guestId(), away: awayRef.current || undefined, visible: frontRef.current, adult: adultSetting.read() || undefined, gender: genderSetting.read() || undefined, style: styleSetting.read() || undefined }),
         )
       }
       ws.onmessage = (event) => {
@@ -355,6 +382,7 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
           for (const person of message.people) {
             people.set(person.id, { wallet: person.wallet, gender: genderOf(person), style: styleOf(person), away: person.a === 1, target: person, seen: Date.now() })
             if (person.fx) showEffect(person.id, person.fx, person.fs)
+            if (person.dk) showDrink(person.id, person.dk, person.ds)
           }
           syncRoster()
           if (message.dog) {
@@ -364,6 +392,7 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
           if (message.diary?.entry) setDiary(message.diary)
           if (message.bowl) setBowl(message.bowl)
           takeLocals(message.locals)
+          takeClub(message.club)
           // Show up where you stand right away
           last.current.sent = ''
           if (last.current.pose) ws.send(JSON.stringify({ t: 'move', ...last.current.pose }))
@@ -377,6 +406,7 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
             else people.set(person.id, entry)
             // Under a mushroom the island hasn't shown yet (they ate before you came)
             if (person.fx && !((effectsSeen.current.get(person.id) ?? 0) > now)) showEffect(person.id, person.fx, person.fs)
+            if (person.dk && !((drinksSeen.current.get(person.id) ?? 0) > now)) showDrink(person.id, person.dk, person.ds)
           }
           syncRoster()
         } else if (message.t === 'you') {
@@ -407,6 +437,12 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
             setAte({ e: message.e, at: Date.now() })
             if (Number.isInteger(message.p) && message.r > 0) setBare((current) => new Map(current).set(message.p, Date.now() + message.r * 1000))
           } else if (people.has(message.id)) showEffect(message.id, message.e, message.s)
+        } else if (message.t === 'drinks') {
+          const now = Date.now()
+          setMyDrinks(Array.isArray(message.list) ? message.list.filter((entry) => findDrink(entry?.d) && entry.s > 0).map((entry) => ({ d: entry.d, until: now + entry.s * 1000 })) : [])
+        } else if (message.t === 'drink') {
+          if (message.id === myId.current) showDrink('me', message.d, message.s)
+          else if (people.has(message.id)) showDrink(message.id, message.d, message.s)
         } else if (message.t === 'shroomnote') {
           if (typeof message.text === 'string' && message.text) setShroomNote({ text: message.text, at: Date.now() })
         } else if (message.t === 'dog') {
@@ -428,6 +464,10 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
           if (message.entry) setDiary({ day: message.day, entry: message.entry })
         } else if (message.t === 'locals') {
           takeLocals(message.list)
+        } else if (message.t === 'club') {
+          takeClub(message.c)
+        } else if (message.t === 'decknote') {
+          if (typeof message.text === 'string' && message.text) setDeckNote({ text: message.text, at: Date.now() })
         } else if (message.t === 'localsyou') {
           if (Array.isArray(message.list)) setLocalsYou(new Map(message.list.filter((entry) => findLocal(entry?.id)).map((entry) => [entry.id, entry])))
         }
@@ -454,8 +494,9 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
       regulars.clear()
       setLocals([])
       setLocalsYou(new Map())
+      clearClub()
     }
-  }, [token, syncRoster, show, showSay, showEffect, takeSelf, logLine, takeLocals])
+  }, [token, syncRoster, show, showSay, showEffect, showDrink, takeSelf, logLine, takeLocals])
 
   // Away while this tab is behind others or the window is minimised (at once), or while you're in
   // another app or window (after a short grace). Back the moment you return. The server shows you
@@ -558,7 +599,11 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
   useEffect(() => () => window.clearTimeout(styleTimer.current), [])
 
   /** Says you're 18+ (adult looks shown) or takes it back. Kept on this device. */
-  const setAdult = useCallback((on) => adultSetting.write(on ? '1' : null), [])
+  const setAdult = useCallback((on) => {
+    adultSetting.write(on ? '1' : null)
+    const ws = socket.current
+    if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'adult', on: Boolean(on) }))
+  }, [])
 
   /** Plays an emote over your walker, and over it for everyone else. */
   const emote = useCallback(
@@ -567,6 +612,16 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
       show('me', 'emote', { e: id }, emoteSeconds(id))
       const ws = socket.current
       if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'emote', e: id }))
+    },
+    [show],
+  )
+
+  /** Kisses one of the club's own (`id`): the server checks you may (a drink running, 18+, right by them). */
+  const kiss = useCallback(
+    (id) => {
+      show('me', 'emote', { e: 'kiss' }, emoteSeconds('kiss'))
+      const ws = socket.current
+      if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'kiss', id }))
     },
     [show],
   )
@@ -601,11 +656,33 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
     if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'fed' }))
   }, [])
 
+  /** Says you just bought a drink at the club's bar (the site counted it): the server reads it and shows everyone. */
+  const drank = useCallback(() => {
+    const ws = socket.current
+    if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'drank' }))
+  }, [])
+
+  /** Puts on another of the drinks you have running (its dance and glow). */
+  const chooseDrink = useCallback((d) => {
+    const ws = socket.current
+    if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'usedrink', d }))
+  }, [])
+
   /** Eats a mushroom from the patch you stand at; the server decides whether you can and what it does. */
   const eatMushroom = useCallback(() => {
     const ws = socket.current
     if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'shroom' }))
   }, [])
 
-  return { eatMushroom, ate, bare, shroomNote, peopleRef, roster, me, move, showName, emote, say, shows, lines, online, away, setAway, gender, setGender, style, setStyle, adult, setAdult, dogRef, dogHere, dogYou, diary, dogNote, dogAction, bowl, dogFed, localsRef, locals, localsYou }
+  /**
+   * Takes the club's decks (or a place in line), leaves them, or, on them, changes the deck
+   * (`set` with the fields to change) or calls a drop. The server checks you may.
+   */
+  const deck = useCallback((action, fields = {}) => {
+    if (!['take', 'leave', 'set', 'drop'].includes(action)) return
+    const ws = socket.current
+    if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'deck', a: action, ...fields }))
+  }, [])
+
+  return { deck, deckNote, drank, myDrinks, chooseDrink, kiss, eatMushroom, ate, bare, shroomNote, peopleRef, roster, me, move, showName, emote, say, shows, lines, online, away, setAway, gender, setGender, style, setStyle, adult, setAdult, dogRef, dogHere, dogYou, diary, dogNote, dogAction, bowl, dogFed, localsRef, locals, localsYou }
 }

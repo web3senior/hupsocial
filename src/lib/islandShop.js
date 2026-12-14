@@ -28,6 +28,7 @@ import { grantAd, quoteAd } from '@/lib/islandAds'
 import { readActiveTheme } from '@/lib/islandThemes'
 import { giftOf, grantWear, notifyGift, quoteWear } from '@/lib/islandWardrobe'
 import { DOG_TREAT_PACKS } from '@/components/island/dogWorld'
+import { DRINK_MINUTES, findDrink } from '@/config/islandClubBar'
 
 const QUOTE_TTL_SECONDS = 15 * 60
 // A retry gets the buyer's own open quote back while it has at least this long to run
@@ -163,16 +164,17 @@ async function openQuoteFor(db, buyer, ids, networkId) {
 
 /**
  * Prices islands, a dig pack, a shovel upgrade, a billboard ad or wardrobe items for a buyer and opens one order for them.
- * @param {Object} body `{ buyer, kind: 'plot'|'shovels'|'upgrade'|'treats'|'ad'|'wear', items, chainId, giftTo?, giftNote? }`:
+ * @param {Object} body `{ buyer, kind: 'plot'|'shovels'|'upgrade'|'treats'|'ad'|'wear'|'drink', items, chainId, giftTo?, giftNote? }`:
  *   island numbers, one dig pack id (config/islandDig's SHOVEL_PACKS), one shovel id ('iron',
  *   'golden', 'diamond'), one treat pack id for Coco (components/island/dogWorld's DOG_TREAT_PACKS),
- *   one saved ad draft's id (lib/islandAds.js) or wardrobe item ids (config/islandWardrobe.js).
+ *   one saved ad draft's id (lib/islandAds.js), wardrobe item ids (config/islandWardrobe.js) or
+ *   one drink from the Hup Club's bar (config/islandClubBar.js).
  *   Wardrobe items can be a gift: `giftTo` is the wallet they're for, `giftNote` a line for them.
  */
 export async function quoteIslandOrder(db, body) {
   const buyer = normalizeAddress(body?.buyer)
   if (!isEvmAddress(buyer)) throw new LayoutError('A valid wallet address is required')
-  const kind = ['plot', 'shovels', 'upgrade', 'treats', 'ad', 'wear'].includes(body?.kind) ? body.kind : null
+  const kind = ['plot', 'shovels', 'upgrade', 'treats', 'ad', 'wear', 'drink'].includes(body?.kind) ? body.kind : null
   if (!kind) throw new LayoutError('Choose something to buy')
   const to = await payeeFor(db, kind)
   let priceUsd
@@ -193,6 +195,11 @@ export async function quoteIslandOrder(db, body) {
     }
     priceUsd = shovel.priceUsd
     items = [shovel.id]
+  } else if (kind === 'drink') {
+    const drink = findDrink(Array.isArray(body?.items) ? body.items[0] : null)
+    if (!drink) throw new LayoutError('Choose something from the bar')
+    priceUsd = drink.priceUsd
+    items = [drink.id]
   } else if (kind === 'treats') {
     const pack = DOG_TREAT_PACKS[Array.isArray(body?.items) ? body.items[0] : null]
     if (!pack) throw new LayoutError('Choose a treat pack')
@@ -313,6 +320,14 @@ export async function confirmIslandOrder(db, body) {
     } else if (order.kind === 'upgrade') {
       const shovel = findShovel(items[0]) ?? SHOVELS[0]
       await creditShovelLevel(connection, order.buyer_address, shovel.level)
+    } else if (order.kind === 'drink') {
+      // A drink from the club's bar: its dance is theirs from now
+      const drink = findDrink(items[0])
+      if (!drink) throw new LayoutError('That drink is no longer on the menu. Contact Hup support for a refund.', 409)
+      // Each drink runs its own time; the same one bought again while it runs adds to it
+      const [[running]] = await connection.execute('SELECT MAX(ends_at) AS ends_at FROM island_club_drinks WHERE wallet_address = ? AND item_id = ? AND ends_at > ?', [order.buyer_address, drink.id, paidAt])
+      const from = Math.max(paidAt, Number(running?.ends_at) || 0)
+      await connection.execute('INSERT INTO island_club_drinks (order_id, wallet_address, item_id, starts_at, ends_at) VALUES (?, ?, ?, ?, ?)', [order.id, order.buyer_address, drink.id, paidAt, from + DRINK_MINUTES * 60])
     } else if (order.kind === 'treats') {
       // Coco's treat pack: its price fills her food bowl, its treats are the buyer's to give her
       const pack = DOG_TREAT_PACKS[items[0]]

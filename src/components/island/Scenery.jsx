@@ -7,7 +7,7 @@
  * and the globes' sea (flat turquoise deepening to blue, a white lap of foam at the shore and
  * bands of wave lines rolling in). Props: ringed palms with arching fronds, round trees, striped
  * umbrellas and towels, straw huts, rocks, glowing magic mushrooms (MagicMushrooms), the waterfall (Waterfall), Fabian Vogelsteller's statue (VogelstellerStatue), starfish, beach
- * balls, wooden bridges and a pier, the lighthouse, the pirates' island (PirateIsland), and "hup.social" written in the sand where visitors arrive. Repeated props are
+ * balls, the bridge out to the club's island and a pier, the lighthouse, the pirates' island (PirateIsland), the Hup Club (HupClub), and "hup.social" written in the sand where visitors arrive. Repeated props are
  * instanced, outlines included, so the island draws in a handful of calls.
  */
 
@@ -16,12 +16,13 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { loadIslandFont } from './islandFont'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { BRIDGES, COVE_DOCK, COVE_PATCH, CREEK_DEPTH, PATH_WIDTH, PIER, SPAWN, creekCut, deckHeight, heightAt, islandProps, pathDistance, volcanoRadius } from './terrain'
+import { CLUB_BRIDGE, COVE_DOCK, COVE_PATCH, CREEK_DEPTH, PATH_WIDTH, PIER, SPAWN, creekCut, deckHeight, heightAt, islandProps, pathDistance, volcanoRadius } from './terrain'
 import { PALETTE, gradientMap, landColor, outline, toon } from './toon'
 import { GlobeProp } from './DecorObject'
 import Boats from './Boats'
 import PirateShip from './PirateShip'
 import PirateIsland from './PirateIsland'
+import HupClub from './HupClub'
 import Gulls from './Gulls'
 import SeaLife from './SeaLife'
 import BeachPriceBoards from './BeachPriceBoards'
@@ -567,6 +568,15 @@ function Trees({ trees }) {
 
 const UMBRELLA_COLORS = ['#ff7b8b', '#ffb347', '#5fc8ff', '#a98bff', '#5fd39a']
 
+/** Whether a sunbather's towel lies clear of where the club island's bridge comes ashore (the one that didn't is left out). */
+const clearOfClubBridge = ({ x, z }) => {
+  const { start, end, width } = CLUB_BRIDGE
+  const dx = end.x - start.x
+  const dz = end.z - start.z
+  const t = Math.max(0, Math.min(1, ((x - start.x) * dx + (z - start.z) * dz) / (dx * dx + dz * dz)))
+  return Math.hypot(x - start.x - dx * t, z - start.z - dz * t) > width / 2 + 1.4
+}
+
 /** A striped beach umbrella with a striped towel beside it. */
 function Umbrella({ spot, color }) {
   const shapes = useMemo(() => {
@@ -867,10 +877,12 @@ export default function Scenery() {
       <Palms palms={props.palms} />
       <Palms palms={props.sandbankPalms} />
       <Palms palms={props.covePalms} />
+      <Palms palms={props.clubPalms} />
       <Trees trees={props.trees} />
       <BananaGrove />
       <BeachWalkers />
       <YogaClass />
+      <HupClub />
       {props.umbrellas.map((spot, i) => <Umbrella key={i} spot={spot} color={UMBRELLA_COLORS[i % UMBRELLA_COLORS.length]} />)}
       <Rocks rocks={props.rocks} />
       <MagicMushrooms patches={props.mushrooms} />
@@ -881,7 +893,7 @@ export default function Scenery() {
       <Starfish spots={props.starfish} />
       <Balls spots={props.balls} />
       {props.huts.map((hut, i) => <Hut key={i} hut={hut} />)}
-      {BRIDGES.map((bridge, i) => <ArchBridge key={i} deck={bridge} />)}
+      <ArchBridge deck={CLUB_BRIDGE} />
       <Deck deck={PIER} />
       <Deck deck={COVE_DOCK} />
       <Lighthouse at={props.lighthouse} />
@@ -889,7 +901,7 @@ export default function Scenery() {
       <PirateShip />
       <PirateIsland />
       {/* Lying along the shore: a towel's length (its local x) turned onto the beach's tangent */}
-      {props.sunbathers.map((spot) => (
+      {props.sunbathers.filter(clearOfClubBridge).map((spot) => (
         <group key={spot.seed} position={[spot.x, spot.y - 0.02, spot.z]} rotation-y={Math.atan2(-Math.cos(spot.angle), -Math.sin(spot.angle)) + (spot.turn - Math.PI) * 0.08}>
           <GlobeProp type={spot.boy ? 'sunbatherBoy' : 'sunbather'} variant={spot.variant} umbrella={spot.umbrella} seed={spot.seed} />
         </group>

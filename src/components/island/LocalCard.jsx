@@ -21,6 +21,7 @@ const DOING = {
   stand: 'Looking about',
   talk: 'Chatting',
   sunbathe: 'Sunbathing',
+  dance: 'Dancing',
 }
 
 const count = new Intl.NumberFormat(undefined)
