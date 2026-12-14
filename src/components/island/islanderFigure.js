@@ -5,12 +5,12 @@
  * reads as one of the island's own wanderers. `islanderLook(seed, gender)` picks everything from
  * a player's presence id, so everyone sees the same person, and the figure (a girl or a boy) from
  * what they chose, else from the seed too: build (adult women and men), skin, hair
- * (waves, ponytail, bob, bun; quiff, buzz, curls, tied back) and its colour, a top (crop top, tee,
- * an open aloha shirt over a bikini or a bare chest, a swimsuit, a string bikini, a tank), a tie-side
- * bikini or shorts (denim cut-offs,
- * board shorts, chinos), flip-flops, a hat (straw sun hat, cap either
- * way round, bucket hat), sunglasses worn or pushed up, or eyes with brows and lashes, and the
- * little things: earrings, a necklace, a watch or a bangle, freckles, a beard.
+ * (waves, ponytail, bob, bun; quiff, buzz, curls, tied back) and its colour, a plain top (crop top,
+ * tee, tank, swimsuit, cut-out swimsuit, string bikini, or none), a tie-side bikini or shorts (denim cut-offs, board
+ * shorts, chinos), flip-flops, eyes with brows and lashes, earrings, freckles and a beard. That's
+ * everyone's basics; the rest is bought in the Closet (config/islandWardrobe.js): an open aloha
+ * shirt over the top, fruit-print swimwear, a hat (straw sun hat, cap either way round, bucket hat),
+ * sunglasses, a necklace, a watch or a bangle, and the wardrobe's own pieces.
  *
  * `buildIslander(look)` builds it in metres, standing on y = 0 and facing +Z, and returns the
  * joints to animate (`rig`). Each rigid part's meshes are merged by material once built, so a
@@ -20,6 +20,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { surfacePatch } from './figureGeometry'
+import { WARDROBE_SLOTS, findWear } from '@/config/islandWardrobe'
 import { GENDERS } from './islandSocial'
 import { gradientMap, outline, toon } from './toon'
 
@@ -27,7 +28,6 @@ const UP = new THREE.Vector3(0, 1, 0)
 // Players stand a little taller than the beach-goers, and their heads a little bigger, so they read
 // from the follow camera
 const FIGURE_SCALE = 1.06
-const HEAD_SCALE = 1.22
 
 // --- The look ---
 
@@ -96,34 +96,57 @@ export function islanderLook(seed, gender, style = null, adult = false) {
   const look = randomLook(seed, gender)
   if (!style) return look
   const chosen = parseStyle(style)
-  // Nude is 18+ on both sides: someone who hasn't said they're an adult sees swimwear instead
-  if (chosen.top === 'nude' && !adult) chosen.top = look.woman ? 'bikini' : 'shirtless'
+  // Nude (and topless) is 18+ on both sides: someone who hasn't said they're an adult sees swimwear instead
+  if (toplessOn(chosen.top, look.woman ? 'girl' : 'boy') && !adult) chosen.top = look.woman ? 'bikini' : 'shirtless'
   return styled(look, chosen)
 }
 
 // --- Choosing your own look ---
 
 /**
- * What a player may choose for themselves (LookEditor), by figure where the two differ. Anything
- * not chosen stays as their seed picked it. Keys are short, as they travel with every position.
+ * What a player may choose for themselves (LookEditor). Every style is open to both bodies (the
+ * figure's 'girl' is Body 2, 'boy' Body 1: a shape, not who you are); each body lists its own
+ * usual picks first. Anything not chosen stays as their seed picked it. Keys are short, as they
+ * travel with every position.
  */
 export const LOOK_CHOICES = {
   skin: SKINS,
   hairColor: [...HAIR, ...DYED],
   outfit: TOPS,
-  hair: { girl: ['waves', 'ponytail', 'bob', 'bun'], boy: ['quiff', 'buzz', 'curls', 'tied'] },
-  // 'nude' (18+, no bottoms either) is offered only behind the look panel's 18+ switch
-  top: { girl: ['crop', 'tee', 'aloha', 'swimsuit', 'bikini', 'nude'], boy: ['tee', 'tank', 'aloha', 'shirtless', 'nude'] },
-  // 'tie' is the V-cut swim bottom: a tie-side bikini on a girl, plain swim briefs on a boy
-  bottom: { girl: ['denim', 'shorts', 'tie'], boy: ['board', 'chino', 'tie'] },
-  hat: { girl: ['none', 'sunhat', 'cap', 'bucket'], boy: ['none', 'cap', 'capBack', 'bucket'] },
+  hair: { girl: ['waves', 'ponytail', 'bob', 'bun', 'quiff', 'buzz', 'curls', 'tied'], boy: ['quiff', 'buzz', 'curls', 'tied', 'waves', 'ponytail', 'bob', 'bun'] },
+  // 'nude' (18+, no bottoms either) is offered only behind the look panel's 18+ switch, and so is
+  // 'shirtless' on Body 2 (topless): see `toplessOn`. Aloha shirts and hats are the Closet's
+  // 'cutout' is a one-piece like 'swimsuit', open at the sides of the waist and down the front
+  top: { girl: ['crop', 'tee', 'tank', 'swimsuit', 'cutout', 'bikini', 'shirtless', 'nude'], boy: ['tee', 'tank', 'shirtless', 'crop', 'swimsuit', 'cutout', 'bikini', 'nude'] },
+  // 'tie' is the V-cut swim bottom: a tie-side bikini on Body 2, plain swim briefs on Body 1
+  bottom: { girl: ['denim', 'shorts', 'board', 'chino', 'tie'], boy: ['board', 'chino', 'denim', 'shorts', 'tie'] },
 }
 
-// The style text's keys: s skin, c hair colour, o outfit colour (indexes), h hair, t top, b bottom, a hat
-const STYLE_KEYS = { s: 'skin', c: 'hairColor', o: 'outfit', h: 'hair', t: 'top', b: 'bottom', a: 'hat' }
+/** Whether a top is a one-piece swimsuit (plain or cut-out), which brings its own bottoms. */
+export const onePiece = (top) => top === 'swimsuit' || top === 'cutout'
+
+/** Whether a top bares the chest in a way only adults see: nude on either body, shirtless on Body 2. */
+export const toplessOn = (top, gender) => top === 'nude' || (top === 'shirtless' && gender === 'girl')
+
+// The style text's keys: s skin, c hair colour, o outfit colour (indexes), h hair, t top, b bottom,
+// then one per wardrobe slot (config/islandWardrobe's WARDROBE_SLOTS), each an item id. 'a' was the
+// free hat before hats moved to the Closet; it's the hat slot's now, so an old free hat is an item
+// its wearer doesn't own and comes off. 'y' is where a tattoo goes (TATTOO_SPOTS), free to move
+const STYLE_KEYS = {
+  s: 'skin',
+  c: 'hairColor',
+  o: 'outfit',
+  h: 'hair',
+  t: 'top',
+  b: 'bottom',
+  y: 'tattooAt',
+  ...Object.fromEntries(Object.entries(WARDROBE_SLOTS).map(([slot, code]) => [code, slot])),
+}
 const STYLE_CODES = Object.fromEntries(Object.entries(STYLE_KEYS).map(([code, key]) => [key, code]))
 /** What a style text may look like (the presence server checks the same). */
-export const STYLE_PATTERN = /^([a-z]=[a-zA-Z0-9]{1,10};?){0,8}$/
+export const STYLE_PATTERN = /^([a-z]=[a-zA-Z0-9]{1,10};?){0,16}$/
+/** How long a style text may be (the presence server and island_looks.style allow the same). */
+export const STYLE_MAX = 240
 
 /** A style text ('s=2;h=bob;…') as { skin: 2, hair: 'bob', … }; anything unknown is dropped. */
 export function parseStyle(text) {
@@ -155,8 +178,9 @@ function styled(look, style) {
   if (allowed('hair')) next.hair = style.hair
   if (allowed('top')) next.top = style.top
   if (allowed('bottom')) next.bottom = style.bottom
+  if (TATTOO_SPOTS.includes(style.tattooAt)) next.tattooAt = style.tattooAt
   // A one-piece goes with no bottoms and a bikini with its tie bottoms; anything else needs some
-  if (next.top === 'swimsuit' || next.top === 'nude') next.bottom = 'none'
+  if (onePiece(next.top) || next.top === 'nude') next.bottom = 'none'
   else if (next.top === 'bikini') next.bottom = 'tie'
   else if (next.bottom === 'none') next.bottom = look.woman ? 'shorts' : 'board'
   if (next.bottom !== look.bottom) next.bottomColor = next.bottom === 'denim' ? DENIM[0] : look.bottom === 'denim' ? SHORTS[0] : look.bottomColor
@@ -167,12 +191,23 @@ function styled(look, style) {
     next.swim = outfit
     next.print = null
   }
-  if (allowed('hat')) {
-    next.hat = style.hat
-    if (next.shades === 'up' && next.hat !== 'none') next.shades = 'none'
+  // Wardrobe items, each in its own slot. The Closet's everyday pieces (`look`) set the figure's own
+  // features, a hat or an aloha shirt; the rest are built from their colours (`wear`)
+  next.wear = {}
+  for (const slot of Object.keys(WARDROBE_SLOTS)) {
+    const item = findWear(style[slot])
+    if (item?.slot !== slot) continue
+    if (item.look) Object.assign(next, item.look)
+    else next.wear[slot] = item
   }
+  if (next.wear.neck) next.necklace = false
+  if (next.wear.wrist) next.wrist = 'none'
+  if (next.wear.face) next.shades = 'none'
   return next
 }
+
+/** Only the wardrobe items of a style text, for a reset that keeps what was bought on. */
+export const wornOnly = (style) => Object.fromEntries(Object.entries(style).filter(([key]) => key in WARDROBE_SLOTS || key === 'tattooAt'))
 
 /** The look a seed picks by itself. */
 function randomLook(seed, gender) {
@@ -182,21 +217,21 @@ function randomLook(seed, gender) {
   const pick = (list) => list[Math.floor(random() * list.length)]
   const chance = (p) => random() < p
   const hair = woman ? pick(['waves', 'ponytail', 'bob', 'bun']) : pick(['quiff', 'buzz', 'curls', 'tied'])
-  const top = woman ? pick(['crop', 'tee', 'aloha', 'swimsuit', 'bikini']) : pick(['tee', 'tank', 'aloha', 'shirtless'])
+  // Everyone starts in the basics: a plain top and bottoms, swimwear plain, no hat, shades or
+  // jewellery (those are bought in the Closet). The draws for what used to be picked here stay, so
+  // every pick after them (colours, earrings, a beard) lands where it always did
+  const drawn = woman ? pick(['crop', 'tee', 'aloha', 'swimsuit', 'bikini']) : pick(['tee', 'tank', 'aloha', 'shirtless'])
+  const top = drawn === 'aloha' ? 'tank' : drawn
   let bottom
-  if (woman) bottom = top === 'swimsuit' ? 'none' : top === 'bikini' ? 'tie' : top === 'aloha' ? pick(['tie', 'denim']) : pick(['denim', 'shorts'])
+  if (woman) bottom = top === 'swimsuit' ? 'none' : top === 'bikini' ? 'tie' : drawn === 'aloha' ? pick(['shorts', 'denim']) : pick(['denim', 'shorts'])
   else bottom = pick(['board', 'chino'])
-  // Swimwear comes plain or in a fruit print
   const swimwear = top === 'swimsuit' || top === 'bikini' || bottom === 'tie'
-  const print = swimwear && chance(0.45) ? pick(PRINTS) : null
-  let hat = 'none'
-  if (woman && (hair === 'waves' || hair === 'bob')) hat = pick(['none', 'none', 'sunhat', 'cap', 'bucket'])
-  else if (woman && hair === 'ponytail') hat = pick(['none', 'none', 'cap'])
-  else if (!woman && hair !== 'tied') hat = pick(['none', 'none', 'cap', 'capBack', 'bucket'])
-  else if (!woman) hat = pick(['none', 'none', 'bucket'])
-  // Sunglasses on the nose, pushed up on the head (never under a hat), or none
-  let shades = hat === 'sunhat' || chance(0.4) ? 'on' : chance(0.4) ? 'up' : 'none'
-  if (shades === 'up' && hat !== 'none') shades = 'none'
+  if (swimwear && chance(0.45)) pick(PRINTS)
+  if (woman && (hair === 'waves' || hair === 'bob')) pick(['none', 'none', 'sunhat', 'cap', 'bucket'])
+  else if (woman && hair === 'ponytail') pick(['none', 'none', 'cap'])
+  else if (!woman && hair !== 'tied') pick(['none', 'none', 'cap', 'capBack', 'bucket'])
+  else if (!woman) pick(['none', 'none', 'bucket'])
+  if (!chance(0.4)) chance(0.4)
   return {
     woman,
     skin: self.skin,
@@ -206,9 +241,10 @@ function randomLook(seed, gender) {
     top,
     topColor: pick(TOPS),
     trim: pick(TOPS),
-    aloha: pick(ALOHA),
+    // The aloha shirt's print when one is worn (set by a Closet item; the draw keeps the picks after it)
+    overshirt: pick(ALOHA) && null,
     swim: pick(SWIM),
-    print,
+    print: null,
     bottom,
     bottomColor: bottom === 'denim' ? pick(DENIM) : pick(SHORTS),
     stripe: pick(TOPS),
@@ -216,19 +252,24 @@ function randomLook(seed, gender) {
     // hat, shades…) lands where it always did and nobody's look changes otherwise
     shoes: pick(['sneakers', 'slides', 'flipflops']) && 'flipflops',
     shoeColor: pick(SHOES),
-    hat,
+    hat: 'none',
     hatColor: pick(TOPS),
-    shades,
+    shades: 'none',
     lens: pick(['#1d2733', '#3c2a3a', '#2a4a5a', '#5a2a3a']),
     earrings: woman && chance(0.6),
-    necklace: chance(0.45),
-    wrist: pick(['watch', 'bangle', 'band', 'none']),
+    necklace: chance(0.45) && false,
+    wrist: pick(['watch', 'bangle', 'band', 'none']) && 'none',
+    bandColor: null,
     beard: !woman && chance(0.35),
     freckles: self.freckles,
+    wear: {},
   }
 }
 
 // --- Materials and shapes ---
+
+// Cut-out garments' masked materials, by cut, body and material (see buildIslander's cutGarment)
+const cutCache = new Map()
 
 const darker = (hex, amount) => `#${new THREE.Color(hex).multiplyScalar(amount).getHexString()}`
 
@@ -247,6 +288,146 @@ const sphere = (size, fine = false) => {
 }
 
 const patternCache = new Map()
+
+// --- Marks: tattoos and hero emblems ---
+
+/** Where a tattoo can go (the look's `tattooAt`); the first is where it goes until moved. */
+export const TATTOO_SPOTS = ['arm', 'forearm', 'chest', 'back', 'neck', 'leg', 'ankle']
+
+/** Draws one mark in `ink`, filling a `size` square canvas: Hup's own takes on each sign. */
+function drawMark(context, design, ink, size) {
+  const c = size / 2
+  const k = size / 256
+  context.fillStyle = ink
+  context.strokeStyle = ink
+  context.lineCap = 'round'
+  context.lineJoin = 'round'
+  const path = (points) => {
+    context.beginPath()
+    points.forEach(([x, y], i) => (i ? context.lineTo(x * k, y * k) : context.moveTo(x * k, y * k)))
+    context.closePath()
+  }
+  if (design === 'lukso') {
+    // A hexagon with rounded corners, drawn as a thick ring
+    const corners = Array.from({ length: 6 }, (_, i) => [c + Math.cos(Math.PI / 6 + (i * Math.PI) / 3) * 84 * k, c + Math.sin(Math.PI / 6 + (i * Math.PI) / 3) * 84 * k])
+    context.lineWidth = 36 * k
+    context.beginPath()
+    corners.forEach(([x, y], i) => {
+      const [px, py] = corners[(i + 5) % 6]
+      const [nx, ny] = corners[(i + 1) % 6]
+      const into = [x + (px - x) * 0.25, y + (py - y) * 0.25]
+      const out = [x + (nx - x) * 0.25, y + (ny - y) * 0.25]
+      if (i) context.lineTo(...into)
+      else context.moveTo(...into)
+      context.quadraticCurveTo(x, y, ...out)
+    })
+    context.closePath()
+    context.stroke()
+  } else if (design === 'hup') {
+    context.font = `900 ${104 * k}px "Arial Black", Arial, sans-serif`
+    context.textAlign = 'center'
+    context.textBaseline = 'middle'
+    context.fillText('HUP', c, c + 6 * k)
+    context.lineWidth = 12 * k
+    context.beginPath()
+    context.moveTo(44 * k, 196 * k)
+    context.lineTo(212 * k, 196 * k)
+    context.stroke()
+  } else if (design === 'eth') {
+    path([[128, 16], [204, 132], [128, 176], [52, 132]])
+    context.fill()
+    path([[52, 150], [128, 194], [204, 150], [128, 244]])
+    context.fill()
+  } else if (design === 'heart') {
+    context.beginPath()
+    context.moveTo(c, 214 * k)
+    context.bezierCurveTo(30 * k, 150 * k, 20 * k, 70 * k, 78 * k, 56 * k)
+    context.bezierCurveTo(108 * k, 48 * k, 124 * k, 66 * k, c, 86 * k)
+    context.bezierCurveTo(132 * k, 66 * k, 148 * k, 48 * k, 178 * k, 56 * k)
+    context.bezierCurveTo(236 * k, 70 * k, 226 * k, 150 * k, c, 214 * k)
+    context.fill()
+  } else if (design === 'star') {
+    path(Array.from({ length: 10 }, (_, i) => {
+      const a = -Math.PI / 2 + (i * Math.PI) / 5
+      const r = i % 2 ? 44 : 110
+      return [128 + Math.cos(a) * r, 136 + Math.sin(a) * r]
+    }))
+    context.fill()
+  } else if (design === 'bolt') {
+    path([[150, 14], [62, 142], [118, 142], [96, 242], [194, 102], [136, 102]])
+    context.fill()
+  } else if (design === 'anchor') {
+    context.lineWidth = 20 * k
+    context.beginPath()
+    context.arc(c, 44 * k, 20 * k, 0, Math.PI * 2)
+    context.moveTo(c, 64 * k)
+    context.lineTo(c, 222 * k)
+    context.moveTo(84 * k, 96 * k)
+    context.lineTo(172 * k, 96 * k)
+    context.moveTo(44 * k, 150 * k)
+    context.quadraticCurveTo(52 * k, 222 * k, c, 222 * k)
+    context.quadraticCurveTo(204 * k, 222 * k, 212 * k, 150 * k)
+    context.stroke()
+    path([[28, 160], [44, 132], [62, 160]])
+    context.fill()
+    path([[194, 160], [212, 132], [228, 160]])
+    context.fill()
+  }
+}
+
+const markCache = new Map()
+/**
+ * A mark as a toon material: the sign in `ink` on nothing (cut out by its alpha), or on a round
+ * `badge` of colour (a hero's chest emblem). Drawn slightly toward the camera so it never flickers
+ * against the skin or cloth under it.
+ */
+const markMaterial = (design, ink, badge = null) => {
+  const key = `${design}|${ink}|${badge}`
+  if (!markCache.has(key)) {
+    const size = 256
+    const canvas = document.createElement('canvas')
+    canvas.width = size
+    canvas.height = size
+    const context = canvas.getContext('2d')
+    if (badge) {
+      context.fillStyle = badge
+      context.beginPath()
+      context.arc(size / 2, size / 2, size / 2 - 4, 0, Math.PI * 2)
+      context.fill()
+      context.save()
+      context.translate(size * 0.2, size * 0.2)
+      context.scale(0.6, 0.6)
+      drawMark(context, design, ink, size)
+      context.restore()
+    } else {
+      drawMark(context, design, ink, size)
+    }
+    const map = new THREE.CanvasTexture(canvas)
+    map.colorSpace = THREE.SRGBColorSpace
+    map.anisotropy = 4
+    markCache.set(key, new THREE.MeshToonMaterial({ color: '#ffffff', map, gradientMap: gradientMap(), alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))
+  }
+  return markCache.get(key)
+}
+
+/**
+ * A tattoo shown on its own for the Closet's picture: the mark on a round patch of skin.
+ * `{ mesh, dispose }`.
+ */
+export function markSwatch(design, ink, skin = '#d9a07a') {
+  const group = new THREE.Group()
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.17, 40), toon(skin))
+  const mark = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.24), markMaterial(design, ink))
+  mark.position.z = 0.002
+  group.add(disc, mark)
+  return {
+    mesh: group,
+    dispose: () => {
+      disc.geometry.dispose()
+      mark.geometry.dispose()
+    },
+  }
+}
 /** An aloha print, hibiscus and leaves on a ground colour, as a double-sided toon material. */
 const alohaMaterial = ([ground, flower, leaf]) => {
   const key = `${ground}|${flower}|${leaf}`
@@ -348,6 +529,32 @@ const printMaterial = ([ground, fruit, leaf], repeat = 6) => {
 }
 
 /**
+ * A loose square of a fruit print, rippled like cloth laid down: how the Closet pictures a print,
+ * which has no piece of its own (it goes on the whole outfit). `{ mesh, dispose }`.
+ */
+export function printSwatch(print) {
+  const geometry = new THREE.PlaneGeometry(0.42, 0.42, 28, 28)
+  const position = geometry.attributes.position
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i)
+    const y = position.getY(i)
+    position.setZ(i, 0.018 * Math.sin(x * 15 + 0.6) + 0.012 * Math.cos(y * 12) + 0.03 * (x / 0.21) ** 2)
+  }
+  geometry.computeVertexNormals()
+  const material = printMaterial(print, 2).clone()
+  material.side = THREE.DoubleSide
+  const mesh = new THREE.Mesh(geometry, material)
+  mesh.rotation.set(-0.55, 0, 0.12)
+  return {
+    mesh,
+    dispose: () => {
+      geometry.dispose()
+      material.dispose()
+    },
+  }
+}
+
+/**
  * Merges each rigid part's own meshes by material (with one ink hull per merged mesh), so a figure
  * of a hundred-odd pieces draws in a few dozen calls. Joints stay separate groups and still move.
  */
@@ -360,7 +567,7 @@ function bake(root) {
     const buckets = new Map()
     for (const child of group.children) {
       if (!child.isMesh) continue
-      const key = `${child.material.uuid}|${child.castShadow}|${child.userData.line}`
+      const key = `${child.material.uuid}|${child.castShadow}|${child.userData.line}|${child.userData.slot}`
       if (!buckets.has(key)) buckets.set(key, [])
       buckets.get(key).push(child)
     }
@@ -370,10 +577,10 @@ function bake(root) {
         part.updateMatrix()
         const geometry = part.geometry.index ? part.geometry.toNonIndexed() : part.geometry.clone()
         for (const name of Object.keys(geometry.attributes)) {
-          if (name !== 'position' && name !== 'normal' && !(name === 'uv' && material.map)) geometry.deleteAttribute(name)
+          if (name !== 'position' && name !== 'normal' && !(name === 'uv' && (material.map || material.alphaMap))) geometry.deleteAttribute(name)
         }
         // A printed piece without its own uv (a surface patch) takes a blank one, so it still merges
-        if (material.map && !geometry.attributes.uv) geometry.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(geometry.attributes.position.count * 2), 2))
+        if ((material.map || material.alphaMap) && !geometry.attributes.uv) geometry.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(geometry.attributes.position.count * 2), 2))
         return geometry.applyMatrix4(part.matrix)
       })
       for (const part of list) {
@@ -384,6 +591,7 @@ function bake(root) {
       geometries.forEach((geometry) => geometry.dispose())
       const mesh = new THREE.Mesh(merged, material)
       mesh.castShadow = castShadow
+      mesh.userData.slot = userData.slot
       if (userData.line) mesh.add(new THREE.Mesh(merged, outline(userData.ink)))
       group.add(mesh)
     }
@@ -397,24 +605,26 @@ function bake(root) {
 // and narrowing to the knee, a shin slimming to the ankle, with `calf` ([radii], [at]) swelling
 // behind it
 const BUILD = {
+  // Both are drawn long in the leg with a small head, about seven and a half heads tall, the way
+  // stylised game heroes are, rather than the big-headed toy look.
   // A V: broad shoulders and chest over a narrow waist and lean hips, with strong arms. The torso's
   // foot and the thighs' tops sit inside the hips, so nothing pokes out as a ledge or a seam line
   man: {
-    pelvisY: 0.91, hips: [0.142, 0.122, 0.094], thighX: 0.072, thigh: [0.42, 0.084, 0.054], shin: [0.4, 0.053, 0.036], depth: 0.66,
+    pelvisY: 0.985, hips: [0.142, 0.122, 0.094], thighX: 0.072, thigh: [0.46, 0.084, 0.054], shin: [0.435, 0.053, 0.036], depth: 0.66,
     thighShape: [[0, 0.07], [0.12, 0.084], [0.3, 0.082], [0.6, 0.07], [0.88, 0.056], [1, 0.054]],
     shinShape: [[0, 0.054], [0.15, 0.054], [0.35, 0.052], [0.62, 0.044], [0.88, 0.036], [1, 0.035]],
     calf: [[0.046, 0.1, 0.042], [0, -0.13, -0.026]],
-    torso: [[0, -0.07], [0.128, -0.06], [0.13, 0.02], [0.124, 0.12], [0.134, 0.2], [0.158, 0.3], [0.181, 0.38], [0.189, 0.44], [0.158, 0.5], [0.088, 0.535], [0, 0.545]],
-    shoulder: [0.197, 0.47], arm: [0.28, 0.05, 0.037], fore: [0.25, 0.038, 0.029], hand: [0.028, 0.052, 0.038], neck: 0.057, headY: 0.715, head: [0.102, 0.112, 0.104],
+    torso: [[0, -0.07], [0.128, -0.06], [0.128, 0.02], [0.12, 0.12], [0.132, 0.2], [0.16, 0.3], [0.187, 0.38], [0.197, 0.44], [0.163, 0.5], [0.088, 0.535], [0, 0.545]],
+    shoulder: [0.206, 0.47], arm: [0.295, 0.05, 0.037], fore: [0.265, 0.038, 0.029], hand: [0.028, 0.052, 0.038], neck: 0.057, headY: 0.72, head: [0.102, 0.112, 0.104], headScale: 1.1,
   },
   // An hourglass: wide, round hips over full thighs, a narrow waist, a full bust
   woman: {
-    pelvisY: 0.88, hips: [0.19, 0.135, 0.13], thighX: 0.09, thigh: [0.4, 0.094, 0.05], shin: [0.385, 0.05, 0.03], depth: 0.7,
+    pelvisY: 0.955, hips: [0.19, 0.135, 0.13], thighX: 0.09, thigh: [0.44, 0.094, 0.05], shin: [0.42, 0.05, 0.03], depth: 0.7,
     thighShape: [[0, 0.094], [0.2, 0.092], [0.5, 0.078], [0.82, 0.057], [1, 0.05]],
     shinShape: [[0, 0.05], [0.15, 0.05], [0.32, 0.048], [0.6, 0.04], [0.86, 0.031], [1, 0.03]],
     calf: [[0.04, 0.09, 0.036], [0, -0.13, -0.024]],
-    torso: [[0, -0.07], [0.178, -0.06], [0.165, 0.02], [0.13, 0.1], [0.112, 0.15], [0.114, 0.19], [0.126, 0.24], [0.143, 0.3], [0.148, 0.38], [0.145, 0.44], [0.122, 0.49], [0.07, 0.52], [0, 0.53]],
-    shoulder: [0.162, 0.45], arm: [0.27, 0.037, 0.029], fore: [0.235, 0.028, 0.022], hand: [0.021, 0.042, 0.03], neck: 0.044, headY: 0.69, head: [0.098, 0.11, 0.1],
+    torso: [[0, -0.07], [0.178, -0.06], [0.163, 0.02], [0.124, 0.1], [0.103, 0.15], [0.105, 0.19], [0.122, 0.24], [0.143, 0.3], [0.149, 0.38], [0.145, 0.44], [0.122, 0.49], [0.068, 0.52], [0, 0.53]],
+    shoulder: [0.162, 0.45], arm: [0.285, 0.037, 0.029], fore: [0.25, 0.028, 0.022], hand: [0.021, 0.042, 0.03], neck: 0.042, headY: 0.705, head: [0.098, 0.11, 0.1], headScale: 1.08,
   },
 }
 
@@ -442,30 +652,40 @@ const radiusAt = (profile, y) => {
  * A player's figure: `{ root, rig, dispose }`. `rig` holds the joints, all rotating about x unless
  * noted: `pelvis` and `torso` (sway), `head`, `flow` (hair that swings), `legs[i].thigh` and
  * `legs[i].knee`, `legs[i].ankle` (the foot), `arms[i].arm` (x swings, z lifts out to the side) and
- * `arms[i].elbow`; `woman` too, for how they move. Index 0 is the side at -x. `crown` sets last
- * week's treasure champion's gold crown on top.
+ * `arms[i].elbow` and `arms[i].hand` (the wrist, any axis); `woman` too, for how they move. Index 0 is the side at -x. `crown` sets the all-time
+ * treasure board's #1's gold crown on top.
  */
 export function buildIslander(look, { crown = false } = {}) {
   const { woman } = look
   const D = woman ? BUILD.woman : BUILD.man
+  // The wardrobe slot whose piece is being built now (null for the body and its basics): every part
+  // carries it, so a Closet picture can show an item on its own (`userData.slot` on the merged meshes)
+  let scope = null
   const skin = toon(look.skin)
   const shade = toon(darker(look.skin, 0.95))
   const hairMat = toon(look.hairColor)
   const white = toon('#ffffff')
   const gold = toon('#f4c95d', { emissive: '#5a3a08' })
   const ink = toon('#2a1d18')
-  const aloha = look.top === 'aloha' ? alohaMaterial(look.aloha) : null
+  // An aloha shirt (a Closet item) goes on open over whatever top is worn
+  const aloha = look.overshirt ? alohaMaterial(look.overshirt) : null
   // Swimwear for a piece of about `radius`: plain, or in its fruit print, tiled to keep the fruit one
   // size on a cup and round the hips. Its strings are plain, the print's ground colour
   const swimMat = (radius) => (look.print ? printMaterial(look.print, Math.max(1, Math.round((2 * Math.PI * radius) / 0.24))) : toon(look.swim))
   const stringMat = toon(look.print ? look.print[0] : look.swim)
-  const topMat = aloha ?? (look.top === 'swimsuit' ? swimMat(0.12) : toon(look.topColor))
-  const sleeved = look.top === 'tee' || look.top === 'aloha'
-  const bottomMat = toon(look.bottomColor)
+  // A print (a Closet item) is on the whole outfit, top and bottoms alike, not only on swimwear
+  // A one-piece, plain or cut-out, is swimwear: it takes the swim colour or print
+  const suit = onePiece(look.top)
+  const topMat = suit || look.print ? swimMat(0.12) : toon(look.topColor)
+  const sleeved = look.top === 'tee' || look.top === 'hero'
+  const bottomMat = look.print ? swimMat(0.1) : toon(look.bottomColor)
+  // Round a shorts leg, a smaller tile so the fruit stays one size
+  const legMat = look.print ? swimMat(0.075) : bottomMat
 
   // --- Pieces: each a mesh marked for an ink line (or not), merged by bake() at the end ---
   const add = (parent, geometry, material, { line = true, cast = true, ink: inkColor } = {}) => {
     const part = new THREE.Mesh(geometry, material)
+    part.userData.slot = scope
     part.castShadow = cast
     part.userData.line = line && material.side === THREE.FrontSide
     part.userData.ink = inkColor ?? `#${material.color.getHexString()}`
@@ -515,6 +735,33 @@ export function buildIslander(look, { crown = false } = {}) {
     part.scale.set(...scale)
     return part
   }
+  // A mark laid round a limb or the torso: part of an open cylinder of `radius` about the parent's
+  // y axis, `width` and `height` in metres, centred `center` radians round from the front
+  const decal = (parent, radius, y, center, width, height, material, { depth = 1, x = 0, z = 0 } = {}) => {
+    const span = width / radius
+    const part = add(parent, new THREE.CylinderGeometry(radius, radius, height, 12, 1, true, center - span / 2, span), material, quiet)
+    part.position.set(x, y, z)
+    part.scale.z = depth
+    return part
+  }
+  // A tattoo (a Closet item) and where on the body it's worn (the look's own choice)
+  const tattoo = look.wear?.tattoo ?? null
+  const tattooMat = tattoo ? markMaterial(tattoo.design, tattoo.colors.ink) : null
+  // Whether clothes cover a spot: the tattoo stays under them, unseen (on limbs a sleeve or shorts
+  // hide it by themselves; the torso's own garments sit too close to the skin to trust that)
+  const coveredAt = (spot) => {
+    if (look.top === 'hero') return spot !== 'neck'
+    const coat = Boolean(look.wear?.jacket) || Boolean(look.overshirt)
+    if (spot === 'arm' || spot === 'forearm') return Boolean(look.wear?.jacket)
+    const shirt = coat || ['tee', 'tank', 'swimsuit', 'cutout'].includes(look.top)
+    if (spot === 'chest') return shirt || (look.top === 'crop' && !woman)
+    if (spot === 'back') return shirt || look.top === 'crop'
+    return false
+  }
+  const inked = (spot) => Boolean(tattoo) && (TATTOO_SPOTS.includes(look.tattooAt) ? look.tattooAt : TATTOO_SPOTS[0]) === spot && !coveredAt(spot)
+  // A hero suit (a Closet item): a bodysuit with a cape, its emblem on the chest
+  const hero = look.top === 'hero' ? look.hero : null
+  const trimMat = hero ? toon(look.trim) : null
   const lathe = (parent, profile, depth, at, material, { segments = 32, phiStart = 0, phiLength = Math.PI * 2, ...options } = {}) => {
     const part = add(parent, new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), segments, phiStart, phiLength), material, options)
     part.scale.z = depth
@@ -636,6 +883,165 @@ export function buildIslander(look, { crown = false } = {}) {
     }
   }
 
+  // Wardrobe sneakers, after a court high-top: a cupsole in two layers (a thick midsole on a coloured
+  // outsole) cut to a sneaker's outline, an upper colour-blocked like a real pair (a toe box with an
+  // overlay round its base, the quarter, a heel counter), laces criss-crossing up the instep, a tongue
+  // standing proud of the collar, a padded collar with a pull tab, and a sweep down each side. High-tops
+  // carry the upper up round the ankle. `colors` are the item's (config/islandWardrobe)
+  const sneaker = (foot, footY, kicks) => {
+    const c = kicks.colors
+    const k = woman ? 0.88 : 1
+    const glow = kicks.glow ? { emissive: kicks.glow } : {}
+    const upperMat = toon(c.upper, glow)
+    const toeMat = toon(c.toe ?? c.upper, glow)
+    const overlayMat = toon(c.overlay ?? c.upper, glow)
+    const collarMat = toon(c.collar ?? c.overlay ?? c.upper)
+    const laceMat = toon(c.lace ?? '#ffffff')
+    const stripeMat = toon(c.stripe ?? '#ffffff')
+    const midMat = toon(c.sole ?? '#ffffff')
+    const outMat = toon(c.outsole ?? darker(c.sole ?? '#ffffff', 0.7))
+
+    const ground = footY - 0.042
+    const ankleY = footY + 0.025
+    const ankleZ = -0.008
+    const shaft = shinBottom * 1.34
+    const zc = 0.04
+    const halfLength = 0.128 * k
+    const halfWidth = 0.057 * k
+
+    // The outline: a narrow, round heel widening to the forefoot, a boxy, rounded toe
+    const edge = []
+    for (let i = 0; i < 40; i++) {
+      const a = (i / 40) * Math.PI * 2
+      const u = Math.cos(a)
+      const v = Math.sin(a)
+      const width = halfWidth * (0.76 + 0.24 * THREE.MathUtils.smoothstep(u, -1, 0.35))
+      edge.push(new THREE.Vector2(width * Math.sign(v) * Math.abs(v) ** 0.82, halfLength * Math.sign(u) * Math.abs(u) ** 0.88))
+    }
+    const outlineShape = new THREE.Shape(edge)
+    const layer = (top, depth, grow, material) => {
+      const geometry = new THREE.ExtrudeGeometry(outlineShape, { depth, curveSegments: 1, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 2 })
+      const part = add(foot, geometry, material)
+      // The outline lies along the ground, pointing forward; it extrudes downward from `top`
+      part.rotation.x = Math.PI / 2
+      part.position.set(0, top, zc)
+      part.scale.set(grow, grow, 1)
+      return part
+    }
+    layer(ground + 0.011, 0.008, 1.03, outMat)
+    layer(ground + 0.032, 0.018, 1, midMat)
+    const base = ground + 0.034
+
+    // The upper's masses ([centre, radii, tilt]), kept so laces and the sweep can find its surface
+    const masses = []
+    const mass = (radii, at, tilt, material) => {
+      const part = ellipsoid(foot, radii, at, material)
+      part.rotation.x = tilt
+      masses.push([at, radii, tilt])
+      return part
+    }
+    // The quarter, sloping up from the toe to the ankle; the toe box; the heel counter
+    mass([0.05 * k, 0.05, 0.098 * k], [0, base + 0.012, zc - 0.012], 0.24, upperMat)
+    mass([0.049 * k, 0.032, 0.058 * k], [0, base + 0.006, zc + 0.068 * k], 0, toeMat)
+    mass([0.045 * k, 0.05, 0.046 * k], [0, base + 0.03, ankleZ - 0.042 * k], 0, overlayMat)
+    // The toe overlay: a band round the toe box's foot, lower and a touch wider than it
+    ellipsoid(foot, [0.052 * k, 0.02, 0.062 * k], [0, base + 0.004, zc + 0.07 * k], overlayMat)
+
+    /** Whether (x, y, z) is inside the upper. */
+    const inside = (x, y, z) =>
+      masses.some(([[cx, cy, cz], [rx, ry, rz], tilt]) => {
+        const dy = y - cy
+        const dz = z - cz
+        const ly = dy * Math.cos(tilt) + dz * Math.sin(tilt)
+        const lz = -dy * Math.sin(tilt) + dz * Math.cos(tilt)
+        return (x / rx) ** 2 + (ly / ry) ** 2 + (lz / rz) ** 2 < 1
+      })
+    /** The top of the upper over (x, z). */
+    const topAt = (x, z) => {
+      for (let y = base + 0.14; y > base; y -= 0.001) if (inside(x, y, z)) return y
+      return base
+    }
+    /** The outside of the upper at height y and depth z, on the `face` side. */
+    const sideAt = (face, y, z) => {
+      for (let x = 0.08; x > 0; x -= 0.001) if (inside(x, y, z)) return face * x
+      return 0
+    }
+
+    // Laces, criss-crossing up the instep to the collar
+    const span = 0.017 * k
+    const rows = 5
+    for (let r = 0; r < rows; r++) {
+      const z0 = zc + 0.042 * k - r * 0.019 * k
+      const z1 = z0 - 0.014 * k
+      for (const way of [-1, 1]) {
+        const from = [way * span, topAt(way * span, z0) + 0.002, z0]
+        const to = [-way * span, topAt(-way * span, z1) + 0.002, z1]
+        rod(foot, from, to, 0.0034, laceMat)
+      }
+    }
+
+    // The sweep down each side: low along the midsole from the toe box, then kicking up the heel
+    for (const face of [-1, 1]) {
+      const points = [
+        [base + 0.009, zc + 0.03 * k],
+        [base + 0.011, zc - 0.015 * k],
+        [base + 0.016, zc - 0.06 * k],
+        [base + 0.032, ankleZ - 0.046 * k],
+        [base + 0.056, ankleZ - 0.054 * k],
+      ].map(([y, z]) => new THREE.Vector3(sideAt(face, y, z) + face * 0.002, y, z))
+      add(foot, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 20, 0.0048, 6, false), stripeMat, { cast: false })
+    }
+
+    // Round the ankle: on high-tops the shaft up the shin in the overlay's colour; a padded collar on
+    // top, a tongue standing out of it in front and a pull tab behind
+    const collarY = kicks.high ? ankleY + 0.095 : ankleY + 0.03
+    if (kicks.high) taper(foot, [0, base + 0.02, ankleZ - 0.006], [0, collarY, ankleZ - 0.004], shaft * 1.14, shaft, overlayMat, { cap: false })
+    ring(foot, shaft * (kicks.high ? 1.02 : 0.96), 0.011, [0, collarY, ankleZ - 0.004], [Math.PI / 2, 0, 0], collarMat)
+    // The tongue: a slim padded flap up the front of the shin, its top just over the collar
+    const tongueZ = ankleZ + shaft * 0.86 + 0.004
+    const tongueY = collarY - (kicks.high ? 0.022 : 0.012)
+    const tongue = ellipsoid(foot, [0.019 * k, kicks.high ? 0.036 : 0.024, 0.0065], [0, tongueY, tongueZ], collarMat)
+    tongue.rotation.x = 0.16
+    const tag = ellipsoid(foot, [0.011 * k, 0.0045, 0.003], [0, tongueY + (kicks.high ? 0.02 : 0.012), tongueZ + 0.0062], overlayMat, quiet)
+    tag.rotation.x = 0.16
+    const tab = ellipsoid(foot, [0.011, 0.016, 0.006], [0, collarY + 0.004, ankleZ - shaft - 0.004], collarMat)
+    tab.rotation.x = -0.2
+  }
+
+  // A hand, hanging from the wrist at the group's origin: `side` is its arm's, `size` BUILD's
+  // [thickness, length, width]. The palm faces the body (-side x), the thumb forward (+z)
+  const handOf = (hand, side, [thick, length, width]) => {
+    const th = thick * 0.6
+    const inward = -side
+    const palmY = -length * 0.6
+    // The palm, flat and a touch wider across the knuckles, and the pad at the thumb's root
+    ellipsoid(hand, [th, length * 0.55, width * 0.8], [0, palmY, 0], skin)
+    ellipsoid(hand, [th * 0.95, length * 0.3, width * 0.38], [inward * th * 0.3, palmY + length * 0.14, width * 0.46], skin, { line: false })
+    // A bone and its far joint, from `from` along `angles` ([curl in toward the palm, fan across])
+    const along = (from, curl, fan, reach) => {
+      const dir = new THREE.Vector3(inward * Math.sin(curl), -Math.cos(curl), Math.sin(fan)).normalize()
+      return from.clone().addScaledVector(dir, reach)
+    }
+    // [across the palm (+ toward the thumb), length]: index, middle, ring, little
+    const knuckleY = palmY - length * 0.45
+    for (const [across, size] of [[0.62, 0.92], [0.2, 1], [-0.22, 0.94], [-0.6, 0.76]]) {
+      const r = width * 0.15 * (0.8 + 0.2 * size)
+      const fan = across * 0.12
+      const knuckle = new THREE.Vector3(inward * th * 0.1, knuckleY + r, across * width * 0.66)
+      const joint = along(knuckle, 0.32, fan, length * 0.42 * size)
+      const tip = along(joint, 0.85, fan, length * 0.34 * size)
+      taper(hand, knuckle.toArray(), joint.toArray(), r, r * 0.92, skin, { cast: false })
+      taper(hand, joint.toArray(), tip.toArray(), r * 0.92, r * 0.78, skin, { cast: false })
+    }
+    // The thumb: from the pad, forward and down, its tip turning in toward the fingers
+    const r = width * 0.19
+    const root = new THREE.Vector3(inward * th * 0.35, palmY + length * 0.12, width * 0.72)
+    const joint = root.clone().add(new THREE.Vector3(inward * 0.3, -0.72, 0.62).normalize().multiplyScalar(length * 0.34))
+    const tip = joint.clone().add(new THREE.Vector3(inward * 0.62, -0.72, 0.3).normalize().multiplyScalar(length * 0.28))
+    taper(hand, root.toArray(), joint.toArray(), r, r * 0.9, skin, { cast: false })
+    taper(hand, joint.toArray(), tip.toArray(), r * 0.9, r * 0.75, skin, { cast: false })
+  }
+
   const root = new THREE.Group()
   root.scale.setScalar(FIGURE_SCALE)
 
@@ -674,7 +1080,7 @@ export function buildIslander(look, { crown = false } = {}) {
     const waist = woman ? 0.075 : 0.07
     seatPatch((x, y) => waist - y, 1.035, bottomMat)
     const across = Math.sqrt(1 - (waist / hips[1]) ** 2)
-    const beltMat = look.bottom === 'chino' ? toon('#3a2a20') : bottomMat
+    const beltMat = hero ? trimMat : look.bottom === 'chino' ? toon('#3a2a20') : bottomMat
     ring(pelvis, 1, 0.055, [0, waist, -0.006], [Math.PI / 2, 0, 0], beltMat, [hips[0] * across * 1.06, hips[2] * across * 1.06, 0.12])
     if (look.bottom === 'chino') ellipsoid(pelvis, [0.016, 0.012, 0.006], [0, waist, onHips(0, waist, 1, 1.08)], gold, quiet)
     if (look.bottom === 'denim' || look.bottom === 'shorts') ellipsoid(pelvis, [0.007, 0.007, 0.004], [0, waist - 0.012, onHips(0, waist - 0.012, 1, 1.06)], gold, quiet)
@@ -697,24 +1103,23 @@ export function buildIslander(look, { crown = false } = {}) {
         rod(pelvis, [side * 0.012, waist - 0.008, z], [side * 0.02, waist - 0.07, z + 0.008], 0.0035, cord)
       }
     }
-  } else if (look.bottom === 'tie' || look.top === 'swimsuit') {
-    const suit = swimMat
+  } else if (look.bottom === 'tie' || suit) {
     // Behind: a cheeky cut, the lower curve of the seat bare, rising toward the sides
     const backFloor = (ax) => -0.15 + 0.2 * (ax / 0.17) ** 1.5
     // In front: narrowing to a V, the leg cut high over the hips
     const frontFloor = (ax) => -0.15 + 0.3 * (ax / 0.115) ** 1.5
-    if (look.top === 'swimsuit') {
+    if (suit) {
       seatPatch((x, y, z) => {
         const ax = Math.abs(x)
         return Math.min(0.1 - y, y - Math.min(z > 0 ? frontFloor(ax) : backFloor(ax), 0.084))
-      }, 1.025, suit, [96, 64])
+      }, 1.025, swimMat, [96, 64])
     } else {
       // A tie-side string bikini: a small panel in front and behind, a string round the hips
       const band = 0.03
       seatPatch((x, y, z) => {
         const ax = Math.abs(x)
         return Math.min(band - y, y - (z > 0 ? frontFloor(ax) : backFloor(ax)))
-      }, 1.025, suit, [96, 64])
+      }, 1.025, swimMat, [96, 64])
       const across = Math.sqrt(1 - (band / hips[1]) ** 2)
       ring(pelvis, 1, 0.03, [0, band, -0.006], [Math.PI / 2, 0, 0], stringMat, [hips[0] * across * 1.035, hips[2] * across * 1.035, 0.2])
       // A bow tied at each hip, its two ends hanging (a girl's; a boy's briefs are plain)
@@ -802,12 +1207,23 @@ export function buildIslander(look, { crown = false } = {}) {
     thigh.position.set(side * D.thighX, -0.02, 0)
     pelvis.add(thigh)
     limb(thigh, [0, 0.02, 0], [-side * 0.016, -thighLength, 0], D.thighShape, skin, 40)
+    if (hero) {
+      scope = 'jacket'
+      limb(thigh, [0, 0.02, 0], [-side * 0.016, -thighLength, 0], D.thighShape.map(([t, r]) => [t, r * 1.04 + 0.002]), topMat, 40)
+      scope = null
+    }
+    if (side === -1 && inked('leg')) {
+      scope = 'tattoo'
+      const t = 0.6
+      decal(thigh, shapeAt(D.thighShape, t) * 1.03 + 0.002, -thighLength * t, -Math.PI / 2, 0.12, 0.13, tattooMat, { x: -side * 0.016 * t })
+      scope = null
+    }
     if (shortsLength) {
       // The shorts' leg, wider than the thigh, with a frayed hem (denim) or a turned-up cuff (chinos)
       const t = shortsLength / thighLength
       const end = [-side * 0.016 * t, -shortsLength, 0]
       const bottomRadius = shapeAt(D.thighShape, t) * 1.16
-      taper(thigh, [0, 0.045, 0], end, thighTop * 1.15, bottomRadius, bottomMat, { cap: false })
+      taper(thigh, [0, 0.045, 0], end, thighTop * 1.15, bottomRadius, legMat, { cap: false })
       if (look.bottom === 'denim') ring(thigh, bottomRadius, 0.007, end, [Math.PI / 2, 0, 0], toon('#dfe9f7'))
       if (look.bottom === 'chino') ring(thigh, bottomRadius * 1.02, 0.011, [end[0], end[1] + 0.012, 0], [Math.PI / 2, 0, 0], toon(darker(look.bottomColor, 0.88)))
       if (look.bottom === 'board') rod(thigh, [side * thighTop * 1.15, 0.03, 0], [side * bottomRadius - side * 0.016 * t, -shortsLength + 0.01, 0], 0.009, toon(look.stripe))
@@ -817,6 +1233,21 @@ export function buildIslander(look, { crown = false } = {}) {
     thigh.add(knee)
     limb(knee, [0, 0, 0], [0, -shinLength, -0.008], D.shinShape)
     ellipsoid(knee, D.calf[0], D.calf[1], skin)
+    if (hero) {
+      // Tights down the shin, and a boot's shaft in the trim over its lower part
+      scope = 'jacket'
+      limb(knee, [0, 0, 0], [0, -shinLength, -0.008], D.shinShape.map(([t, r]) => [t, r * 1.05 + 0.002]), topMat)
+      ellipsoid(knee, D.calf[0].map((r) => r * 1.05 + 0.002), D.calf[1], topMat)
+      const from = 0.6
+      limb(knee, [0, -shinLength * from, -0.008 * from], [0, -shinLength, -0.008], [[0, shapeAt(D.shinShape, from) * 1.16 + 0.004], [1, shapeAt(D.shinShape, 1) * 1.2 + 0.004]], trimMat)
+      scope = null
+    }
+    if (side === -1 && inked('ankle')) {
+      scope = 'tattoo'
+      const t = 0.8
+      decal(knee, shapeAt(D.shinShape, t) * 1.06 + 0.002, -shinLength * t, -Math.PI / 2, 0.07, 0.075, tattooMat, { z: -0.008 * t })
+      scope = null
+    }
     // The foot turns at the ankle (`foot` keeps the knee's frame inside it, so the shoes below
     // are placed as from the knee)
     const ankle = new THREE.Group()
@@ -827,7 +1258,12 @@ export function buildIslander(look, { crown = false } = {}) {
     ankle.add(foot)
     const footY = -shinLength - 0.025
     const shoe = toon(look.shoeColor)
-    if (look.shoes === 'sneakers') {
+    const kicks = look.wear?.shoes
+    if (kicks) {
+      scope = 'shoes'
+      sneaker(foot, footY, kicks)
+      scope = null
+    } else if (look.shoes === 'sneakers') {
       // Chunky sneakers: the upper, a white sole and toe cap, a collar round the ankle, a side stripe
       ellipsoid(foot, woman ? [0.044, 0.04, 0.1] : [0.05, 0.045, 0.112], [0, footY + 0.004, 0.04], shoe)
       const sole = add(foot, new THREE.CylinderGeometry(1, 1, 1, 18), white, quiet)
@@ -837,6 +1273,14 @@ export function buildIslander(look, { crown = false } = {}) {
       ring(foot, shinBottom * 1.25, 0.008, [0, -shinLength + 0.03, -0.004], [Math.PI / 2, 0, 0], white)
       const stripeMat = toon(look.shoeColor === '#ffffff' ? look.stripe : '#ffffff')
       for (const face of [-1, 1]) ellipsoid(foot, [0.004, 0.011, 0.045], [face * (woman ? 0.043 : 0.049), footY, 0.035], stripeMat, quiet)
+    } else if (look.shoes === 'boots') {
+      // A hero's boot: the foot in the trim colour on a darker sole
+      if (hero) scope = 'jacket'
+      ellipsoid(foot, woman ? [0.042, 0.04, 0.1] : [0.05, 0.045, 0.112], [0, footY + 0.006, 0.04], shoe)
+      const sole = add(foot, new THREE.CylinderGeometry(1, 1, 1, 18), toon(darker(look.shoeColor, 0.6)), quiet)
+      sole.scale.set(woman ? 0.045 : 0.053, 0.014, woman ? 0.106 : 0.118)
+      sole.position.set(0, footY - 0.03, 0.042)
+      scope = null
     } else if (look.shoes === 'slides') {
       ellipsoid(foot, woman ? [0.034, 0.028, 0.085] : [0.04, 0.032, 0.1], [0, footY, 0.045], skin)
       const sole = add(foot, new THREE.CylinderGeometry(1, 1, 1, 18), shoe, quiet)
@@ -864,14 +1308,88 @@ export function buildIslander(look, { crown = false } = {}) {
     return D.depth * r * Math.sqrt(Math.max(0, 1 - (x / r) ** 2)) - 0.004
   }
   // A garment round the torso between two heights, open down the front by `open` radians
-  const garment = (y0, y1, grow, material, { open = 0, line = true } = {}) => {
-    const steps = Math.max(2, Math.ceil((y1 - y0) / 0.02))
+  // `open` leaves a gap down the front; `from` and `span` (radians round from the front) draw only
+  // a panel of it instead
+  const garment = (y0, y1, grow, material, { open = 0, line = true, from, span, fine = false } = {}) => {
+    const steps = Math.max(2, Math.ceil((y1 - y0) / (fine ? 0.01 : 0.02)))
     const points = []
     for (let k = 0; k <= steps; k++) {
       const y = y0 + ((y1 - y0) * k) / steps
       points.push([radiusAt(profile, y) * grow + 0.003, y])
     }
-    return lathe(torso, points, D.depth, [0, 0, -0.006], material, { segments: 36, phiStart: open / 2, phiLength: Math.PI * 2 - open, line })
+    return lathe(torso, points, D.depth, [0, 0, -0.006], material, { segments: fine ? 64 : 36, phiStart: from ?? open / 2, phiLength: span ?? Math.PI * 2 - open, line })
+  }
+  // LUKSO's mark as a pendant: a hexagon with rounded corners round a hexagonal hole, upright,
+  // facing out, about 4 cm across
+  const luksoMark = (parent, material) => {
+    const hexagon = (radius, round) => {
+      const shape = new THREE.Shape()
+      const corners = Array.from({ length: 6 }, (_, k) => {
+        const a = Math.PI / 6 + (k * Math.PI) / 3
+        return new THREE.Vector2(Math.cos(a) * radius, Math.sin(a) * radius)
+      })
+      corners.forEach((corner, k) => {
+        const before = corners[(k + 5) % 6]
+        const after = corners[(k + 1) % 6]
+        const into = corner.clone().lerp(before, round)
+        const out = corner.clone().lerp(after, round)
+        if (k === 0) shape.moveTo(into.x, into.y)
+        else shape.lineTo(into.x, into.y)
+        shape.quadraticCurveTo(corner.x, corner.y, out.x, out.y)
+      })
+      shape.closePath()
+      return shape
+    }
+    const outer = hexagon(0.021, 0.28)
+    outer.holes.push(hexagon(0.0095, 0.18))
+    const ring = add(parent, new THREE.ExtrudeGeometry(outer, { depth: 0.005, bevelEnabled: true, bevelThickness: 0.0016, bevelSize: 0.0014, bevelSegments: 2, curveSegments: 6 }), material, quiet)
+    ring.position.z = -0.0025
+  }
+  // Ethereum's mark as a pendant: a tall four-sided point over a short one, a gold band between
+  // them where the two halves meet, about 5 cm tall
+  const ethMark = (parent, material, trim) => {
+    const width = 0.017
+    const top = add(parent, new THREE.ConeGeometry(width, 0.034, 4), material, quiet)
+    top.position.y = 0.012
+    const band = add(parent, new THREE.CylinderGeometry(width * 1.04, width * 1.04, 0.0035, 4), trim, quiet)
+    band.position.y = -0.0055
+    const bottom = add(parent, new THREE.ConeGeometry(width, 0.02, 4), material, quiet)
+    bottom.rotation.x = Math.PI
+    bottom.position.y = -0.0175
+    parent.scale.z *= 0.55
+  }
+  // A garment with openings cut into it, where `keep(phi, y)` is false (`phi` 0 at the front to π
+  // at the back, either side). The openings are an alpha mask over the lathe's own UVs (u round,
+  // v up), so the cut edges stay smooth however close the camera comes; one mask per material
+  // and body, kept for every figure after
+  const cutGarment = (y0, y1, grow, material, keep, key) => {
+    const cacheKey = `${key}|${woman}|${material.uuid}`
+    if (!cutCache.has(cacheKey)) {
+      const width = 512
+      const height = 256
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      const context = canvas.getContext('2d')
+      const image = context.createImageData(width, height)
+      for (let row = 0; row < height; row++) {
+        // The canvas's top row is the texture's top (v = 1)
+        const y = y0 + (1 - (row + 0.5) / height) * (y1 - y0)
+        for (let column = 0; column < width; column++) {
+          const around = ((column + 0.5) / width) * Math.PI * 2
+          const shade = keep(Math.min(around, Math.PI * 2 - around), y) ? 255 : 0
+          const at = (row * width + column) * 4
+          image.data[at] = image.data[at + 1] = image.data[at + 2] = shade
+          image.data[at + 3] = 255
+        }
+      }
+      context.putImageData(image, 0, 0)
+      const cut = material.clone()
+      cut.alphaMap = new THREE.CanvasTexture(canvas)
+      cut.alphaTest = 0.5
+      cutCache.set(cacheKey, cut)
+    }
+    return garment(y0, y1, grow, cutCache.get(cacheKey), { line: false, fine: true })
   }
   // Where the shoulders' slope reaches `x` out from the middle, coming down from the neck
   const shoulderTop = (x) => {
@@ -905,11 +1423,6 @@ export function buildIslander(look, { crown = false } = {}) {
     const neck = woman ? 0.505 : 0.515
     garment(0.0, neck, woman ? 1.05 : 1.04, topMat)
     ring(torso, radiusAt(profile, neck) * 1.04, 0.009, [0, neck, -0.006], [Math.PI / 2, 0, 0], toon(look.trim), [1, D.depth, 1])
-    if (!woman) {
-      // A round print on the chest
-      const print = toon(look.trim)
-      ellipsoid(torso, [0.032, 0.032, 0.005], [0, 0.31, front(0.31) + 0.01], print, quiet)
-    }
   } else if (look.top === 'tank') {
     garment(0.0, 0.42, 1.04, topMat)
     strap(0.085, 0.41, topMat, 0.014)
@@ -917,20 +1430,72 @@ export function buildIslander(look, { crown = false } = {}) {
     garment(0.2, 0.44, 1.06, topMat)
     strap(0.07, 0.43, topMat, 0.007)
   } else if (look.top === 'swimsuit') {
-    garment(-0.03, 0.31, 1.065, topMat, { line: false })
-  } else if (look.top === 'aloha') {
-    // An open short-sleeved shirt, its fronts falling either side of the chest
-    garment(-0.06, woman ? 0.5 : 0.515, woman ? 1.12 : 1.1, topMat, { open: woman ? 1.6 : 1.35, line: false })
+    // Up to the bust on Body 2 (the cups go on with it below); a singlet over the chest on Body 1
+    garment(-0.03, woman ? 0.31 : 0.43, 1.065, topMat, { line: false })
+    if (!woman) strap(0.085, 0.42, topMat, 0.012)
+  } else if (hero) {
+    // A hero's bodysuit: closed to the neck with a collar in its trim, the emblem on the chest and a
+    // cape from the shoulders to the knees (its sleeves, tights and boots go on with the limbs)
+    scope = 'jacket'
+    const neck = woman ? 0.5 : 0.515
+    garment(-0.07, neck, 1.05, topMat)
+    ring(torso, radiusAt(profile, neck) * 1.05, 0.01, [0, neck, -0.006], [Math.PI / 2, 0, 0], trimMat, [1, D.depth, 1])
+    const emblemY = woman ? 0.43 : 0.36
+    const emblem = woman ? 0.1 : 0.13
+    // Out past the widest of the chest it spans, so none of it sinks under the suit
+    const emblemOut = Math.max(...[-0.5, 0, 0.5].map((t) => radiusAt(profile, emblemY + t * emblem)))
+    decal(torso, emblemOut * 1.05 + (woman ? 0.006 : 0.016), emblemY, 0, emblem, emblem, markMaterial(hero.emblem, hero.ink, look.trim), { depth: D.depth, z: -0.006 })
+    const capeTop = D.shoulder[1] + 0.01
+    const capeLength = woman ? 0.92 : 0.98
+    const cape = add(torso, new THREE.CylinderGeometry(woman ? 0.17 : 0.2, 0.34, capeLength, 28, 4, true, Math.PI - 1.2, 2.4), toon(hero.cape, { side: THREE.DoubleSide }))
+    cape.position.set(0, capeTop - capeLength / 2, -0.03)
+    cape.scale.z = 0.72
+    scope = null
+  } else if (look.top === 'cutout') {
+    // The same one-piece with curved openings cut into it: an oval at each side of the waist, a
+    // plunging V down the front to the bust and a scooped back. `phi` runs round from the front
+    const top = woman ? 0.31 : 0.43
+    const waist = woman ? 0.14 : 0.165
+    const plunge = woman ? 0.17 : 0.27
+    const scoop = woman ? 0.13 : 0.22
+    cutGarment(-0.01, top, 1.065, topMat, (phi, y) => {
+      const side = ((phi - 1.5) / 0.78) ** 2 + ((y - waist) / (woman ? 0.07 : 0.08)) ** 2 < 1
+      const vee = y > plunge && phi < 0.32 * ((y - plunge) / (top - plunge)) ** 0.8
+      const back = y > scoop && phi > Math.PI - 0.95 * Math.min(1, ((y - scoop) / 0.06) ** 0.5)
+      return !side && !vee && !back
+    }, 'cutout')
+    if (!woman) strap(0.085, 0.42, topMat, 0.012)
+  }
+  if (aloha) {
+    // An open short-sleeved shirt over the top, its fronts falling either side of the chest
+    scope = 'jacket'
+    garment(-0.06, woman ? 0.5 : 0.515, woman ? 1.12 : 1.1, aloha, { open: woman ? 1.6 : 1.35, line: false })
+    scope = null
+  }
+
+  // A wardrobe jacket over whatever top is on: open down the front, a band at the hem and a collar
+  // in its trim colour; its long sleeves go on with the arms below
+  const jacket = look.wear?.jacket ?? null
+  const jacketMats = jacket ? { body: toon(jacket.colors.body), sleeve: toon(jacket.colors.sleeve), trim: toon(jacket.colors.trim) } : null
+  if (jacket) {
+    scope = 'jacket'
+    const neckY = woman ? 0.5 : 0.515
+    const grow = woman ? 1.17 : 1.15
+    const open = woman ? 1.6 : 1.05
+    garment(-0.07, neckY, grow, jacketMats.body, { open, line: false })
+    garment(-0.075, -0.035, grow + 0.025, jacketMats.trim, { open, line: false })
+    garment(neckY - 0.035, neckY + 0.012, grow + 0.05, jacketMats.trim, { open: open + 0.25, line: false })
+    scope = null
   }
 
   if (woman) {
     // The bust: covered by the top, or in a bikini's triangle cups (the string bikini, or under the
     // open shirt), with a halter round the neck and a band round the back
     const bustRadius = 0.064
-    const covered = look.top === 'crop' || look.top === 'tee' || look.top === 'swimsuit'
-    // Nude (18+): the bust bare, with a nipple and no cups, strings or band
-    const bare = look.top === 'nude'
-    const cupMat = covered && look.top !== 'swimsuit' ? topMat : swimMat(bustRadius)
+    const covered = look.top === 'crop' || look.top === 'tee' || look.top === 'tank' || suit || Boolean(hero)
+    // Nude or shirtless (18+, toplessOn): the bust bare, with a nipple and no cups, strings or band
+    const bare = look.top === 'nude' || look.top === 'shirtless'
+    const cupMat = covered && !suit ? topMat : swimMat(bustRadius)
     for (const side of [-1, 1]) {
       const bust = new THREE.Group()
       bust.position.set(side * 0.066, 0.305, 0.072)
@@ -962,9 +1527,9 @@ export function buildIslander(look, { crown = false } = {}) {
       ring(torso, 1, 0.025, [0, y, -0.006], [Math.PI / 2, 0, 0], stringMat, [r * 1.03 + 0.002, r * D.depth * 1.03 + 0.002, 0.22])
       ellipsoid(torso, [0.008, 0.008, 0.007], [0, y, -front(y) - 0.016], stringMat, quiet)
     }
-    if (look.top === 'crop' || look.top === 'tee') ellipsoid(torso, [0.05, 0.05, 0.03], [0, 0.302, 0.086], topMat, quiet)
-    if (look.top === 'swimsuit') strap(0.07, 0.34, topMat, 0.007)
-    if (look.top !== 'tee' && look.top !== 'swimsuit') ellipsoid(torso, [0.006, 0.008, 0.004], [0, 0.11, front(0.11) + 0.004], shade, quiet)
+    if (look.top === 'crop' || look.top === 'tee' || look.top === 'tank' || hero) ellipsoid(torso, [0.05, 0.05, 0.03], [0, 0.302, 0.086], topMat, quiet)
+    if (suit) strap(0.07, 0.34, topMat, 0.007)
+    if (look.top !== 'tee' && look.top !== 'tank' && !suit && !hero) ellipsoid(torso, [0.006, 0.008, 0.004], [0, 0.11, front(0.11) + 0.004], shade, quiet)
     if (bare) {
       // Faint lines on a bare body: the spine down the middle of her back, and her collarbones
       const faint = toon(darker(look.skin, 0.86))
@@ -975,16 +1540,34 @@ export function buildIslander(look, { crown = false } = {}) {
       }
     }
   } else {
-    // Pecs (under the shirt, or bare), and abs and a navel on a bare front
-    const clothed = look.top === 'tee' || look.top === 'tank'
+    // Pecs (under the shirt, or bare), and abs and a navel on a bare front. A crop top covers the
+    // chest and leaves the midriff; a bikini puts a triangle cup over each pec
+    const clothed = look.top === 'tee' || look.top === 'tank' || look.top === 'crop' || suit || Boolean(hero)
+    const midriff = look.top !== 'tee' && look.top !== 'tank' && !suit && !hero
+    const bikini = look.top === 'bikini'
     const areola = toon(darker(look.skin, 0.74))
+    const pec = [0.082, 0.046, 0.025]
     for (const side of [-1, 1]) {
       const z = front(0.37, 0.075) - 0.01
-      ellipsoid(torso, [0.082, 0.046, 0.025].map((r) => r * (clothed ? 1.1 : 1)), [side * 0.075, 0.37, z], clothed ? topMat : skin, { line: false })
-      // A bare chest is a man's chest: small, flat nipples low on each pec
-      if (!clothed) ellipsoid(torso, [0.0075, 0.0075, 0.003], [side * 0.078, 0.356, z + 0.023], areola, quiet)
+      ellipsoid(torso, pec.map((r) => r * (clothed ? 1.1 : 1)), [side * 0.075, 0.37, z], clothed ? topMat : skin, { line: false })
+      if (bikini) {
+        // A triangle cup over the pec, its point toward the neck, and a halter string from it
+        const r = pec.map((value) => value * 1.12)
+        const cup = add(torso, surfacePatch(r, (x, y, zz) => Math.min(zz / r[2] + 0.15, y / r[1] + 0.8, (0.95 - y / r[1]) * 0.55 - Math.abs(x / r[0] + side * 0.12)), 40, 28, { uv: Boolean(swimMat(0.05).map) }), swimMat(0.05), { line: false })
+        cup.position.set(side * 0.075, 0.37, z)
+        rod(torso, [side * 0.068, 0.37 + r[1] * 0.92, z + r[2] * 0.4], [side * 0.03, 0.54, -0.04], 0.0045, stringMat)
+      } else if (!clothed) {
+        // A bare chest on Body 1: small, flat nipples low on each pec
+        ellipsoid(torso, [0.0075, 0.0075, 0.003], [side * 0.078, 0.356, z + 0.023], areola, quiet)
+      }
     }
-    if (!clothed) {
+    if (bikini) {
+      // The band round the back, under the cups
+      const y = 0.335
+      const r = radiusAt(profile, y)
+      ring(torso, 1, 0.025, [0, y, -0.006], [Math.PI / 2, 0, 0], stringMat, [r * 1.03 + 0.002, r * D.depth * 1.03 + 0.002, 0.22])
+    }
+    if (midriff) {
       for (let row = 0; row < 3; row++) {
         const y = 0.15 + row * 0.05
         for (const side of [-1, 1]) ellipsoid(torso, [0.021, 0.016, 0.004], [side * 0.026, y, front(y, 0.026) - 0.001], shade, { ...quiet, coarse: true })
@@ -1000,7 +1583,10 @@ export function buildIslander(look, { crown = false } = {}) {
   const [foreLength, foreTop, foreBottom] = D.fore
   for (const side of [-1, 1]) {
     // The shoulder's cap: rounder and fuller on him, a deltoid over the top of the arm
-    ellipsoid(torso, woman ? [0.05, 0.045, 0.048] : [0.07, 0.062, 0.063], [side * (shoulderX - 0.012), shoulderY + 0.003, -0.012], sleeved ? topMat : skin, { line: false })
+    const capRadii = woman ? [0.05, 0.045, 0.048] : [0.07, 0.062, 0.063]
+    if (jacket || aloha) scope = 'jacket'
+    ellipsoid(torso, jacket ? capRadii.map((r) => r * 1.14) : capRadii, [side * (shoulderX - 0.012), shoulderY + 0.003, -0.012], jacket ? jacketMats.sleeve : aloha ?? (sleeved ? topMat : skin), { line: false })
+    scope = null
     const arm = new THREE.Group()
     arm.position.set(side * shoulderX, shoulderY, -0.012)
     torso.add(arm)
@@ -1010,43 +1596,84 @@ export function buildIslander(look, { crown = false } = {}) {
     arm.add(splay)
     taper(splay, [0, 0, 0], [0, -armLength, 0], armTop, armBottom)
     // His biceps: a swell down the front of the upper arm (kept inside a sleeve's hem)
-    if (!woman) ellipsoid(splay, [armTop * 0.94, armLength * 0.27, armTop * 0.98], [0, -armLength * 0.47, 0.006], skin, { line: false })
-    if (sleeved) {
-      // Short sleeves, loose on the aloha shirt
-      const loose = look.top === 'aloha' ? 1.75 : 1.35
-      taper(splay, [0, 0.035, 0], [0, -(look.top === 'aloha' ? 0.15 : 0.12), 0], armTop * loose, armTop * (loose - 0.12), topMat, { cap: false })
+    if (!woman && !hero) ellipsoid(splay, [armTop * 0.94, armLength * 0.27, armTop * 0.98], [0, -armLength * 0.47, 0.006], skin, { line: false })
+    if (side === -1 && inked('arm')) {
+      scope = 'tattoo'
+      decal(splay, (armTop + armBottom) / 2 * 1.06 + 0.002, -armLength * 0.6, -Math.PI / 2, 0.09, 0.1, tattooMat)
+      scope = null
     }
+    if (jacket || aloha) scope = 'jacket'
+    if (jacket) {
+      // The jacket's long sleeve, roomy over the arm (any short sleeve under it stays hidden)
+      taper(splay, [0, 0.035, 0], [0, -armLength, 0], armTop * 1.45, armBottom * 1.5, jacketMats.sleeve, { cap: false })
+    } else if (hero) {
+      // The suit's sleeve, close down the whole arm
+      scope = 'jacket'
+      taper(splay, [0, 0.035, 0], [0, -armLength - 0.01, 0], armTop * 1.16, armBottom * 1.22, topMat, { cap: false })
+    } else if (aloha || sleeved) {
+      // Short sleeves, loose on the aloha shirt (over a tee's own)
+      const loose = aloha ? 1.75 : 1.35
+      taper(splay, [0, 0.035, 0], [0, -(aloha ? 0.15 : 0.12), 0], armTop * loose, armTop * (loose - 0.12), aloha ?? topMat, { cap: false })
+    }
+    scope = null
     const elbow = new THREE.Group()
     elbow.position.y = -armLength
     elbow.rotation.x = -0.2
     splay.add(elbow)
     taper(elbow, [0, 0, 0], [0, -foreLength, 0], foreTop, foreBottom)
-    const handY = -foreLength - D.hand[1] * 0.75
-    ellipsoid(elbow, [D.hand[0], D.hand[1] * 0.78, D.hand[2] * 0.88], [0, handY + D.hand[1] * 0.06, 0.004], skin)
-    // Four gently tapered fingers extend beyond the palm, with a little space between them.
-    const fingerLengths = [0.76, 1, 0.94, 0.72]
-    for (let finger = 0; finger < fingerLengths.length; finger++) {
-      const length = D.hand[1] * 0.55 * fingerLengths[finger]
-      const x = (finger - 1.5) * D.hand[0] * 0.44
-      ellipsoid(
-        elbow,
-        [D.hand[0] * 0.15, length, D.hand[2] * 0.2],
-        [x, handY - D.hand[1] * 0.53 - length * 0.62, 0.012],
-        skin,
-        quiet,
-      )
+    if (side === -1 && inked('forearm')) {
+      scope = 'tattoo'
+      decal(elbow, (foreTop * 0.55 + foreBottom * 0.45) * 1.08 + 0.002, -foreLength * 0.45, -Math.PI / 2, 0.065, 0.075, tattooMat)
+      scope = null
     }
-    // A short thumb angles away from the fingers instead of forming a second palm-sized lump.
-    const thumb = ellipsoid(
-      elbow,
-      [D.hand[0] * 0.2, D.hand[1] * 0.31, D.hand[2] * 0.22],
-      [side * D.hand[0] * 0.82, handY - D.hand[1] * 0.12, 0.016],
-      skin,
-      quiet,
-    )
-    thumb.rotation.z = -side * 0.55
-    if (side === 1 && look.wrist !== 'none') {
-      const band = { watch: toon('#1f2a36'), bangle: gold, band: toon(look.stripe) }[look.wrist]
+    if (hero) {
+      // On down the forearm to a cuff in the suit's trim
+      scope = 'jacket'
+      ellipsoid(elbow, [armBottom * 1.24, armBottom * 1.24, armBottom * 1.24], [0, 0, 0], topMat, { line: false })
+      taper(elbow, [0, 0, 0], [0, -foreLength + 0.03, 0], foreTop * 1.16, foreBottom * 1.16, topMat, { cap: false })
+      ring(elbow, foreBottom * 1.18, 0.012, [0, -foreLength + 0.035, 0], [Math.PI / 2, 0, 0], trimMat)
+      scope = null
+    }
+    if (jacket) {
+      scope = 'jacket'
+      // On down the forearm to a ribbed cuff above the wrist, the elbow rounded so it never shows a gap
+      ellipsoid(elbow, [armBottom * 1.5, armBottom * 1.5, armBottom * 1.5], [0, 0, 0], jacketMats.sleeve, { line: false })
+      taper(elbow, [0, 0, 0], [0, -foreLength + 0.05, 0], foreTop * 1.5, foreBottom * 1.55, jacketMats.sleeve, { cap: false })
+      ring(elbow, foreBottom * 1.55, 0.009, [0, -foreLength + 0.05, 0], [Math.PI / 2, 0, 0], jacketMats.trim)
+      scope = null
+    }
+    // The hand turns at the wrist (`hand`). Hanging, its palm faces the body (-side) with the thumb
+    // forward: a flat palm, a pad at the thumb's root, four fingers of two joints each, curled a little
+    // in toward the palm and fanned slightly, and a thumb angling forward and in
+    const hand = new THREE.Group()
+    hand.position.y = -foreLength
+    elbow.add(hand)
+    handOf(hand, side, D.hand)
+    const wristItem = look.wear?.wrist
+    scope = 'wrist'
+    if (side === 1 && wristItem) {
+      const at = -foreLength + 0.022
+      const band = toon(wristItem.colors.band, wristItem.id === 'goldWatch' ? { emissive: '#5a3a08' } : {})
+      if (wristItem.id === 'beads') {
+        // A string of round beads, every other one in the second colour
+        const accent = toon(wristItem.colors.face)
+        const reach = foreBottom * 1.25
+        for (let k = 0; k < 12; k++) {
+          const a = (k / 12) * Math.PI * 2
+          ellipsoid(elbow, [0.0062, 0.0062, 0.0062], [Math.cos(a) * reach, at, Math.sin(a) * reach], k % 2 ? accent : band, quiet)
+        }
+      } else {
+        // A chunky watch: a gold link band, a bezel and a dark face on the outside of the wrist
+        ring(elbow, foreBottom * 1.18, 0.011, [0, at, 0], [Math.PI / 2, 0, 0], band)
+        const bezel = add(elbow, new THREE.CylinderGeometry(0.019, 0.019, 0.009, 20), band, quiet)
+        bezel.rotation.z = Math.PI / 2
+        bezel.position.set(side * (foreBottom + 0.008), at, 0)
+        const dial = add(elbow, new THREE.CylinderGeometry(0.015, 0.015, 0.004, 20), toon(wristItem.colors.face), quiet)
+        dial.rotation.z = Math.PI / 2
+        dial.position.set(side * (foreBottom + 0.0125), at, 0)
+      }
+    } else if (side === 1 && look.wrist !== 'none') {
+      const band = { watch: toon('#1f2a36'), bangle: gold, band: toon(look.bandColor ?? look.stripe) }[look.wrist]
       ring(elbow, foreBottom * 1.15, look.wrist === 'watch' ? 0.009 : 0.005, [0, -foreLength + 0.025, 0], [Math.PI / 2, 0, 0], band)
       if (look.wrist === 'watch') {
         const face = add(elbow, new THREE.CylinderGeometry(0.014, 0.014, 0.008, 16), toon('#dfe9f7'), quiet)
@@ -1054,30 +1681,151 @@ export function buildIslander(look, { crown = false } = {}) {
         face.position.set(side * (foreBottom + 0.006), -foreLength + 0.025, 0)
       }
     }
-    arms.push({ side, arm, elbow })
+    scope = null
+    arms.push({ side, arm, elbow, hand })
   }
 
-  // --- Neck, and a necklace: a puka-shell string for her, a fine gold chain for him ---
-  taper(torso, [0, D.headY - 0.23, -0.012], [0, D.headY - 0.09, 0], D.neck, D.neck * 0.92)
-  if (look.necklace) {
-    const y = woman ? 0.5 : 0.515
-    ring(torso, D.neck * 1.15, woman ? 0.0045 : 0.0028, [0, y, 0], [Math.PI / 2 - 0.35, 0, 0], woman ? toon('#fff6e0') : gold)
-    ellipsoid(torso, [0.009, 0.01, 0.006], [0, y - 0.013, D.neck * 1.15 + 0.004], woman ? toon('#ff9fb0') : gold, quiet)
+  // --- On the back: a backpack or a pair of wings from the wardrobe ---
+  const backItem = look.wear?.back
+  scope = 'back'
+  // The back of the torso's surface at height y, a little outside it (and outside a jacket)
+  const back = (y, x = 0) => -front(y, x) - (jacket ? 0.03 : 0.014)
+  if (backItem?.id === 'backpack') {
+    const body = toon(backItem.colors.body)
+    const strapMat = toon(backItem.colors.strap)
+    const packZ = back(0.3) - 0.055
+    ellipsoid(torso, [0.11, 0.135, 0.06], [0, 0.3, packZ], body)
+    ellipsoid(torso, [0.075, 0.05, 0.025], [0, 0.22, packZ - 0.055], toon(backItem.colors.pocket))
+    ellipsoid(torso, [0.06, 0.018, 0.03], [0, 0.44, packZ + 0.005], strapMat, quiet)
+    // A strap from the top of the pack over each shoulder and down the front, ending above her bust
+    const x = woman ? 0.085 : 0.08
+    const low = woman ? 0.39 : 0.24
+    for (const side of [-1, 1]) {
+      const path = [
+        [side * x * 0.8, 0.42, back(0.42, x * 0.8) - 0.01],
+        [side * x, shoulderTop(x) + 0.008 + (jacket ? 0.012 : 0), -0.006],
+        [side * x, (shoulderTop(x) + low) / 2, front((shoulderTop(x) + low) / 2, x) + (jacket ? 0.03 : 0.012)],
+        [side * x, low, front(low, x) + (jacket ? 0.03 : 0.012)],
+      ]
+      for (let k = 0; k < path.length - 1; k++) {
+        rod(torso, path[k], path[k + 1], 0.009, strapMat)
+        ellipsoid(torso, [0.009, 0.009, 0.009], path[k + 1], strapMat, quiet)
+      }
+    }
+  } else if (backItem?.id === 'wings') {
+    // Two feathered wings from between the shoulder blades, swept back and fanned out and up
+    const feather = toon(backItem.colors.body, { emissive: backItem.glow })
+    const tip = toon(backItem.colors.pocket, { emissive: backItem.glow })
+    for (const side of [-1, 1]) {
+      const wing = new THREE.Group()
+      wing.position.set(side * 0.05, 0.4, back(0.4) - 0.02)
+      wing.rotation.y = side * 0.4
+      torso.add(wing)
+      // A shoulder of soft down, then seven long feathers fanned from up beside the head to out and down
+      ellipsoid(wing, [0.06, 0.05, 0.02], [side * 0.04, 0.02, 0], feather)
+      for (let k = 0; k < 7; k++) {
+        const fan = new THREE.Group()
+        fan.rotation.z = -side * (0.35 + k * 0.27)
+        wing.add(fan)
+        const length = 0.27 - k * 0.018
+        ellipsoid(fan, [0.042, length, 0.013], [0, length * 0.95, -k * 0.005], k === 0 ? tip : feather)
+      }
+    }
   }
+
+  scope = null
+
+  // --- Neck, and a necklace: a wardrobe one, or the Closet's charm necklace ---
+  taper(torso, [0, D.headY - 0.23, -0.012], [0, D.headY - 0.09, 0], D.neck, D.neck * 0.92)
+  if (tattoo) {
+    scope = 'tattoo'
+    if (inked('chest')) {
+      // Under the collarbone, above his pecs and above any top of hers: out past the widest of the
+      // chest it spans, like a hero's emblem, so none of it sinks in
+      const y = woman ? 0.47 : 0.45
+      const size = woman ? 0.08 : 0.1
+      const out = Math.max(...[-0.5, 0, 0.5].map((t) => radiusAt(profile, y + t * size)))
+      decal(torso, out * 1.02 + 0.006, y, -0.5, size, size, tattooMat, { depth: D.depth, z: -0.006 })
+    } else if (inked('back')) {
+      decal(torso, radiusAt(profile, 0.37) * 1.01 + 0.003, 0.37, Math.PI, 0.17, 0.17, tattooMat, { depth: D.depth, z: -0.006 })
+    } else if (inked('neck')) {
+      decal(torso, D.neck * 1.04 + 0.002, D.headY - 0.16, -Math.PI / 2, 0.07, 0.07, tattooMat, { z: -0.007 })
+    }
+    scope = null
+  }
+  const neckItem = look.wear?.neck
+  scope = 'neck'
+  if (neckItem) {
+    // A wardrobe necklace lies along the top of the shoulders behind the neck and drapes down onto
+    // the chest in front, over whatever top is on: a curve that follows the torso's surface
+    const drop = woman ? 0.06 : 0.07
+    const reachX = D.neck * 1.65
+    const lineAt = (a) => {
+      const x = Math.sin(a) * reachX
+      const c = Math.cos(a)
+      let y = shoulderTop(Math.abs(x)) + 0.004
+      if (c > 0) y -= drop * c ** 2
+      let z = c * (c > 0 ? reachX : D.neck * 1.05 + 0.004)
+      if (c > 0) z = Math.max(z, front(y, x) * 1.07 + 0.007)
+      return new THREE.Vector3(x, y, z)
+    }
+    const curve = new THREE.CatmullRomCurve3(Array.from({ length: 24 }, (_, k) => lineAt((k / 24) * Math.PI * 2)), true)
+    const chainMat = toon(neckItem.colors.chain, neckItem.id === 'chain' || neckItem.id === 'ethChain' ? { emissive: '#5a3a08' } : {})
+    if (neckItem.id === 'pearls') {
+      for (const point of curve.getSpacedPoints(26).slice(0, 26)) ellipsoid(torso, [0.0075, 0.0075, 0.0075], point.toArray(), chainMat, quiet)
+    } else {
+      add(torso, new THREE.TubeGeometry(curve, 72, neckItem.id === 'chain' ? 0.0065 : 0.0028, 6, true), chainMat, quiet)
+      // What hangs from it at the front: a gold medallion, or a pink crystal on a short drop
+      const low = lineAt(0)
+      if (neckItem.id === 'luksoChain' || neckItem.id === 'ethChain') {
+        // A network's mark on a short drop: LUKSO's rounded hexagon ring, or Ethereum's diamond
+        const markY = low.y - 0.042
+        const markZ = Math.max(low.z, front(markY) * 1.07 + 0.014)
+        rod(torso, low.toArray(), [0, markY + 0.02, markZ], 0.0022, chainMat)
+        const mark = new THREE.Group()
+        mark.position.set(0, markY, markZ)
+        mark.rotation.x = -0.12
+        mark.scale.setScalar(1.3)
+        torso.add(mark)
+        if (neckItem.id === 'luksoChain') luksoMark(mark, toon(neckItem.colors.charm, { emissive: neckItem.glow }))
+        else ethMark(mark, toon(neckItem.colors.charm, { flat: true }), chainMat)
+      } else if (neckItem.id === 'chain') {
+        const medallion = add(torso, new THREE.CylinderGeometry(0.02, 0.02, 0.006, 20), chainMat, quiet)
+        medallion.rotation.x = Math.PI / 2
+        medallion.position.set(0, low.y - 0.022, Math.max(low.z, front(low.y - 0.022) * 1.07 + 0.01))
+      } else {
+        const gemY = low.y - 0.03
+        const gemZ = Math.max(low.z, front(gemY) * 1.07 + 0.012)
+        rod(torso, low.toArray(), [0, gemY + 0.016, gemZ], 0.002, chainMat)
+        const gem = add(torso, new THREE.OctahedronGeometry(0.018), toon(neckItem.colors.charm, { ...(neckItem.glow ? { emissive: neckItem.glow } : {}), flat: true }), quiet)
+        gem.scale.set(0.8, 1.3, 0.55)
+        gem.position.set(0, gemY, gemZ)
+      }
+    }
+  } else if (look.necklace) {
+    const y = woman ? 0.5 : 0.515
+    // The Closet's charm necklace: a gold chain sitting low round the neck, a pink charm at the front
+    ring(torso, D.neck * 1.22, 0.0042, [0, y - 0.004, 0], [Math.PI / 2 - 0.42, 0, 0], gold)
+    const charm = ellipsoid(torso, [0.013, 0.015, 0.008], [0, y - 0.034, D.neck * 1.22 + 0.012], toon('#ff7eb3', { emissive: '#3a0a1e' }), quiet)
+    charm.rotation.x = -0.25
+  }
+  scope = null
 
   // --- Head: face, hair, hat ---
   const head = new THREE.Group()
   head.position.set(0, D.headY, 0.012)
-  head.scale.setScalar(HEAD_SCALE)
+  head.scale.setScalar(D.headScale)
   torso.add(head)
   const [hx, hy, hz] = D.head
   ellipsoid(head, D.head, [0, 0, 0], skin)
   // On the face's surface at (x, y)
   const face = (x, y, lift = 0) => hz * Math.sqrt(Math.max(0, 1 - (x / hx) ** 2 - (y / hy) ** 2)) + lift
+  const glasses = look.wear?.face ?? null
   if (!woman) ellipsoid(head, [0.086, 0.06, 0.088], [0, -0.048, 0.008], skin, { line: false })
   for (const side of [-1, 1]) ellipsoid(head, [0.014, 0.026, 0.012], [side * hx * 0.98, -0.006, -0.004], skin, { line: false })
   ellipsoid(head, [0.011, 0.013, 0.012], [0, -0.012, face(0, -0.012, -0.002)], skin, quiet)
 
+  scope = 'face'
   if (look.shades === 'on') {
     for (const side of [-1, 1]) {
       const glass = ellipsoid(head, woman ? [0.032, 0.022, 0.012] : [0.036, 0.019, 0.012], [side * 0.036, 0.016, face(side * 0.036, 0.016, -0.006)], toon(look.lens), quiet)
@@ -1085,7 +1833,43 @@ export function buildIslander(look, { crown = false } = {}) {
       ellipsoid(head, [0.007, 0.005, 0.003], [side * 0.03, 0.024, face(side * 0.03, 0.024, 0.006)], white, quiet)
     }
     rod(head, [-0.008, 0.018, face(0, 0.018)], [0.008, 0.018, face(0, 0.018)], 0.003, toon(look.lens))
+  } else if (glasses && !glasses.clear) {
+    const lensMat = toon(glasses.colors.lens, glasses.glow ? { emissive: glasses.glow } : {})
+    const frameMat = toon(glasses.colors.frame)
+    if (glasses.id === 'visor') {
+      // One wraparound shield across both eyes, rimmed top and bottom
+      const reach = hz * 1.12
+      const shield = add(head, new THREE.CylinderGeometry(reach, reach, 0.036, 28, 1, true, -1.05, 2.1), lensMat, { cast: false })
+      shield.scale.x = hx / hz
+      shield.position.set(0, 0.016, -0.004)
+      for (const edge of [-1, 1]) {
+        const rim = add(head, new THREE.CylinderGeometry(reach * 1.01, reach * 1.01, 0.005, 28, 1, true, -1.07, 2.14), frameMat, quiet)
+        rim.scale.x = hx / hz
+        rim.position.set(0, 0.016 + edge * 0.019, -0.004)
+      }
+    } else {
+      // Heart-shaped lenses in a bright frame
+      const heart = new THREE.Shape()
+      heart.moveTo(0, -0.013)
+      heart.bezierCurveTo(-0.021, 0, -0.019, 0.017, -0.0095, 0.017)
+      heart.bezierCurveTo(-0.004, 0.017, 0, 0.013, 0, 0.008)
+      heart.bezierCurveTo(0, 0.013, 0.004, 0.017, 0.0095, 0.017)
+      heart.bezierCurveTo(0.019, 0.017, 0.021, 0, 0, -0.013)
+      const lensShape = new THREE.ExtrudeGeometry(heart, { depth: 0.004, bevelEnabled: true, bevelThickness: 0.0015, bevelSize: 0.0018, bevelSegments: 1, curveSegments: 8 })
+      for (const side of [-1, 1]) {
+        const x = side * 0.037
+        const lens = add(head, side < 0 ? lensShape : lensShape.clone(), frameMat, quiet)
+        lens.position.set(x, 0.012, face(x, 0.012, -0.002))
+        lens.rotation.y = side * 0.32
+        const tint = add(head, new THREE.ExtrudeGeometry(heart, { depth: 0.002, bevelEnabled: false, curveSegments: 8 }), lensMat, quiet)
+        tint.scale.setScalar(0.8)
+        tint.position.set(x, 0.0135, face(x, 0.012, 0.004))
+        tint.rotation.y = side * 0.32
+      }
+      rod(head, [-0.012, 0.022, face(0, 0.022, 0.002)], [0.012, 0.022, face(0, 0.022, 0.002)], 0.0025, frameMat)
+    }
   } else {
+    scope = null
     // Eyes: whites, irises with a glint, lashes on hers, and brows
     const iris = toon(look.eyes)
     for (const side of [-1, 1]) {
@@ -1106,6 +1890,33 @@ export function buildIslander(look, { crown = false } = {}) {
       brow.rotation.set(0, side * 0.3, side * -0.12)
     }
   }
+  scope = 'face'
+  if (glasses?.id === 'eyePatch') {
+    // A pirate's patch over the right eye (the other still shows), its strap running up across the
+    // forehead to the far temple and on round the back of the head, just outside it
+    const patchMat = toon(glasses.colors.frame)
+    const x = -0.036
+    const patch = ellipsoid(head, [0.031, 0.027, 0.008], [x, 0.016, face(x, 0.016, 0.005)], patchMat, quiet)
+    patch.rotation.set(-0.05, -0.34, 0.12)
+    const onHead = (a) => {
+      const y = 0.028 + 0.036 * Math.sin(a)
+      const across = Math.sqrt(Math.max(0.02, 1 - (y / hy) ** 2) / ((Math.sin(a) / hx) ** 2 + (Math.cos(a) / hz) ** 2)) * 1.035
+      return new THREE.Vector3(Math.sin(a) * across, y, Math.cos(a) * across)
+    }
+    const strap = new THREE.CatmullRomCurve3(Array.from({ length: 32 }, (_, k) => onHead((k / 32) * Math.PI * 2)), true)
+    add(head, new THREE.TubeGeometry(strap, 64, 0.0032, 5, true), patchMat, quiet)
+  } else if (glasses?.clear) {
+    // Round frames over the eyes, a bridge between them and the arms back to the ears
+    const frameMat = toon(glasses.colors.frame)
+    for (const side of [-1, 1]) {
+      const x = side * 0.036
+      const rim = ring(head, 0.021, 0.0026, [x, 0.012, face(x, 0.012, 0.004)], [0, side * 0.32, 0], frameMat)
+      rim.scale.set(1, 0.9, 1)
+      rod(head, [side * 0.056, 0.016, face(side * 0.056, 0.016, 0.002)], [side * hx * 0.99, 0.016, -0.012], 0.0022, frameMat)
+    }
+    rod(head, [-0.015, 0.018, face(0, 0.018, 0.005)], [0.015, 0.018, face(0, 0.018, 0.005)], 0.0024, frameMat)
+  }
+  scope = null
   // A smile, blush or freckles on the cheeks, and a beard on some of the men
   const smile = add(head, new THREE.TorusGeometry(0.017, woman ? 0.0042 : 0.0034, 6, 14, Math.PI), toon(woman ? '#d9506f' : '#b9776a'), quiet)
   smile.rotation.z = Math.PI
@@ -1193,6 +2004,7 @@ export function buildIslander(look, { crown = false } = {}) {
   // Hats
   const hatMat = toon(look.hatColor)
   let crownAt = 0.13
+  scope = 'hat'
   if (hat === 'sunhat') {
     const straw = toon('#f1d38a')
     const sunHat = new THREE.Group()
@@ -1227,7 +2039,28 @@ export function buildIslander(look, { crown = false } = {}) {
     add(bucket, new THREE.CylinderGeometry(0.112, 0.165, 0.04, 28, 1, true), toon(look.hatColor, { side: THREE.DoubleSide }), { line: false })
     ring(bucket, 0.112, 0.008, [0, 0.008, 0], [Math.PI / 2, 0, 0], toon(darker(look.hatColor, 0.8)))
     crownAt = 0.165
+  } else if (hat === 'bandana') {
+    // A scarf tied over the head: snug over the crown, a rolled edge across the brow and round the
+    // back, knotted behind one ear with its two ends hanging loose
+    const scarf = new THREE.Group()
+    scarf.position.set(0, 0.024, -0.004)
+    scarf.rotation.x = -0.28
+    head.add(scarf)
+    const size = look.hair === 'bob' ? 0.124 : 0.114
+    add(scarf, new THREE.SphereGeometry(size, 26, 14, 0, Math.PI * 2, 0, Math.PI * 0.53), hatMat)
+    const rim = -size * Math.sin(Math.PI * 0.03)
+    ring(scarf, size * 1.005, 0.008, [0, rim, 0], [Math.PI / 2, 0, 0], hatMat)
+    const knotAt = [-Math.sin(0.62) * size, rim - 0.004, -Math.cos(0.62) * size - 0.006]
+    ellipsoid(scarf, [0.019, 0.017, 0.015], knotAt, hatMat)
+    const tail = (radii, dx, dy, dz, lean) => {
+      const end = ellipsoid(scarf, radii, [knotAt[0] + dx, knotAt[1] + dy, knotAt[2] + dz], hatMat)
+      end.rotation.set(0.35, 0, lean)
+    }
+    tail([0.014, 0.04, 0.0045], -0.012, -0.04, -0.008, 0.4)
+    tail([0.012, 0.033, 0.0045], 0.01, -0.036, -0.014, -0.22)
+    crownAt = 0.15
   }
+  scope = null
   if (look.shades === 'up') {
     // Pushed up on top of the head
     const lens = toon(look.lens)
@@ -1238,7 +2071,7 @@ export function buildIslander(look, { crown = false } = {}) {
     rod(head, [-0.008, 0.092, 0.07], [0.008, 0.092, 0.07], 0.003, lens)
   }
 
-  // Last week's treasure champion: a gold crown worn at a slight tilt. A band flaring a little toward
+  // The all-time treasure board's #1: a gold crown worn at a slight tilt. A band flaring a little toward
   // its top between two rolled rims, five tall blade points each tipped with a pearl and five small
   // ones between them, a cut gem (ruby, sapphire, emerald in turn) in a bezel under each tall point,
   // and a red velvet cap inside with a gold orb on top

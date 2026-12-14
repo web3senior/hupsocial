@@ -1,0 +1,337 @@
+// The look panel's Closet (the code's Wardrobe), on the panel's dark glass: a solid dark card
+// per item with no outline, a picture of the item on top, wrapping two or three across
+$text: #fff;
+$on: #ff5c8a;
+
+.wardrobe {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+
+  // The coin purchases are paid in (PayWith)
+  &__pay {
+    align-self: flex-start;
+  }
+
+  &__slot {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  &__legend {
+    margin: 0;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: rgb(255 255 255 / 82%);
+  }
+
+  // What a slot's items need to show (a swim print, on swimwear)
+  &__slotNote {
+    display: block;
+    margin-top: 0.15rem;
+    font-size: 0.72rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+    color: rgb(255 255 255 / 62%);
+  }
+
+  // Where a tattoo goes: one chip per spot, the chosen one lit
+  &__spots {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: 0.6rem;
+  }
+
+  &__spot {
+    padding: 0.4rem 0.75rem;
+    border: 0;
+    border-radius: 999px;
+    background: rgb(8 14 22 / 62%);
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: rgb(255 255 255 / 82%);
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+
+    &:hover {
+      background: rgb(8 14 22 / 80%);
+    }
+
+    &--on {
+      background: $on;
+      color: #fff;
+
+      &:hover {
+        background: $on;
+      }
+    }
+  }
+
+  &__items {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.4rem 0.4rem 0.5rem;
+    border-radius: 16px;
+    // Solid enough that the island behind never shows through the text
+    background: rgb(8 14 22 / 62%);
+    transition: background-color 0.15s ease;
+
+    // Worn or trying on: a soft pink fill and a pink frame round the picture
+    &--on {
+      background: color-mix(in srgb, #{$on} 24%, rgb(8 14 22 / 70%));
+    }
+  }
+
+  // The picture and name: one big target that tries the item on (or wears one you own)
+  &__tap {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.6;
+    }
+
+    &:focus-visible {
+      outline: 2px solid $text;
+      outline-offset: 2px;
+    }
+
+    @media (hover: hover) {
+      &:hover:not(:disabled) .wardrobe__picture {
+        transform: scale(1.05);
+      }
+    }
+  }
+
+  &__frame {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    aspect-ratio: 4 / 3;
+    border-radius: 12px;
+    // A soft spotlight, tinted by the item's rarity
+    background:
+      radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--rarity) 30%, transparent), transparent 70%),
+      rgb(255 255 255 / 7%);
+    box-shadow: inset 0 0 0 2px transparent;
+    transition: box-shadow 0.15s ease;
+
+    .wardrobe__item--on & {
+      box-shadow: inset 0 0 0 2px $on;
+    }
+  }
+
+  &__picture {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.2s ease;
+
+    // Until the picture is drawn: the item's colours, large
+    &--dots {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.3rem;
+    }
+  }
+
+  &__colour {
+    width: 1.1rem;
+    height: 1.1rem;
+    border-radius: 50%;
+    background: var(--colour);
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 20%);
+  }
+
+  &__rarity {
+    position: absolute;
+    top: 0.35rem;
+    right: 0.4rem;
+    padding: 0.08rem 0.4rem;
+    border-radius: 999px;
+    font-size: 0.58rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--rarity);
+    background: rgb(8 14 22 / 72%);
+  }
+
+  // Wearing or Trying on, over the picture's corner
+  &__badge {
+    position: absolute;
+    bottom: 0.35rem;
+    left: 0.4rem;
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    font-size: 0.62rem;
+    font-weight: 800;
+    color: #fff;
+    background: $on;
+  }
+
+  &__name {
+    padding-inline: 0.25rem;
+    font-size: 0.85rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  // A card's buttons: buy, wear or take off, and give
+  &__actions {
+    display: flex;
+    gap: 0.3rem;
+    margin-top: auto;
+  }
+
+  &__gift {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    border: 0;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 16%);
+    color: inherit;
+    cursor: pointer;
+
+    &:hover {
+      background: rgb(255 255 255 / 26%);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
+
+  &__button {
+    display: inline-flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    min-width: 0;
+    margin-top: auto;
+    padding: 0.4rem 0.5rem;
+    border: 0;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 16%);
+    color: inherit;
+    font: inherit;
+    font-size: 0.74rem;
+    font-weight: 600;
+    overflow: hidden;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &--main {
+      background: $on;
+    }
+
+    &--wide {
+      flex: 0 0 auto;
+      padding-inline: 0.9rem;
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+
+    &:focus-visible {
+      outline: 2px solid $text;
+      outline-offset: 2px;
+    }
+
+    @media (hover: hover) {
+      &:hover:not(:disabled) {
+        filter: brightness(1.12);
+      }
+    }
+  }
+
+  // The button's words, cut short with an ellipsis rather than spilling out of it
+  &__label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__note {
+    margin: 0;
+    font-size: 0.72rem;
+    color: rgb(255 255 255 / 78%);
+  }
+
+  // Everything being tried on, with one Buy for it all: stuck to the bottom of the scroll
+  &__bar {
+    position: sticky;
+    bottom: 0.4rem;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.55rem 0.55rem 0.55rem 0.85rem;
+    border-radius: 16px;
+    background: rgb(20 28 40 / 94%);
+    box-shadow: 0 10px 30px rgb(0 0 0 / 45%), inset 0 0 0 1px rgb(255 255 255 / 10%);
+
+    .wardrobe__button {
+      flex: 0 0 auto;
+      margin-top: 0;
+      padding-inline: 0.8rem;
+    }
+  }
+
+  &__barText {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    font-size: 0.82rem;
+
+    strong {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  &__barSub {
+    overflow: hidden;
+    font-size: 0.7rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: rgb(255 255 255 / 72%);
+  }
+}

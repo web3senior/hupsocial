@@ -23,7 +23,7 @@ import { useNativePrice } from '@/hooks/useNativePrice'
 import { toast } from '@/components/NextToast'
 import Profile from '@/components/Profile'
 import DialogHeader from '@/components/ui/DialogHeader'
-import NativeDialog from '@/components/ui/NativeDialog'
+import IslandSheet from './IslandSheet'
 import styles from './IslandTipDialog.module.scss'
 
 const USD_PRESETS = [1, 2, 5, 10]
@@ -84,7 +84,7 @@ export default function IslandTipDialog({ recipient, onTipped, onClose }) {
   }
 
   return (
-    <NativeDialog
+    <IslandSheet
       ref={dialogRef}
       className={styles.tip}
       aria-label="Tip this islander"
@@ -145,6 +145,6 @@ export default function IslandTipDialog({ recipient, onTipped, onClose }) {
           {!address ? 'Connect wallet' : isSubmitting ? 'Confirm in wallet…' : `Send ${amountUnits ? `${amountNumber.format(Number(amount))} ${SYMBOL}` : 'tip'}`}
         </button>
       </form>
-    </NativeDialog>
+    </IslandSheet>
   )
 }

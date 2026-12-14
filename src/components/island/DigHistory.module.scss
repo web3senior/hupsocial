@@ -66,8 +66,12 @@
     }
   }
 
+  // A fixed column, so the coin and pearl icons line up with the emoji
   &__emoji {
+    display: grid;
     flex-shrink: 0;
+    width: 1.8rem;
+    place-items: center;
     font-size: 1.35rem;
   }
 

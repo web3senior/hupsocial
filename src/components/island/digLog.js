@@ -1,11 +1,11 @@
 /**
  * @file components/island/digLog.js
  * @description Words for one dig log entry (lib/islandDig's readDigLog): where it was, what it found
- * and what it cost; when it was, and how a 12-hour round reads. Shared by the Treasure dialog's
+ * and what it cost; when it was, and how a dig round reads. Shared by the Treasure dialog's
  * History and Rounds tabs and the admin's dig log.
  */
 
-import { DIG_PERIOD_HOURS, FINDS, GOLDEN_PIECES, SHOVELS } from '@/config/islandDig'
+import { DIG_PERIOD_HOURS, COIN_GLYPH, FINDS, GOLDEN_PIECES, SHOVELS } from '@/config/islandDig'
 
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
 const shortDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
@@ -22,7 +22,7 @@ export const digWhen = (at, now) => {
 }
 
 /**
- * A 12-hour round as people read it, from its start (ms): `utc` "Sat, Dec 6 · 12:00–24:00 UTC"
+ * A dig round as people read it, from its start (ms): `utc` "Sat, Dec 6 · 12:00–18:00 UTC"
  * (the rounds turn on UTC) and `local` the same hours on this browser's clock.
  */
 export const roundLabel = (start) => {
@@ -75,7 +75,7 @@ export function digHaul(entry) {
       const find = FINDS[id]
       parts.push({ emoji: find?.emoji ?? '❔', text: `${find?.name ?? id}${quantity > 1 ? ` ×${quantity}` : ''}` })
     })
-  if (entry.coins > 0) parts.push({ emoji: '🪙', text: `${entry.coins} coins` })
-  else if (entry.coins === null && !parts.length) parts.push({ emoji: '🪙', text: 'Coins' })
+  if (entry.coins > 0) parts.push({ emoji: COIN_GLYPH, text: `${entry.coins} coins` })
+  else if (entry.coins === null && !parts.length) parts.push({ emoji: COIN_GLYPH, text: 'Coins' })
   return parts
 }

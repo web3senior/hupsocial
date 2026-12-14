@@ -17,11 +17,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { Canvas, useFrame } from '@react-three/fiber'
+import { Canvas } from '@react-three/fiber'
 import * as THREE from 'three'
-import { lukso } from 'wagmi/chains'
 import { useConfig, useConnection, useSignMessage } from 'wagmi'
-import { ArrowCounterClockwiseIcon, ArrowFatUpIcon, CameraRotateIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpIcon, ClockIcon, DotsThreeIcon, HouseLineIcon, ListIcon, MapTrifoldIcon, MoonIcon, PersonSimpleRunIcon, PersonSimpleWalkIcon, MagnifyingGlassMinusIcon, QuestionIcon, StorefrontIcon, SunIcon } from '@phosphor-icons/react'
+import { ArrowFatUpIcon, BackpackIcon, CameraRotateIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpIcon, ClockIcon, GearSixIcon, HammerIcon, ListIcon, MapTrifoldIcon, MoonIcon, PersonSimpleRunIcon, PersonSimpleWalkIcon, MagnifyingGlassMinusIcon, QuestionIcon, StorefrontIcon, SunIcon, TShirtIcon } from '@phosphor-icons/react'
 import { findPlot } from '@/config/islandPlots'
 import { TREASURE_KIT, findTreasure } from '@/config/islandDig'
 import { SHOWCASE_CHAIN_ID } from '@/config/islandShowcase'
@@ -31,9 +30,10 @@ import { buyIsland, confirmPendingIslandOrders, declined, islandError, saveLayou
 import { footprintOf } from '@/lib/islandLayout'
 import NftDetailModal from '@/components/NftDetailModal'
 import { useIslandInventory, useIslandWorld } from '@/hooks/useHupIsland'
-import { useProfile } from '@/hooks/useProfile'
+import { DEFAULT_PFP, useProfile } from '@/hooks/useProfile'
 import { toast } from '@/components/NextToast'
 import NativePopover from '@/components/ui/NativePopover'
+import { HudDock, HudDockItem, HudIconButton } from '@/components/game-hud/GameHud'
 import { useSidebarStore } from '@/stores/useSidebarStore'
 import PlotEditor, { reachFor } from './PlotEditor'
 import { PlotEditorPanel, PlotPanel } from './PlotPanels'
@@ -60,10 +60,14 @@ import IslandTalk from './IslandTalk'
 import IslandMarket from './IslandMarket'
 import EmoteWheel from './EmoteWheel'
 import LookEditor from './LookEditor'
+import usePayChain from './usePayChain'
 import { footingAt } from './terrain'
 import useIslandDig from './useIslandDig'
 import DigSpots, { DigWatch } from './DigSpots'
 import DigHud from './DigHud'
+import IslandHud from './IslandHud'
+import { MinimapWatch } from './IslandMinimap'
+import { NeedsWatch } from './IslandNeeds'
 import { OfficeButton, OfficeWatch, RealEstateOffice } from './RealEstateOffice'
 import { HupLore, LoreButton, LoreWatch } from './HupLore'
 import LoreBook from './LoreBook'
@@ -137,54 +141,10 @@ function HoldKey({ code, inputRef, className, label, children }) {
   )
 }
 
-const COMPASS_POINTS = [
-  { label: 'N', name: 'north' },
-  { label: 'E', name: 'east' },
-  { label: 'S', name: 'south' },
-  { label: 'W', name: 'west' },
-]
-
-/**
- * Turns the on-screen compass with the camera, straight on the DOM (no React render per frame).
- * North is world -z and east is +x, so the camera's heading is measured clockwise from -z and the
- * dial turns the other way to keep N pointing north on screen.
- */
-function CompassWatch({ dialRef }) {
-  const look = useMemo(() => new THREE.Vector3(), [])
-  const last = useRef(null)
-  useFrame(({ camera }) => {
-    const dial = dialRef.current
-    if (!dial) return
-    camera.getWorldDirection(look)
-    // Looking straight down there's no heading to read: keep the last one
-    if (Math.hypot(look.x, look.z) < 1e-4) return
-    const heading = Math.atan2(look.x, -look.z)
-    if (last.current !== null && Math.abs(heading - last.current) < 0.002) return
-    last.current = heading
-    dial.style.setProperty('--heading', `${-heading}rad`)
-  })
-  return null
-}
-
-/** A small compass rose, fixed on screen; CompassWatch turns its dial. */
-function Compass({ dialRef }) {
-  return (
-    <div className={styles.compass} role="img" aria-label="Compass: N marks north">
-      <div ref={dialRef} className={styles.compass__dial}>
-        {COMPASS_POINTS.map((point) => (
-          <span key={point.label} className={clsx(styles.compass__point, styles[`compass__point--${point.name}`])}>
-            {point.label}
-          </span>
-        ))}
-        <span className={styles.compass__needle} aria-hidden="true" />
-      </div>
-    </div>
-  )
-}
-
 export default function IslandWorld() {
   const config = useConfig()
   const { address, chain } = useConnection()
+  const { chain: payChain } = usePayChain()
   const { profile } = useProfile(address)
   const { signMessageAsync } = useSignMessage()
   // Live presence: everyone else walking, and where you are sent to them
@@ -193,6 +153,8 @@ export default function IslandWorld() {
   const digging = useIslandDig(address, signMessageAsync, chain?.id)
   const [digNear, setDigNear] = useState(null)
   const [atTrader, setAtTrader] = useState(false)
+  // Standing by drinkable water or under a palm ('water', 'palm' or null), for food and water
+  const [needNear, setNeedNear] = useState(null)
   // Standing at the real estate office's counter
   const [atOffice, setAtOffice] = useState(false)
   // Standing at the Book of Hup's lectern, and whether the book is open
@@ -200,7 +162,7 @@ export default function IslandWorld() {
   const [book, setBook] = useState(false)
   // The magic mushroom patch you stand at (-1 for none)
   const [shroomNear, setShroomNear] = useState(-1)
-  // Last week's treasure champion wears the crown
+  // The all-time treasure board's #1 wears the crown
   const champion = digging.board?.champion ?? null
   const name = address ? profile?.username || profile?.name || 'You' : 'You'
   const [mode, setMode] = useState('walk')
@@ -227,10 +189,9 @@ export default function IslandWorld() {
   const [clockLabel, setClockLabel] = useState(() => clockFormat.format(new Date()))
   const [visible, setVisible] = useState(true)
   const inputRef = useRef({ keys: new Set(), jump: false })
-  // Where DigHud puts its digs and jackpot pills: in the top row, beside the view bar
-  const [hudSlot, setHudSlot] = useState(null)
   const dragRef = useRef({ dragging: false })
-  const compassRef = useRef(null)
+  // The HUD's minimap, moved each frame by MinimapWatch
+  const mapRef = useRef(null)
   const { world, refresh: refreshWorld } = useIslandWorld()
   const { inventory, refresh: refreshInventory } = useIslandInventory(address)
   const [plotHere, setPlotHere] = useState(null)
@@ -296,8 +257,7 @@ export default function IslandWorld() {
 
   const buyPlot = async (plotId) => {
     try {
-      const paidChain = config.chains.find((item) => item.id === chain?.id && !item.testnet) ? chain.id : lukso.id
-      const result = await buyIsland({ config, address, walletChainId: chain?.id, chainId: paidChain, kind: 'plot', items: [String(plotId)], onStep: setBusy })
+      const result = await buyIsland({ config, address, walletChainId: chain?.id, chainId: payChain.id, kind: 'plot', items: [String(plotId)], onStep: setBusy })
       if (!result) toast('Payment sent. Your island will be confirmed shortly.', 'info')
       else toast(`Island #${plotId} is yours! Press Decorate to make it your own.`, 'success')
       await Promise.all([refreshWorld(), refreshInventory()])
@@ -414,8 +374,7 @@ export default function IslandWorld() {
   const buyTreats = async (pack) => {
     if (!address) return openConnect()
     try {
-      const paidChain = config.chains.find((item) => item.id === chain?.id && !item.testnet) ? chain.id : lukso.id
-      const result = await buyIsland({ config, address, walletChainId: chain?.id, chainId: paidChain, kind: 'treats', items: [pack], onStep: setDogBusy })
+      const result = await buyIsland({ config, address, walletChainId: chain?.id, chainId: payChain.id, kind: 'treats', items: [pack], onStep: setDogBusy })
       if (!result) toast('Payment sent. Your treats will arrive shortly.', 'info')
       else fedDog('Thank you! Your treats are ready and Coco’s bowl is fuller.')
     } catch (error) {
@@ -448,8 +407,9 @@ export default function IslandWorld() {
   const [wheel, setWheel] = useState(false)
   // The walk camera is zoomed off its usual distance: the menu's Reset zoom row is enabled
   const [zoomed, setZoomed] = useState(false)
+  // The look panel, open at its basics ('look') or scrolled to the Closet ('wardrobe'); false when shut
   const [lookOpen, setLookOpen] = useState(false)
-  // DigHud's How to play, opened from the ⋯ menu
+  // DigHud's dialogs (How to play, Treasure, the leaderboard), opened from the HUD
   const digHud = useRef(null)
   const talkNeeds = !address ? 'connect' : presence.me && !presence.me.wallet ? 'name' : null
   const unlockTalk = () => {
@@ -520,6 +480,39 @@ export default function IslandWorld() {
     })
   }
 
+  // The Treasure dialog on a tab, signing in first if need be
+  const openTreasure = (tab) => {
+    if (!address) return openConnect()
+    if (digging.signedIn) return digHud.current?.open(tab)
+    digging
+      .signIn()
+      .then(() => digHud.current?.open(tab))
+      .catch((error) => !declined(error) && toast(islandError(error), 'error'))
+  }
+  // Build: decorate the island you stand on if it's yours, else go to yours, else find one to buy
+  const build = () => {
+    if (!address) return openConnect()
+    if (plotHere && here && sameAddress(here.owner, address)) return startEditing(plotHere)
+    if (inventory.plots.length) {
+      goHome()
+      toast('Here’s your island. Tap Build again to decorate it.', 'info')
+      return
+    }
+    setMarket({ focus: null })
+  }
+  // Travel from the HUD's place picker: to the pier (null) or an island
+  const travel = (plotId) => (plotId === null ? backToPier() : visitPlot(plotId))
+  // Where you are, for the HUD's place picker
+  const heldHere = plotHere ? sold.get(plotHere) : null
+  // (the island on top, its name or who it belongs to under it)
+  const place = plotHere
+    ? {
+        label: `Island #${plotHere}`,
+        sub: plotNames.get(plotHere) ?? (heldHere ? (sameAddress(heldHere.owner, address) ? 'Your island' : 'Owned') : 'For sale'),
+      }
+    : { label: 'Hup Island', sub: 'Main island' }
+  const picture = profile?.profileImage && profile.profileImage !== DEFAULT_PFP ? profile.profileImage : null
+
   const switchToWalk = mode === 'map' || Boolean(draft)
   const switchLabel = switchToWalk ? 'Walk' : 'Map'
   const SwitchIcon = switchToWalk ? PersonSimpleWalkIcon : MapTrifoldIcon
@@ -553,66 +546,57 @@ export default function IslandWorld() {
         {draft && editingPlot && <PlotEditor plot={editingPlot} draft={draft} onChange={setDraft} dragRef={dragRef} />}
         <PlotWatch onPlot={onPlot} />
         <SoundWatch sounds={sounds} onSound={setEarshot} />
-        <Walker mode={mode} reset={reset} inputRef={inputRef} peopleRef={presence.peopleRef} localsRef={presence.localsRef} active={visible && !draft} name={name} seed={mySeed} gender={myGender} style={presence.style} adult={presence.adult} away={presence.away} crown={Boolean(champion) && sameAddress(champion, address)} onMove={presence.move} focus={editingPlot} dragRef={dragRef} start={startPlot} onTravel={walkHere} emote={myShow?.emote ?? null} says={myShow?.says ?? null} effect={myShow?.effect ?? null} onPick={mode === 'walk' && !draft ? () => setWheel(true) : null} hidden={!meKnown} onZoomed={setZoomed} autoCamera={autoCamera} />
+        <Walker mode={mode} reset={reset} inputRef={inputRef} peopleRef={presence.peopleRef} localsRef={presence.localsRef} active={visible && !draft} name={name} seed={mySeed} gender={myGender} style={presence.style} adult={presence.adult} away={presence.away} crown={Boolean(champion) && sameAddress(champion, address)} onMove={presence.move} focus={editingPlot} dragRef={dragRef} start={startPlot} onTravel={walkHere} emote={myShow?.emote ?? null} says={myShow?.says ?? null} effect={myShow?.effect ?? null} onPick={mode === 'walk' && !draft ? () => setWheel(true) : null} hidden={!meKnown} onZoomed={setZoomed} autoCamera={autoCamera} tired={Boolean(digging.me?.thirsty)} />
         <People roster={presence.roster} peopleRef={presence.peopleRef} adult={presence.adult} champion={champion} shows={presence.shows} muted={muted} onPick={mode === 'walk' && !draft ? pickPerson : null} />
         {presence.dogHere && <IslandDog dogRef={presence.dogRef} peopleRef={presence.peopleRef} me={presence.me} show={presence.shows.get(DOG_ID)} mode={mode} onPick={mode === 'walk' && !draft ? pickDog : null} />}
         <Locals ids={presence.locals} localsRef={presence.localsRef} shows={presence.shows} muted={muted} onPick={mode === 'walk' && !draft ? pickLocal : null} />
         {mode === 'map' && <PirateMapPin />}
         <DigSpots spots={digging.spots} privateSpots={digging.me?.privateSpots} chest={digging.me?.chest} jackpot={digging.season?.chest} />
         <DigWatch spots={digging.spots} privateSpots={digging.me?.privateSpots} chest={digging.me?.chest} jackpot={digging.season?.chest} onNear={setDigNear} onTrader={setAtTrader} />
+        <NeedsWatch onNear={setNeedNear} />
         <RealEstateOffice />
         <OfficeWatch onOffice={setAtOffice} />
         <HupLore onRead={mode === 'walk' && !draft ? () => setBook(true) : null} />
         <LoreWatch onNear={setAtLore} />
         <MushroomWatch onNear={setShroomNear} />
-        <CompassWatch dialRef={compassRef} />
+        <MinimapWatch mapRef={mapRef} />
       </Canvas>
 
-      {/* The top row: the view switch, then your digs and the jackpot (DigHud portals them into the
-          slot), then who is here, wrapping onto a second row only when the screen runs out */}
-      <div className={styles.world__top}>
-        <div className={styles.world__bar}>
-          {/* The app header and sidebar rail stay off the island, so the menu (the sidebar as a drawer) opens here */}
-          <button type="button" className={styles.world__icon} onClick={openMobileMenu} aria-label="Open menu" title="Menu" data-mobile-menu-trigger>
-            <ListIcon size={16} weight="bold" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className={styles.world__switch}
-            onClick={switchView}
-            aria-label={`Switch to ${switchLabel === 'Map' ? 'map view' : 'walk mode'}`}
-            title={`Switch to ${switchLabel}`}
-          >
-            <span className={clsx(styles['world__switch-art'], !switchToWalk && styles['world__switch-art--map'])} aria-hidden="true">
-              <SwitchIcon size={20} weight="fill" />
-            </span>
-          </button>
-          {/* Everything used now and then in one menu, so the bar stays short at every width */}
+      {/* The game HUD: you, your resources, the minimap, goals and the dock */}
+      <IslandHud
+        digging={digging}
+        address={address}
+        name={name}
+        picture={picture}
+        view={draft ? 'edit' : mode === 'map' ? 'map' : 'walk'}
+        place={place}
+        myPlots={inventory.plots}
+        plotNames={plotNames}
+        onTravel={travel}
+        onFindIsland={() => setMarket({ focus: null })}
+        onTreasure={openTreasure}
+        onBoard={(tab) => digHud.current?.openBoard(tab)}
+        mapRef={mapRef}
+        onMap={switchView}
+        menu={
+          // The app header and sidebar rail stay off the island, so the menu (the sidebar as a drawer) opens here
+          <HudIconButton label="Menu" onClick={openMobileMenu} data-mobile-menu-trigger>
+            <ListIcon size={18} weight="bold" aria-hidden="true" />
+          </HudIconButton>
+        }
+        settings={
+          // Settings, beside your player card: the camera, sound, island time and how to play
           <NativePopover
             placement="bottom-start"
             className={styles['menu-panel']}
             trigger={
-              <button type="button" className={styles.world__icon} aria-label="More" title="More">
-                <DotsThreeIcon size={18} weight="bold" aria-hidden="true" />
-              </button>
+              <HudIconButton label="Settings">
+                <GearSixIcon size={16} weight="bold" aria-hidden="true" />
+              </HudIconButton>
             }
           >
             {({ close }) => (
               <div className={styles.menu}>
-                {inventory.plots.length > 0 && (
-                  <button type="button" className={styles.menu__row} onClick={() => { goHome(); close() }}>
-                    <HouseLineIcon size={16} weight="bold" aria-hidden="true" />
-                    {inventory.plots.length > 1 ? 'Next of my islands' : 'My island'}
-                  </button>
-                )}
-                <button type="button" className={styles.menu__row} onClick={() => { setMarket({ focus: null }); close() }}>
-                  <StorefrontIcon size={16} weight="bold" aria-hidden="true" />
-                  Real estate
-                </button>
-                <button type="button" className={styles.menu__row} onClick={() => { backToPier(); close() }}>
-                  <ArrowCounterClockwiseIcon size={16} weight="bold" aria-hidden="true" />
-                  Back to the pier
-                </button>
                 {mode === 'walk' && (
                   <button type="button" className={styles.menu__row} onClick={() => { inputRef.current.resetZoom = true; close() }} disabled={!zoomed}>
                     <MagnifyingGlassMinusIcon size={16} weight="bold" aria-hidden="true" />
@@ -641,32 +625,35 @@ export default function IslandWorld() {
               </div>
             )}
           </NativePopover>
-        </div>
-        <div ref={setHudSlot} className={styles.world__hud} />
-        {/* Live presence: how many are here, and a one-time sign-in so others see your name */}
-        {presence.online && (
-          <div className={styles.world__people} aria-label={`${hereCount} on the island`}>
-            {/* The full line on wide screens; just the count on compact ones, beside the digs row.
-                A tap opens who is here, Walk as and the I'm away switch */}
-            <IslandRoster roster={presence.roster} wallet={address} away={presence.away} onAway={presence.setAway} onGo={goTo} className={styles.world__count}>
-              <span className={styles['world__people-long']}>
-                {presence.roster.length ? `${hereCount} on the island` : 'Just you here'}
-              </span>
-              <span className={styles['world__people-short']} aria-hidden="true">
-                👥 {hereCount}
-              </span>
-            </IslandRoster>
-            {address && presence.me && !presence.me.wallet && (
-              <button type="button" className={styles.world__name} onClick={() => presence.showName().catch((error) => !declined(error) && toast(islandError(error), 'error'))} title="Show my name to others">
-                <span className={styles['world__people-long']}>Show my name</span>
-                <span className={styles['world__people-short']}>Name</span>
+        }
+        buttons={
+          <>
+            {/* Live presence: how many are here (a tap opens who's here and I'm away), and a
+                one-time sign-in so others see your name */}
+            {presence.online && (
+              <IslandRoster roster={presence.roster} wallet={address} away={presence.away} onAway={presence.setAway} onGo={goTo} className={styles.people}>
+                <span aria-hidden="true">👥</span>
+                <span className={styles['people__long']}>{presence.roster.length ? `${hereCount} here` : 'Just you'}</span>
+                <span className={styles['people__short']}>{hereCount}</span>
+              </IslandRoster>
+            )}
+            {presence.online && address && presence.me && !presence.me.wallet && (
+              <button type="button" className={styles.name} onClick={() => presence.showName().catch((error) => !declined(error) && toast(islandError(error), 'error'))} title="Show my name to others">
+                Show my name
               </button>
             )}
-          </div>
-        )}
-        {/* Last in the row, pushed to its right end: which way is north, turning with the view */}
-        <Compass dialRef={compassRef} />
-      </div>
+          </>
+        }
+        dock={
+          <HudDock label="Island" fit>
+            <HudDockItem icon={BackpackIcon} label="Inventory" onClick={() => openTreasure('finds')} />
+            <HudDockItem icon={HammerIcon} label="Build" onClick={build} />
+            <HudDockItem icon={TShirtIcon} label="Closet" onClick={() => setLookOpen('wardrobe')} />
+            <HudDockItem icon={StorefrontIcon} label="Market" onClick={() => setMarket({ focus: null })} />
+            <HudDockItem icon={SwitchIcon} label={switchLabel} onClick={switchView} pressed={mode === 'map'} />
+          </HudDock>
+        }
+      />
 
       {mode === 'walk' && plotHere && (
         <PlotPanel
@@ -687,7 +674,7 @@ export default function IslandWorld() {
         <PlotEditorPanel draft={draft} treasures={treasures} wallet={address} busy={busy} onAdd={addObject} onChange={setDraft} onSave={savePlot} onCancel={stopEditing} />
       )}
 
-      <DigHud ref={digHud} digging={digging} near={digNear} atTrader={atTrader} active={mode === 'walk' && !draft} statusSlot={hudSlot} />
+      <DigHud ref={digHud} digging={digging} near={digNear} atTrader={atTrader} needNear={needNear} active={mode === 'walk' && !draft} />
       {/* At the real estate office, unless there's a spot to dig right there */}
       {mode === 'walk' && !draft && atOffice && digNear === null && !market && <OfficeButton onOpen={() => setMarket({ focus: null })} />}
       {/* At the Book of Hup's lectern, unless there's a spot to dig right there */}
@@ -721,8 +708,8 @@ export default function IslandWorld() {
         </>
       )}
 
-      <EmoteWheel open={wheel} onEmote={presence.emote} onCustomize={() => setLookOpen(true)} away={presence.away} onAway={presence.online ? presence.setAway : null} hotkeys={mode === 'walk' && !draft} onExited={() => setWheel(false)} />
-      <LookEditor open={lookOpen} seed={mySeed ?? name} gender={myGender} onGender={presence.setGender} style={presence.style} adult={presence.adult} onAdult={presence.setAdult} onStyle={presence.setStyle} onExited={() => setLookOpen(false)} />
+      <EmoteWheel open={wheel} onEmote={presence.emote} onCustomize={() => setLookOpen('look')} away={presence.away} onAway={presence.online ? presence.setAway : null} hotkeys={mode === 'walk' && !draft} onExited={() => setWheel(false)} />
+      <LookEditor key={lookOpen || 'shut'} open={Boolean(lookOpen)} startTab={lookOpen || 'look'} seed={mySeed ?? name} gender={myGender} onGender={presence.setGender} style={presence.style} adult={presence.adult} onAdult={presence.setAdult} onStyle={presence.setStyle} onExited={() => setLookOpen(false)} />
 
       {book && <LoreBook open onExited={() => setBook(false)} />}
 

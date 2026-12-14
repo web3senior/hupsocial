@@ -1,0 +1,169 @@
+// The minimap (IslandMinimap.jsx). MinimapWatch sets --x and --z (where you are, in metres) and
+// --turn (how far the camera has turned) on the button; the layer below is the whole island,
+// moved so you sit in the middle and turned about you so straight ahead is up.
+@use '../game-hud/hud' as *;
+
+// Half the island image's width in metres (EXTENT in the component)
+$extent: 190;
+
+.minimap {
+  --size: 8.5rem;
+  // How many metres the map shows across
+  --view: 120;
+  --inner: calc(var(--size) - 0.6rem);
+  --k: calc(var(--inner) / var(--view));
+  --x: 0;
+  --z: 0;
+  --turn: 0rad;
+
+  @include hud-glass;
+  @include hud-pressable;
+
+  position: relative;
+  width: var(--size);
+  height: var(--size);
+  flex: none;
+  padding: 0;
+  border-radius: 50%;
+  font: inherit;
+
+  @media #{$hud-compact} {
+    --size: 4.6rem;
+    --view: 90;
+  }
+
+  &__view {
+    position: absolute;
+    inset: 0.3rem;
+    overflow: hidden;
+    border-radius: 50%;
+    background: rgb(22 88 136);
+  }
+
+  &__layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: calc(#{2 * $extent} * var(--k));
+    height: calc(#{2 * $extent} * var(--k));
+    background-size: 100% 100%;
+    transform-origin: calc((var(--x) + #{$extent}) * var(--k)) calc((var(--z) + #{$extent}) * var(--k));
+    transform: translate(calc(var(--inner) / 2 - (var(--x) + #{$extent}) * var(--k)), calc(var(--inner) / 2 - (var(--z) + #{$extent}) * var(--k))) rotate(var(--turn));
+    will-change: transform;
+  }
+
+  // A named place: a small dot, its name upright beside it however the map turns
+  &__place {
+    position: absolute;
+    width: 0.3rem;
+    height: 0.3rem;
+    margin: -0.15rem 0 0 -0.15rem;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 35%);
+  }
+
+  &__place-label {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    padding: 0 0.2rem;
+    border-radius: 0.25rem;
+    background: rgb(14 18 28 / 55%);
+    color: $hud-ink;
+    font-size: 0.55rem;
+    font-weight: 700;
+    line-height: 0.85rem;
+    white-space: nowrap;
+    transform: translate(0.25rem, -50%) rotate(calc(var(--turn) * -1));
+    transform-origin: -0.25rem 50%;
+
+    @media #{$hud-compact} {
+      display: none;
+    }
+  }
+
+  &__mark {
+    position: absolute;
+    width: 0.4rem;
+    height: 0.4rem;
+    margin: -0.2rem 0 0 -0.2rem;
+    border-radius: 0.1rem;
+    background: $hud-gold;
+    box-shadow: 0 0 5px rgb(255 209 102 / 90%);
+    transform: rotate(45deg);
+
+    &--private {
+      background: $hud-accent;
+      box-shadow: 0 0 5px rgb(255 92 154 / 90%);
+    }
+
+    &--chest {
+      width: 0.55rem;
+      height: 0.55rem;
+      margin: -0.275rem 0 0 -0.275rem;
+      background: #ff4d4d;
+      box-shadow: 0 0 6px rgb(255 77 77 / 95%);
+    }
+
+    &--jackpot {
+      width: 0.65rem;
+      height: 0.65rem;
+      margin: -0.325rem 0 0 -0.325rem;
+      background: #ffe066;
+      box-shadow: 0 0 8px rgb(255 224 102 / 100%);
+    }
+  }
+
+  // You: a dot in the middle, with the way the camera looks (always up) fanned out ahead
+  &__me {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 0.55rem;
+    height: 0.55rem;
+    margin: -0.275rem 0 0 -0.275rem;
+    border: 2px solid #fff;
+    box-sizing: border-box;
+    border-radius: 50%;
+    background: $hud-teal;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 30%);
+
+    &::before {
+      position: absolute;
+      bottom: 50%;
+      left: 50%;
+      width: 1.6rem;
+      height: 1.3rem;
+      margin-left: -0.8rem;
+      background: radial-gradient(circle at 50% 100%, rgb(255 255 255 / 55%), transparent 70%);
+      clip-path: polygon(50% 100%, 0 0, 100% 0);
+      content: '';
+    }
+  }
+
+  // The rim turns with the map, carrying N to wherever north is; the letter itself stays upright
+  &__rim {
+    position: absolute;
+    inset: 0;
+    transform: rotate(var(--turn));
+    pointer-events: none;
+  }
+
+  &__north {
+    position: absolute;
+    top: -0.1rem;
+    left: 50%;
+    display: grid;
+    width: 1rem;
+    height: 1rem;
+    margin-left: -0.5rem;
+    place-items: center;
+    border-radius: 50%;
+    background: $hud-accent;
+    color: #fff;
+    font-size: 0.55rem;
+    font-weight: 900;
+    transform: rotate(calc(var(--turn) * -1));
+  }
+}

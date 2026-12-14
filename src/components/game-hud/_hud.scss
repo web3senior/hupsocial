@@ -1,0 +1,76 @@
+// Hup's game HUD: smoked glass panels with white ink, so they read the same over a bright beach, a
+// night sky or (later) Hup City's streets. Shared by every world's HUD; layout stays with each world.
+
+$hud-ink: #f5f7fc;
+$hud-muted: rgb(245 247 252 / 66%);
+$hud-line: rgb(255 255 255 / 16%);
+$hud-gold: #ffd166;
+$hud-water: #56c8ff;
+$hud-food: #ffad5c;
+$hud-teal: #5eead4;
+$hud-danger: #ff6b6b;
+$hud-accent: #ff5c9a;
+$hud-radius: 0.95rem;
+$hud-font: 0.8125rem;
+// Phones, narrow windows and touch screens: the HUD packs into chips and a side dock
+$hud-compact: '(max-width: 767px), (any-pointer: coarse)';
+
+@mixin hud-glass {
+  border: 1px solid $hud-line;
+  background: linear-gradient(160deg, rgb(34 40 58 / 64%), rgb(14 18 28 / 58%));
+  color: $hud-ink;
+  text-shadow: none;
+  box-shadow:
+    0 8px 24px rgb(4 8 20 / 22%),
+    inset 0 1px 0 rgb(255 255 255 / 14%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  backdrop-filter: blur(14px) saturate(150%);
+}
+
+// A glass surface that is also a control: lifts a little on hover, rings on keyboard focus
+@mixin hud-pressable {
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      border-color: rgb(255 255 255 / 32%);
+      background: linear-gradient(160deg, rgb(48 56 80 / 70%), rgb(20 26 40 / 64%));
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid $hud-teal;
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+// A popover opened from the HUD: the same glass, a little more opaque so its text reads
+@mixin hud-popover {
+  border: 1px solid rgb(255 255 255 / 18%);
+  background: rgb(20 25 38 / 88%);
+  color: $hud-ink;
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  backdrop-filter: blur(20px) saturate(150%);
+}
+
+// Aqua glass: a lighter, sea-tinted sheet with white ink, for the HUD's headline cards (you, and
+// where you are)
+@mixin hud-aqua {
+  border: 1px solid rgb(255 255 255 / 45%);
+  background: linear-gradient(160deg, rgb(150 222 236 / 46%), rgb(64 156 188 / 40%));
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgb(0 44 66 / 45%);
+  box-shadow:
+    0 6px 18px rgb(8 52 72 / 20%),
+    inset 0 1px 0 rgb(255 255 255 / 55%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+}

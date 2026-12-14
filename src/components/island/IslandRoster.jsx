@@ -14,7 +14,7 @@ import clsx from 'clsx'
 import { NavigationArrowIcon, XIcon } from '@phosphor-icons/react'
 import { sameAddress } from '@/lib/address'
 import Profile from '@/components/Profile'
-import NativeDialog from '@/components/ui/NativeDialog'
+import IslandSheet from './IslandSheet'
 import ToggleSwitch from '@/components/ui/ToggleSwitch'
 import styles from './IslandRoster.module.scss'
 
@@ -58,7 +58,7 @@ export default function IslandRoster({ roster, wallet, away, onAway, onGo, class
       >
         {children}
       </button>
-      <NativeDialog ref={dialogRef} lightDismiss className={styles.roster} aria-label="On the island" onExited={() => setIsOpen(false)}>
+      <IslandSheet ref={dialogRef} lightDismiss className={styles.roster} aria-label="On the island" onExited={() => setIsOpen(false)}>
         <header className={styles.roster__head}>
           <span className={styles.roster__dot} aria-hidden="true" />
           <span className={styles.roster__title}>
@@ -114,7 +114,7 @@ export default function IslandRoster({ roster, wallet, away, onAway, onGo, class
             )}
           </div>
         )}
-      </NativeDialog>
+      </IslandSheet>
     </>
   )
 }

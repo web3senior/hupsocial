@@ -36,6 +36,12 @@ $ink: #2b2230;
     max-width: calc(100% - 5.5rem);
   }
 
+
+  // The coin the island is paid in (PayWith), beside its Buy button
+  &__coin {
+    flex-shrink: 0;
+  }
+
   &__name {
     min-width: 0;
     overflow: hidden;

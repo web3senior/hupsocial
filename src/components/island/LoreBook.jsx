@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { Rise } from 'cube-motion/react'
 import { CaretLeftIcon, CaretRightIcon, XIcon } from '@phosphor-icons/react'
-import NativeDialog from '@/components/ui/NativeDialog'
+import IslandSheet from './IslandSheet'
 import { LORE_BLANK, LORE_CHAPTERS, LORE_RUNES, LORE_SUBTITLE, LORE_TITLE, LORE_TREASURE } from '@/config/islandLore'
 import styles from './LoreBook.module.scss'
 
@@ -171,7 +171,7 @@ export default function LoreBook({ open, onExited }) {
   }, [open])
 
   return (
-    <NativeDialog ref={dialogRef} lightDismiss className={styles.book} aria-label={LORE_TITLE} onExited={onExited}>
+    <IslandSheet ref={dialogRef} lightDismiss className={styles.book} aria-label={LORE_TITLE} onExited={onExited}>
       {open && (
         <>
           <header className={styles.book__head}>
@@ -196,6 +196,6 @@ export default function LoreBook({ open, onExited }) {
           </footer>
         </>
       )}
-    </NativeDialog>
+    </IslandSheet>
   )
 }

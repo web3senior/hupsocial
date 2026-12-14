@@ -26,14 +26,16 @@ import * as THREE from 'three'
 
 // How many lights follow the nearest spots, and how often (seconds) they pick again
 const POOL = 6
-const PICK_EVERY = 0.25
-// Glow level change per second: a full fade in or out takes about a quarter of a second
-const FADE = 4
+const PICK_EVERY = 0.5
+// Glow level change per second: a full fade in or out takes over a second, so a light moving on
+// is a slow dimming and brightening, never a blink (fast swaps hurt to look at)
+const FADE = 0.8
 // A spot holding a light ranks as if it were this much nearer (squared distance), so a near tie
 // with a newcomer never trades the light back and forth
-const HOLD_BONUS = 0.7
-// A spot behind the camera ranks as if it were this much farther (squared distance)
-const OUT_OF_VIEW = 100
+const HOLD_BONUS = 0.4
+// A spot behind the camera ranks as if it were this much farther (squared distance): only a
+// little, so turning the camera doesn't send every light off to other spots and back
+const OUT_OF_VIEW = 3
 // How strong a halo is at its centre
 const HALO_OPACITY = 0.55
 

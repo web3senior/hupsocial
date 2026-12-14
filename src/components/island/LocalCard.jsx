@@ -12,7 +12,7 @@
 import { useEffect, useRef } from 'react'
 import clsx from 'clsx'
 import { HeartIcon, XIcon } from '@phosphor-icons/react'
-import NativeDialog from '@/components/ui/NativeDialog'
+import IslandSheet from './IslandSheet'
 import { findLocal, localFondness } from './localsWorld'
 import styles from './LocalCard.module.scss'
 
@@ -47,7 +47,7 @@ export default function LocalCard({ local, you, signedIn, muted, onWave, onMute,
   const known = [you?.talks && `You've chatted ${times(you.talks)}.`, you?.name && `${who?.name} calls you ${you.name}.`, you?.met && `Met ${dayFormat.format(you.met * 1000)}.`].filter(Boolean).join(' ')
 
   return (
-    <NativeDialog ref={dialogRef} lightDismiss className={styles.local} aria-label={who?.name ?? 'Island local'} onExited={onExited}>
+    <IslandSheet ref={dialogRef} lightDismiss className={styles.local} aria-label={who?.name ?? 'Island local'} onExited={onExited}>
       {who && (
         <>
           <header className={styles.local__head}>
@@ -118,6 +118,6 @@ export default function LocalCard({ local, you, signedIn, muted, onWave, onMute,
           <p className={styles.local__fine}>An island local: a character the island runs with AI, not a player.</p>
         </>
       )}
-    </NativeDialog>
+    </IslandSheet>
   )
 }

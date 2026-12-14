@@ -14,7 +14,7 @@ import { ChatCircleIcon, HandCoinsIcon, NavigationArrowIcon, SpeakerSimpleHighIc
 import { useFollowState } from '@/hooks/useFollowState'
 import { useChatDockStore } from '@/stores/useChatDockStore'
 import Profile from '@/components/Profile'
-import NativeDialog from '@/components/ui/NativeDialog'
+import IslandSheet from './IslandSheet'
 import IslandTipDialog from './IslandTipDialog'
 import styles from './IslanderCard.module.scss'
 
@@ -67,7 +67,7 @@ export default function IslanderCard({ person, here, away = false, muted, onGo, 
 
   return (
     <>
-      <NativeDialog
+      <IslandSheet
         ref={dialogRef}
         lightDismiss
         className={styles.card}
@@ -125,7 +125,7 @@ export default function IslanderCard({ person, here, away = false, muted, onGo, 
             </div>
           </>
         )}
-      </NativeDialog>
+      </IslandSheet>
       {tipping && <IslandTipDialog recipient={tipping} onTipped={onTipped} onClose={() => setTipping(null)} />}
     </>
   )

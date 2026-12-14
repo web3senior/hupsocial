@@ -26,6 +26,7 @@ import { fillBowl, readPayee } from '@/lib/islandDogShop'
 import { FIRST_SELLER } from '@/lib/islandMarket'
 import { grantAd, quoteAd } from '@/lib/islandAds'
 import { readActiveTheme } from '@/lib/islandThemes'
+import { giftOf, grantWear, notifyGift, quoteWear } from '@/lib/islandWardrobe'
 import { DOG_TREAT_PACKS } from '@/components/island/dogWorld'
 
 const QUOTE_TTL_SECONDS = 15 * 60
@@ -161,22 +162,26 @@ async function openQuoteFor(db, buyer, ids, networkId) {
 }
 
 /**
- * Prices islands, a dig pack, a shovel upgrade or a billboard ad for a buyer and opens one order for them.
- * @param {Object} body `{ buyer, kind: 'plot'|'shovels'|'upgrade'|'treats'|'ad', items, chainId }`:
+ * Prices islands, a dig pack, a shovel upgrade, a billboard ad or wardrobe items for a buyer and opens one order for them.
+ * @param {Object} body `{ buyer, kind: 'plot'|'shovels'|'upgrade'|'treats'|'ad'|'wear', items, chainId, giftTo?, giftNote? }`:
  *   island numbers, one dig pack id (config/islandDig's SHOVEL_PACKS), one shovel id ('iron',
- *   'golden', 'diamond'), one treat pack id for Coco (components/island/dogWorld's DOG_TREAT_PACKS)
- *   or one saved ad draft's id (lib/islandAds.js).
+ *   'golden', 'diamond'), one treat pack id for Coco (components/island/dogWorld's DOG_TREAT_PACKS),
+ *   one saved ad draft's id (lib/islandAds.js) or wardrobe item ids (config/islandWardrobe.js).
+ *   Wardrobe items can be a gift: `giftTo` is the wallet they're for, `giftNote` a line for them.
  */
 export async function quoteIslandOrder(db, body) {
   const buyer = normalizeAddress(body?.buyer)
   if (!isEvmAddress(buyer)) throw new LayoutError('A valid wallet address is required')
-  const kind = ['plot', 'shovels', 'upgrade', 'treats', 'ad'].includes(body?.kind) ? body.kind : null
+  const kind = ['plot', 'shovels', 'upgrade', 'treats', 'ad', 'wear'].includes(body?.kind) ? body.kind : null
   if (!kind) throw new LayoutError('Choose something to buy')
   const to = await payeeFor(db, kind)
   let priceUsd
   let items
+  const gift = kind === 'wear' ? giftOf(buyer, body) : null
   if (kind === 'ad') {
     ;({ priceUsd, items } = await quoteAd(db, buyer, body?.items))
+  } else if (kind === 'wear') {
+    ;({ priceUsd, items } = await quoteWear(db, buyer, body?.items, gift?.to))
   } else if (kind === 'upgrade') {
     const shovel = findShovel(Array.isArray(body?.items) ? body.items[0] : null)
     if (!shovel?.priceUsd) throw new LayoutError('Choose a shovel to buy')
@@ -222,11 +227,26 @@ export async function quoteIslandOrder(db, body) {
   const id = randomBytes(16).toString('hex')
   const createdAt = now()
   const expiresAt = createdAt + QUOTE_TTL_SECONDS
-  await db.execute(
-    `INSERT INTO island_orders (id, kind, buyer_address, items, network_id, pay_to, amount_wei, price_usd, coin_usd_price, created_at, expires_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [id, kind, buyer, items.join(','), chain.id, to, amountWei.toString(), priceUsd, usdPrice, createdAt, expiresAt],
-  )
+  if (gift) {
+    // A gift names who it's for (deploy/migrations/20261214-island-gifts.sql)
+    await db
+      .execute(
+        `INSERT INTO island_orders (id, kind, buyer_address, items, gift_to, gift_note, network_id, pay_to, amount_wei, price_usd, coin_usd_price, created_at, expires_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, kind, buyer, items.join(','), gift.to, gift.note, chain.id, to, amountWei.toString(), priceUsd, usdPrice, createdAt, expiresAt],
+      )
+      .catch((error) => {
+        if (error?.code !== 'ER_BAD_FIELD_ERROR') throw error
+        console.warn('[ISLAND_GIFTS_MISSING]: apply deploy/migrations/20261214-island-gifts.sql')
+        throw new LayoutError('Gifts are not set up on this deployment yet', 503)
+      })
+  } else {
+    await db.execute(
+      `INSERT INTO island_orders (id, kind, buyer_address, items, network_id, pay_to, amount_wei, price_usd, coin_usd_price, created_at, expires_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, kind, buyer, items.join(','), chain.id, to, amountWei.toString(), priceUsd, usdPrice, createdAt, expiresAt],
+    )
+  }
   return { orderId: id, to, chainId: chain.id, amountWei: amountWei.toString(), symbol: chain.nativeCurrency.symbol, priceUsd, expiresAt }
 }
 
@@ -280,7 +300,10 @@ export async function confirmIslandOrder(db, body) {
       if (current?.tx_hash === txHash) return done()
       throw new LayoutError('That order is already paid by another transfer', 409)
     }
-    if (order.kind === 'ad') {
+    if (order.kind === 'wear') {
+      // Wardrobe items: the buyer's to wear from now on
+      await grantWear(connection, order, paidAt)
+    } else if (order.kind === 'ad') {
       // A billboard ad: its weeks are booked and it waits for the admin's review
       await grantAd(connection, order)
     } else if (order.kind === 'shovels') {
@@ -322,6 +345,8 @@ export async function confirmIslandOrder(db, body) {
   }
   // Dig packs and shovels feed the running season's jackpot
   if (order.kind === 'shovels' || order.kind === 'upgrade') await addSaleToJackpot(db, Number(order.price_usd))
+  // A gift: its new owner hears who it's from
+  if (order.kind === 'wear') await notifyGift(db, { ...order, tx_hash: txHash })
   return done()
 }
 

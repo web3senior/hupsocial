@@ -18,7 +18,7 @@ import { sameAddress } from '@/lib/address'
 import { profilePath } from '@/lib/username'
 import Profile from '@/components/Profile'
 import CopyButton from '@/components/ui/CopyButton'
-import NativeDialog from '@/components/ui/NativeDialog'
+import IslandSheet from './IslandSheet'
 import QrCode from '@/components/ui/QrCode'
 import SegmentedControl from '@/components/ui/SegmentedControl'
 import IslandTipDialog from './IslandTipDialog'
@@ -105,9 +105,9 @@ export default function OwnerCard({ owner, onTipped, onExited }) {
 
   return (
     <>
-      <NativeDialog ref={dialogRef} lightDismiss className={styles.card} aria-label="Island owner" onExited={onExited}>
+      <IslandSheet ref={dialogRef} lightDismiss className={styles.card} aria-label="Island owner" onExited={onExited}>
         {owner && <OwnerDetails key={owner.wallet} owner={owner.wallet} island={owner.island} onClose={close} onTip={() => setTipping(owner.wallet)} />}
-      </NativeDialog>
+      </IslandSheet>
       {tipping && <IslandTipDialog recipient={tipping} onTipped={onTipped} onClose={() => setTipping(null)} />}
     </>
   )

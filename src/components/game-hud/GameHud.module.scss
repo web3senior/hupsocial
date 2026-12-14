@@ -1,0 +1,190 @@
+// The game HUD kit's pieces (GameHud.jsx); the glass itself is _hud.scss
+@use './hud' as *;
+
+.card {
+  @include hud-glass;
+
+  box-sizing: border-box;
+  border-radius: $hud-radius;
+  font-size: $hud-font;
+
+  &--button {
+    @include hud-pressable;
+
+    font: inherit;
+    font-size: $hud-font;
+    text-align: left;
+  }
+}
+
+.pips {
+  display: inline-flex;
+  gap: 0.2rem;
+
+  &__pip {
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 0.18rem;
+    background: rgb(255 255 255 / 16%);
+    transform: skewX(-12deg);
+  }
+
+  &--water &__pip--on {
+    background: $hud-water;
+    box-shadow: 0 0 6px rgb(86 200 255 / 55%);
+  }
+
+  &--food &__pip--on {
+    background: $hud-food;
+    box-shadow: 0 0 6px rgb(255 173 92 / 50%);
+  }
+
+  &--gold &__pip--on {
+    background: $hud-gold;
+    box-shadow: 0 0 6px rgb(255 209 102 / 60%);
+  }
+
+  &--low &__pip--on {
+    background: $hud-danger;
+    box-shadow: 0 0 6px rgb(255 107 107 / 60%);
+  }
+}
+
+.bar {
+  position: relative;
+  display: block;
+  height: 0.35rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 14%);
+
+  &__fill {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: $hud-teal;
+    transform: scaleX(var(--share, 0));
+    transform-origin: left;
+    transition: transform 0.4s ease-out;
+  }
+
+  &--gold &__fill {
+    background: $hud-gold;
+  }
+
+  &--water &__fill {
+    background: $hud-water;
+  }
+
+  &--food &__fill {
+    background: $hud-food;
+  }
+}
+
+.icon {
+  @include hud-glass;
+  @include hud-pressable;
+
+  position: relative;
+  display: grid;
+  width: 2.6rem;
+  height: 2.6rem;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border-radius: 0.8rem;
+  font: inherit;
+
+  &__badge {
+    position: absolute;
+    top: -0.35rem;
+    right: -0.35rem;
+    min-width: 1.1rem;
+    padding: 0.05rem 0.3rem;
+    box-sizing: border-box;
+    border-radius: 999px;
+    background: $hud-gold;
+    color: #1b1b24;
+    font-size: 0.65rem;
+    font-weight: 800;
+    line-height: 1rem;
+    text-align: center;
+  }
+}
+
+.dock {
+  @include hud-glass;
+
+  display: flex;
+  gap: 0.2rem;
+  padding: 0.3rem;
+  border-radius: 1.1rem;
+
+  &__item {
+    display: flex;
+    min-width: 3.6rem;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.15rem;
+    padding: 0.4rem 0.35rem 0.3rem;
+    border: 0;
+    border-radius: 0.8rem;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+
+    @media (hover: hover) {
+      &:hover:not(:disabled) {
+        background: rgb(255 255 255 / 10%);
+      }
+    }
+
+    &:focus-visible {
+      outline: 2px solid $hud-teal;
+      outline-offset: -2px;
+    }
+
+    &:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+
+    &--on {
+      background: rgb(94 234 212 / 18%);
+      color: $hud-teal;
+    }
+  }
+
+  &__label {
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+  }
+}
+
+// The dock fitting itself to the screen (HudDock's `fit`): labels drop on mid-size windows, and on
+// phones and touch screens it stands up as a rail of icons
+.dock--fit {
+  @media (max-width: 1099px), (any-pointer: coarse) {
+    .dock__label {
+      display: none;
+    }
+
+    .dock__item {
+      min-width: 0;
+      padding: 0.45rem;
+    }
+  }
+
+  @media (max-width: 767px), (any-pointer: coarse) {
+    flex-direction: column;
+    padding: 0.25rem;
+    border-radius: 0.95rem;
+
+    .dock__item {
+      min-width: 0;
+      padding: 0.4rem;
+    }
+  }
+}

@@ -10,9 +10,10 @@
  */
 
 import clsx from 'clsx'
-import { DAILY_DIG_CAP, DIG_PERIOD_HOURS } from '@/config/islandDig'
+import { DAILY_DIG_CAP, DIG_PERIOD_HOURS, DIG_PERIOD_TIMES } from '@/config/islandDig'
 import { ContentSpinner } from '@/components/Loading'
 import { digHaul, digPaid, digPlace, digWhen } from './digLog'
+import { Glyph } from './PearlIcon'
 import { useDigHistory } from './useIslandDig'
 import styles from './DigHistory.module.scss'
 
@@ -60,7 +61,7 @@ export default function DigHistory({ address, me, nextIn, now }) {
         </p>
       )}
       <p className={styles.history__note}>
-        Free digs come back every {DIG_PERIOD_HOURS} hours, at 00:00 and 12:00 UTC. The {cap} a day limit counts free and bought digs together over the UTC day, which resets at midnight UTC.
+        Free digs come back every {DIG_PERIOD_HOURS} hours, at {DIG_PERIOD_TIMES}. The {cap} a day limit counts free and bought digs together over the UTC day, which resets at midnight UTC.
       </p>
       {error ? (
         <p className={styles.history__note}>{error.message}</p>
@@ -76,7 +77,7 @@ export default function DigHistory({ address, me, nextIn, now }) {
             return (
               <li key={entry.id} className={clsx(styles.history__row, entry.kind !== 'public' && styles[`history__row--${entry.kind}`])}>
                 <span className={styles.history__emoji} aria-hidden="true">
-                  {haul[0]?.emoji ?? '⛏️'}
+                  <Glyph emoji={haul[0]?.emoji ?? '⛏️'} size={24} />
                 </span>
                 <span className={styles.history__info}>
                   <strong>{haul.map((part) => part.text).join(' + ') || 'Nothing'}</strong>

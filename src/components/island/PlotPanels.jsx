@@ -24,6 +24,8 @@ import { toast } from '@/components/NextToast'
 import { handleBrokenImage } from '@/lib/utils'
 import { uploadFileToIPFS } from '@/lib/ipfs'
 import { normalizeIpfsUri } from '@/lib/storageHelper'
+import { shortStep } from '@/lib/islandClient'
+import PayWith from './PayWith'
 import styles from './PlotPanels.module.scss'
 
 const usd = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 })
@@ -76,10 +78,11 @@ export function PlotPanel({ plotId, held, mine, wallet, busy, onBuy, onConnect, 
           {mine ? (held.forSale ? `For sale · ${lyxFormat.format(Number(formatEther(BigInt(held.forSale))))} LYX` : 'Sell') : held.forSale ? `${lyxFormat.format(Number(formatEther(BigInt(held.forSale))))} LYX` : 'Make offer'}
         </button>
       )}
+      {!held && <PayWith compact className={styles.panel__coin} />}
       {!held &&
         (wallet ? (
           <button type="button" className={styles.panel__action} onClick={onBuy} disabled={Boolean(busy)}>
-            {busy ? <><Spinner size={12} label={busy} /> {busy}</> : `Buy ${usd.format(tier.priceUsd)}`}
+            {busy ? <><Spinner size={12} label={busy} /> {shortStep(busy)}</> : `Buy ${usd.format(tier.priceUsd)}`}
           </button>
         ) : (
           <button type="button" className={styles.panel__action} onClick={onConnect}>

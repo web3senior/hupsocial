@@ -38,7 +38,7 @@ import { GENDERS, SAY_MAX, SAY_STACK, emoteSeconds, findEmote, saySeconds } from
 import { DOG_FEELINGS, DOG_ID } from './dogWorld'
 import { findLocal, isLocal, localY } from './localsWorld'
 import { findMushroomEffect } from './mushroomWorld'
-import { STYLE_PATTERN } from './islanderFigure'
+import { STYLE_MAX, STYLE_PATTERN } from './islanderFigure'
 
 const HEARTBEAT_MS = 5000
 const LINES_KEPT = 4
@@ -87,7 +87,7 @@ const keptSetting = (key, parse) => {
 /** The figure you chose to walk as, 'girl' or 'boy'; null until you choose. */
 const genderSetting = keptSetting('hup:island-gender', (text) => (GENDERS.includes(text) ? text : null))
 /** Your own look (islanderFigure's style text); null while your id picks it all. A copy: signed in, the server's saved one wins. */
-const styleSetting = keptSetting('hup:island-style', (text) => (text && text.length <= 120 && STYLE_PATTERN.test(text) ? text : null))
+const styleSetting = keptSetting('hup:island-style', (text) => (text && text.length <= STYLE_MAX && STYLE_PATTERN.test(text) ? text : null))
 /** Whether you said you're 18+ and want adult looks (nude) shown, yours and others'; off by default. */
 const adultSetting = keptSetting('hup:island-adult', (text) => text === '1')
 // Choosing a look sends it once you pause, so trying colours doesn't trip the server's gap

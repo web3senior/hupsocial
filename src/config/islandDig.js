@@ -2,11 +2,12 @@
  * @file config/islandDig.js
  * @description Treasure digging on Hup Island, the parts both the browser and the server need:
  * where today's dig spots are (public, and island owners' private ones), what can be found, shovel
- * levels, free digs and dig packs, the trading post's trades, treasure points and the weekly prizes.
+ * levels, free digs and dig packs, the trading post's trades, and treasure points.
  * Spots come from the UTC date, so every visitor sees the same marks; what a dig finds is rolled on
  * the server (lib/islandDig.js) the moment it's dug, never here.
  */
 
+import { SNACKS } from '@/config/islandNeeds'
 import { BRIDGES, CAVE, CAVE_REACH, FALLS, FALLS_REACH, OFFICE, onTrail, PIER, PLOTS, PLOT_RADIUS, SPAWN, TRADER, YOGA, YOGA_REACH, deckAt, groundAt, heightAt, islandProps, mainInland } from '@/components/island/terrain'
 
 // --- Digs ---
@@ -21,7 +22,7 @@ export const FREE_DIGS = 3
  */
 export const DAILY_DIG_CAP = 20
 
-/** Extra free digs each 12-hour dig period for owning an island: the best tier you own counts. */
+/** Extra free digs each dig period (DIG_PERIOD_HOURS) for owning an island: the best tier you own counts. */
 export const OWNER_FREE_BONUS = { reef: 1, lagoon: 2 }
 
 /** How close (metres) you must stand to a spot to dig it. */
@@ -33,7 +34,7 @@ export { TRADER }
 
 /**
  * Shovels, by level: a tool you own and upgrade, which sets how long a dig takes (timed on the
- * server) and how lucky it is (`rare` scales gems and map pieces, `legendary` the legendary finds).
+ * server) and how lucky it is (`rare` scales pearls and map pieces, `legendary` the legendary finds).
  * A diamond shovel rolls every dig twice. Island owners dig with at least an iron shovel.
  */
 export const SHOVELS = [
@@ -46,7 +47,7 @@ export const SHOVELS = [
 /** A shovel by id ('iron'…), or null. */
 export const findShovel = (id) => SHOVELS.find((shovel) => shovel.id === id) ?? null
 
-/** Spots each 12-hour dig period, spread over the main island's beaches and meadows. */
+/** Spots each dig period (DIG_PERIOD_HOURS), spread over the main island's beaches and meadows. */
 const SPOTS_PER_DAY = 48
 
 /** Dig packs: more digs once the free ones are used. Sold like the islands (lib/islandShop). */
@@ -58,12 +59,19 @@ export const SHOVEL_PACKS = {
 // --- Finds ---
 
 /**
+ * The coin (the `coins` column) and the Pearl (the rare find with id `gem`) have no fitting emoji.
+ * Where a list keeps its icons as emoji, these stand in for them (PearlIcon's Glyph draws them).
+ */
+export const COIN_GLYPH = 'coin'
+export const PEARL_GLYPH = 'pearl'
+
+/**
  * Everything a dig can turn up besides coins. Legendary finds are decor nobody can buy: placed on
  * your island like the starter kit, one placed copy per find (`footprint` keeps them inside it).
  */
 export const FINDS = {
   shell: { id: 'shell', name: 'Seashell', emoji: '🐚', rarity: 'common' },
-  gem: { id: 'gem', name: 'Gem', emoji: '💎', rarity: 'rare' },
+  gem: { id: 'gem', name: 'Pearl', emoji: PEARL_GLYPH, rarity: 'rare' },
   'map-piece': { id: 'map-piece', name: 'Treasure map piece', emoji: '🗺️', rarity: 'rare' },
   'golden-palm': { id: 'golden-palm', name: 'Golden palm', emoji: '🌴', rarity: 'legendary', footprint: 0.9 },
   'treasure-pile': { id: 'treasure-pile', name: 'Treasure pile', emoji: '👑', rarity: 'legendary', footprint: 0.9 },
@@ -91,7 +99,7 @@ export const LOOT = [
 
 // --- Points, trades and prizes ---
 
-/** Treasure points for the weekly leaderboard: a point a coin, plus bonuses for finds. */
+/** Treasure points for the all-time leaderboard: a point a coin, plus bonuses for finds. */
 export const POINTS = { rare: 20, legendary: 100, chest: 500 }
 
 /** What a hidden chest holds (on top of a legendary find). */
@@ -107,19 +115,14 @@ export const TRADES = [
   { id: 'coins-dig', give: { coins: 150 }, label: '150 coins for 1 dig', get: 'A dig, added to your bought digs', digs: 1 },
   { id: 'coins-digs', give: { coins: 650 }, label: '650 coins for 5 digs', get: 'Five digs: a little cheaper by the bundle', digs: 5 },
   { id: 'iron', give: { coins: 300 }, label: '300 coins for an iron shovel', get: 'Digs in 4 seconds, more rare finds', shovel: 1 },
-  { id: 'golden', give: { gem: 10 }, label: '10 gems for a golden shovel', get: 'Digs instantly, twice the legendary odds', shovel: 2 },
+  { id: 'golden', give: { gem: 10 }, label: '10 pearls for a golden shovel', get: 'Digs instantly, twice the legendary odds', shovel: 2 },
   { id: 'chest-map', give: { 'map-piece': 4 }, label: '4 map pieces for a treasure map', get: 'Marks a hidden chest on a mini island: 500 coins and a legendary' },
   { id: 'sell-legendary', give: { legendary: 1 }, label: 'A legendary find for 300 coins', get: '300 coins (and the points)', coins: 300 },
+  // Snacks for food and water (config/islandNeeds.js)
+  ...SNACKS,
 ]
 
-/** Prizes when a week ends, by rank: digs, and the champion's diamond shovel. */
-export const WEEKLY_PRIZES = [
-  { from: 1, to: 1, digs: 50, shovel: 3 },
-  { from: 2, to: 3, digs: 30 },
-  { from: 4, to: 10, digs: 10 },
-]
-
-/** The ISO week of a date (UTC), as YYYY-Www: the leaderboard's week. */
+/** The ISO week of a date (UTC), as YYYY-Www: points are kept per week, and the board adds them all up. */
 export function weekKey(date = new Date()) {
   const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()))
   const day = d.getUTCDay() || 7
@@ -129,30 +132,28 @@ export function weekKey(date = new Date()) {
   return `${d.getUTCFullYear()}-W${String(week).padStart(2, '0')}`
 }
 
-/** When the current week ends (next Monday 00:00 UTC), in ms. */
-export function weekEndsAt(date = new Date()) {
-  const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()))
-  const day = d.getUTCDay() || 7
-  d.setUTCDate(d.getUTCDate() + 8 - day)
-  return d.getTime()
-}
-
 // --- Today's spots ---
 
-/** The dig period now: 'YYYYMMDD-0' (00:00–12:00 UTC) or 'YYYYMMDD-1' (12:00–24:00 UTC). See DIG_PERIOD_HOURS. */
+/** The dig period now: 'YYYYMMDD-n', n counting DIG_PERIOD_HOURS from 00:00 UTC ('-0' 00:00–06:00 … '-3' 18:00–24:00). */
 export const digDay = (date = new Date()) =>
   `${date.toISOString().slice(0, 10).replaceAll('-', '')}-${Math.floor(date.getUTCHours() / DIG_PERIOD_HOURS)}`
 
 /**
  * How often digging refreshes: free digs, the public spots and island owners' private spots all
- * come anew every DIG_PERIOD_HOURS (at 00:00 and 12:00 UTC). `digDay` names the period as
- * 'YYYYMMDD-n' (n counting the halves of the UTC day), which fits the CHAR(10) dig_day columns.
+ * come anew every DIG_PERIOD_HOURS (at DIG_PERIOD_TIMES). `digDay` names the period as
+ * 'YYYYMMDD-n' (n counting the periods of the UTC day), which fits the CHAR(10) dig_day columns.
+ * It must divide 24, so periods line up with UTC midnight. 12 until 2026-12-14, then 6.
  */
-export const DIG_PERIOD_HOURS = 12
+export const DIG_PERIOD_HOURS = 6
+
+/** When the periods turn, for people: "00:00, 06:00, 12:00 and 18:00 UTC". */
+export const DIG_PERIOD_TIMES = `${new Intl.ListFormat('en', { type: 'conjunction' }).format(
+  Array.from({ length: 24 / DIG_PERIOD_HOURS }, (_, i) => `${String(i * DIG_PERIOD_HOURS).padStart(2, '0')}:00`),
+)} UTC`
 
 /**
  * The UTC calendar day a dig period falls on ('YYYYMMDD'): the daily cap and golden pieces count per
- * day. Reads the old whole-day form ('YYYY-MM-DD') too, for rows from before the 12-hour periods.
+ * day. Reads the old whole-day form ('YYYY-MM-DD') too, for rows from before the dig periods.
  */
 export const calendarDay = (period) => String(period).replaceAll('-', '').slice(0, 8)
 
@@ -172,7 +173,7 @@ export const digRoundStart = (round) => {
 export const recentDigRounds = (count, now = Date.now()) => Array.from({ length: count }, (_, i) => digDay(new Date(now - i * DIG_PERIOD_HOURS * 3600 * 1000)))
 
 /** How many past periods the round views reach back: a week. */
-export const ROUNDS_SHOWN = 14
+export const ROUNDS_SHOWN = (7 * 24) / DIG_PERIOD_HOURS
 
 /** A small seeded stream (mulberry32 over a string hash): the same day always lays the same spots. */
 const seeded = (text) => {
@@ -233,7 +234,7 @@ export function digSpots(day = digDay()) {
 
 // --- Island owners' private spots, and hidden chests ---
 
-/** Private spots each 12-hour dig period on each owned island, dug only by its owner (double legendary odds). */
+/** Private spots each dig period (DIG_PERIOD_HOURS) on each owned island, dug only by its owner (double legendary odds). */
 export const PRIVATE_SPOTS = 2
 export const PRIVATE_LUCK = 2
 
@@ -296,9 +297,9 @@ export const JACKPOT_DIG_MS = 5000
  * weights, before a better shovel's luck), what it's for and what it scores.
  */
 export const BURIED_GUIDE = [
-  { emoji: '🪙', name: 'Coins', chance: '60%', note: 'Usually 2–6, sometimes 12–30. Spend them at Trader Pete’s on digs and shovels.', points: '1 point each' },
+  { emoji: COIN_GLYPH, name: 'Coins', chance: '60%', note: 'Usually 2–6, sometimes 12–30. Spend them at Trader Pete’s on digs and shovels.', points: '1 point each' },
   { emoji: '🐚', name: 'Seashell', chance: '20%', note: '10 shells = 1 dig at Trader Pete’s.', points: '—' },
-  { emoji: '💎', name: 'Gem', chance: '9%', note: '10 gems = a golden shovel (instant digs, twice the legendary luck).', points: '+20' },
+  { emoji: PEARL_GLYPH, name: 'Pearl', chance: '9%', note: '10 pearls = a golden shovel (instant digs, twice the legendary luck).', points: '+20' },
   { emoji: '🗺️', name: 'Treasure map piece', chance: '7%', note: '4 pieces = a map to a hidden chest on a mini island: 500 coins and a legendary.', points: '+20' },
   { emoji: '👑', name: 'Legendary decor', chance: '4%', note: 'A golden palm, treasure pile or crystal cluster. Place it on your island, or sell it to Pete for 300 coins.', points: '+100' },
 ]

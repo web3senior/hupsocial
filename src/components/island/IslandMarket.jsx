@@ -25,7 +25,7 @@ import useSWR from 'swr'
 import clsx from 'clsx'
 import { formatEther, parseEther } from 'viem'
 import { MapPinIcon, StorefrontIcon, XIcon } from '@phosphor-icons/react'
-import NativeDialog from '@/components/ui/NativeDialog'
+import IslandSheet from './IslandSheet'
 import SegmentedControl from '@/components/ui/SegmentedControl'
 import Profile from '@/components/Profile'
 import { ContentSpinner, Spinner } from '@/components/Loading'
@@ -582,7 +582,7 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
   const tabs = TABS.map((option) => (option.value === 'mine' && waiting ? { ...option, label: `Mine (${waiting})` } : option))
 
   return (
-    <NativeDialog ref={dialogRef} lightDismiss className={styles.market} aria-label="Real estate" onExited={() => { setLeaving(false); onExited() }}>
+    <IslandSheet ref={dialogRef} lightDismiss className={styles.market} aria-label="Real estate" onExited={() => { setLeaving(false); onExited() }}>
       {open && (
         <>
           <header className={styles.market__head}>
@@ -622,6 +622,6 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
           {fee !== null && <p className={styles.market__fine}>Sellers get the price less Hup&apos;s {fee / 100}% fee. Islands are sold furnished; legendary finds stay with the seller.</p>}
         </>
       )}
-    </NativeDialog>
+    </IslandSheet>
   )
 }

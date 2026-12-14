@@ -2,7 +2,7 @@
 
 /**
  * @file components/island/DigRounds.jsx
- * @description The Treasure dialog's Rounds tab: who dug in each 12-hour round of the past week,
+ * @description The Treasure dialog's Rounds tab: who dug in each dig round of the past week,
  * and who didn't. Step back and forth through the rounds (each reads in UTC, when they turn, and
  * on your own clock); Dug lists everyone who dug, most digs first, with their points; Didn't dig
  * lists everyone who had dug that week but not in the round, with when they last did, marked
@@ -18,7 +18,7 @@ import { sameAddress } from '@/lib/address'
 import Profile from '@/components/Profile'
 import { ContentSpinner } from '@/components/Loading'
 import SegmentedControl from '@/components/ui/SegmentedControl'
-import { DIG_PERIOD_HOURS } from '@/config/islandDig'
+import { DIG_PERIOD_HOURS, DIG_PERIOD_TIMES } from '@/config/islandDig'
 import { digWhen, roundLabel } from './digLog'
 import styles from './DigRounds.module.scss'
 
@@ -117,7 +117,7 @@ export default function DigRounds({ address, now }) {
       )}
 
       <p className={styles.rounds__note}>
-        Rounds turn every {DIG_PERIOD_HOURS} hours, at 00:00 and 12:00 UTC. Didn&rsquo;t dig lists everyone who dug in the past week but not this round; Daily limit means they had already dug {data.cap} times
+        Rounds turn every {DIG_PERIOD_HOURS} hours, at {DIG_PERIOD_TIMES}. Didn&rsquo;t dig lists everyone who dug in the past week but not this round; Daily limit means they had already dug {data.cap} times
         that UTC day, the most anyone can.
       </p>
     </section>

@@ -1,0 +1,796 @@
+// Hup Island's HUD layout (IslandHud.jsx), in the game HUD kit's glass. The layer spans the
+// screen but lets taps through to the island everywhere except on its panels.
+@use '../game-hud/hud' as *;
+
+$edge: 0.75rem;
+
+.hud {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  font-size: $hud-font;
+  pointer-events: none;
+
+  // The HUD lets taps through to the island, and pointer-events inherits down the DOM even into
+  // the top layer: a dialog or popover opened from it takes taps again
+  dialog,
+  [popover] {
+    pointer-events: auto;
+  }
+
+  &__left,
+  &__right {
+    position: absolute;
+    top: calc(var(--island-top, 0px) + #{$edge});
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  &__left {
+    left: max(#{$edge}, env(safe-area-inset-left));
+    width: 17.5rem;
+    align-items: flex-start;
+  }
+
+  &__right {
+    right: max(#{$edge}, env(safe-area-inset-right));
+    align-items: flex-end;
+  }
+
+  // The app menu, then your player card taking the rest of the row
+  &__top {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 0.4rem;
+
+    > .player {
+      min-width: 0;
+      flex: 1;
+    }
+  }
+
+  &__resources {
+    display: flex;
+    width: 12.75rem;
+    flex-direction: column;
+    gap: 0.3rem;
+
+    // Phones: the cards wait in the drawer, behind the stats button
+    @media #{$hud-compact} {
+      display: none;
+    }
+  }
+
+  &__buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.4rem;
+  }
+
+  // Bottom left on a computer (the app's chat button holds the bottom right, the talk bar the middle)
+  &__dock {
+    position: absolute;
+    bottom: max(#{$edge}, env(safe-area-inset-bottom));
+    left: max(#{$edge}, env(safe-area-inset-left));
+
+    // Touch screens: a rail up the right side, over the Dig button and Run and Jump (the arrow pad
+    // holds the bottom left)
+    @media #{$hud-compact} {
+      right: max(0.5rem, env(safe-area-inset-right));
+      bottom: calc(max(0.5rem, env(safe-area-inset-bottom)) + 96px + 3.9rem);
+      left: auto;
+    }
+  }
+
+  // Only the panels themselves take taps
+  &__left > *,
+  &__resources > *,
+  &__right > *,
+  &__buttons > *,
+  &__dock {
+    pointer-events: auto;
+  }
+
+  &__left > .hud__resources,
+  &__right > .hud__buttons {
+    pointer-events: none;
+  }
+
+  // Phones and touch screens: the left column packs into chips; the right holds its buttons above
+  // a smaller minimap
+  @media #{$hud-compact} {
+    // The right column is just the small minimap (and who's here) now, so the left runs up to it,
+    // but no wider than a phone's on a tablet
+    &__left {
+      right: calc(max(#{$edge}, env(safe-area-inset-right)) + 5.2rem);
+      width: auto;
+      max-width: 20rem;
+      gap: 0.3rem;
+    }
+
+    &__buttons {
+      order: -1;
+      gap: 0.3rem;
+    }
+  }
+}
+
+// --- You ---
+
+// Your picture in a gold ring, overlapping the aqua card with your name and points
+.player {
+  position: relative;
+  display: flex;
+  width: 100%;
+  align-items: center;
+
+  // The card's one button, laid over all of it; only the settings button sits above it
+  &__hit {
+    position: absolute;
+    z-index: 2;
+    inset: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 1rem;
+    background: none;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: none;
+    }
+  }
+
+  &__hit:focus-visible ~ &__ring {
+    box-shadow:
+      0 0 0 3px $hud-teal,
+      0 4px 12px rgb(0 30 50 / 30%);
+  }
+
+  // Over the card's glass (which would otherwise frost the picture's edge), letting taps through to
+  // the card's button underneath
+  &__ring {
+    position: relative;
+    z-index: 4;
+    width: 4.9rem;
+    height: 4.9rem;
+    flex: none;
+    box-sizing: border-box;
+    padding: 0.24rem;
+    border-radius: 50%;
+    background: linear-gradient(160deg, #fff0b3 0%, #f6c54f 45%, #d99a2b 100%);
+    box-shadow: 0 4px 12px rgb(0 30 50 / 30%);
+    pointer-events: none;
+  }
+
+  &__photo {
+    display: grid;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    place-items: center;
+    border: 2px solid rgb(255 255 255 / 70%);
+    box-sizing: border-box;
+    border-radius: 50%;
+    background: linear-gradient(160deg, #a7e3ef, #4fa3c7);
+    color: #fff;
+    font-size: 1.7rem;
+    font-weight: 800;
+    text-shadow: 0 1px 2px rgb(0 44 66 / 40%);
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+
+  // Your place on the leaderboard: a bronze coin on the ring
+  &__rank {
+    position: absolute;
+    right: -0.15rem;
+    bottom: -0.15rem;
+    display: grid;
+    min-width: 1.85rem;
+    height: 1.85rem;
+    box-sizing: border-box;
+    place-items: center;
+    padding: 0 0.3rem;
+    border: 2px solid #f6cf6a;
+    border-radius: 999px;
+    background: radial-gradient(circle at 35% 30%, #c08a3e, #7a4c1a);
+    color: #fff;
+    font-size: 0.8rem;
+    font-weight: 900;
+    text-shadow: 0 1px 1px rgb(0 0 0 / 35%);
+  }
+
+  // Above the card's button so the settings button in it takes taps, but letting every other tap
+  // through to the button underneath (the glass makes the card a layer of its own)
+  &__card {
+    @include hud-aqua;
+
+    position: relative;
+    z-index: 3;
+    display: flex;
+    pointer-events: none;
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.35rem;
+    margin-left: -1.7rem;
+    padding: 0.6rem 0.95rem 0.6rem 2.35rem;
+    border-radius: 1rem;
+  }
+
+  &__name {
+    overflow: hidden;
+    font-size: 1rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  // The gold bar on a deep sea track
+  &__bar.player__bar {
+    width: 100%;
+    height: 0.5rem;
+    background: rgb(16 70 92 / 55%);
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 25%);
+
+    > span {
+      background: linear-gradient(90deg, #ffe48a, #f2b544);
+    }
+  }
+
+  // Your score, then the small settings button right after it
+  &__line {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 0.3rem;
+
+    // A small clear chip in the card's own glass, not the kit's dark icon button (this selector
+    // outranks its one class)
+    > button {
+      width: 1.45rem;
+      height: 1.45rem;
+      flex: none;
+      border: 1px solid rgb(255 255 255 / 55%);
+      border-radius: 50%;
+      background: rgb(255 255 255 / 22%);
+      color: #ffffff;
+      box-shadow: inset 0 1px 0 rgb(255 255 255 / 45%);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      pointer-events: auto;
+
+      svg {
+        width: 0.85rem;
+        height: 0.85rem;
+        filter: drop-shadow(0 1px 1px rgb(0 44 66 / 40%));
+      }
+
+      @media (hover: hover) {
+        &:hover:not(:disabled) {
+          border-color: #ffffff;
+          background: rgb(255 255 255 / 38%);
+        }
+      }
+    }
+  }
+
+  &__score {
+    min-width: 0;
+    overflow: hidden;
+    color: rgb(255 255 255 / 88%);
+    font-size: 0.8rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &--cta {
+      color: #ffe48a;
+    }
+  }
+
+  &--cta &__photo {
+    background: linear-gradient(160deg, #ffd166, #ff8a5c);
+  }
+
+  @media (hover: hover) {
+    &__hit:hover ~ &__card {
+      border-color: rgb(255 255 255 / 70%);
+    }
+  }
+
+  @media #{$hud-compact} {
+    &__ring {
+      width: 3.7rem;
+      height: 3.7rem;
+      padding: 0.18rem;
+    }
+
+    &__photo {
+      font-size: 1.3rem;
+    }
+
+    &__rank {
+      min-width: 1.5rem;
+      height: 1.5rem;
+      font-size: 0.68rem;
+    }
+
+    &__card {
+      gap: 0.25rem;
+      margin-left: -1.3rem;
+      padding: 0.45rem 0.7rem 0.45rem 1.75rem;
+    }
+
+    &__name {
+      font-size: 0.82rem;
+    }
+
+    &__bar.player__bar {
+      height: 0.4rem;
+    }
+
+    &__score {
+      font-size: 0.68rem;
+    }
+  }
+}
+
+// Where you are: a palm island, the island's name with a caret, and the spot under it
+.place {
+  @include hud-aqua;
+
+  display: flex;
+  width: 100%;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.5rem 1rem 0.5rem 0.6rem;
+  border-radius: 1rem;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  @media (hover: hover) {
+    &:hover {
+      border-color: rgb(255 255 255 / 70%);
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid $hud-teal;
+    outline-offset: 2px;
+  }
+
+  &__art {
+    width: 2.7rem;
+    height: 2.7rem;
+    flex: none;
+    filter: drop-shadow(0 2px 3px rgb(0 44 66 / 30%));
+  }
+
+  &__text {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.15rem;
+
+    strong,
+    span {
+      display: flex;
+      align-items: center;
+      gap: 0.3rem;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+
+    strong {
+      font-size: 1rem;
+      font-weight: 800;
+    }
+
+    span {
+      color: rgb(255 255 255 / 85%);
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+
+    svg {
+      flex: none;
+    }
+  }
+
+  @media #{$hud-compact} {
+    gap: 0.45rem;
+    padding: 0.35rem 0.75rem 0.35rem 0.45rem;
+
+    &__art {
+      width: 2rem;
+      height: 2rem;
+    }
+
+    &__text {
+      strong {
+        font-size: 0.85rem;
+      }
+
+      span {
+        font-size: 0.7rem;
+      }
+    }
+  }
+}
+
+// --- Resources ---
+
+.res {
+  display: grid;
+  width: 100%;
+  min-height: 2.35rem;
+  grid-template-columns: 1.6rem 1fr auto;
+  align-items: center;
+  column-gap: 0.5rem;
+  padding: 0.25rem 0.65rem 0.25rem 0.45rem;
+
+  &__icon {
+    display: grid;
+    place-items: center;
+    font-size: 1.05rem;
+  }
+
+  &__label {
+    color: $hud-muted;
+    font-size: 0.72rem;
+    font-weight: 700;
+  }
+
+  &__value {
+    justify-self: end;
+    font-size: 0.9rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  &--need {
+    grid-template-columns: 1.6rem 2.6rem 1fr auto;
+  }
+
+  &--low {
+    border-color: rgb(255 107 107 / 60%);
+  }
+
+  // Digs: the card is a row of its own buttons (open, when more come, buy more)
+  &--digs {
+    grid-template-columns: 1fr auto auto;
+    padding-right: 0.35rem;
+  }
+
+  &__main {
+    display: grid;
+    grid-template-columns: 1.6rem 1fr auto;
+    align-items: center;
+    column-gap: 0.5rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid $hud-teal;
+      outline-offset: 2px;
+    }
+  }
+
+  &__timer {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    margin-left: 0.4rem;
+    padding: 0.15rem 0.45rem;
+    border: 0;
+    border-radius: 999px;
+    background: rgb(255 209 102 / 18%);
+    color: $hud-gold;
+    font: inherit;
+    font-size: 0.68rem;
+    font-weight: 800;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  &__plus {
+    display: grid;
+    width: 1.5rem;
+    height: 1.5rem;
+    margin-left: 0.4rem;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 0.45rem;
+    background: $hud-gold;
+    color: #1b1b24;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid #fff;
+      outline-offset: 2px;
+    }
+  }
+
+  // The jackpot: its pot on one line, the four golden pieces under it, in a gold ring
+  &--jackpot {
+    grid-template-areas: 'icon label value' 'icon pieces pieces';
+    row-gap: 0.15rem;
+    padding-block: 0.35rem;
+    border-color: rgb(255 209 102 / 60%);
+    box-shadow:
+      0 0 16px rgb(255 209 102 / 22%),
+      inset 0 1px 0 rgb(255 255 255 / 14%);
+
+    .res__icon {
+      grid-area: icon;
+    }
+
+    .res__label {
+      grid-area: label;
+    }
+
+    .res__value {
+      grid-area: value;
+      color: $hud-gold;
+    }
+  }
+
+  &__pieces {
+    display: flex;
+    grid-area: pieces;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  &__piece {
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 0.15rem;
+    background: rgb(255 255 255 / 18%);
+    transform: rotate(45deg);
+
+    &--found {
+      background: $hud-gold;
+      box-shadow: 0 0 6px rgb(255 209 102 / 80%);
+    }
+  }
+
+  &__pieces-note {
+    color: $hud-gold;
+    font-size: 0.7rem;
+    font-weight: 800;
+  }
+
+  &--bag {
+    grid-template-columns: 1fr auto;
+  }
+
+  &__bag {
+    display: flex;
+    gap: 0.8rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  &__expand {
+    color: $hud-teal;
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+}
+
+// --- Popovers (travel, when more digs come) ---
+
+// Doubled class so it outranks NativePopover's own panel surface whatever the CSS order
+.pop.pop {
+  @include hud-popover;
+
+  border-radius: 0.85rem;
+}
+
+.menu {
+  display: flex;
+  min-width: 14rem;
+  flex-direction: column;
+  padding: 0.35rem;
+
+  &__head {
+    margin: 0;
+    padding: 0.35rem 0.6rem 0.25rem;
+    color: $hud-muted;
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.55rem 0.65rem;
+    border: 0;
+    border-radius: 0.6rem;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+      background: rgb(255 255 255 / 10%);
+    }
+
+    &:focus-visible {
+      outline: 2px solid $hud-teal;
+      outline-offset: -2px;
+    }
+  }
+}
+
+.note {
+  display: flex;
+  max-width: min(17rem, calc(100vw - 1rem));
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.75rem 0.85rem;
+  font-size: 0.8rem;
+  line-height: 1.45;
+
+  p {
+    margin: 0;
+  }
+
+  &__when strong {
+    color: $hud-gold;
+  }
+
+  &__more {
+    align-self: flex-start;
+    padding: 0.35rem 0.85rem;
+    border: 0;
+    border-radius: 999px;
+    background: $hud-gold;
+    color: #1b1b24;
+    font: inherit;
+    font-weight: 800;
+    cursor: pointer;
+  }
+}
+
+// --- Phones: the stats button and the drawer it opens ---
+
+// Your digs and coins in one aqua pill under the place card, a red dot when water or food is low
+.stats {
+  @include hud-aqua;
+
+  position: relative;
+  display: none;
+  height: 2.4rem;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0 0.7rem 0 0.6rem;
+  border-radius: 0.85rem;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 800;
+  cursor: pointer;
+
+  @media #{$hud-compact} {
+    display: inline-flex;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $hud-teal;
+    outline-offset: 2px;
+  }
+
+  &__item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__alert {
+    position: absolute;
+    top: -0.2rem;
+    right: -0.2rem;
+    width: 0.65rem;
+    height: 0.65rem;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: $hud-danger;
+  }
+}
+
+// The panel from the left: every resource card, full size. Only `display` goes under [open]
+// (NativeDialog's rule): the rest is on the base so nothing snaps while it fades out
+.drawer.drawer {
+  @include hud-glass;
+
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(18rem, 86vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  box-sizing: border-box;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin: 0;
+  padding: calc(env(safe-area-inset-top, 0px) + 0.9rem) 0.8rem calc(env(safe-area-inset-bottom, 0px) + 1rem) max(0.8rem, env(safe-area-inset-left));
+  overflow-y: auto;
+  border-width: 0 1px 0 0;
+  border-radius: 0 1.2rem 1.2rem 0;
+  background: linear-gradient(160deg, rgb(26 36 54 / 92%), rgb(12 18 30 / 90%));
+  font-size: $hud-font;
+
+  &[open] {
+    display: flex;
+  }
+}
+
+.drawer {
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 0.2rem 0.2rem;
+
+    strong {
+      font-size: 0.95rem;
+      font-weight: 800;
+    }
+  }
+
+  &__close {
+    display: grid;
+    width: 2rem;
+    height: 2rem;
+    place-items: center;
+    padding: 0;
+    border: 1px solid $hud-line;
+    border-radius: 50%;
+    background: rgb(255 255 255 / 8%);
+    color: inherit;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid $hud-teal;
+      outline-offset: 2px;
+    }
+  }
+
+  &__cards {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+}

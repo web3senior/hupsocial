@@ -3,7 +3,7 @@
  * @description Treasure digging, browser side: today's dig spots (refreshed every few seconds, so a
  * spot someone else digs goes dark for everyone), your digs, shovel, coins, finds, private spots
  * and hidden chest, the dig itself (started, then finished once your shovel's time is up; the
- * server times it), trades at the trading post, and the weekly leaderboard. Signed in with the chat
+ * server times it), trades at the trading post, food and water (`refill`), and the leaderboard. Signed in with the chat
  * sign-in token (the same one-time signature that shows your name on the island); `signIn()` asks.
  * `useDigHistory` is your own dig log, for the Treasure dialog's History tab.
  */
@@ -104,12 +104,22 @@ export default function useIslandDig(address, signMessageAsync, chainId) {
     [post, mutate, refreshBoard],
   )
 
+  /** Food or water from the island (config/islandNeeds.js): 'drink' at the water, 'coconut' at a palm. */
+  const refill = useCallback(
+    async (source) => {
+      const me = await post(STATE_URL, { action: source })
+      mutate((current) => ({ ...(current || {}), me }), { revalidate: false })
+      return me
+    },
+    [post, mutate],
+  )
+
   const refresh = useCallback(() => {
     mutate()
     refreshBoard()
   }, [mutate, refreshBoard])
 
-  return { spots: data?.spots ?? [], me: data?.me ?? null, season: data?.season ?? null, board: board ?? null, signedIn: Boolean(token), signIn, startDig, finishDig, trade, refresh }
+  return { spots: data?.spots ?? [], me: data?.me ?? null, season: data?.season ?? null, board: board ?? null, signedIn: Boolean(token), signIn, startDig, finishDig, trade, refill, refresh }
 }
 
 /**

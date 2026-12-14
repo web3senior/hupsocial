@@ -2,35 +2,38 @@
 
 /**
  * @file components/island/DigHud.jsx
- * @description Treasure digging on screen: your digs, shovel and coins; the Dig button when you stand
+ * @description Treasure digging on screen (your counts are the HUD's, IslandHud): the Dig button when you stand
  * at a sparkle (a dig takes as long as your shovel needs, timed on the server: 8 s wooden, 4 s iron,
  * instant golden or diamond); what you found; the Treasure dialog (shovel upgrades, dig packs, your
  * finds, your dig history); the trading post when you're at Trader Pete's stall; and the
- * leaderboard (open to everyone): this week’s top hunters, who dug in each 12-hour round, and every
- * jackpot season with its winner and the transfer that paid them. Digging
- * is useIslandDig's; dig packs and shovels are paid like the islands (lib/islandClient's buyIsland).
+ * leaderboard (open to everyone): the all-time top hunters, who dug in each dig round, and every
+ * jackpot season with its winner and the transfer that paid them. Digging is useIslandDig's; dig
+ * packs and shovels are paid like the islands (lib/islandClient's buyIsland).
  */
 
 import { useEffect, useImperativeHandle, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import { Rise } from 'cube-motion/react'
-import { lukso } from 'wagmi/chains'
 import { useConfig, useConnection } from 'wagmi'
-import { InfoIcon, ShovelIcon, StorefrontIcon, TrophyIcon, XIcon } from '@phosphor-icons/react'
-import NativeDialog from '@/components/ui/NativeDialog'
-import NativePopover from '@/components/ui/NativePopover'
+import { ShovelIcon, StorefrontIcon, XIcon } from '@phosphor-icons/react'
+import IslandSheet from './IslandSheet'
 import Profile from '@/components/Profile'
 import { Spinner } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
 import { openConnect } from '@/lib/connectDialog'
-import { buyIsland, declined, islandError } from '@/lib/islandClient'
+import { buyIsland, declined, islandError, shortStep } from '@/lib/islandClient'
 import { sameAddress } from '@/lib/address'
-import { BURIED_GUIDE, CHEST_SPOT, DAILY_DIG_CAP, DIG_PERIOD_HOURS, FINDS, FREE_DIGS, GOLDEN_PIECE_CHANCE, GOLDEN_PIECES, JACKPOT_SPOT, SHOVELS, SHOVEL_PACKS, TRADES, TREASURE_KIT, WEEKLY_PRIZES, nextDigPeriodAt, weekEndsAt } from '@/config/islandDig'
+import { BURIED_GUIDE, CHEST_SPOT, DAILY_DIG_CAP, DIG_PERIOD_HOURS, DIG_PERIOD_TIMES, FINDS, FREE_DIGS, GOLDEN_PIECE_CHANCE, GOLDEN_PIECES, JACKPOT_SPOT, SHOVELS, SHOVEL_PACKS, TRADES, TREASURE_KIT, nextDigPeriodAt } from '@/config/islandDig'
 import { PLOT_TIERS } from '@/config/islandPlots'
+import { COCONUT, COCONUTS_PER_PERIOD, DIG_DRAIN, DRINK_WATER, HUNGRY_AT, HUNGRY_DIG_MS, NEEDS_MAX, THIRSTY_AT } from '@/config/islandNeeds'
 import DigHistory from './DigHistory'
 import DigRounds from './DigRounds'
 import DigSeasons from './DigSeasons'
+import PayWith from './PayWith'
+import CoinIcon from './CoinIcon'
+import PearlIcon, { Glyph } from './PearlIcon'
+import ShovelTierIcon from './ShovelTierIcon'
+import usePayChain from './usePayChain'
 import styles from './DigHud.module.scss'
 
 const HOWTO_KEY = 'hup:island-howto'
@@ -50,9 +53,9 @@ const CHEST_TABS = [
   { id: 'season', label: '🏴‍☠️ Jackpot' },
 ]
 
-// The leaderboard's tabs: the week's points, who dug in each round, and every jackpot season (all open to everyone)
+// The leaderboard's tabs: everyone's points of all time, who dug in each round, and every jackpot season (all open to everyone)
 const BOARD_TABS = [
-  { id: 'week', label: 'This week' },
+  { id: 'all', label: 'All time' },
   { id: 'rounds', label: 'Rounds' },
   { id: 'seasons', label: 'Seasons' },
 ]
@@ -86,18 +89,17 @@ const X_MARKS = [
   { kind: 'jackpot', name: 'Giant golden', text: 'The season’s LYX jackpot chest, shown once you hold all four golden pieces. First to dig it up wins.' },
 ]
 
-const prizeText = (prize) => `${prize.digs} digs${prize.shovel ? ` + ${SHOVELS[prize.shovel].name}` : ''}`
-
 /**
  * @param {ReturnType<typeof import('./useIslandDig').default>} props.digging
  * @param {number|null} props.near the spot within reach you can dig, if any
  * @param {boolean} props.atTrader whether you're standing at the trader's stall
  * @param {boolean} props.active false while a panel (or the map) has the screen
  */
-export default function DigHud({ ref, digging, near, atTrader, active, statusSlot = null }) {
+export default function DigHud({ ref, digging, near, atTrader, needNear = null, active }) {
   const config = useConfig()
   const { address, chain } = useConnection()
-  const { me, season, board, signedIn, signIn, startDig, finishDig, trade, refresh } = digging
+  const { chain: payChain } = usePayChain()
+  const { me, season, board, signedIn, signIn, startDig, finishDig, trade, refill, refresh } = digging
   const [dig, setDig] = useState(null)
   const [found, setFound] = useState(null)
   const [busy, setBusy] = useState(null)
@@ -116,26 +118,44 @@ export default function DigHud({ ref, digging, near, atTrader, active, statusSlo
   const treasure = useRef(null)
   const trading = useRef(null)
   const leaderboard = useRef(null)
-  const [boardTab, setBoardTab] = useState('week')
-  // A found season's pill opens the leaderboard on every season's prize, winner and payment
-  const openSeasons = () => {
-    setBoardTab('seasons')
-    leaderboard.current?.open()
-  }
+  const [boardTab, setBoardTab] = useState('all')
   const howto = useRef(null)
   const timer = useRef(null)
-  // How to play opens from the page's ⋯ menu, so it needn't be a button in the crowded top row
-  useImperativeHandle(ref, () => ({ howTo: () => howto.current?.open() }), [])
+  // The HUD (IslandHud) opens these: How to play, the Treasure dialog on a tab, the leaderboard
+  useImperativeHandle(
+    ref,
+    () => ({
+      howTo: () => howto.current?.open(),
+      open: (to) => {
+        setTab(to)
+        treasure.current?.open()
+      },
+      openBoard: (to = 'all') => {
+        setBoardTab(to)
+        leaderboard.current?.open()
+      },
+    }),
+    [],
+  )
 
   const shovel = SHOVELS[me?.level ?? 0]
+  // Hungry, every dig takes a few seconds longer (the server times it the same way)
+  const digMs = shovel.digMs + (me?.hungry ? HUNGRY_DIG_MS : 0)
   // A dig in progress belongs to the spot it started at: walking away abandons it
   const running = dig && dig.spot === near ? dig : null
   const canDig = active && near !== null && !running
 
   const finish = async (spot) => {
     try {
+      const before = me
       const result = await finishDig(spot)
       setFound({ ...result.loot, at: Date.now() })
+      // Just turned hungry or thirsty: say what it means and where to fix it
+      const after = result.me
+      if (after && before) {
+        if (after.thirsty && !before.thirsty) toast('You’re thirsty, so no running. Drink at the waterfall or its stream.', 'info')
+        else if (after.hungry && !before.hungry) toast('You’re hungry, so digs take longer. Shake a palm for a coconut, or get a snack from Pete.', 'info')
+      }
     } catch (error) {
       if (!declined(error)) toast(islandError(error), 'error')
     } finally {
@@ -203,8 +223,7 @@ export default function DigHud({ ref, digging, near, atTrader, active, statusSlo
   const pay = async (kind, id, label) => {
     if (!address) return openConnect()
     try {
-      const paidChain = config.chains.find((item) => item.id === chain?.id && !item.testnet) ? chain.id : lukso.id
-      const result = await buyIsland({ config, address, walletChainId: chain?.id, chainId: paidChain, kind, items: [id], onStep: (step) => setBusy({ id, step }) })
+      const result = await buyIsland({ config, address, walletChainId: chain?.id, chainId: payChain.id, kind, items: [id], onStep: (step) => setBusy({ id, step }) })
       toast(result ? `${label}: yours. Happy digging!` : 'Payment sent. It will arrive shortly.', result ? 'success' : 'info')
       refresh()
     } catch (error) {
@@ -226,22 +245,27 @@ export default function DigHud({ ref, digging, near, atTrader, active, statusSlo
     }
   }
 
+  // A drink at the water or a coconut from a palm (config/islandNeeds.js)
+  const takeRefill = async (source) => {
+    if (!address) return openConnect()
+    setBusy({ id: source, step: source === 'drink' ? 'Drinking…' : 'Shaking…' })
+    try {
+      if (!signedIn) await signIn()
+      await refill(source)
+      toast(source === 'drink' ? `💧 Ahh, fresh water! +${DRINK_WATER} water` : `🥥 A coconut! +${COCONUT.food} food, +${COCONUT.water} water`, 'success')
+    } catch (error) {
+      if (!declined(error)) toast(islandError(error), 'error')
+    } finally {
+      setBusy(null)
+    }
+  }
+
   const finds = me?.finds ?? {}
-  // What you can still dig: your free and bought digs, but never past today's cap
+  // Today's cap: once it's reached, more digs come at midnight UTC
   const cap = me?.cap ?? DAILY_DIG_CAP
-  const capLeft = me ? Math.max(0, cap - (me.dugToday ?? 0)) : null
-  const capped = capLeft === 0
-  const digsLeft = me ? Math.min(me.free + me.shovels, capLeft) : null
-  const outOfDigs = digsLeft === 0
-  const allDug = digging.spots.length > 0 && digging.spots.every((spot) => spot.dug)
+  const capped = Boolean(me) && Math.max(0, cap - (me.dugToday ?? 0)) === 0
   // Free digs and spots come every DIG_PERIOD_HOURS; the cap resets at midnight UTC
   const nextIn = timeUntil(clock, capped ? nextMidnightUtc(clock || 0) : nextDigPeriodAt(clock || 0))
-  // What the "next" pill says, short, and what its popover explains
-  const nextNote = capped
-    ? { emoji: '⛏️', short: 'Daily limit', title: 'Daily limit reached', text: `You’ve dug ${cap} times today, the most anyone can, so no one can empty the island alone. It resets at midnight UTC.`, when: 'More digs in' }
-    : outOfDigs
-      ? { emoji: '⛏️', short: 'Out of digs', title: 'You’re out of digs', text: `You get ${me?.daily ?? FREE_DIGS} free digs every ${DIG_PERIOD_HOURS} hours. Dig packs give you more right away.`, when: 'Free digs and new spots in' }
-      : { emoji: '✨', short: 'Next spots', title: 'This round’s spots are all dug', text: `Every gold X on the island has been dug up. Fresh spots appear every ${DIG_PERIOD_HOURS} hours, first come, first served.`, when: 'New spots in' }
   const canAfford = (entry) => {
     if (!me) return false
     if (entry.give.coins) return me.coins >= entry.give.coins
@@ -255,102 +279,23 @@ export default function DigHud({ ref, digging, near, atTrader, active, statusSlo
       .then(() => trading.current?.open())
       .catch((error) => !declined(error) && toast(islandError(error), 'error'))
   }
+  // A snack does nothing for someone already full of what it gives
+  const fullFor = (entry) => Boolean(me) && (!entry.food || me.food >= NEEDS_MAX) && (!entry.water || me.water >= NEEDS_MAX)
   const legendaryFound = Boolean(found?.jackpot || found?.goldenPiece) || found?.finds.some((id) => FINDS[id].rarity === 'legendary')
   const rareFound = found?.finds.some((id) => FINDS[id].rarity === 'rare')
 
-  // The status pills go into the page's top row when it offers a slot, beside the view bar
-  const inTopRow = (node) => (statusSlot ? createPortal(node, statusSlot) : node)
-
   return (
     <>
-      {/* The season's jackpot, your digs, shovel and coins, the guide and leaderboard, and when more
-          digs come; or what to do to start. In the page's top row (statusSlot) when it gives one */}
-      {inTopRow(
-      <div className={clsx(styles.status, statusSlot && styles['status--top'])}>
-        {/* The season's LYX jackpot: your golden jackpot pieces, and who found it until they're paid
-            (then it lives on in the leaderboard's Seasons tab) */}
-        {season && (season.active || (season.winner && !season.paid)) && (
-          <button type="button" className={clsx(styles.season, season.winner && styles['season--won'])} onClick={season.winner ? openSeasons : () => treasure.current?.open()} title={season.active && !season.winner ? `Season jackpot · ends ${until(season.endsAt)}${season.progress ? ` · ${count.format(season.progress.found)} found` : ''}` : 'Season jackpot: see every season'}>
-            <span className={styles.season__pot}>
-              🏴‍☠️ {lyx.format(season.jackpotLyx)} LYX
-              {season.active && season.potShare > 0 ? ' ↑' : ''}
-            </span>
-            {season.winner ? (
-              <span className={styles.season__winner}>
-                Found by <Profile creator={season.winner} variant="compact" size={14} fingerprint={false} minimal badgeSize="xs" />
-              </span>
-            ) : (
-              <span className={styles.season__pieces} aria-label={`${season.pieces.length} of 4 golden jackpot pieces`}>
-                {GOLDEN_PIECES.map((piece) => (
-                  <span key={piece.id} className={clsx(styles.season__piece, season.pieces.includes(piece.id) && styles['season__piece--found'])} title={piece.name} />
-                ))}
-                {season.chest && <span className={styles.season__left}>Follow the golden beam!</span>}
-              </span>
-            )}
-          </button>
-        )}
-        <div className={styles.status__row}>
-          {!address ? (
-            <button type="button" className={styles.status__cta} onClick={openConnect}>
-              <ShovelIcon size={15} weight="bold" aria-hidden="true" /> Connect to dig for treasure
-            </button>
-          ) : !signedIn ? (
-            <button type="button" className={styles.status__cta} onClick={() => signIn().catch((error) => !declined(error) && toast(islandError(error), 'error'))}>
-              <ShovelIcon size={15} weight="bold" aria-hidden="true" /> Sign in to dig for treasure
-            </button>
+      {/* By the water or under a palm: drink, or shake down a coconut */}
+      {active && needNear && !atTrader && !canDig && !running && (
+        <button type="button" className={clsx(styles.trade, styles['trade--need'])} onClick={() => takeRefill(needNear === 'water' ? 'drink' : 'coconut')} disabled={Boolean(busy)}>
+          {busy?.id === 'drink' || busy?.id === 'coconut' ? (
+            <Spinner size={16} label={busy.step} />
           ) : (
-            <button type="button" className={styles.status__open} onClick={() => treasure.current?.open()} aria-label="Treasure: your shovel, digs and finds">
-              <span title={shovel.name}>{shovel.emoji}</span>
-              <span title="Digs left today">
-                <ShovelIcon size={15} weight="bold" aria-hidden="true" /> {digsLeft ?? '…'}
-              </span>
-              <span title="Coins">🪙 {me ? count.format(me.coins) : '…'}</span>
-            </button>
+            <span aria-hidden="true">{needNear === 'water' ? '💧' : '🥥'}</span>
           )}
-          <button type="button" className={styles.status__board} onClick={() => leaderboard.current?.open()} aria-label="Weekly treasure leaderboard" title="Leaderboard">
-            <TrophyIcon size={16} weight="fill" aria-hidden="true" />
-            {board?.me?.rank ? <span>#{board.me.rank}</span> : null}
-          </button>
-        </div>
-        {/* Out of digs, at today's cap, or every spot dug: a short pill with when the next come
-            (digs and spots every DIG_PERIOD_HOURS, the cap at midnight UTC); tapping it explains */}
-        {me && (outOfDigs || allDug) && (
-          <NativePopover
-            placement="bottom-start"
-            className={styles.next}
-            trigger={
-              <button type="button" className={styles.status__next} aria-label={`${nextNote.title}. ${nextNote.when} ${nextIn}. More info`}>
-                <span aria-hidden="true">{nextNote.emoji}</span>
-                <span className={styles['status__next-label']}>{nextNote.short}</span>
-                <strong>{nextIn}</strong>
-                <InfoIcon size={14} weight="bold" aria-hidden="true" />
-              </button>
-            }
-          >
-            {({ close }) => (
-              <div className={styles.next__body} role="status">
-                <strong className={styles.next__title}>
-                  {nextNote.emoji} {nextNote.title}
-                </strong>
-                <p>{nextNote.text}</p>
-                <p className={styles.next__when}>
-                  {nextNote.when} <strong>{nextIn}</strong>
-                </p>
-                {season?.winner ? (
-                  <p className={styles.next__season}>🏴‍☠️ This season’s {lyx.format(season.jackpotLyx)} LYX jackpot has been found. A new season brings a new one.</p>
-                ) : season?.active ? (
-                  <p className={styles.next__season}>🏴‍☠️ The LYX jackpot is separate: any dig can turn up one of its four golden pieces.</p>
-                ) : null}
-                {outOfDigs && !capped && (
-                  <button type="button" className={styles.next__more} onClick={() => { close(); setTab('digs'); treasure.current?.open() }}>
-                    Get more digs
-                  </button>
-                )}
-              </div>
-            )}
-          </NativePopover>
-        )}
-      </div>,
+          {needNear === 'water' ? 'Drink' : me && me.coconutsLeft < 1 ? 'No coconuts left for now' : 'Shake the palm'}
+        </button>
       )}
 
       {/* At Trader Pete's stall */}
@@ -372,7 +317,7 @@ export default function DigHud({ ref, digging, near, atTrader, active, statusSlo
         >
           <span className={styles.dig__ring} aria-hidden="true" />
           {running ? <Spinner size={20} label="Digging" /> : <ShovelIcon size={26} weight="fill" aria-hidden="true" />}
-          <span className={styles.dig__label}>{running ? 'Digging…' : near === JACKPOT_SPOT ? 'Dig the jackpot' : near === CHEST_SPOT ? 'Dig the chest' : `Dig${shovel.digMs ? ` · ${shovel.digMs / 1000}s` : ''}`}</span>
+          <span className={styles.dig__label}>{running ? 'Digging…' : near === JACKPOT_SPOT ? 'Dig the jackpot' : near === CHEST_SPOT ? 'Dig the chest' : `Dig${digMs ? ` · ${digMs / 1000}s` : ''}`}</span>
         </button>
       ) : null}
 
@@ -380,7 +325,7 @@ export default function DigHud({ ref, digging, near, atTrader, active, statusSlo
       <div className={styles.found} role="status">
         {found && (
           <Rise key={found.at} className={clsx(styles.found__card, legendaryFound ? styles['found__card--legendary'] : rareFound && styles['found__card--rare'])}>
-            <span className={styles.found__emoji} aria-hidden="true">{found.jackpot ? '👑' : found.goldenPiece ? '🧭' : found.chest ? '🏴‍☠️' : found.finds[0] ? FINDS[found.finds[0]].emoji : '🪙'}</span>
+            <span className={styles.found__emoji} aria-hidden="true">{found.jackpot ? '👑' : found.goldenPiece ? '🧭' : found.chest ? '🏴‍☠️' : found.finds[0] ? <Glyph emoji={FINDS[found.finds[0]].emoji} size={34} /> : <CoinIcon size={34} />}</span>
             <span className={styles.found__text}>
               <strong>
                 {found.jackpot
@@ -399,7 +344,7 @@ export default function DigHud({ ref, digging, near, atTrader, active, statusSlo
       </div>
 
       {/* Treasure: your counts up top, then tabs for finds, shovels, digs and the season */}
-      <NativeDialog ref={treasure} className={clsx(styles.chest, styles['chest--tabbed'])} lightDismiss aria-label="Treasure">
+      <IslandSheet ref={treasure} className={clsx(styles.chest, styles['chest--tabbed'])} lightDismiss aria-label="Treasure">
         <div className={styles.chest__top}>
           <header className={styles.chest__head}>
             <h2>Treasure</h2>
@@ -447,7 +392,9 @@ export default function DigHud({ ref, digging, near, atTrader, active, statusSlo
               <ul className={styles.chest__guide}>
                 {BURIED_GUIDE.map((entry) => (
                   <li key={entry.name} className={styles['chest__guide-row']}>
-                    <span className={styles['chest__guide-emoji']} aria-hidden="true">{entry.emoji}</span>
+                    <span className={styles['chest__guide-emoji']} aria-hidden="true">
+                      <Glyph emoji={entry.emoji} size={28} />
+                    </span>
                     <span className={styles['chest__guide-info']}>
                       <strong>
                         {entry.name} <em>{entry.chance}</em>
@@ -471,7 +418,9 @@ export default function DigHud({ ref, digging, near, atTrader, active, statusSlo
               <ul className={styles.chest__finds}>
                 {Object.values(FINDS).map((find) => (
                   <li key={find.id} className={clsx(styles.chest__find, !finds[find.id] && styles['chest__find--none'], styles[`chest__find--${find.rarity}`])}>
-                    <span className={styles['chest__find-emoji']} aria-hidden="true">{find.emoji}</span>
+                    <span className={styles['chest__find-emoji']} aria-hidden="true">
+                      <Glyph emoji={find.emoji} size={26} />
+                    </span>
                     <span className={styles['chest__find-name']}>{find.name}</span>
                     <span className={styles['chest__find-count']}>×{finds[find.id] ?? 0}</span>
                   </li>
@@ -482,13 +431,16 @@ export default function DigHud({ ref, digging, near, atTrader, active, statusSlo
           )}
           {tab === 'shovels' && (
             <>
+              <PayWith className={styles.chest__pay} />
               <ul className={styles.chest__shovels}>
                 {SHOVELS.map((item) => {
                   const owned = (me?.level ?? 0) >= item.level
                   const tradeEntry = TRADES.find((entry) => entry.shovel === item.level)
                   return (
                     <li key={item.id} className={clsx(styles.chest__shovel, owned && styles['chest__shovel--owned'])}>
-                      <span className={styles['chest__shovel-emoji']} aria-hidden="true">{item.emoji}</span>
+                      <span className={styles['chest__shovel-emoji']} aria-hidden="true">
+                        <ShovelTierIcon kind={item.id} size={34} />
+                      </span>
                       <span className={styles['chest__shovel-info']}>
                         <strong>{item.name}</strong>
                         <span>
@@ -503,7 +455,15 @@ export default function DigHud({ ref, digging, near, atTrader, active, statusSlo
                         <span className={styles['chest__shovel-actions']}>
                           {tradeEntry && (
                             <button type="button" onClick={() => doTrade(tradeEntry)} disabled={Boolean(busy) || !canAfford(tradeEntry)} title={tradeEntry.label}>
-                              {item.coins ? `${item.coins} 🪙` : `${item.gems} 💎`}
+                              {item.coins ? (
+                                <>
+                                  {item.coins} <CoinIcon size={14} />
+                                </>
+                              ) : (
+                                <>
+                                  {item.gems} <PearlIcon size={14} />
+                                </>
+                              )}
                             </button>
                           )}
                           {item.priceUsd && (
@@ -522,7 +482,8 @@ export default function DigHud({ ref, digging, near, atTrader, active, statusSlo
           )}
           {tab === 'digs' && (
             <>
-              <p className={styles.chest__hint}>Find the gold beams, stand on the X and dig. Free digs and new spots come every {DIG_PERIOD_HOURS} hours (00:00 and 12:00 UTC), and anyone can dig up to {DAILY_DIG_CAP} spots a day, so the island never empties for long. Island owners get more free digs and private pink spots on their islands. Trader Pete also swaps coins and shells for digs.</p>
+              <PayWith className={styles.chest__pay} />
+              <p className={styles.chest__hint}>Find the gold beams, stand on the X and dig. Free digs and new spots come every {DIG_PERIOD_HOURS} hours ({DIG_PERIOD_TIMES}), and anyone can dig up to {DAILY_DIG_CAP} spots a day, so the island never empties for long. Island owners get more free digs and private pink spots on their islands. Trader Pete also swaps coins and shells for digs.</p>
               <div className={styles.chest__packs}>
                 {Object.values(SHOVEL_PACKS).map((pack) => (
                   <button key={pack.id} type="button" className={styles.chest__pack} onClick={() => pay('shovels', pack.id, pack.name)} disabled={Boolean(busy)}>
@@ -532,7 +493,7 @@ export default function DigHud({ ref, digging, near, atTrader, active, statusSlo
                     <span className={styles['chest__pack-price']}>
                       {busy?.id === pack.id ? (
                         <>
-                          <Spinner size={12} label={busy.step} /> {busy.step}
+                          <Spinner size={12} label={busy.step} /> {shortStep(busy.step)}
                         </>
                       ) : (
                         usd.format(pack.priceUsd)
@@ -589,17 +550,17 @@ export default function DigHud({ ref, digging, near, atTrader, active, statusSlo
             </>
           )}
         </div>
-      </NativeDialog>
+      </IslandSheet>
 
       {/* The trading post */}
-      <NativeDialog ref={trading} className={styles.chest} lightDismiss aria-label="Trading post">
+      <IslandSheet ref={trading} className={styles.chest} lightDismiss aria-label="Trading post">
         <header className={styles.chest__head}>
           <h2>🏴‍☠️ Trader Pete</h2>
           <button type="button" className={styles.chest__close} onClick={() => trading.current?.close()} aria-label="Close">
             <XIcon size={16} weight="bold" aria-hidden="true" />
           </button>
         </header>
-        <p className={styles.chest__hint}>Arr, what have ye dug up? Shells, gems, maps… Pete trades fair.</p>
+        <p className={styles.chest__hint}>Arr, what have ye dug up? Shells, pearls, maps… Pete trades fair.</p>
         <ul className={styles.chest__trades}>
           {TRADES.map((entry) => (
             <li key={entry.id} className={styles.chest__trade}>
@@ -621,7 +582,7 @@ export default function DigHud({ ref, digging, near, atTrader, active, statusSlo
                   type="button"
                   className={styles['chest__trade-go']}
                   onClick={() => doTrade(entry)}
-                  disabled={Boolean(busy) || !canAfford(entry) || (entry.shovel !== undefined && (me?.level ?? 0) >= entry.shovel) || (entry.id === 'chest-map' && Boolean(me?.chest))}
+                  disabled={Boolean(busy) || !canAfford(entry) || (entry.shovel !== undefined && (me?.level ?? 0) >= entry.shovel) || (entry.id === 'chest-map' && Boolean(me?.chest)) || (Boolean(entry.food || entry.water) && fullFor(entry))}
                 >
                   {busy?.id === entry.id ? <Spinner size={12} label="Trading" /> : 'Trade'}
                 </button>
@@ -630,10 +591,10 @@ export default function DigHud({ ref, digging, near, atTrader, active, statusSlo
           ))}
         </ul>
         {me?.chest && <p className={styles.chest__hint}>Your treasure map points to a red beam on island #{me.chest.plot}. Go dig it up!</p>}
-      </NativeDialog>
+      </IslandSheet>
 
-      {/* The weekly leaderboard */}
-      <NativeDialog ref={leaderboard} className={clsx(styles.chest, styles['chest--tabbed'])} lightDismiss aria-label="Treasure leaderboard">
+      {/* The all-time leaderboard */}
+      <IslandSheet ref={leaderboard} className={clsx(styles.chest, styles['chest--tabbed'])} lightDismiss aria-label="Treasure leaderboard">
         <div className={styles.chest__top}>
           <header className={styles.chest__head}>
             <h2>🏆 Treasure hunters</h2>
@@ -663,17 +624,9 @@ export default function DigHud({ ref, digging, near, atTrader, active, statusSlo
             <DigSeasons address={address} />
           ) : (
             <>
-              <p className={styles.chest__hint}>This week · resets {until(weekEndsAt())}. Points: a point a coin, +20 for a rare find, +100 for a legendary, +500 for a hidden chest.</p>
-              <ul className={styles.chest__prizes}>
-                {WEEKLY_PRIZES.map((prize) => (
-                  <li key={prize.from}>
-                    <strong>{prize.from === prize.to ? `#${prize.from}` : `#${prize.from}–${prize.to}`}</strong> {prizeText(prize)}
-                    {prize.from === 1 ? ' and the 👑 crown' : ''}
-                  </li>
-                ))}
-              </ul>
+              <p className={styles.chest__hint}>Every point you’ve ever dug: a point a coin, +20 for a rare find, +100 for a legendary, +500 for a hidden chest. The #1 hunter wears the 👑 on the island.</p>
               <ol className={styles.chest__board}>
-                {!board?.top?.length && <li className={styles.chest__hint}>Nobody has dug this week yet. Be the first!</li>}
+                {!board?.top?.length && <li className={styles.chest__hint}>Nobody has dug yet. Be the first!</li>}
                 {board?.top?.map((entry, index) => (
                   <li key={entry.wallet} className={clsx(styles['chest__board-row'], sameAddress(entry.wallet, address) && styles['chest__board-row--me'])}>
                     <span className={styles['chest__board-rank']}>{index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : `#${index + 1}`}</span>
@@ -683,14 +636,13 @@ export default function DigHud({ ref, digging, near, atTrader, active, statusSlo
                 ))}
               </ol>
               {board?.me && <p className={styles.chest__hint}>{board.me.rank ? `You're #${board.me.rank} with ${count.format(board.me.points)} points.` : 'Dig to get on the board.'}</p>}
-              {board?.champion && <p className={styles.chest__hint}>Last week&apos;s champion wears the 👑 on the island this week.</p>}
             </>
           )}
         </div>
-      </NativeDialog>
+      </IslandSheet>
 
       {/* How the game works */}
-      <NativeDialog ref={howto} className={clsx(styles.chest, styles['chest--tabbed'])} lightDismiss aria-label="How to play">
+      <IslandSheet ref={howto} className={clsx(styles.chest, styles['chest--tabbed'])} lightDismiss aria-label="How to play">
         <div className={styles.chest__top}>
           <header className={styles.chest__head}>
             <h2>🏝️ How Hup Island works</h2>
@@ -730,28 +682,35 @@ export default function DigHud({ ref, digging, near, atTrader, active, statusSlo
               <span aria-hidden="true">⛏️</span>
               <div>
                 <strong>Digs and shovels</strong>
-                <p>You get {FREE_DIGS} free digs every {DIG_PERIOD_HOURS} hours (at 00:00 and 12:00 UTC), and new X spots come at the same times. Anyone can dig up to {DAILY_DIG_CAP} spots a day, free and bought digs together, so no one can empty the island; bought digs past that keep for the next day. Get more with dig packs, or trade coins and shells for them. A better shovel digs faster and finds rarer things: wooden takes 8 seconds, iron 4, golden and diamond are instant.</p>
+                <p>You get {FREE_DIGS} free digs every {DIG_PERIOD_HOURS} hours (at {DIG_PERIOD_TIMES}), and new X spots come at the same times. Anyone can dig up to {DAILY_DIG_CAP} spots a day, free and bought digs together, so no one can empty the island; bought digs past that keep for the next day. Get more with dig packs, or trade coins and shells for them. A better shovel digs faster and finds rarer things: wooden takes 8 seconds, iron 4, golden and diamond are instant.</p>
               </div>
             </li>
             <li>
               <span aria-hidden="true">🎁</span>
               <div>
                 <strong>What you find</strong>
-                <p>Coins, seashells, gems, treasure map pieces and, rarely, legendary decor. See the odds in Treasure → Buried.</p>
+                <p>Coins, seashells, pearls, treasure map pieces and, rarely, legendary decor. See the odds in Treasure → Buried.</p>
               </div>
             </li>
             <li>
               <span aria-hidden="true">🏴‍☠️</span>
               <div>
                 <strong>Trader Pete</strong>
-                <p>His stall is by the pier. Swap shells and coins for digs, coins and gems for better shovels, 4 map pieces for a map to a hidden chest (500 coins and a legendary), or sell a legendary for coins.</p>
+                <p>His stall is by the pier. Swap shells and coins for digs, coins and pearls for better shovels, 4 map pieces for a map to a hidden chest (500 coins and a legendary), or sell a legendary for coins. He sells snacks too.</p>
+              </div>
+            </li>
+            <li>
+              <span aria-hidden="true">🍖</span>
+              <div>
+                <strong>Food and water</strong>
+                <p>Each dig uses a little food ({DIG_DRAIN.food}) and water ({DIG_DRAIN.water}), never while you’re away. Under {THIRSTY_AT} water you can’t run; under {HUNGRY_AT} food every dig takes {HUNGRY_DIG_MS / 1000} seconds longer. Keep both high and you’re well fed, with luckier digs. Drink free at the waterfall or its stream, shake a palm for a coconut ({COCONUTS_PER_PERIOD} each {DIG_PERIOD_HOURS} hours), or buy a snack from Pete with coins.</p>
               </div>
             </li>
             <li>
               <span aria-hidden="true">🏆</span>
               <div>
-                <strong>Weekly leaderboard</strong>
-                <p>Every coin is a point, rare finds and chests earn bonus points. Each Monday the top 10 win digs, and #1 gets the Diamond shovel and wears the crown on the island for a week.</p>
+                <strong>The leaderboard</strong>
+                <p>Every coin is a point, and rare finds and chests earn bonus points. Points add up for good, and whoever is #1 wears the crown on the island.</p>
               </div>
             </li>
             <li>
@@ -775,7 +734,7 @@ export default function DigHud({ ref, digging, near, atTrader, active, statusSlo
             Let&apos;s dig!
           </button>
         </div>
-      </NativeDialog>
+      </IslandSheet>
     </>
   )
 }

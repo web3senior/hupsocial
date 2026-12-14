@@ -1,0 +1,126 @@
+// The "Pay with" pill and its menu of coins. The pill takes its surroundings' text colour; the
+// menu is its own white card in the top layer
+$ink: #1b1b24;
+
+.payWith {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.65rem;
+  border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    border-color: color-mix(in srgb, currentColor 50%, transparent);
+  }
+
+  &__label {
+    opacity: 0.75;
+  }
+
+  &__logo {
+    flex-shrink: 0;
+    border-radius: 999px;
+  }
+
+  &__letter {
+    display: inline-grid;
+    flex-shrink: 0;
+    place-items: center;
+    border-radius: 999px;
+    background: #5a4fb8;
+    color: #fff;
+    font-size: 0.6rem;
+    font-weight: 800;
+  }
+
+  &__menu {
+    width: min(17rem, calc(100vw - 1.5rem));
+    max-height: min(24rem, calc(100dvh - 2rem));
+    padding: 0;
+    overflow-y: auto;
+    border: 1px solid rgb(127 127 127 / 18%);
+    border-radius: 1rem;
+    background: var(--surface, #fff);
+    color: var(--text, $ink);
+    box-shadow: 0 12px 32px rgb(0 0 0 / 18%);
+  }
+
+  &__body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding: 0.6rem;
+  }
+
+  &__hint {
+    margin: 0;
+    padding: 0.1rem 0.35rem;
+    opacity: 0.65;
+    font-size: 0.74rem;
+    line-height: 1.35;
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__option {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    gap: 0.6rem;
+    padding: 0.45rem 0.5rem;
+    border: 0;
+    border-radius: 0.65rem;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+      background: rgb(127 127 127 / 10%);
+    }
+
+    &--on {
+      background: rgb(90 79 184 / 10%);
+    }
+  }
+
+  &__auto {
+    display: grid;
+    width: 20px;
+    height: 20px;
+    place-items: center;
+    font-size: 0.85rem;
+  }
+
+  &__name {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    font-size: 0.82rem;
+
+    span {
+      overflow: hidden;
+      opacity: 0.6;
+      font-size: 0.72rem;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+}

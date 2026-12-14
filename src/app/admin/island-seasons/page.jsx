@@ -16,7 +16,7 @@ import { toast } from '@/components/NextToast'
 import Pagination from '@/components/ui/Pagination'
 import SegmentedControl from '@/components/ui/SegmentedControl'
 import { digHaul, digPaid, digPlace, digShovel, roundLabel } from '@/components/island/digLog'
-import { DIG_PERIOD_HOURS, SHOVELS } from '@/config/islandDig'
+import { COIN_GLYPH, DIG_PERIOD_HOURS, PEARL_GLYPH, SHOVELS } from '@/config/islandDig'
 import { PLOT_TIERS } from '@/config/islandPlots'
 import { ADMIN_PASS_HEADER, encodeAdminPass } from '@/lib/adminPass'
 import useAdminPass from '../_components/useAdminPass'
@@ -381,7 +381,7 @@ export default function IslandSeasonsAdminPage() {
 }
 
 /**
- * Digging: this 12-hour round's spots and one player's digs. "Reset spots" brings back every spot dug
+ * Digging: this dig round's spots and one player's digs. "Reset spots" brings back every spot dug
  * this round in the same places (asking a second click first); "Show digs" opens a wallet's counts and
  * dig log below; "Refill" gives one wallet its free digs for the round back and clears its count
  * toward today's cap. Neither touches finds, coins or points, and the cap keeps its own count, so a
@@ -816,7 +816,7 @@ function WalletButton({ wallet, onWallet }) {
 }
 
 /**
- * Who dug in each 12-hour round of the past week, and who didn't: everyone who dug in a round
+ * Who dug in each dig round of the past week, and who didn't: everyone who dug in a round
  * with their free, bought and chest digs, points, first and last dig and their count toward that
  * UTC day's cap; and everyone who had dug that week but not in the round, flagged when the day's
  * earlier round had already used up their cap. A click on a player opens their digs below.
@@ -969,8 +969,8 @@ const dayLabel = (date) => utcDay.format(Date.UTC(Number(date.slice(0, 4)), Numb
 /**
  * The dig log: everyone's latest 100 digs, or one wallet's counts (what the island shows them now,
  * when their free digs were last spent, two weeks of daily totals) and their last 200 digs. Times
- * are local, with UTC on hover; rounds are the 12-hour periods ('YYYYMMDD-0' from 00:00 UTC, '-1'
- * from 12:00). Digs from before the log was kept show no free or bought, shovel or coin amount.
+ * are local, with UTC on hover; rounds are the dig periods ('YYYYMMDD-0' from 00:00 UTC, then one
+ * every DIG_PERIOD_HOURS). Digs from before the log was kept show no free or bought, shovel or coin amount.
  */
 function DigLog({ adminPass, logKey, wallet, onPage, onEveryone }) {
   const { data, error } = useSWR(logKey, adminPass.adminFetch, { refreshInterval: 15_000, keepPreviousData: true })
@@ -1029,7 +1029,7 @@ function DigLog({ adminPass, logKey, wallet, onPage, onEveryone }) {
                   <span>dug today (UTC)</span>
                   <small>
                     {me.dugToday >= me.cap
-                      ? `at the daily limit: free and bought digs wait until 00:00 UTC (${dateTime.format(data.period.endsWith('-1') ? data.nextFreeAt : data.nextFreeAt + DIG_PERIOD_HOURS * 3600 * 1000)})`
+                      ? `at the daily limit: free and bought digs wait until 00:00 UTC (${dateTime.format(Math.ceil(data.nextFreeAt / 86_400_000) * 86_400_000)})`
                       : `${me.cap - me.dugToday} more allowed today`}
                   </small>
                 </div>
@@ -1127,7 +1127,7 @@ function DigLog({ adminPass, logKey, wallet, onPage, onEveryone }) {
                         <td>{digPlace(entry)}</td>
                         <td className={styles.admin__muted}>{digPaid(entry) ?? '–'}</td>
                         <td className={styles.admin__muted}>{used ? `${used.emoji} ${used.name}` : '–'}</td>
-                        <td>{digHaul(entry).map((part) => `${part.emoji} ${part.text}`).join(', ') || '–'}</td>
+                        <td>{digHaul(entry).map((part) => `${part.emoji === COIN_GLYPH ? '🪙' : part.emoji === PEARL_GLYPH ? '🦪' : part.emoji} ${part.text}`).join(', ') || '–'}</td>
                         <td className={styles.admin__muted}>{entry.points ?? '–'}</td>
                       </tr>
                     )

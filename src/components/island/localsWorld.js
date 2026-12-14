@@ -18,7 +18,7 @@ export const isLocal = (id) => typeof id === 'string' && id.startsWith(LOCAL_PRE
 /**
  * Who they are. `home` is the middle of the corner they keep to and `roam` how far from it they
  * stray. `gender` and `style` are their figure (islanderFigure's style text: skin, hair colour and
- * outfit colour by index, then hair, top, bottom and hat). `emoji` stands in for a picture on their
+ * outfit colour by index, then hair, top and bottom, and Closet items such as a hat). `emoji` stands in for a picture on their
  * card; `pastime` is what they do now and then when nobody needs them.
  */
 export const LOCALS = [
@@ -41,7 +41,7 @@ export const LOCALS = [
     emoji: '🏄',
     about: 'Lives on the east beach, between the waves and a good long nap in the sun. Everybody is “friend” to Kai.',
     gender: 'boy',
-    style: 's=4;c=5;o=1;h=curls;t=shirtless;b=board;a=none',
+    style: 's=4;c=5;o=1;h=curls;t=shirtless;b=board',
     home: { x: 45.9, z: 26.5 },
     roam: 14,
     pastime: 'sunbathe',
@@ -53,7 +53,7 @@ export const LOCALS = [
     emoji: '🌺',
     about: 'Looks after the meadows and the flowers, and helps at the little farm, where every hen has a name. Knows which glowing mushrooms play tricks.',
     gender: 'girl',
-    style: 's=1;c=1;o=4;h=bun;t=aloha;b=denim;a=sunhat',
+    style: 's=1;c=1;o=4;h=bun;t=tank;b=denim;a=sunhat;j=aloha4',
     home: { x: 12, z: 22 },
     roam: 10,
     pastime: null,

@@ -13,10 +13,9 @@
 
 import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { lukso } from 'wagmi/chains'
 import { useConfig, useConnection } from 'wagmi'
 import { ArrowSquareOutIcon, ImageSquareIcon, MegaphoneIcon, XIcon } from '@phosphor-icons/react'
-import NativeDialog from '@/components/ui/NativeDialog'
+import IslandSheet from './IslandSheet'
 import { Spinner } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
 import { AD_IMAGE_HINT, AD_IMAGE_MAX_BYTES, AD_LINK_MAX, AD_TITLE_MAX, MAX_AD_WEEKS, weekRange } from '@/config/islandAds'
@@ -26,6 +25,8 @@ import { uploadFileToIPFS } from '@/lib/ipfs'
 import { buyIsland, declined, islandError } from '@/lib/islandClient'
 import { normalizeIpfsUri, resolveIPFSImageUrl } from '@/lib/storageHelper'
 import { useIslandAdsStore } from '@/stores/useIslandAdsStore'
+import PayWith from './PayWith'
+import usePayChain from './usePayChain'
 import styles from './IslandAds.module.scss'
 
 const usd = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 })
@@ -56,6 +57,7 @@ function AdsCard({ onExited }) {
   const dialogRef = useRef(null)
   const config = useConfig()
   const { address, chain } = useConnection()
+  const { chain: payChain } = usePayChain()
   const { board, refresh } = useIslandAds(address)
   const [title, setTitle] = useState('')
   const [link, setLink] = useState('')
@@ -120,8 +122,7 @@ function AdsCard({ onExited }) {
       })
       const saved = await response.json().catch(() => null)
       if (!saved?.success) throw new Error(saved?.error || 'Could not save the ad')
-      const paidChain = config.chains.find((item) => item.id === chain?.id && !item.testnet) ? chain.id : lukso.id
-      const result = await buyIsland({ config, address, walletChainId: chain?.id, chainId: paidChain, kind: 'ad', items: [String(saved.data.id)], onStep: setBusy })
+      const result = await buyIsland({ config, address, walletChainId: chain?.id, chainId: payChain.id, kind: 'ad', items: [String(saved.data.id)], onStep: setBusy })
       toast(result ? 'Paid! Your ad is in review. It goes up once Hup approves it.' : 'Payment sent. Your ad will be in review shortly.', 'success')
       setTitle('')
       setLink('')
@@ -138,7 +139,7 @@ function AdsCard({ onExited }) {
   }
 
   return (
-    <NativeDialog ref={dialogRef} lightDismiss className={styles.ads} aria-label="Beach billboard" onExited={onExited}>
+    <IslandSheet ref={dialogRef} lightDismiss className={styles.ads} aria-label="Beach billboard" onExited={onExited}>
       <header className={styles.ads__head}>
         <MegaphoneIcon size={20} weight="bold" aria-hidden="true" />
         <div className={styles.ads__title}>
@@ -203,6 +204,7 @@ function AdsCard({ onExited }) {
               })}
             </div>
             <p className={styles.ads__muted}>Weeks run Monday to Sunday, UTC.</p>
+            <PayWith className={styles.ads__coin} />
             <button type="button" className={styles.ads__pay} disabled={address ? !canPay : false} onClick={pay}>
               {busy ? (
                 <>
@@ -237,6 +239,6 @@ function AdsCard({ onExited }) {
           </ul>
         </section>
       )}
-    </NativeDialog>
+    </IslandSheet>
   )
 }

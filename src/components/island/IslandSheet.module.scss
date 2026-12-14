@@ -1,0 +1,58 @@
+// An island panel on a phone: docked to the bottom edge, full width, its top corners round and a
+// grabber at the top, stopping short of the screen's top so the island and its top row stay in
+// view. Each panel keeps its own look; only where it sits and how big it gets change here. The
+// class is doubled so these win over each panel's own width and height, whatever order the
+// stylesheets load in. Keep the width in step with DialogSheet's DOCKED_SHEET_QUERY: the drag
+// to close only runs below it.
+
+.sheet {
+  @media (max-width: 639px) {
+    &.sheet {
+      position: fixed;
+      inset: 0;
+      margin: auto 0 0;
+      width: 100%;
+      max-width: none;
+      max-height: min(72dvh, calc(100dvh - 4.5rem));
+      border-right: 0;
+      border-bottom: 0;
+      border-left: 0;
+      border-radius: 22px 22px 0 0;
+      // The last row clear of the home indicator
+      padding-bottom: max(var(--island-sheet-bottom, 0.75rem), env(safe-area-inset-bottom, 0px));
+      box-shadow: 0 -12px 40px rgb(10 20 30 / 28%);
+      // Rises from below rather than NativeDialog's 2px lift
+      transform: translateY(1.5rem);
+
+      &[open] {
+        transform: none;
+      }
+
+      // The grabber: says the sheet drags down to close
+      &::before {
+        content: '';
+        position: absolute;
+        top: 0.4rem;
+        left: 50%;
+        z-index: 1;
+        width: 2.25rem;
+        height: 0.25rem;
+        border-radius: 999px;
+        background: currentcolor;
+        opacity: 0.28;
+        translate: -50% 0;
+        pointer-events: none;
+      }
+    }
+  }
+}
+
+@supports (transition-behavior: allow-discrete) {
+  @media (max-width: 639px) {
+    @starting-style {
+      .sheet.sheet[open] {
+        transform: translateY(1.5rem);
+      }
+    }
+  }
+}

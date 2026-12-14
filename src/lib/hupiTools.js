@@ -124,6 +124,7 @@ const ACTIVITY_LABELS = {
   post_mention_received_comment: 'replies to posts you were mentioned in',
   post_received_tip: 'tips',
   island_tip_received: 'tips on Hup Island',
+  island_gift_received: 'gifts on Hup Island',
   user_received_follow: 'new followers',
   nft_sold: 'NFT sales',
   nft_offer_received: 'NFT offers',

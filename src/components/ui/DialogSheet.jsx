@@ -7,7 +7,7 @@ import styles from './DialogSheet.module.scss'
 
 // Keep in sync with the sm breakpoint in styles/components/_responsive.scss — the drag
 // gesture only exists where that stylesheet docks the sheet to the bottom edge.
-const DOCKED_SHEET_QUERY = '(max-width: 639px)'
+export const DOCKED_SHEET_QUERY = '(max-width: 639px)'
 // Release past this fraction of the sheet's height — or fling downward faster than
 // FLING_VELOCITY px/ms — dismisses; anything less snaps back.
 const DISMISS_FRACTION = 0.33
@@ -45,9 +45,10 @@ function hasScrolledAncestor(node, stopEl) {
  * The native-sheet drag, one instance per mounted sheet. Entered through React's
  * onTouchStart; move/end listeners are attached natively and non-passively for the
  * gesture's duration, because React delivers touchmove passively and a passive listener
- * can never preventDefault the body scroll away from the drag.
+ * can never preventDefault the body scroll away from the drag. Exported for sheets that
+ * keep their own chrome (island/IslandSheet) but want the same drag.
  */
-function createSheetGesture() {
+export function createSheetGesture() {
   let el = null
   let touchId = null
   let startTarget = null

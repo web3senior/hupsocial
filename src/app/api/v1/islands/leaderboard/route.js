@@ -1,7 +1,7 @@
 /**
  * @file api/v1/islands/leaderboard/route.js
- * @description The weekly treasure leaderboard: this week's top diggers, your own rank (with the chat
- * sign-in token), and last week's champion. Reading it also pays last week's prizes, once.
+ * @description The all-time treasure leaderboard: the top diggers by points from every week, your
+ * own rank (with the chat sign-in token), and the champion (the #1, who wears the crown). No prizes.
  */
 
 import pool from '@/lib/db'

@@ -40,6 +40,7 @@ const MONEY_TYPES = [
   'post_received_tip',
   'post_sent_tip',
   'island_tip_received',
+  'island_gift_received',
   'nft_sold',
   'nft_purchased',
   // An offer is money owed on an asset you hold — the tab a reader opens looking for one

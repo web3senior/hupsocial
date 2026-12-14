@@ -679,7 +679,7 @@ function keepOut(p, fromX, fromZ) {
   }
 }
 
-export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = null, active, name, seed, gender = null, style = null, adult = false, away = false, crown = false, onMove, focus = null, dragRef = null, start = null, onTravel = null, emote = null, says = null, effect = null, onPick = null, hidden = false, onZoomed = null, autoCamera = true }) {
+export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = null, active, name, seed, gender = null, style = null, adult = false, away = false, crown = false, onMove, focus = null, dragRef = null, start = null, onTravel = null, emote = null, says = null, effect = null, onPick = null, hidden = false, onZoomed = null, autoCamera = true, tired = false }) {
   const { get, size } = useThree()
   const pose = useRef(null)
   if (pose.current == null) {
@@ -958,7 +958,8 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = nu
       if (p.distance === FOLLOW) p.zoomBack = false
     }
     const keys = active ? inputRef.current.keys : NO_KEYS
-    const run = keys.has('ShiftLeft') || keys.has('ShiftRight')
+    // Thirsty (config/islandNeeds.js), you can only walk until you drink
+    const run = !tired && (keys.has('ShiftLeft') || keys.has('ShiftRight'))
     // A mushroom you ate: your size (eased, as Person shows it), pace, jump, and the controls
     const motion = effectMotion(effectNow(effect))
     p.size = THREE.MathUtils.damp(p.size ?? 1, motion.scale, 4, delta)

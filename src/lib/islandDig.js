@@ -11,12 +11,12 @@
  * (config/islandDig), an island owner's private ones, or the hidden chest a treasure map led to.
  * Every finished dig is also written to the dig log (island_dig_log): when, where, what it cost and
  * what it found, kept for good for the admin and each player's History tab. From it, the round
- * report: who dug in each 12-hour round of the past week and who didn't (and whether the daily
+ * report: who dug in each dig round of the past week and who didn't (and whether the daily
  * cap was why), for everyone on the island and, in full, for the admin.
  *
  * Also here: the trading post's trades, credit for paid dig packs and shovel upgrades (from
- * lib/islandShop's order confirmations), the weekly leaderboard, whose top ten are paid once when the
- * week turns, and seasons: a LYX jackpot chest that whoever first collects all four golden jackpot
+ * lib/islandShop's order confirmations), the all-time
+ * leaderboard (bragging rights, no prizes), and seasons: a LYX jackpot chest that whoever first collects all four golden jackpot
  * pieces (any dig can turn one up, one a day at most) can dig up. The pot grows with a share of dig
  * pack and shovel sales; the admin pays the winner from their own wallet.
  */
@@ -43,7 +43,6 @@ import {
   SHOVELS,
   TRADES,
   TREASURE_KIT,
-  WEEKLY_PRIZES,
   calendarDay,
   chestSpot,
   digDay,
@@ -60,6 +59,7 @@ import {
 import { PLOTS, PLOT_RADIUS, findPlot } from '@/config/islandPlots'
 import { heightAt } from '@/components/island/terrain'
 import { LayoutError } from '@/lib/islandLayout'
+import { COCONUT, COCONUTS_PER_PERIOD, DIG_DRAIN, DRINK_WATER, HUNGRY_DIG_MS, NEEDS_MAX, WELL_FED_RARE, needsState } from '@/config/islandNeeds'
 import { coinPrice, paymentChain, readPayment } from '@/lib/onchainPayment'
 
 // A finish may land a hair early on a slow clock; no more than this
@@ -71,7 +71,7 @@ const now = () => Math.floor(Date.now() / 1000)
 
 /**
  * How many public and private spots a wallet has dug on the UTC calendar day of dig period `day`,
- * across both of its 12-hour periods (chests don't count toward the cap). Kept in its own counter
+ * across all of its dig periods (chests don't count toward the cap). Kept in its own counter
  * (island_dig_counts), so an admin resetting a round's spots hands no one extra digs.
  */
 async function dugToday(db, wallet, day) {
@@ -89,10 +89,16 @@ async function ownedPlots(db, wallet) {
   return rows.map((row) => findPlot(row.plot_id)).filter(Boolean)
 }
 
-/** A digger's counts as the browser shows them: free digs today (owners get more), digs, coins, shovel. */
+/**
+ * A digger's counts as the browser shows them: free digs today (owners get more), digs, coins,
+ * shovel, and food and water (config/islandNeeds.js) with the coconuts left to
+ * shake down this dig period.
+ */
 function shapeDigger(row, day, plots) {
   const bonus = Math.max(0, ...plots.map((plot) => OWNER_FREE_BONUS[plot.tier] || 0))
   const daily = FREE_DIGS + bonus
+  const food = row?.food === undefined || row?.food === null ? NEEDS_MAX : Number(row.food)
+  const water = row?.water === undefined || row?.water === null ? NEEDS_MAX : Number(row.water)
   return {
     coins: Number(row?.coins) || 0,
     shovels: Number(row?.shovels) || 0,
@@ -100,14 +106,21 @@ function shapeDigger(row, day, plots) {
     daily,
     // Owners dig with at least an iron shovel
     level: Math.max(Number(row?.shovel_level) || 0, plots.length ? 1 : 0),
+    food,
+    water,
+    ...needsState(food, water),
+    coconutsLeft: Math.max(0, COCONUTS_PER_PERIOD - (row?.snack_day === day ? Number(row.coconuts_used) || 0 : 0)),
   }
 }
 
-/** Rolls one dig, with the shovel's luck (and a private spot's): `{ coins }` or `{ find }`. */
-function rollLoot(shovel, extraLegendary = 1) {
+/** How long a dig takes: the shovel's time, a few seconds more when hungry; the jackpot is the same for everyone. */
+const digTime = (kind, counts) => (kind === 'jackpot' ? JACKPOT_DIG_MS : SHOVELS[counts.level].digMs + (counts.hungry ? HUNGRY_DIG_MS : 0))
+
+/** Rolls one dig, with the shovel's luck (and a private spot's, and being well fed): `{ coins }` or `{ find }`. */
+function rollLoot(shovel, extraLegendary = 1, extraRare = 1) {
   const weights = LOOT.map((entry) => {
     if (entry.legendary) return entry.weight * shovel.legendary * extraLegendary
-    if (entry.find && FINDS[entry.find].rarity === 'rare') return entry.weight * shovel.rare
+    if (entry.find && FINDS[entry.find].rarity === 'rare') return entry.weight * shovel.rare * extraRare
     return entry.weight
   })
   const total = weights.reduce((sum, weight) => sum + weight, 0)
@@ -281,8 +294,8 @@ export async function startDig(db, wallet, spot) {
   if (kind !== 'chest' && kind !== 'jackpot' && counts.free < 1 && counts.shovels < 1) throw new LayoutError('You are out of digs for today. Get more to keep digging.', 402)
   if (kind !== 'chest' && kind !== 'jackpot' && (await dugToday(db, wallet, day)) >= DAILY_DIG_CAP) throw new LayoutError(CAP_MESSAGE, 429)
   await db.execute('UPDATE island_diggers SET dig_spot = ?, dig_started_ms = ? WHERE wallet_address = ?', [spot, Date.now(), wallet])
-  // The jackpot takes everyone the same time: a faster shovel can't buy the race
-  return { ms: kind === 'jackpot' ? JACKPOT_DIG_MS : SHOVELS[counts.level].digMs }
+  // The jackpot takes everyone the same time: a faster shovel (or a full belly) can't buy the race
+  return { ms: digTime(kind, counts) }
 }
 
 /**
@@ -309,7 +322,7 @@ export async function finishDig(db, wallet, spot) {
     const shovel = SHOVELS[counts.level]
     const elapsed = Date.now() - Number(row.dig_started_ms)
     if (elapsed > DIG_STALE_MS) throw new LayoutError('That dig went cold. Start again.', 409)
-    if (elapsed + CLOCK_SLACK_MS < (kind === 'jackpot' ? JACKPOT_DIG_MS : shovel.digMs)) throw new LayoutError('Keep digging…', 425)
+    if (elapsed + CLOCK_SLACK_MS < digTime(kind, counts)) throw new LayoutError('Keep digging…', 425)
 
     if (kind === 'jackpot') {
       // First to finish wins: the season row is the claim
@@ -333,7 +346,7 @@ export async function finishDig(db, wallet, spot) {
       // A golden jackpot piece: any dig can turn one up, at most one a player a day
       if (seasonActive(season) && randomInt(10000) < GOLDEN_PIECE_CHANCE * 10000) {
         const [held] = await connection.execute('SELECT piece, dig_day FROM island_season_pieces WHERE season_id = ? AND wallet_address = ?', [season.id, wallet])
-        // One a calendar day, across both 12-hour dig periods
+        // One a calendar day, across all of its dig periods
         const today = held.filter((entry) => calendarDay(entry.dig_day ?? '') === calendarDay(day)).length
         const missing = GOLDEN_PIECES.filter((piece) => !held.some((entry) => entry.piece === piece.id))
         if (missing.length && today < GOLDEN_PIECES_PER_DAY) {
@@ -353,7 +366,7 @@ export async function finishDig(db, wallet, spot) {
         }
       }
       for (let roll = 0; roll < (shovel.double ? 2 : 1); roll++) {
-        const result = rollLoot(shovel, kind === 'private' ? PRIVATE_LUCK : 1)
+        const result = rollLoot(shovel, kind === 'private' ? PRIVATE_LUCK : 1, counts.wellFed ? WELL_FED_RARE : 1)
         if (result.coins) loot.coins += result.coins
         else loot.finds.push(result.find)
       }
@@ -372,9 +385,11 @@ export async function finishDig(db, wallet, spot) {
           shovels = shovels - ?,
           free_used = IF(free_day = ?, free_used, 0) + ?,
           free_day = ?,
+          food = IF(food > ?, food - ?, 0),
+          water = IF(water > ?, water - ?, 0),
           dig_spot = NULL
         WHERE wallet_address = ?`,
-        [loot.coins, useFree ? 0 : 1, day, useFree ? 1 : 0, day, wallet],
+        [loot.coins, useFree ? 0 : 1, day, useFree ? 1 : 0, day, DIG_DRAIN.food, DIG_DRAIN.food, DIG_DRAIN.water, DIG_DRAIN.water, wallet],
       )
     }
     for (const find of loot.finds) await addFind(connection, wallet, find)
@@ -523,6 +538,57 @@ export async function makeTrade(db, wallet, tradeId, item) {
       await spend(item, 1)
       await connection.execute('UPDATE island_diggers SET coins = coins + ? WHERE wallet_address = ?', [trade.coins, wallet])
       await addPoints(connection, wallet, trade.coins)
+    } else if (trade.food || trade.water) {
+      // One of Pete's snacks (config/islandNeeds.js): coins for food and water
+      const counts = shapeDigger(row, digDay(), plots)
+      if ((!trade.food || counts.food >= NEEDS_MAX) && (!trade.water || counts.water >= NEEDS_MAX)) throw new LayoutError('You’re full! Save it for when you’re hungry.')
+      if (Number(row.coins) < trade.give.coins) throw new LayoutError(`You need ${trade.give.coins} coins for that`, 402)
+      await connection.execute('UPDATE island_diggers SET coins = coins - ?, food = LEAST(food + ?, ?), water = LEAST(water + ?, ?) WHERE wallet_address = ?', [
+        trade.give.coins,
+        trade.food,
+        NEEDS_MAX,
+        trade.water,
+        NEEDS_MAX,
+        wallet,
+      ])
+    }
+    await connection.commit()
+  } catch (error) {
+    await connection.rollback().catch(() => {})
+    throw error
+  } finally {
+    connection.release()
+  }
+  return (await readDigState(db, wallet)).me
+}
+
+/**
+ * Food and water from the island itself (config/islandNeeds.js): a drink at the waterfall's pool or
+ * its stream (free, any time), or a coconut shaken from a palm (free, a few each dig period). Where
+ * you stand is the browser's word, as at the trading post: a free drink is all it could fake.
+ * @param {'drink'|'coconut'} source
+ * @returns {Promise<object>} your counts afterwards (readDigState's `me`)
+ */
+export async function refillNeeds(db, wallet, source) {
+  if (source !== 'drink' && source !== 'coconut') throw new LayoutError('Drink or shake a palm')
+  const plots = await ownedPlots(db, wallet)
+  const day = digDay()
+  const connection = await db.getConnection()
+  try {
+    await connection.beginTransaction()
+    await connection.execute('INSERT IGNORE INTO island_diggers (wallet_address) VALUES (?)', [wallet])
+    const [[row]] = await connection.execute('SELECT * FROM island_diggers WHERE wallet_address = ? FOR UPDATE', [wallet])
+    const counts = shapeDigger(row, day, plots)
+    if (source === 'drink') {
+      if (counts.water >= NEEDS_MAX) throw new LayoutError('You’re not thirsty right now.')
+      await connection.execute('UPDATE island_diggers SET water = LEAST(water + ?, ?) WHERE wallet_address = ?', [DRINK_WATER, NEEDS_MAX, wallet])
+    } else {
+      if (counts.coconutsLeft < 1) throw new LayoutError(`You’ve had your ${COCONUTS_PER_PERIOD} coconuts for now. More come with the next dig spots, or Pete sells snacks.`, 429)
+      if (counts.food >= NEEDS_MAX && counts.water >= NEEDS_MAX) throw new LayoutError('You’re full! Save the coconuts for later.')
+      await connection.execute(
+        'UPDATE island_diggers SET food = LEAST(food + ?, ?), water = LEAST(water + ?, ?), coconuts_used = IF(snack_day = ?, coconuts_used, 0) + 1, snack_day = ? WHERE wallet_address = ?',
+        [COCONUT.food, NEEDS_MAX, COCONUT.water, NEEDS_MAX, day, day, wallet],
+      )
     }
     await connection.commit()
   } catch (error) {
@@ -570,65 +636,39 @@ export async function treasureCounts(db, wallet) {
   return new Map(rows.filter((row) => FINDS[row.find_id]?.footprint).map((row) => [row.find_id, Number(row.quantity)]))
 }
 
-// --- The weekly leaderboard ---
-
-/** Pays last week's prizes once (the island_weeks row is the guard) and names its champion. */
-async function settleLastWeek(db) {
-  const last = weekKey(new Date(Date.now() - 7 * 86400000))
-  const [[done]] = await db.execute('SELECT week FROM island_weeks WHERE week = ?', [last])
-  if (done) return
-  const connection = await db.getConnection()
-  try {
-    await connection.beginTransaction()
-    const [claimed] = await connection.execute('INSERT IGNORE INTO island_weeks (week, settled_at) VALUES (?, ?)', [last, now()])
-    if (!claimed.affectedRows) {
-      await connection.rollback()
-      return
-    }
-    const [top] = await connection.execute('SELECT wallet_address, points FROM island_points WHERE week = ? AND points > 0 ORDER BY points DESC, wallet_address LIMIT 10', [last])
-    for (const [index, entry] of top.entries()) {
-      const prize = WEEKLY_PRIZES.find((tier) => index + 1 >= tier.from && index + 1 <= tier.to)
-      if (!prize) continue
-      await creditShovels(connection, entry.wallet_address, prize.digs)
-      if (prize.shovel) await creditShovelLevel(connection, entry.wallet_address, prize.shovel)
-    }
-    await connection.execute('UPDATE island_weeks SET champion = ? WHERE week = ?', [top[0]?.wallet_address ?? null, last])
-    await connection.commit()
-  } catch (error) {
-    await connection.rollback().catch(() => {})
-    throw error
-  } finally {
-    connection.release()
-  }
-}
+// --- The leaderboard ---
 
 /**
- * This week's top diggers, the wallet's own rank, and last week's champion (who wears the crown).
- * @returns {Promise<{ week: string, top: Array<{ wallet: string, points: number }>, me: { rank: number|null, points: number }|null, champion: string|null }>}
+ * The all-time treasure board: everyone's points from every week added up, the top twenty, the
+ * wallet's own rank and the points of the hunter just above it (`next`, null at #1: what you need
+ * to pass them), and the champion (the board's #1, who wears the crown on the island). Bragging
+ * rights only: nothing is paid out for a place on it.
+ * @returns {Promise<{ top: Array<{ wallet: string, points: number }>, me: { rank: number|null, points: number, next: number|null }|null, champion: string|null }>}
  */
 export async function readLeaderboard(db, wallet) {
-  await settleLastWeek(db)
-  const week = weekKey()
-  const last = weekKey(new Date(Date.now() - 7 * 86400000))
-  const [[top], [[champion]]] = await Promise.all([
-    db.execute('SELECT wallet_address, points FROM island_points WHERE week = ? AND points > 0 ORDER BY points DESC, wallet_address LIMIT 20', [week]),
-    db.execute('SELECT champion FROM island_weeks WHERE week = ?', [last]),
-  ])
+  const [top] = await db.execute(
+    'SELECT wallet_address, SUM(points) AS points FROM island_points GROUP BY wallet_address HAVING points > 0 ORDER BY points DESC, wallet_address LIMIT 20',
+  )
   let me = null
   if (wallet) {
-    const [[mine]] = await db.execute('SELECT points FROM island_points WHERE week = ? AND wallet_address = ?', [week, wallet])
-    const points = Number(mine?.points) || 0
-    let rank = null
+    const [[mine]] = await db.execute('SELECT COALESCE(SUM(points), 0) AS points FROM island_points WHERE wallet_address = ?', [wallet])
+    const points = Number(mine?.points ?? 0)
+    // The fewest points anyone ahead of you has: the next place up
+    const [[above]] = await db.execute(
+      'SELECT MIN(total) AS points FROM (SELECT SUM(points) AS total FROM island_points GROUP BY wallet_address) AS board WHERE total > ?',
+      [points],
+    )
+    me = { rank: null, points, next: above?.points == null ? null : Number(above.points) }
     if (points > 0) {
-      const [[ahead]] = await db.execute('SELECT COUNT(*) AS n FROM island_points WHERE week = ? AND (points > ? OR (points = ? AND wallet_address < ?))', [week, points, points, wallet])
-      rank = Number(ahead.n) + 1
+      const [[ahead]] = await db.execute(
+        'SELECT COUNT(*) AS n FROM (SELECT wallet_address, SUM(points) AS total FROM island_points GROUP BY wallet_address) AS board WHERE total > ? OR (total = ? AND wallet_address < ?)',
+        [points, points, wallet],
+      )
+      me.rank = Number(ahead.n) + 1
     }
-    me = { rank, points }
   }
-  return { week, top: top.map((row) => ({ wallet: row.wallet_address, points: Number(row.points) })), me, champion: champion?.champion ?? null }
+  return { top: top.map((row) => ({ wallet: row.wallet_address, points: Number(row.points) })), me, champion: top[0]?.wallet_address ?? null }
 }
-
-// --- Digging: the admin's side ---
 
 /** The round now, for the admin page: its period, when it ends, and how many of its spots are dug. */
 export async function digRound(db) {
@@ -694,7 +734,7 @@ export async function diggerReport(db, address) {
   }
 }
 
-// --- Rounds: who dug in each 12-hour period ---
+// --- Rounds: who dug in each dig period ---
 
 // The most players one round lists, dug or not
 const ROUND_ROWS = 300
@@ -715,7 +755,7 @@ function shapeRoundSums(row, full) {
 }
 
 /**
- * Who dug in one 12-hour round and who didn't. `dug`: everyone with a dig logged in it, most digs
+ * Who dug in one dig round and who didn't. `dug`: everyone with a dig logged in it, most digs
  * first. `missed`: everyone who had dug by the time it ended (within the week shown) but not in it,
  * latest first, with their last dig before it and `capped` when that UTC day's earlier round had
  * already used up their daily cap (the reason they couldn't). `rounds`: the week's rounds, newest

@@ -68,6 +68,7 @@ import { WebSocketServer } from 'ws'
 import { createDog } from './islandDog.mjs'
 import { createLocals } from './islandLocals.mjs'
 import { MUSHROOM_WEIGHT, PATCH_REGROW_SECONDS, effectForRoll, patchAt } from '../src/components/island/mushroomWorld.js'
+import { keepOwned, wearSlotOf } from '../src/config/islandWardrobe.js'
 
 // The same settings files as the site; variables already set win
 for (const file of ['.env.production.local', '.env.local', '.env']) {
@@ -111,9 +112,9 @@ const SHROOM_SLACK = 1
 const SHROOM_GAP_MS = 1000
 // The figures a walker may choose (the client draws them)
 const GENDERS = new Set(['girl', 'boy'])
-// A look: short key=value pairs (islanderFigure's STYLE_PATTERN); '' clears it
-const STYLE = /^([a-z]=[a-zA-Z0-9]{1,10};?){0,8}$/
-const validStyle = (style) => typeof style === 'string' && style.length <= 120 && STYLE.test(style)
+// A look: short key=value pairs (islanderFigure's STYLE_PATTERN and STYLE_MAX); '' clears it
+const STYLE = /^([a-z]=[a-zA-Z0-9]{1,10};?){0,16}$/
+const validStyle = (style) => typeof style === 'string' && style.length <= 240 && STYLE.test(style)
 // Control and direction-override characters: nothing to draw, and a way to scramble the line
 // eslint-disable-next-line no-control-regex
 const UNPRINTABLE = /[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/g
@@ -182,6 +183,29 @@ async function readLook(wallet) {
     console.warn('[island-presence] could not read a look', error.message)
     return null
   }
+}
+
+/** Whether a look wears anything from the wardrobe (config/islandWardrobe.js's slots). */
+const wearsAnything = (style) => typeof style === 'string' && style.split(';').some((part) => wearSlotOf(part.split('=')[0]))
+
+/**
+ * A look with every wardrobe item its walker doesn't own taken off, asked of island_wardrobe each
+ * time so something just bought can go on at once. A walker without a wallet owns nothing; a
+ * database that can't be asked takes everything off rather than let anyone wear what isn't theirs.
+ */
+async function wearable(wallet, style) {
+  if (!wearsAnything(style)) return style
+  let owned = new Set()
+  const db = wallet ? await database() : null
+  if (db) {
+    try {
+      const [rows] = await db.query('SELECT item_id FROM island_wardrobe WHERE wallet_address = ?', [wallet])
+      owned = new Set(rows.map((row) => row.item_id))
+    } catch (error) {
+      if (error?.code !== 'ER_NO_SUCH_TABLE') console.warn('[island-presence] could not read a wardrobe', error.message)
+    }
+  }
+  return keepOwned(style, owned)
 }
 
 /**
@@ -376,7 +400,8 @@ async function handle(client, message) {
       // Closed while reading: the close took everything of theirs away already
       if (!clients.has(client)) return
       if (saved?.gender && !genders.has(client.id)) genders.set(client.id, saved.gender)
-      if (saved?.style != null && !styles.has(client.id)) styles.set(client.id, saved.style)
+      if (saved?.style != null && !styles.has(client.id)) styles.set(client.id, await wearable(wallet, saved.style))
+      if (!clients.has(client)) return
     }
     client.visible = message.visible !== false
     // Away or not as this tab has it: the latest word, so it holds for the person's other tabs too
@@ -387,7 +412,11 @@ async function handle(client, message) {
     // another tab (then saved, once the database could say so); without a wallet it's the latest
     const seed = saved !== null
     if (GENDERS.has(message.gender) && (wallet ? !genders.has(client.id) : message.gender !== genders.get(client.id))) setGender(client.id, message.gender, seed)
-    if (validStyle(message.style) && (wallet ? !styles.has(client.id) : message.style !== (styles.get(client.id) ?? ''))) setStyle(client.id, message.style, seed)
+    if (validStyle(message.style) && (wallet ? !styles.has(client.id) : message.style !== (styles.get(client.id) ?? ''))) {
+      const style = await wearable(wallet, message.style)
+      if (!clients.has(client)) return
+      setStyle(client.id, style, seed)
+    }
     send(client, {
       t: 'welcome',
       you: { id: client.id, wallet, away: gone, gender: genders.get(client.id) ?? null, style: styles.get(client.id) ?? null },
@@ -412,7 +441,13 @@ async function handle(client, message) {
     }
     client.lookedAt = now
     if (gender) setGender(client.id, gender)
-    if (style !== null) setStyle(client.id, style)
+    if (style !== null) {
+      // Anything worn that isn't theirs comes off before the others see it (and they're told)
+      const kept = await wearable(client.wallet, style)
+      if (!clients.has(client)) return
+      setStyle(client.id, kept)
+      if (kept !== style) tellSelf(client.id)
+    }
     return
   }
   if (message.t === 'away') {

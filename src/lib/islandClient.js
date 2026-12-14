@@ -85,6 +85,13 @@ const writePending = (list) => {
   }
 }
 
+/**
+ * A purchase step (the `onStep` labels below) in a word or two, for a button too small for the
+ * whole of it: "Confirm in wallet…" becomes "In wallet". Anything else comes back as it was.
+ */
+const SHORT_STEPS = { 'Confirm in wallet…': 'In wallet', 'Confirming…': 'Confirming', 'Pricing…': 'Pricing', 'Getting ready…': 'Getting ready' }
+export const shortStep = (step) => SHORT_STEPS[step] ?? step
+
 export const postJson = async (url, body) => {
   const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   const result = await response.json().catch(() => null)
@@ -122,16 +129,18 @@ export async function confirmPendingIslandOrders() {
 }
 
 /**
- * Buys islands or a shovel pack: quote, one transfer, confirm.
- * @param {{ config: object, address: string, walletChainId?: number, chainId: number, kind: 'plot'|'shovels', items: string[], onStep?: (label: string) => void }} params
+ * Buys islands, a dig pack, Closet items and the rest: quote, one transfer, confirm. Closet items
+ * (kind 'wear') can be a gift: `gift.to` is the wallet they're for, `gift.note` a line for them.
+ * @param {{ config: object, address: string, walletChainId?: number, chainId: number, kind: 'plot'|'shovels'|'upgrade'|'treats'|'ad'|'wear', items: string[], gift?: { to: string, note?: string }, onStep?: (label: string) => void }} params
  * @returns {Promise<{ kind: string, items: string[], inventory: object } | null>} null when paid but
  *   not confirmed yet (it will be on a later visit)
  */
-export async function buyIsland({ config, address, walletChainId, chainId, kind, items, onStep = () => {} }) {
+export async function buyIsland({ config, address, walletChainId, chainId, kind, items, gift = null, onStep = () => {} }) {
   // The buyer is whoever the wallet has connected now: the transfer comes from them
   const buyer = connectedAccount(config, address)
   onStep('Pricing…')
-  const quote = await postJson('/api/v1/islands/quote', { buyer: normalizeAddress(buyer), kind, items, chainId })
+  const giftFields = gift ? { giftTo: normalizeAddress(gift.to), giftNote: gift.note || undefined } : {}
+  const quote = await postJson('/api/v1/islands/quote', { buyer: normalizeAddress(buyer), kind, items, chainId, ...giftFields })
   if (!quote.ok) throw new Error(quote.error || 'Could not price that')
   const { orderId, to, amountWei, chainId: payChainId } = quote.data
 

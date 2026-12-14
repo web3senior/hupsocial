@@ -19,6 +19,12 @@ $gold: #d99a4e;
     display: flex;
   }
 
+
+  // The coin purchases are paid in (PayWith)
+  &__coin {
+    align-self: flex-start;
+  }
+
   &__head {
     display: flex;
     align-items: center;

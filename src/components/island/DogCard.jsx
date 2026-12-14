@@ -15,11 +15,12 @@ import Image from 'next/image'
 import Link from 'next/link'
 import clsx from 'clsx'
 import { ArrowUpRightIcon, HeartIcon, XIcon } from '@phosphor-icons/react'
-import NativeDialog from '@/components/ui/NativeDialog'
+import IslandSheet from './IslandSheet'
 import { DEFAULT_PFP, useProfile } from '@/hooks/useProfile'
 import { profilePath } from '@/lib/username'
 import { DOG_NAME, DOG_PROFILE, DOG_TREAT_PACKS, DOG_TREATS_PER_DAY, dogFondness } from './dogWorld'
 import UPlogo from '@/../public/up.png'
+import PayWith from './PayWith'
 import styles from './DogCard.module.scss'
 
 const DOING = {
@@ -120,7 +121,7 @@ export default function DogCard({ open, act, you, diary, bowl, signedIn, busy, r
   const sentence = you ? together(you) : null
 
   return (
-    <NativeDialog ref={dialogRef} lightDismiss className={styles.dog} aria-label={DOG_NAME} onExited={onExited}>
+    <IslandSheet ref={dialogRef} lightDismiss className={styles.dog} aria-label={DOG_NAME} onExited={onExited}>
       {open && (
         <>
           <header className={styles.dog__head}>
@@ -209,6 +210,7 @@ export default function DogCard({ open, act, you, diary, bowl, signedIn, busy, r
             <p className={styles.dog__hint}>
               {food ? (empty ? 'Empty! She can only bark until someone fills it.' : `Enough for about ${count.format(food.chatsLeft)} chats.`) : 'Checking her bowl…'} Her chats run on AI, which costs a little each time. Buying her treats fills it.
             </p>
+            <PayWith className={styles.dog__coin} />
             <div className={styles.dog__packs}>
               {Object.values(DOG_TREAT_PACKS).map((pack) => (
                 <button key={pack.id} type="button" className={styles.dog__btn} disabled={!signedIn || Boolean(busy)} onClick={() => onBuy(pack.id)}>
@@ -261,6 +263,6 @@ export default function DogCard({ open, act, you, diary, bowl, signedIn, busy, r
           )}
         </>
       )}
-    </NativeDialog>
+    </IslandSheet>
   )
 }
