@@ -66,6 +66,9 @@ export const RARITY = {
  */
 export const WARDROBE = [
   // Hats (the figure's own hat builders; a straw sun hat wears its colour as the band)
+  // Christmas hats, free to everyone: worn straight away, never bought (`free`)
+  { id: 'santaHat', slot: 'hat', name: 'Santa hat', rarity: 'common', priceUsd: 0, free: true, colors: { hat: '#e23a3a', trim: '#ffffff' }, look: { hat: 'santa', hatColor: '#e23a3a' } },
+  { id: 'elfHat', slot: 'hat', name: 'Elf hat', rarity: 'common', priceUsd: 0, free: true, colors: { hat: '#2f9e5a', trim: '#e23a3a' }, look: { hat: 'elf', hatColor: '#2f9e5a' } },
   { id: 'sunhat', slot: 'hat', name: 'Straw sun hat', rarity: 'common', priceUsd: 2, colors: { straw: '#f1d38a', band: '#e94e5b' }, look: { hat: 'sunhat', hatColor: '#e94e5b' } },
   { id: 'cap', slot: 'hat', name: 'Cap', rarity: 'common', priceUsd: 1, colors: { hat: '#e94e5b' }, look: { hat: 'cap', hatColor: '#e94e5b' } },
   { id: 'capBack', slot: 'hat', name: 'Backwards cap', rarity: 'common', priceUsd: 1, colors: { hat: '#2f3a4f' }, look: { hat: 'capBack', hatColor: '#2f3a4f' } },
@@ -170,7 +173,7 @@ export function keepOwned(style, owned) {
       const slot = wearSlotOf(code)
       if (!slot) return true
       const item = findWear(value)
-      return Boolean(item && item.slot === slot && owned.has(item.id))
+      return Boolean(item && item.slot === slot && (item.free || owned.has(item.id)))
     })
     .join(';')
 }

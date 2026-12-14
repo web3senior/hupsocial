@@ -2110,6 +2110,28 @@ export function buildIslander(look, { crown = false } = {}) {
     tail([0.014, 0.04, 0.0045], -0.012, -0.04, -0.008, 0.4)
     tail([0.012, 0.033, 0.0045], 0.01, -0.036, -0.014, -0.22)
     crownAt = 0.15
+  } else if (hat === 'santa' || hat === 'elf') {
+    // Christmas hats: a soft cone on a rolled brim. Santa's flops over to one side and back, red on
+    // a white fur brim with a white pompom; the elf's stands tall and curls forward at its tip, green
+    // on a red brim with a gold bell
+    const santa = hat === 'santa'
+    const cap = new THREE.Group()
+    cap.position.set(0, 0.045, -0.006)
+    cap.rotation.x = -0.24
+    head.add(cap)
+    const size = look.hair === 'bob' ? 0.124 : 0.114
+    const trim = santa ? white : toon('#e23a3a')
+    const bend = santa
+      ? [[0, 0.004, 0], [0, 0.1, -0.018], [0.03, 0.165, -0.065], [0.075, 0.15, -0.125]]
+      : [[0, 0.004, 0], [0, 0.13, -0.03], [0.004, 0.22, -0.02], [0, 0.27, 0.025]]
+    const radii = santa ? [size * 0.98, size * 0.66, size * 0.36, size * 0.13] : [size * 0.98, size * 0.48, size * 0.2, size * 0.06]
+    for (let k = 0; k < bend.length - 1; k++) taper(cap, bend[k], bend[k + 1], radii[k], radii[k + 1], hatMat)
+    ring(cap, size * 1.01, santa ? 0.022 : 0.016, [0, 0, 0], [Math.PI / 2, 0, 0], trim)
+    // The elf's white stripe, snug round the cone just above the brim
+    if (!santa) ring(cap, size * 0.875, 0.006, [0, 0.03, -0.004], [Math.PI / 2, 0, 0], white)
+    const tip = bend.at(-1)
+    ellipsoid(cap, santa ? [0.03, 0.03, 0.03] : [0.019, 0.019, 0.019], tip, santa ? white : toon('#f4c95d', { emissive: '#4a3000' }))
+    crownAt = santa ? 0.19 : 0.22
   }
   scope = null
   if (look.shades === 'up') {

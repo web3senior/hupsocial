@@ -82,7 +82,7 @@ export default function Wardrobe({ gender, worn, tried, onTry, onClearTried, onW
   // Being tried on and not yours yet: what the bar offers to buy
   const trying = Object.values(tried)
     .map(findWear)
-    .filter((item) => item && !owned.has(item.id))
+    .filter((item) => item && !item.free && !owned.has(item.id))
   const total = trying.reduce((sum, item) => sum + item.priceUsd, 0)
 
   const buy = async (items) => {
@@ -123,7 +123,8 @@ export default function Wardrobe({ gender, worn, tried, onTry, onClearTried, onW
           </h4>
           <ul className={styles.wardrobe__items}>
             {WARDROBE.filter((item) => item.slot === slot).map((item) => {
-              const mine = owned.has(item.id)
+              // Free pieces (Christmas hats) are everyone's: worn straight away, nothing to buy or give
+              const mine = item.free || owned.has(item.id)
               const wearing = worn[slot] === item.id
               const tryingIt = tried[slot] === item.id
               const working = busy?.ids.length === 1 && busy.ids[0] === item.id
@@ -139,7 +140,7 @@ export default function Wardrobe({ gender, worn, tried, onTry, onClearTried, onW
                   >
                     <span className={styles.wardrobe__frame}>
                       <Picture item={item} gender={gender} />
-                      <span className={styles.wardrobe__rarity}>{RARITY[item.rarity].name}</span>
+                      <span className={styles.wardrobe__rarity}>{item.free ? 'Free' : RARITY[item.rarity].name}</span>
                       {badge && <span className={styles.wardrobe__badge}>{badge}</span>}
                     </span>
                     <span className={styles.wardrobe__name}>{item.name}</span>
@@ -161,9 +162,11 @@ export default function Wardrobe({ gender, worn, tried, onTry, onClearTried, onW
                         )}
                       </button>
                     )}
-                    <button type="button" className={styles.wardrobe__gift} aria-label={`Send the ${item.name} as a gift`} title="Send as a gift" onClick={() => (address ? setGiving(item) : openConnect())} disabled={Boolean(busy)}>
-                      <GiftIcon size={15} weight="bold" aria-hidden="true" />
-                    </button>
+                    {!item.free && (
+                      <button type="button" className={styles.wardrobe__gift} aria-label={`Send the ${item.name} as a gift`} title="Send as a gift" onClick={() => (address ? setGiving(item) : openConnect())} disabled={Boolean(busy)}>
+                        <GiftIcon size={15} weight="bold" aria-hidden="true" />
+                      </button>
+                    )}
                   </div>
                 </li>
               )

@@ -68,6 +68,8 @@ export async function quoteWear(db, buyer, ids, owner = buyer) {
   if (wanted.length > MAX_ITEMS_PER_ORDER) throw new LayoutError(`Up to ${MAX_ITEMS_PER_ORDER} items at a time`)
   const items = wanted.map(findWear)
   if (items.some((item) => !item)) throw new LayoutError('That item does not exist')
+  const free = items.find((item) => item.free)
+  if (free) throw new LayoutError(`The ${free.name} is free: everyone has one`)
 
   const owned = new Set(await readOwnedWear(db, owner))
   const already = items.find((item) => owned.has(item.id))
