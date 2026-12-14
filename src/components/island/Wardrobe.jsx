@@ -116,7 +116,7 @@ export default function Wardrobe({ gender, worn, tried, onTry, onClearTried, onW
     <div className={styles.wardrobe}>
       <PayWith className={styles.wardrobe__pay} />
       {SLOT_ORDER.map(({ slot, name, note }) => (
-        <section key={slot} className={styles.wardrobe__slot} aria-label={name}>
+        <section key={slot} className={styles.wardrobe__slot} aria-label={name} data-slot={slot}>
           <h4 className={styles.wardrobe__legend}>
             {name}
             {note && <span className={styles.wardrobe__slotNote}>{note}</span>}
@@ -128,7 +128,9 @@ export default function Wardrobe({ gender, worn, tried, onTry, onClearTried, onW
               const wearing = worn[slot] === item.id
               const tryingIt = tried[slot] === item.id
               const working = busy?.ids.length === 1 && busy.ids[0] === item.id
-              const badge = wearing ? 'Wearing' : tryingIt ? 'Trying on' : null
+              // A boat isn't worn: it's the one you take out from the pier
+              const boat = slot === 'boat'
+              const badge = wearing ? (boat ? 'Your boat' : 'Wearing') : tryingIt ? (boat ? 'Picked' : 'Trying on') : null
               return (
                 <li key={item.id} className={clsx(styles.wardrobe__item, (wearing || tryingIt) && styles['wardrobe__item--on'])} style={{ '--rarity': RARITY[item.rarity].color }}>
                   <button
@@ -148,7 +150,7 @@ export default function Wardrobe({ gender, worn, tried, onTry, onClearTried, onW
                   <div className={styles.wardrobe__actions}>
                     {mine ? (
                       <button type="button" className={clsx(styles.wardrobe__button, !wearing && styles['wardrobe__button--main'])} onClick={() => onWear({ [slot]: wearing ? undefined : item.id })}>
-                        {wearing ? 'Take off' : 'Wear'}
+                        {wearing ? (boat ? 'Plain boat' : 'Take off') : boat ? 'Use' : 'Wear'}
                       </button>
                     ) : (
                       <button type="button" className={clsx(styles.wardrobe__button, styles['wardrobe__button--main'])} onClick={() => buy([item])} disabled={Boolean(busy)}>

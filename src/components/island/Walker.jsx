@@ -15,16 +15,19 @@
  * course or swapping the controls.
  */
 
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { SOLID_LISTS, SPAWN, deckAt, footingAt, groundAt, heightAt } from './terrain'
 import { emoteSeconds, findEmote } from './islandSocial'
-import { buildIslander, islanderLook } from './islanderFigure'
+import { buildIslander, islanderLook, parseStyle } from './islanderFigure'
+import { findWear } from '@/config/islandWardrobe'
 import { effectMotion, findMushroomEffect } from './mushroomWorld'
 import { EffectShow } from './MushroomEffect'
 import { CROWD, VISITOR } from './crowd'
+import { ROWBOAT, boardAt, boatFits, landingNear, nearDock } from './boatWorld'
+import { RowboatModel, strokeAt } from './Rowboat'
 
 const MOVEMENT = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space'])
 const WALK_SPEED = 4.2
@@ -63,6 +66,16 @@ const STRIDE_SWIM = 2.2
 // a step rather than a jolt, and how quickly the body turns to face the way it walks
 const SETTLE = 25
 const TURN = 12
+// Rowing: top speed (m/s, half that astern), Shift for a harder pull, how fast the boat turns (rad/s),
+// how quickly it gathers way while you row and loses it drifting, and the stroke rate (rad/s of phase)
+const ROW_SPEED = 3.2
+const ROW_SPRINT = 1.6
+const ROW_TURN = 1.1
+const ROW_GATHER = 1.4
+const ROW_DRIFT = 0.6
+const ROW_STROKE = [4, 5.5]
+// How often the Walker says whether it's by the boat or in one (IslandWorld's Row / Get out button), s
+const BOAT_CHECK = 0.2
 const MAP_VIEW = new THREE.Vector3(72, 165, 190)
 // A press on the map counts as a tap (go there) when it's this quick and moves no further, in ms and px
 const TAP_MS = 450
@@ -388,7 +401,7 @@ const footAngle = (u) => 0.6 * Math.max(0, u) ** 3 - 0.22 * Math.max(0, -u) ** 2
  * on pointed toes, front crawl) and an emote's arms (`act` playing for `t` seconds, eased in by
  * `w`). Outside the component, so the figure React holds isn't changed in its body.
  */
-export function poseIslander({ root, rig }, { phase, amount, swim, time, delta, act, t, w, doze, lie = 0 }) {
+export function poseIslander({ root, rig }, { phase, amount, swim, time, delta, act, t, w, doze, lie = 0, row = 0, pull = 0 }) {
   const { legs, arms, pelvis, torso, head, flow, woman } = rig
   const dry = 1 - swim
   const walking = amount * dry
@@ -462,9 +475,41 @@ export function poseIslander({ root, rig }, { phase, amount, swim, time, delta, 
     arm.rotation.z = THREE.MathUtils.damp(arm.rotation.z, side * raise * w, 14, delta)
   })
   if (lie > 0.001) sunbathe(rig, time, lie)
+  if (row > 0.001) {
+    rowing(rig, pull, row)
+    root.position.y *= 1 - row
+  }
+}
+
+/**
+ * Rowing, blended in by `row` (0 to 1): sat on the middle seat facing the stern, knees up and feet on
+ * the boards, swinging through a stroke by `pull` (0 leaning forward with the arms out, 1 leaning
+ * back with the oar handles in at the ribs).
+ */
+function rowing({ legs, arms, pelvis, torso, head }, pull, row) {
+  legs.forEach(({ side, thigh, knee, ankle }) => {
+    thigh.rotation.x = mix(thigh.rotation.x, -1.85, row)
+    thigh.rotation.z = mix(thigh.rotation.z, side * 0.1, row)
+    knee.rotation.x = mix(knee.rotation.x, 1.6, row)
+    ankle.rotation.x = mix(ankle.rotation.x, 0.25, row)
+  })
+  pelvis.rotation.set(mix(pelvis.rotation.x, 0, row), mix(pelvis.rotation.y, 0, row), mix(pelvis.rotation.z, 0, row))
+  torso.rotation.set(mix(torso.rotation.x, ROW_LEAN[0] + (ROW_LEAN[1] - ROW_LEAN[0]) * pull, row), mix(torso.rotation.y, 0, row), mix(torso.rotation.z, 0, row))
+  head.rotation.set(mix(head.rotation.x, -0.5 * (ROW_LEAN[0] + (ROW_LEAN[1] - ROW_LEAN[0]) * pull), row), mix(head.rotation.y, 0, row), mix(head.rotation.z, 0, row))
+  arms.forEach(({ arm, elbow }, i) => {
+    const side = i ? 1 : -1
+    arm.rotation.x = mix(arm.rotation.x, -1.2 + 1.55 * pull, row)
+    arm.rotation.z = mix(arm.rotation.z, side * (0.18 + 0.12 * pull), row)
+    elbow.rotation.x = mix(elbow.rotation.x, -0.1 - 1.4 * pull, row)
+    elbow.rotation.z = mix(elbow.rotation.z, 0, row)
+  })
 }
 
 const mix = (from, to, k) => from + (to - from) * k
+// A rower leans forward to reach out (first) and back as the oars come in (second), radians
+const ROW_LEAN = [0.32, -0.22]
+// Where the hip pivot sits on the rowboat's middle seat, over the waterline
+const SEAT_PIVOT = 0.43
 // How far a sunbather's forearm folds back towards the head, along the ground (by arm side)
 const ELBOW_FOLD = 2.3
 
@@ -512,7 +557,7 @@ function sunbathe({ legs, arms, pelvis, torso, head, woman }, time, lie) {
  * nods them off or makes them hiccup, with its emoji circling their head and any glow round them.
  * `voice` is how their speech bubbles look (SpeechStack's variant: 'local' for the island's regulars).
  */
-export function Person({ name, seed = name, gender = null, style = null, adult = false, away = false, body, stride, objectName = 'visitor', crown = false, emote = null, says = null, effect = null, onPick = null, showName = true, hidden = false, voice = 'person' }) {
+export function Person({ name, seed = name, gender = null, style = null, adult = false, away = false, body, stride, objectName = 'visitor', crown = false, emote = null, says = null, effect = null, onPick = null, showName = true, hidden = false, voice = 'person', vessel = null }) {
   const tilt = useRef(null)
   // A mushroom's size, eased in and out: the figure grows round its feet, and what floats over the
   // head rises and sinks with it
@@ -526,11 +571,16 @@ export function Person({ name, seed = name, gender = null, style = null, adult =
   const lie = useRef(0)
   const gotUp = useRef(null)
   const figure = useMemo(() => buildIslander(islanderLook(seed, gender, style, adult), { crown }), [seed, gender, style, adult, crown])
+  // Their boat from the Closet (the presence server only passes on what they own), else the plain one
+  const boat = useMemo(() => {
+    const item = findWear(parseStyle(style).boat)
+    return item?.slot === 'boat' ? item.boat : null
+  }, [style])
   useEffect(() => () => figure.dispose(), [figure])
   const bob = useMemo(() => (hash(seed) % 628) / 100, [seed])
   const emoteInfo = emote ? findEmote(emote.e) : null
   useFrame(({ clock }, delta) => {
-    const { phase, amount, swim = 0 } = stride.current
+    const { phase, amount, swim = 0, row = 0, rowing: stroking = false } = stride.current
     const time = clock.elapsedTime + bob
     // The emote playing, eased in and out, and only on dry land
     const seconds = emoteInfo ? emoteSeconds(emoteInfo.id) : 0
@@ -556,9 +606,15 @@ export function Person({ name, seed = name, gender = null, style = null, adult =
       tilt.current.position.y = HIP - (HIP - LIE_HIP) * flat + Math.sin(time * 2.4) * 0.05 * swim + hop * w + hiccup
       tilt.current.rotation.z = (act === 'dance' ? Math.sin(t * 8) * 0.18 * w : 0) + Math.sin(time * 2.3) * 0.16 * sway
       tilt.current.rotation.y = act === 'dance' ? Math.sin(t * 3) * 0.7 * w : 0
+      // In a boat: sat on its middle seat, turned to face the stern as a rower does
+      if (row > 0.001) {
+        tilt.current.position.y = mix(tilt.current.position.y, SEAT_PIVOT, row)
+        tilt.current.rotation.x *= 1 - row
+        tilt.current.rotation.y = mix(tilt.current.rotation.y, Math.PI, row)
+      }
     }
     doze.current = THREE.MathUtils.damp(doze.current, Math.max(away && !act ? 1 : 0, shroom?.doze ?? 0), 3, delta)
-    poseIslander(figure, { phase, amount, swim, time, delta, act, t, w: act === 'lie' ? 0 : w, doze: doze.current, lie: flat })
+    poseIslander(figure, { phase, amount, swim, time, delta, act, t, w: act === 'lie' ? 0 : w, doze: doze.current, lie: flat, row, pull: stroking ? strokeAt(phase).pull : 0.35 })
   })
   // Leaving while hovered mustn't leave the page with a pointer cursor
   useEffect(() => {
@@ -594,6 +650,8 @@ export function Person({ name, seed = name, gender = null, style = null, adult =
           </group>
         </group>
       </group>
+      {/* The boat they're rowing, its bow ahead the way the body faces */}
+      {vessel && <RowboatModel boat={boat} stride={stride} />}
       {effect && <EffectShow key={effect.at} effect={effect} sizeRef={size} />}
       <group ref={overhead}>
         {showName && <NameTag name={name} away={away} />}
@@ -616,7 +674,8 @@ export function Person({ name, seed = name, gender = null, style = null, adult =
  * @param {{ current: { keys: Set<string>, jump: boolean } }} props.inputRef keys held, shared with the touch pad
  * @param {boolean} props.active false while a panel takes the keyboard
  * @param {string} props.name the visitor's name tag
- * @param {(pose: { x: number, y: number, z: number, f: number, m: boolean }) => void} [props.onMove]
+ * @param {(pose: { x: number, y: number, z: number, f: number, m: boolean, v?: string }) => void} [props.onMove] `v` while rowing
+ * @param {(state: 'dock'|'land'|'sea'|null) => void} [props.onBoat] beside the tied-up boat, or rowing within reach of land or out at sea; set `inputRef.current.boat` to get in or out
  * @param {() => void} [props.onPick] a tap on your own figure (IslandWorld opens the emote wheel)
  * @param {boolean} [props.hidden] keeps your figure out of sight (until the island knows who you are)
  * @param {{ current: Map<string, { target: { x: number, y: number, z: number } }> }} [props.localsRef] the island's regulars, solid like players
@@ -679,7 +738,7 @@ function keepOut(p, fromX, fromZ) {
   }
 }
 
-export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = null, active, name, seed, gender = null, style = null, adult = false, away = false, crown = false, onMove, focus = null, dragRef = null, start = null, onTravel = null, emote = null, says = null, effect = null, onPick = null, hidden = false, onZoomed = null, autoCamera = true, tired = false }) {
+export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = null, active, name, seed, gender = null, style = null, adult = false, away = false, crown = false, onMove, focus = null, dragRef = null, start = null, onTravel = null, emote = null, says = null, effect = null, onPick = null, hidden = false, onZoomed = null, autoCamera = true, tired = false, onBoat = null }) {
   const { get, size } = useThree()
   const pose = useRef(null)
   if (pose.current == null) {
@@ -689,6 +748,10 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = nu
   const body = useRef(null)
   const stride = useRef({ phase: 0, amount: 0 })
   const orbit = useRef(null)
+  // The boat you're rowing (drawn under you by Person); the pose's `boat` holds its way on
+  const [vessel, setVessel] = useState(null)
+  const boatSaid = useRef({ state: null, at: -1 })
+  const vesselShown = useRef(null)
   const target = useMemo(() => new THREE.Vector3(), [])
 
   // The follow camera's zoom. IslandWorld hears only when it moves off the usual distance or back
@@ -923,7 +986,9 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = nu
     const begin = startPose(reset.to)
     // An exact spot may be in the water (beside a swimmer): stand, or swim, as the footing there says
     const footing = typeof reset.to?.facing === 'number' ? footingAt(begin.x, begin.z) : null
-    Object.assign(pose.current, { x: begin.x, z: begin.z, y: footing?.y ?? groundAt(begin.x, begin.z) ?? 0, view: null, swim: footing?.swim ?? false, facing: begin.facing, yaw: begin.facing + Math.PI, pitch: 0.32, air: 0, rise: 0 })
+    Object.assign(pose.current, { x: begin.x, z: begin.z, y: footing?.y ?? groundAt(begin.x, begin.z) ?? 0, view: null, swim: footing?.swim ?? false, facing: begin.facing, yaw: begin.facing + Math.PI, pitch: 0.32, air: 0, rise: 0, boat: null })
+    // Travelling leaves the boat behind (it's back by the pier)
+    Object.assign(stride.current, { row: 0, rowing: false })
     placeBody()
   }, [reset, placeBody])
 
@@ -936,9 +1001,15 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = nu
   }, [mode, reset, get, follow, placeBody, size])
 
   const lastSent = useRef(0)
-  useFrame(({ camera, clock }, delta) => {
+  useFrame(({ camera, clock, gl }, delta) => {
     const p = pose.current
     const s = stride.current
+    // The boat under you follows the pose (boarding, getting out, travelling away from it)
+    const inBoat = p.boat ? ROWBOAT : null
+    if (inBoat !== vesselShown.current) {
+      vesselShown.current = inBoat
+      setVessel(inBoat)
+    }
     s.swim = THREE.MathUtils.damp(s.swim ?? 0, Number(p.swim), 6, delta)
     if (mode !== 'walk') {
       s.amount = Math.max(0, s.amount - delta * 4)
@@ -963,11 +1034,67 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = nu
     // A mushroom you ate: your size (eased, as Person shows it), pace, jump, and the controls
     const motion = effectMotion(effectNow(effect))
     p.size = THREE.MathUtils.damp(p.size ?? 1, motion.scale, 4, delta)
+    // In or out of the boat (the Row / Get out button, or E)
+    const toggle = inputRef.current.boat
+    inputRef.current.boat = false
+    if (toggle && active) {
+      // Tapping the button took the keys off the island: give them back, to row (or walk) straight away
+      gl.domElement.focus({ preventScroll: true })
+      if (p.boat) {
+        // Step off onto the nearest land within reach, or jump in and swim out at sea
+        const land = landingNear(p.x, p.z)
+        if (land) Object.assign(p, { x: land.x, z: land.z, y: land.y, swim: false, view: null, facing: Math.atan2(land.x - p.x, land.z - p.z) })
+        else {
+          const footing = footingAt(p.x, p.z)
+          Object.assign(p, { y: footing?.y ?? p.y, swim: footing?.swim ?? true, view: null })
+        }
+        p.boat = null
+        Object.assign(s, { row: 0, rowing: false, amount: 0 })
+      } else if (nearDock(p.x, p.z)) {
+        const at = boardAt()
+        Object.assign(p, { x: at.x, z: at.z, y: 0, view: 0, swim: false, facing: at.facing, yaw: at.facing + Math.PI, air: 0, rise: 0, boat: { speed: 0 } })
+        Object.assign(s, { row: 1, rowing: false, amount: 0 })
+      }
+    }
     let forward = Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown'))
     let side = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'))
     const length = Math.hypot(forward, side)
     let moving = false
-    if (length) {
+    if (p.boat) {
+      // Rowing: W pulls ahead and S backs water, A and D turn her, and she carries her way when you stop
+      const dt = Math.min(delta, 0.05)
+      const pull = Math.sign(forward)
+      const turn = Math.sign(side)
+      const top = ROW_SPEED * (run ? ROW_SPRINT : 1) * motion.speed
+      p.boat.speed = THREE.MathUtils.damp(p.boat.speed, pull > 0 ? top : pull < 0 ? -top / 2 : 0, pull ? ROW_GATHER : ROW_DRIFT, delta)
+      const from = { x: p.x, z: p.z }
+      if (turn) {
+        const facing = p.facing - turn * ROW_TURN * dt
+        if (boatFits(p.x, p.z, facing)) p.facing = facing
+      }
+      // Each axis on its own, so she slides along a shore; running aground takes most of her way off
+      const dx = Math.sin(p.facing) * p.boat.speed * dt
+      const dz = Math.cos(p.facing) * p.boat.speed * dt
+      if (boatFits(p.x + dx, p.z, p.facing)) p.x += dx
+      else p.boat.speed *= 0.3
+      if (boatFits(p.x, p.z + dz, p.facing)) p.z += dz
+      else p.boat.speed *= 0.3
+      // Riding the swell
+      const t = clock.elapsedTime
+      p.y = Math.sin(t * 1.3) * 0.04
+      p.swim = false
+      p.air = 0
+      p.rise = 0
+      if (autoCamera && !p.drag && (p.x !== from.x || p.z !== from.z) && performance.now() - (p.looked ?? 0) > AUTO_TURN_PAUSE_MS) {
+        const reach = Math.cos(p.pitch) * p.distance * (0.6 + 0.4 * (p.size ?? 1))
+        const bearing = Math.atan2(from.x + Math.sin(p.yaw) * reach - p.x, from.z + Math.cos(p.yaw) * reach - p.z)
+        p.yaw += turnBetween(p.yaw, bearing)
+      }
+      s.rowing = Boolean(pull || turn)
+      if (s.rowing) s.phase += delta * ROW_STROKE[run ? 1 : 0]
+      s.row = 1
+      moving = Math.abs(p.boat.speed) > 0.05 || s.rowing
+    } else if (length) {
       forward /= length
       side /= length
       if (motion.reverse) {
@@ -1034,10 +1161,10 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = nu
       moving = true
     }
     // Easing into the stride and out of it, as the others do
-    s.amount = moving ? Math.min(1, s.amount + delta * 6) : Math.max(0, s.amount - delta * 4)
+    s.amount = moving && !p.boat ? Math.min(1, s.amount + delta * 6) : Math.max(0, s.amount - delta * 4)
     // The body and camera follow the ground's height closely but not rigidly; a trip snaps
     p.view = p.view == null || Math.abs(p.y - p.view) > 2 ? p.y : THREE.MathUtils.damp(p.view, p.y, SETTLE, delta)
-    if ((keys.has('Space') || inputRef.current.jump) && !p.swim && p.air <= 0 && p.rise <= 0) p.rise = JUMP * motion.jump
+    if ((keys.has('Space') || inputRef.current.jump) && !p.swim && !p.boat && p.air <= 0 && p.rise <= 0) p.rise = JUMP * motion.jump
     inputRef.current.jump = false
     if (p.rise > 0 || p.air > 0) {
       const dt = Math.min(delta, 0.05)
@@ -1054,9 +1181,20 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = nu
     const since = clock.elapsedTime - lastSent.current
     if (onMove && (since < 0 || since > 0.1)) {
       lastSent.current = clock.elapsedTime
-      onMove({ x: p.x, y: p.y + p.air, z: p.z, f: p.facing, m: moving })
+      onMove({ x: p.x, y: p.y + p.air, z: p.z, f: p.facing, m: moving, v: p.boat ? ROWBOAT : undefined })
+    }
+    // By the tied-up boat, or in one within reach of land or out at sea: a few times a second, and
+    // only when it changes
+    const now = clock.elapsedTime
+    if (onBoat && (now - boatSaid.current.at > BOAT_CHECK || now < boatSaid.current.at)) {
+      boatSaid.current.at = now
+      const state = p.boat ? (landingNear(p.x, p.z) ? 'land' : 'sea') : nearDock(p.x, p.z) ? 'dock' : null
+      if (state !== boatSaid.current.state) {
+        boatSaid.current.state = state
+        onBoat(state)
+      }
     }
   })
 
-  return <Person name={name} seed={seed} gender={gender} style={style} adult={adult} away={away} body={body} stride={stride} crown={crown} emote={emote} says={says} effect={effect} showName={false} onPick={onPick} hidden={hidden} />
+  return <Person name={name} seed={seed} gender={gender} style={style} adult={adult} away={away} body={body} stride={stride} crown={crown} emote={emote} says={says} effect={effect} showName={false} onPick={onPick} hidden={hidden} vessel={vessel} />
 }

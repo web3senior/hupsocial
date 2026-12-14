@@ -107,7 +107,7 @@ function Chips({ label, options, value, onPick, gender, disabled = false }) {
 }
 
 /**
- * @param {{ open: boolean, startTab?: 'look'|'wardrobe', seed: string, gender: 'girl'|'boy', onGender: (gender: 'girl'|'boy') => void, style: string|null, onStyle: (text: string) => void, adult: boolean, onAdult: (on: boolean) => void, onExited: () => void }} props
+ * @param {{ open: boolean, startTab?: 'look'|'wardrobe'|'boats', seed: string, gender: 'girl'|'boy', onGender: (gender: 'girl'|'boy') => void, style: string|null, onStyle: (text: string) => void, adult: boolean, onAdult: (on: boolean) => void, onExited: () => void }} props
  * `gender` is your body, 'boy' (Body 1) or 'girl' (Body 2), chosen or your id's. `style` is your look's style text
  * (null for none); `onStyle` takes the new one ('' to reset). `adult` is whether you said you're
  * 18+: only then are Nude and Topless offered, and only then do you see anyone in them.
@@ -118,7 +118,7 @@ export default function LookEditor({ open, startTab = 'look', seed, gender, onGe
   // Turning 18+ on asks first; this is that question showing
   const [asking, setAsking] = useState(false)
   // The part in view: 'look' (the basics) or 'wardrobe' (the Closet)
-  const [part, setPart] = useState(startTab)
+  const [part, setPart] = useState(startTab === 'boats' ? 'wardrobe' : startTab)
   // What you're trying on, by wardrobe slot (null: trying the slot bare); shown in the panel only
   const [tried, setTried] = useState({})
   const bodyRef = useRef(null)
@@ -131,6 +131,9 @@ export default function LookEditor({ open, startTab = 'look', seed, gender, onGe
     dialogRef.current?.open()
     // Opened for the Closet (its dock button), the panel starts scrolled to it
     if (startTab === 'wardrobe' && bodyRef.current && closetRef.current) bodyRef.current.scrollTop = closetRef.current.offsetTop
+    // Opened by Sam at the boatyard: straight to the Closet's boats
+    const boats = startTab === 'boats' && bodyRef.current?.querySelector('[data-slot="boat"]')
+    if (boats) bodyRef.current.scrollTop += boats.getBoundingClientRect().top - bodyRef.current.getBoundingClientRect().top
   }, [open, startTab])
 
   // The Closet is in view once its heading is in the top third, or the scroll can go no further

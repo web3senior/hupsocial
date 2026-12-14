@@ -11,12 +11,13 @@
  * opens who they are (`onPick`).
  */
 
-import { useCallback, useRef } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useProfile } from '@/hooks/useProfile'
 import { Person } from './Walker'
 import { SWIM_Y } from './terrain'
+import { VESSELS } from './boatWorld'
 
 // Further than this in one update is a jump (a "My island" or map trip): snap instead of gliding
 const SNAP = 12
@@ -31,6 +32,9 @@ function OtherPerson({ id, wallet, gender, style, adult, away, peopleRef, crown,
   const stride = useRef({ phase: 0, amount: 0 })
   const pose = useRef(null)
   const pick = useCallback(() => onPick?.(id), [onPick, id])
+  // The boat they're in, if any (`v` on their moves), drawn under them
+  const [vessel, setVessel] = useState(null)
+  const vesselRef = useRef(null)
 
   useFrame((_, delta) => {
     const person = peopleRef.current.get(id)
@@ -45,6 +49,22 @@ function OtherPerson({ id, wallet, gender, style, adult, away, peopleRef, crown,
     p.z += (target.z - p.z) * k
     p.f += turnBetween(p.f, target.f) * Math.min(1, delta * 10)
     const s = stride.current
+    const boat = VESSELS.has(target.v) ? target.v : null
+    if (boat !== vesselRef.current) {
+      vesselRef.current = boat
+      setVessel(boat)
+      s.row = boat ? 1 : 0
+    }
+    if (boat) {
+      // Rowing while they move; the stroke at its own pace, as theirs is
+      s.rowing = Boolean(target.m)
+      if (s.rowing) s.phase += delta * 4
+      s.amount = 0
+      s.swim = 0
+      body.current.position.set(p.x, p.y, p.z)
+      body.current.rotation.set(0, p.f, 0)
+      return
+    }
     s.amount = target.m || gap > 0.08 ? Math.min(1, s.amount + delta * 6) : Math.max(0, s.amount - delta * 4)
     // Nobody wades this deep, so a pose this low is someone swimming
     const swimming = target.y < SWIM_Y + 0.25
@@ -54,7 +74,7 @@ function OtherPerson({ id, wallet, gender, style, adult, away, peopleRef, crown,
     body.current.rotation.set(0, p.f, 0)
   })
 
-  return <Person name={name} seed={wallet ?? id} gender={gender} style={style} adult={adult} away={away} body={body} stride={stride} objectName={`person:${id}`} crown={crown} emote={emote} says={says} effect={effect} onPick={onPick ? pick : null} />
+  return <Person name={name} seed={wallet ?? id} gender={gender} style={style} adult={adult} away={away} body={body} stride={stride} objectName={`person:${id}`} crown={crown} emote={emote} says={says} effect={effect} onPick={onPick ? pick : null} vessel={vessel} />
 }
 
 /**

@@ -18,8 +18,9 @@
 /**
  * Each slot's key in the style text. Kept clear of the look's own keys (s c o h t b). 'a' was the
  * look's free hat; hats are bought now, so an old free hat reads as an item its wearer doesn't own.
- * Sixteen keys at most fit the style text (islanderFigure's STYLE_PATTERN, the presence server's):
- * the look's seven (s c o h t b, and y, where a tattoo goes) and these nine.
+ * Seventeen keys at most fit the style text (islanderFigure's STYLE_PATTERN, the presence server's):
+ * the look's seven (s c o h t b, and y, where a tattoo goes) and these ten. A boat isn't worn: it's
+ * the rowboat you take out from the pier (components/island/boatModel draws it).
  */
 export const WARDROBE_SLOTS = {
   hat: 'a',
@@ -31,6 +32,7 @@ export const WARDROBE_SLOTS = {
   wrist: 'w',
   back: 'p',
   tattoo: 'x',
+  boat: 'r',
 }
 
 /** The slots in the order the wardrobe lists them, with their names. */
@@ -44,6 +46,7 @@ export const SLOT_ORDER = [
   { slot: 'wrist', name: 'Wrist' },
   { slot: 'back', name: 'Back' },
   { slot: 'tattoo', name: 'Tattoos', note: 'Pick one, then choose where it goes. Clothes over that spot hide it' },
+  { slot: 'boat', name: 'Boats', note: 'The rowboat you take out from the pier. Every boat rows the same' },
 ]
 
 // --- Rarity ---
@@ -146,6 +149,16 @@ export const WARDROBE = [
   { id: 'tatStar', slot: 'tattoo', name: 'Star tattoo', rarity: 'common', priceUsd: 1, colors: { ink: '#1d1a1f' }, design: 'star' },
   { id: 'tatBolt', slot: 'tattoo', name: 'Bolt tattoo', rarity: 'common', priceUsd: 1, colors: { ink: '#2f6fd8' }, design: 'bolt' },
   { id: 'tatAnchor', slot: 'tattoo', name: 'Anchor tattoo', rarity: 'common', priceUsd: 1, colors: { ink: '#1f2f5a' }, design: 'anchor' },
+
+  // Boats: the rowboat from the pier, painted (boatModel's look: paint, stripe, rim, oars, a pennant,
+  // a swan's neck and wings, a glow). Sam the boatwright sells them by the pier, as the Closet does
+  { id: 'boatSunset', slot: 'boat', name: 'Sunset rowboat', rarity: 'common', priceUsd: 1, colors: { paint: '#ff7a45', stripe: '#fff1c9' }, boat: { paint: '#ff7a45', stripe: '#fff1c9' } },
+  { id: 'boatMint', slot: 'boat', name: 'Mint rowboat', rarity: 'common', priceUsd: 1, colors: { paint: '#6fdca6', stripe: '#ffffff' }, boat: { paint: '#6fdca6', stripe: '#ffffff' } },
+  { id: 'boatNight', slot: 'boat', name: 'Night rowboat', rarity: 'common', priceUsd: 2, colors: { paint: '#1f2f5a', stripe: '#f4c95d' }, boat: { paint: '#1f2f5a', stripe: '#f4c95d', rim: '#4a3020' } },
+  { id: 'boatPirate', slot: 'boat', name: 'Pirate rowboat', rarity: 'rare', priceUsd: 3, colors: { paint: '#232027', stripe: '#e23a3a', flag: '#1d1a1f' }, boat: { paint: '#232027', stripe: '#e23a3a', rim: '#3a2a20', flag: { color: '#1d1a1f', mark: 'star', ink: '#ffffff' } } },
+  { id: 'boatLukso', slot: 'boat', name: 'LUKSO rowboat', rarity: 'rare', priceUsd: 5, colors: { paint: '#fe005b', rim: '#f4c95d', flag: '#fe005b' }, boat: { paint: '#fe005b', stripe: '#ffffff', rim: '#f4c95d', oar: '#f4c95d', flag: { color: '#ffffff', mark: 'lukso', ink: '#fe005b' } } },
+  { id: 'boatSwan', slot: 'boat', name: 'Swan boat', rarity: 'epic', priceUsd: 8, colors: { paint: '#ffffff', beak: '#ff9a2e', rim: '#f4c95d' }, boat: { paint: '#ffffff', stripe: '#f4c95d', rim: '#f4c95d', wood: '#e8d2b0', swan: true } },
+  { id: 'boatGold', slot: 'boat', name: 'Gilded rowboat', rarity: 'legendary', priceUsd: 10, colors: { paint: '#f4c95d', stripe: '#ffffff', flag: '#ffffff' }, boat: { paint: '#f4c95d', stripe: '#ffffff', rim: '#c99a2e', oar: '#fff6d8', glow: '#3a2a08', flag: { color: '#f4c95d', mark: 'hup', ink: '#ffffff' } } },
 ]
 
 const BY_ID = new Map(WARDROBE.map((item) => [item.id, item]))

@@ -6,8 +6,7 @@
  * crater, its crust drifting and bubbles popping, embers and smoke rising from the rim; the cave in
  * its west slope (terrain CAVE), its mouth framed in boulders and closed with a round golden cover
  * glowing warm, a torch either side and crates and a treasure chest piled by it; and the trails up
- * the mountain (terrain PATHS): golden sparkles drifting along them, and signposts where they start
- * and fork. The cover is sealed: nothing opens it yet. Scenery: every visitor sees the same mountain.
+ * the mountain (terrain PATHS), with signposts where they start and fork. The cover is sealed: nothing opens it yet. Scenery: every visitor sees the same mountain.
  */
 
 import { useLayoutEffect, useMemo, useRef } from 'react'
@@ -258,83 +257,6 @@ function Embers({ floor, rim }) {
   return <instancedMesh ref={mesh} args={[ball, emberMaterial, EMBERS]} frustumCulled={false} />
 }
 
-// --- The golden trail ---
-
-// Each path's points with the ground's height under them, worked out once
-const TRAILS = PATHS.map((line) => line.map((point) => ({ x: point.x, y: heightAt(point.x, point.z), z: point.z })))
-const SPARKS_PER_METRE = 0.55
-
-let sparkTexture = null
-const sparkMap = () => {
-  if (sparkTexture) return sparkTexture
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 32
-  const context = canvas.getContext('2d')
-  const fade = context.createRadialGradient(16, 16, 0, 16, 16, 16)
-  fade.addColorStop(0, 'rgba(255,255,255,1)')
-  fade.addColorStop(0.3, 'rgba(255,240,180,0.8)')
-  fade.addColorStop(1, 'rgba(255,220,120,0)')
-  context.fillStyle = fade
-  context.fillRect(0, 0, 32, 32)
-  sparkTexture = new THREE.CanvasTexture(canvas)
-  return sparkTexture
-}
-
-/** Golden sparkles drifting slowly up the paths, bobbing over the ground and twinkling. */
-function GoldenTrail() {
-  const sparks = useMemo(() => {
-    const list = []
-    TRAILS.forEach((trail, line) => {
-      const count = Math.round(trail.length * 0.8 * SPARKS_PER_METRE)
-      for (let k = 0; k < count; k++) list.push({ line, start: k / count, side: ((k * 7) % 11) / 11 - 0.5, phase: k * 1.7 })
-    })
-    return list
-  }, [])
-  const geometry = useMemo(() => {
-    const made = new THREE.BufferGeometry()
-    made.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(sparks.length * 3), 3))
-    return made
-  }, [sparks])
-  const material = useMemo(
-    () => new THREE.PointsMaterial({ map: sparkMap(), color: '#ffd76a', size: 0.42, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
-    [],
-  )
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime
-    const positions = geometry.attributes.position
-    sparks.forEach((spark, i) => {
-      const trail = TRAILS[spark.line]
-      // Each one creeps up its path, about a metre every ten seconds, and starts again at the bottom
-      const along = ((spark.start + t * 0.012) % 1) * (trail.length - 1)
-      const k = Math.floor(along)
-      const a = trail[k]
-      const b = trail[Math.min(k + 1, trail.length - 1)]
-      const f = along - k
-      const dx = b.x - a.x
-      const dz = b.z - a.z
-      const length = Math.hypot(dx, dz) || 1
-      const out = spark.side * 1.4
-      const twinkle = 0.5 + 0.5 * Math.sin(t * 2.3 + spark.phase)
-      positions.setXYZ(
-        i,
-        a.x + dx * f - (dz / length) * out,
-        a.y + (b.y - a.y) * f + 0.35 + 0.35 * Math.sin(t * 0.9 + spark.phase) + twinkle * 0.1,
-        a.z + dz * f + (dx / length) * out,
-      )
-    })
-    positions.needsUpdate = true
-    material.opacity = 0.75 + 0.25 * Math.sin(t * 1.3)
-  })
-  useLayoutEffect(
-    () => () => {
-      geometry.dispose()
-      material.dispose()
-    },
-    [geometry, material],
-  )
-  return <points geometry={geometry} material={material} frustumCulled={false} />
-}
-
 // --- Signposts ---
 
 /** A board's lettering, drawn once onto a canvas. */
@@ -403,7 +325,6 @@ export default function Volcano() {
       <Embers floor={floor} rim={rim} />
       <Smoke rim={rim} />
       <Cave />
-      <GoldenTrail />
       {SIGNS.map((sign, i) => (
         <Signpost key={i} {...sign} />
       ))}

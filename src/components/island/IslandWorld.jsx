@@ -69,6 +69,8 @@ import IslandHud from './IslandHud'
 import { MinimapWatch } from './IslandMinimap'
 import { NeedsWatch } from './IslandNeeds'
 import { OfficeButton, OfficeWatch, RealEstateOffice } from './RealEstateOffice'
+import { BoatButton, DockBoat } from './Rowboat'
+import Shipwright, { ShipwrightButton, ShipwrightWatch } from './Shipwright'
 import { HupLore, LoreButton, LoreWatch } from './HupLore'
 import LoreBook from './LoreBook'
 import { MushroomHud, MushroomWatch } from './MushroomEffect'
@@ -157,6 +159,10 @@ export default function IslandWorld() {
   const [needNear, setNeedNear] = useState(null)
   // Standing at the real estate office's counter
   const [atOffice, setAtOffice] = useState(false)
+  // Within reach of Sam at the boatyard
+  const [atYard, setAtYard] = useState(false)
+  // By the tied-up rowboat, or rowing within reach of land or out at sea (the Walker says)
+  const [boatState, setBoatState] = useState(null)
   // Standing at the Book of Hup's lectern, and whether the book is open
   const [atLore, setAtLore] = useState(false)
   const [book, setBook] = useState(false)
@@ -188,7 +194,10 @@ export default function IslandWorld() {
   }
   const [clockLabel, setClockLabel] = useState(() => clockFormat.format(new Date()))
   const [visible, setVisible] = useState(true)
-  const inputRef = useRef({ keys: new Set(), jump: false })
+  const inputRef = useRef({ keys: new Set(), jump: false, boat: false })
+  const pressBoat = useCallback(() => {
+    inputRef.current.boat = true
+  }, [])
   const dragRef = useRef({ dragging: false })
   // The HUD's minimap, moved each frame by MinimapWatch
   const mapRef = useRef(null)
@@ -546,7 +555,7 @@ export default function IslandWorld() {
         {draft && editingPlot && <PlotEditor plot={editingPlot} draft={draft} onChange={setDraft} dragRef={dragRef} />}
         <PlotWatch onPlot={onPlot} />
         <SoundWatch sounds={sounds} onSound={setEarshot} />
-        <Walker mode={mode} reset={reset} inputRef={inputRef} peopleRef={presence.peopleRef} localsRef={presence.localsRef} active={visible && !draft} name={name} seed={mySeed} gender={myGender} style={presence.style} adult={presence.adult} away={presence.away} crown={Boolean(champion) && sameAddress(champion, address)} onMove={presence.move} focus={editingPlot} dragRef={dragRef} start={startPlot} onTravel={walkHere} emote={myShow?.emote ?? null} says={myShow?.says ?? null} effect={myShow?.effect ?? null} onPick={mode === 'walk' && !draft ? () => setWheel(true) : null} hidden={!meKnown} onZoomed={setZoomed} autoCamera={autoCamera} tired={Boolean(digging.me?.thirsty)} />
+        <Walker mode={mode} reset={reset} inputRef={inputRef} peopleRef={presence.peopleRef} localsRef={presence.localsRef} active={visible && !draft} name={name} seed={mySeed} gender={myGender} style={presence.style} adult={presence.adult} away={presence.away} crown={Boolean(champion) && sameAddress(champion, address)} onMove={presence.move} focus={editingPlot} dragRef={dragRef} start={startPlot} onTravel={walkHere} emote={myShow?.emote ?? null} says={myShow?.says ?? null} effect={myShow?.effect ?? null} onPick={mode === 'walk' && !draft ? () => setWheel(true) : null} hidden={!meKnown} onZoomed={setZoomed} autoCamera={autoCamera} tired={Boolean(digging.me?.thirsty)} onBoat={setBoatState} />
         <People roster={presence.roster} peopleRef={presence.peopleRef} adult={presence.adult} champion={champion} shows={presence.shows} muted={muted} onPick={mode === 'walk' && !draft ? pickPerson : null} />
         {presence.dogHere && <IslandDog dogRef={presence.dogRef} peopleRef={presence.peopleRef} me={presence.me} show={presence.shows.get(DOG_ID)} mode={mode} onPick={mode === 'walk' && !draft ? pickDog : null} />}
         <Locals ids={presence.locals} localsRef={presence.localsRef} shows={presence.shows} muted={muted} onPick={mode === 'walk' && !draft ? pickLocal : null} />
@@ -556,6 +565,10 @@ export default function IslandWorld() {
         <NeedsWatch onNear={setNeedNear} />
         <RealEstateOffice />
         <OfficeWatch onOffice={setAtOffice} />
+        {/* Rowing, your own boat is the one by the pier */}
+        {(boatState === null || boatState === 'dock') && <DockBoat />}
+        <Shipwright />
+        <ShipwrightWatch onYard={setAtYard} />
         <HupLore onRead={mode === 'walk' && !draft ? () => setBook(true) : null} />
         <LoreWatch onNear={setAtLore} />
         <MushroomWatch onNear={setShroomNear} />
@@ -677,6 +690,9 @@ export default function IslandWorld() {
       <DigHud ref={digHud} digging={digging} near={digNear} atTrader={atTrader} needNear={needNear} active={mode === 'walk' && !draft} />
       {/* At the real estate office, unless there's a spot to dig right there */}
       {mode === 'walk' && !draft && atOffice && digNear === null && !market && <OfficeButton onOpen={() => setMarket({ focus: null })} />}
+      {/* Row a boat from the pier, and get out (or jump in) again */}
+      {mode === 'walk' && !draft && !atOffice && digNear === null && <BoatButton state={boatState} onPress={pressBoat} />}
+      {mode === 'walk' && !draft && atYard && !boatState && digNear === null && !lookOpen && <ShipwrightButton onOpen={() => setLookOpen('boats')} />}
       {/* At the Book of Hup's lectern, unless there's a spot to dig right there */}
       {mode === 'walk' && !draft && atLore && !atOffice && digNear === null && !book && <LoreButton onOpen={() => setBook(true)} />}
       {/* At a mushroom patch (unless there's a spot to dig right there), and while one you ate lasts */}

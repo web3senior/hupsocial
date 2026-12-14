@@ -15,7 +15,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { loadIslandFont } from './islandFont'
-import { BRIDGES, CREEK_DEPTH, PATH_WIDTH, PIER, SPAWN, creekCut, heightAt, islandProps, pathDistance, volcanoRadius } from './terrain'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { BRIDGES, CREEK_DEPTH, PATH_WIDTH, PIER, SPAWN, creekCut, deckHeight, heightAt, islandProps, pathDistance, volcanoRadius } from './terrain'
 import { PALETTE, gradientMap, landColor, outline, toon } from './toon'
 import { GlobeProp } from './DecorObject'
 import Boats from './Boats'
@@ -661,6 +662,89 @@ function Deck({ deck }) {
   )
 }
 
+// An arched bridge: planks this long along it (with a gap between), posts this far apart, the top and
+// middle rails this high over the planks, and the end posts down into the shore this deep
+const PLANK = 0.5
+const BALUSTER_GAP = 1.4
+const RAIL = [1, 0.5]
+const FOOTING = 2.5
+
+/** A box `thick` wide and `tall` high from point `a` to point `b` (Vector3s), its top edge along them. */
+const beam = (a, b, thick, tall) => {
+  const length = a.distanceTo(b)
+  const box = new THREE.BoxGeometry(thick, tall, length)
+  box.translate(0, -tall / 2, 0)
+  const middle = a.clone().add(b).multiplyScalar(0.5)
+  const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), b.clone().sub(a).normalize())
+  return box.applyMatrix4(new THREE.Matrix4().compose(middle, turn, new THREE.Vector3(1, 1, 1)))
+}
+
+/** A post `thick` square from `bottom` up to `top`, at (x, z). */
+const post = (x, z, bottom, top, thick) => new THREE.BoxGeometry(thick, top - bottom, thick).translate(x, (top + bottom) / 2, z)
+
+/**
+ * A wooden footbridge arched over the water (terrain's `deckHeight`), in the bridge's own frame
+ * (along +z, centred): planks across two curved side beams, posts with a top and a middle rail
+ * along both sides, and stout end posts down into the shore. High enough in the middle to row under.
+ * Two merged meshes, light planks and dark timber, so thirty bridges stay cheap to draw.
+ */
+function ArchBridge({ deck }) {
+  const dx = deck.end.x - deck.start.x
+  const dz = deck.end.z - deck.start.z
+  const length = Math.hypot(dx, dz)
+  const angle = Math.atan2(dx, dz)
+  const geometry = useMemo(() => {
+    const at = (z) => deckHeight(deck, z / length + 0.5)
+    const edge = deck.width / 2 - 0.1
+    // Planks across, each tilted to the arch where it lies
+    const planks = []
+    const count = Math.max(2, Math.round(length / PLANK))
+    for (let i = 0; i < count; i++) {
+      const z = -length / 2 + ((i + 0.5) / count) * length
+      const step = length / count
+      const slope = Math.atan2(at(z + step / 2) - at(z - step / 2), step)
+      planks.push(new THREE.BoxGeometry(deck.width, 0.1, step - 0.05).rotateX(-slope).translate(0, at(z) - 0.05, z))
+    }
+    // Timber: the side beams and the rails follow the arch in short straight runs
+    const timber = []
+    const runs = Math.max(8, Math.round(length / 0.8))
+    for (let i = 0; i < runs; i++) {
+      const z0 = -length / 2 + (i / runs) * length
+      const z1 = -length / 2 + ((i + 1) / runs) * length
+      for (const side of [-1, 1]) {
+        const x = side * edge
+        const point = (z, lift) => new THREE.Vector3(x, at(z) + lift, z)
+        timber.push(beam(point(z0, -0.08), point(z1, -0.08), 0.2, 0.32))
+        timber.push(beam(point(z0, RAIL[0]), point(z1, RAIL[0]), 0.14, 0.12))
+        timber.push(beam(point(z0, RAIL[1]), point(z1, RAIL[1]), 0.08, 0.08))
+      }
+    }
+    // Posts along both sides, the end ones thicker, taller and footed in the shore
+    const posts = Math.max(2, Math.round(length / BALUSTER_GAP))
+    for (let i = 0; i <= posts; i++) {
+      const z = -length / 2 + (i / posts) * length
+      const end = i === 0 || i === posts
+      for (const side of [-1, 1]) {
+        const x = side * edge
+        if (end) {
+          timber.push(post(x, z, -FOOTING, at(z) + RAIL[0] + 0.25, 0.26))
+          timber.push(post(x, z, at(z) + RAIL[0] + 0.25, at(z) + RAIL[0] + 0.33, 0.34))
+        } else timber.push(post(x, z, at(z) - 0.3, at(z) + RAIL[0] + 0.08, 0.13))
+      }
+    }
+    const merged = { planks: mergeGeometries(planks), timber: mergeGeometries(timber) }
+    ;[...planks, ...timber].forEach((part) => part.dispose())
+    return merged
+  }, [deck, length])
+  useEffect(() => () => Object.values(geometry).forEach((g) => g.dispose()), [geometry])
+  return (
+    <group position={[(deck.start.x + deck.end.x) / 2, 0, (deck.start.z + deck.end.z) / 2]} rotation-y={angle}>
+      <Solid geometry={geometry.planks} color={PALETTE.wood} />
+      <Solid geometry={geometry.timber} color={PALETTE.woodDark} />
+    </group>
+  )
+}
+
 function Lighthouse({ at }) {
   const geometry = useMemo(
     () => ({
@@ -778,7 +862,7 @@ export default function Scenery() {
       <Starfish spots={props.starfish} />
       <Balls spots={props.balls} />
       {props.huts.map((hut, i) => <Hut key={i} hut={hut} />)}
-      {BRIDGES.map((bridge, i) => <Deck key={i} deck={bridge} />)}
+      {BRIDGES.map((bridge, i) => <ArchBridge key={i} deck={bridge} />)}
       <Deck deck={PIER} />
       <Lighthouse at={props.lighthouse} />
       <Boats />

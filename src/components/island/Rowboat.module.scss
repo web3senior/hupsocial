@@ -1,0 +1,42 @@
+// The Row / Get out / Jump in button: where the other place buttons sit (the office's, Pete's), in sea blue
+.boat {
+  position: absolute;
+  z-index: 2;
+  // Over the talk bar, which holds the bottom middle
+  bottom: 4.6rem;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.75rem 1.2rem;
+  border: 0;
+  border-radius: 999px;
+  background: #1f78c8;
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  box-shadow: 0 8px 24px rgb(15 50 90 / 35%);
+  cursor: pointer;
+  transform: translateX(-50%);
+
+  @media (any-pointer: coarse), (max-width: 767px) {
+    bottom: calc(max(0.5rem, env(safe-area-inset-bottom)) + 96px);
+    left: auto;
+    right: max(0.5rem, env(safe-area-inset-right));
+    transform: none;
+    padding: 0.5rem 0.75rem;
+  }
+
+  // The keyboard shortcut, on a computer only
+  &__key {
+    padding: 0.05rem 0.4rem;
+    border-radius: 6px;
+    background: rgb(255 255 255 / 22%);
+    font: inherit;
+    font-size: 0.72rem;
+
+    @media (any-pointer: coarse) {
+      display: none;
+    }
+  }
+}

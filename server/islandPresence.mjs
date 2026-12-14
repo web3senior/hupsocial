@@ -49,7 +49,7 @@
 // rides along in the list (`fx`, `fs` its seconds left), so anyone arriving meanwhile sees it too.
 // Why they couldn't eat comes to them alone (`shroomnote`).
 //
-// Protocol (JSON): client → { t: 'hello', token?, guest?, away?, visible?, gender? }, { t: 'move', x, y, z, f, m },
+// Protocol (JSON): client → { t: 'hello', token?, guest?, away?, visible?, gender? }, { t: 'move', x, y, z, f, m, v? },
 //                           { t: 'emote', e }, { t: 'say', text }, { t: 'away', on }, { t: 'tab', visible },
 //                           { t: 'look', gender?, style? }, { t: 'pet' }, { t: 'throw' }, { t: 'treat' }, { t: 'fed' }, { t: 'shroom' }
 //                  server → { t: 'welcome', you, people, dog, diary, bowl, locals }, { t: 'people', list }, { t: 'gone', id },
@@ -113,7 +113,7 @@ const SHROOM_GAP_MS = 1000
 // The figures a walker may choose (the client draws them)
 const GENDERS = new Set(['girl', 'boy'])
 // A look: short key=value pairs (islanderFigure's STYLE_PATTERN and STYLE_MAX); '' clears it
-const STYLE = /^([a-z]=[a-zA-Z0-9]{1,10};?){0,16}$/
+const STYLE = /^([a-z]=[a-zA-Z0-9]{1,10};?){0,17}$/
 const validStyle = (style) => typeof style === 'string' && style.length <= 240 && STYLE.test(style)
 // Control and direction-override characters: nothing to draw, and a way to scramble the line
 // eslint-disable-next-line no-control-regex
@@ -248,13 +248,15 @@ const awayNow = () => {
 const listOf = () => {
   const isAway = awayNow()
   const now = Date.now()
-  return [...people.values()].map(({ id, wallet, x, y, z, f, m }) => {
+  return [...people.values()].map(({ id, wallet, x, y, z, f, m, v }) => {
     const effect = effects.get(id)
-    return { id, wallet, x, y, z, f, m, b: genders.get(id), st: styles.get(id) || undefined, a: isAway(id) ? 1 : undefined, fx: effect?.e, fs: effect ? Math.ceil((effect.until - now) / 1000) : undefined }
+    return { id, wallet, x, y, z, f, m, v, b: genders.get(id), st: styles.get(id) || undefined, a: isAway(id) ? 1 : undefined, fx: effect?.e, fs: effect ? Math.ceil((effect.until - now) / 1000) : undefined }
   })
 }
 const finite = (value, max) => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= max
 const round = (value) => Math.round(value * 100) / 100
+// A vessel someone's in (`v` on a move: 'row' for the rowboat), any short plain id; drawn by the client
+const VESSEL = /^[a-z0-9]{1,12}$/
 
 /** Passes a message on to every connection but the sender's own walker (its other tabs play it themselves). */
 const relay = (from, message) => {
@@ -477,7 +479,7 @@ async function handle(client, message) {
     }
     if (++client.moves > MOVES_PER_SECOND) return
     if (!finite(message.x, FAR) || !finite(message.z, FAR) || !finite(message.y, 60) || !finite(message.f, 100)) return
-    people.set(client.id, { id: client.id, wallet: client.wallet, x: round(message.x), y: round(message.y), z: round(message.z), f: round(message.f), m: Boolean(message.m), at: now })
+    people.set(client.id, { id: client.id, wallet: client.wallet, x: round(message.x), y: round(message.y), z: round(message.z), f: round(message.f), m: Boolean(message.m), v: typeof message.v === 'string' && VESSEL.test(message.v) ? message.v : undefined, at: now })
     dirty = true
     return
   }

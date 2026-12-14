@@ -144,7 +144,7 @@ const STYLE_KEYS = {
 }
 const STYLE_CODES = Object.fromEntries(Object.entries(STYLE_KEYS).map(([code, key]) => [key, code]))
 /** What a style text may look like (the presence server checks the same). */
-export const STYLE_PATTERN = /^([a-z]=[a-zA-Z0-9]{1,10};?){0,16}$/
+export const STYLE_PATTERN = /^([a-z]=[a-zA-Z0-9]{1,10};?){0,17}$/
 /** How long a style text may be (the presence server and island_looks.style allow the same). */
 export const STYLE_MAX = 240
 
@@ -196,7 +196,8 @@ function styled(look, style) {
   next.wear = {}
   for (const slot of Object.keys(WARDROBE_SLOTS)) {
     const item = findWear(style[slot])
-    if (item?.slot !== slot) continue
+    // A boat isn't worn: Person draws it under its rower
+    if (item?.slot !== slot || slot === 'boat') continue
     if (item.look) Object.assign(next, item.look)
     else next.wear[slot] = item
   }
@@ -381,7 +382,7 @@ const markCache = new Map()
  * `badge` of colour (a hero's chest emblem). Drawn slightly toward the camera so it never flickers
  * against the skin or cloth under it.
  */
-const markMaterial = (design, ink, badge = null) => {
+export const markMaterial = (design, ink, badge = null) => {
   const key = `${design}|${ink}|${badge}`
   if (!markCache.has(key)) {
     const size = 256

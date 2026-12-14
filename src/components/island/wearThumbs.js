@@ -3,7 +3,7 @@
 /**
  * @file components/island/wearThumbs.js
  * @description Pictures of the Closet's items (config/islandWardrobe.js) for its cards: each item
- * on its own, as if laid out in a shop. It's built by the same figure builder as everyone on the
+ * on its own, as if laid out in a shop (a boat, the rowboat in its paint). It's built by the same figure builder as everyone on the
  * island (sized for your body) with the body hidden, so a change to how islanders or items are
  * drawn shows here too; a print, which has no piece of its own, is a swatch of its fabric. Drawn one at a time with a single offscreen renderer while the browser
  * is idle, kept for the visit as image URLs, so reopening the Closet costs nothing. The renderer is
@@ -13,6 +13,7 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import * as THREE from 'three'
 import { buildIslander, islanderLook, markSwatch, printSwatch } from './islanderFigure'
+import { buildBoat } from './boatModel'
 
 // --- Setup ---
 
@@ -38,6 +39,7 @@ const SHOTS = {
   shoes: { yaw: 0.95, pitch: 0.35 },
   wrist: { yaw: 1.1, pitch: 0.8 },
   back: { yaw: Math.PI - 0.65, pitch: 0.18 },
+  boat: { yaw: 1.05, pitch: 0.42 },
 }
 // How much of the picture the item fills
 const FILL = 0.86
@@ -83,6 +85,12 @@ function pieceOf(item, gender) {
   if (item.look?.print) return printSwatch(item.look.print)
   // A tattoo on a patch of skin, rather than too small to see on an arm
   if (item.design) return markSwatch(item.design, item.colors.ink)
+  // A boat on its own, oars shipped (its shapes and materials are shared, so nothing to let go)
+  if (item.boat) {
+    const { root, oars } = buildBoat(item.boat)
+    oars.forEach((oar, i) => oar.rotation.set(0, (i ? -1 : 1) * 0.1, (i ? 1 : -1) * 0.12))
+    return { mesh: root, dispose: () => {} }
+  }
   const look = islanderLook('closet', gender, `${MODELS[gender]};${item.code}=${item.id}`, false)
   const figure = buildIslander(look)
   figure.root.traverse((node) => {

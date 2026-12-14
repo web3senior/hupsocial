@@ -95,7 +95,19 @@ const lobeReach = (mini, angle) =>
 /** A mini island's shoreline radius at a bearing from its centre: a gentle wobble plus its sandbanks, never round. */
 const miniShore = (mini, angle) => MINI_RADIUS + 0.8 * Math.sin(3 * angle + mini.id * 1.7) + 0.4 * Math.sin(5 * angle + mini.id) + lobeReach(mini, angle)
 
-/** A wooden bridge from circle `a` to circle `b`, landing `into` metres inside each shore. */
+/**
+ * How high a bridge's arch rises over its ends at the middle, in metres: enough for a rowboat (and
+ * its rower) to pass under it over the water.
+ */
+export const ARCH_RISE = 1.6
+
+/**
+ * The walking height of a deck `t` of the way along it (0 to 1): flat for the pier, an arch for a
+ * bridge, low at its ends and high over the water between them.
+ */
+export const deckHeight = (deck, t) => deck.deck + (deck.arch ?? 0) * Math.sin(Math.PI * Math.max(0, Math.min(1, t))) ** 0.7
+
+/** A wooden bridge from circle `a` to circle `b`, landing `into` metres inside each shore, arched over the water. */
 const bridgeBetween = (a, aRadius, b, bRadius, into = 3) => {
   const length = Math.hypot(b.x - a.x, b.z - a.z)
   const dx = (b.x - a.x) / length
@@ -105,6 +117,7 @@ const bridgeBetween = (a, aRadius, b, bRadius, into = 3) => {
     end: { x: b.x - dx * (bRadius - into), z: b.z - dz * (bRadius - into) },
     width: 2.6,
     deck: 0.9,
+    arch: ARCH_RISE,
   }
 }
 
@@ -142,6 +155,26 @@ export const PIER = {
   width: 3.4,
   deck: 1.1,
 }
+
+/**
+ * The boatyard: Sam the boatwright mending an upturned rowboat on the beach beside the pier, near the
+ * water's edge on the side the rowboat is tied up (boatWorld DOCK), `facing` the boat's length along
+ * the pier. Sam stands on its landward side, `sam` facing the boat. Within BOATYARD_REACH of Sam,
+ * his boat shop opens.
+ */
+export const BOATYARD = (() => {
+  const dx = PIER.end.x - PIER.start.x
+  const dz = PIER.end.z - PIER.start.z
+  const length = Math.hypot(dx, dz)
+  const along = { x: dx / length, z: dz / length }
+  const across = { x: -along.z, z: along.x }
+  const at = (t, out) => ({ x: PIER.start.x + along.x * t + across.x * out, z: PIER.start.z + along.z * t + across.z * out })
+  // Down the beach from Trader Pete's stall, clear of it
+  const boat = at(7.5, 7.4)
+  const sam = at(7.5, 8.55)
+  return { ...boat, facing: Math.atan2(along.x, along.z), sam: { ...sam, facing: Math.atan2(-across.x, -across.z) } }
+})()
+export const BOATYARD_REACH = 3
 
 export const SEA_LEVEL = 0
 /** Walkers may wade where the sea floor is no deeper than this. */
@@ -268,8 +301,8 @@ const alongSegment = (px, pz, a, b) => {
 /** The deck height under (x, z) if it's on a bridge or the pier, else null. */
 export function deckAt(x, z) {
   for (const deck of [...BRIDGES, PIER]) {
-    const { distance } = alongSegment(x, z, deck.start, deck.end)
-    if (distance < deck.width / 2) return deck.deck
+    const { distance, t } = alongSegment(x, z, deck.start, deck.end)
+    if (distance < deck.width / 2) return deckHeight(deck, t)
   }
   return null
 }
@@ -488,7 +521,7 @@ const fallsAhead = (ahead) => ({ x: FALLS.x + Math.sin(FALLS.facing) * ahead * F
 /**
  * What a walker can't walk through, as circles on the ground: the waterfall's pool with its rim of
  * stones, the cliff behind it, the cave's sealed mouth, the statue's base, the yoga mats, the Book of Hup and its board, and
- * the ad billboard, and the seals' rock. Walker keeps visitors out of
+ * the ad billboard, the seals' rock, and the boatyard's upturned boat and Sam. Walker keeps visitors out of
  * these as it keeps them out of each other; the island's own folk (the beach-goers, Coco) never step
  * into them (insideSolid).
  */
@@ -502,6 +535,9 @@ export const SOLIDS = [
   { x: LORE.x, z: LORE.z, r: 0.5 },
   { x: LORE_SIGN.x, z: LORE_SIGN.z, r: 0.3 },
   { x: SEAL_ROCK.x, z: SEAL_ROCK.z, r: SEAL_ROCK.r },
+  // The upturned boat on its trestles, and Sam beside it
+  ...[-0.8, 0, 0.8].map((k) => ({ x: BOATYARD.x + Math.sin(BOATYARD.facing) * k, z: BOATYARD.z + Math.cos(BOATYARD.facing) * k, r: 0.75 })),
+  { x: BOATYARD.sam.x, z: BOATYARD.sam.z, r: 0.35 },
   // The billboard: its face down to knee height, wall to wall between its posts, and its torches
   ...[-2.4, -1.2, 0, 1.2, 2.4].map((across) => ({ ...adBoardAt(across), r: 0.45 })),
   ...[-1, 1].map((side) => ({ ...adBoardAt(side * AD_BOARD.post), r: 0.3 })),
