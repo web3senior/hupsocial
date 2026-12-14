@@ -7,7 +7,7 @@
  * and the globes' sea (flat turquoise deepening to blue, a white lap of foam at the shore and
  * bands of wave lines rolling in). Props: ringed palms with arching fronds, round trees, striped
  * umbrellas and towels, straw huts, rocks, glowing magic mushrooms (MagicMushrooms), the waterfall (Waterfall), Fabian Vogelsteller's statue (VogelstellerStatue), starfish, beach
- * balls, wooden bridges and a pier, the lighthouse, and "hup.social" written in the sand where visitors arrive. Repeated props are
+ * balls, wooden bridges and a pier, the lighthouse, the pirates' island (PirateIsland), and "hup.social" written in the sand where visitors arrive. Repeated props are
  * instanced, outlines included, so the island draws in a handful of calls.
  */
 
@@ -16,11 +16,12 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { loadIslandFont } from './islandFont'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { BRIDGES, CREEK_DEPTH, PATH_WIDTH, PIER, SPAWN, creekCut, deckHeight, heightAt, islandProps, pathDistance, volcanoRadius } from './terrain'
+import { BRIDGES, COVE_DOCK, COVE_PATCH, CREEK_DEPTH, PATH_WIDTH, PIER, SPAWN, creekCut, deckHeight, heightAt, islandProps, pathDistance, volcanoRadius } from './terrain'
 import { PALETTE, gradientMap, landColor, outline, toon } from './toon'
 import { GlobeProp } from './DecorObject'
 import Boats from './Boats'
 import PirateShip from './PirateShip'
+import PirateIsland from './PirateIsland'
 import Gulls from './Gulls'
 import SeaLife from './SeaLife'
 import BeachPriceBoards from './BeachPriceBoards'
@@ -215,10 +216,12 @@ const landMaterial = () => {
   return land
 }
 
-function Land() {
+/** The land and sea floor over a square `size` across round (x, z): the main island's tile, or the pirates' island's patch. */
+function Land({ x = 0, z = 0, size = TILE, segments = 300 }) {
   const geometry = useMemo(() => {
-    const plane = new THREE.PlaneGeometry(TILE, TILE, 300, 300)
+    const plane = new THREE.PlaneGeometry(size, size, segments, segments)
     plane.rotateX(-Math.PI / 2)
+    plane.translate(x, 0, z)
     const position = plane.attributes.position
     const colors = new Float32Array(position.count * 3)
     const color = new THREE.Color()
@@ -247,7 +250,7 @@ function Land() {
     plane.setAttribute('color', new THREE.BufferAttribute(colors, 3))
     plane.computeVertexNormals()
     return plane
-  }, [])
+  }, [x, z, size, segments])
   useLayoutEffect(() => () => geometry.dispose(), [geometry])
   return <mesh geometry={geometry} material={landMaterial()} receiveShadow />
 }
@@ -258,17 +261,21 @@ const TILE = 380
 const DEPTH_RES = 320
 const MAX_DEPTH = 6
 
-/** How deep the water is across the island's tile, as a texture the sea shader reads. */
-function depthTexture() {
-  const data = new Uint8Array(DEPTH_RES * DEPTH_RES)
-  for (let j = 0; j < DEPTH_RES; j++) {
-    for (let i = 0; i < DEPTH_RES; i++) {
-      const x = (i / (DEPTH_RES - 1) - 0.5) * TILE
-      const z = (j / (DEPTH_RES - 1) - 0.5) * TILE
-      data[j * DEPTH_RES + i] = Math.round((Math.min(MAX_DEPTH, Math.max(0, -heightAt(x, z))) / MAX_DEPTH) * 255)
+/** The pirates' island's patch of land: about the main tile's grain, a little finer. */
+const COVE_SEGMENTS = 64
+const COVE_DEPTH_RES = 72
+
+/** How deep the water is across a square `size` across round (cx, cz), as a texture the sea shader reads. */
+function depthTexture(cx = 0, cz = 0, size = TILE, res = DEPTH_RES) {
+  const data = new Uint8Array(res * res)
+  for (let j = 0; j < res; j++) {
+    for (let i = 0; i < res; i++) {
+      const x = cx + (i / (res - 1) - 0.5) * size
+      const z = cz + (j / (res - 1) - 0.5) * size
+      data[j * res + i] = Math.round((Math.min(MAX_DEPTH, Math.max(0, -heightAt(x, z))) / MAX_DEPTH) * 255)
     }
   }
-  const texture = new THREE.DataTexture(data, DEPTH_RES, DEPTH_RES, THREE.RedFormat)
+  const texture = new THREE.DataTexture(data, res, res, THREE.RedFormat)
   texture.minFilter = THREE.LinearFilter
   texture.magFilter = THREE.LinearFilter
   texture.needsUpdate = true
@@ -307,6 +314,8 @@ const WATER_FRAGMENT = /* glsl */ `
   uniform vec3 uFoam;
   uniform sampler2D uDepth;
   uniform float uTile;
+  uniform sampler2D uCoveDepth;
+  uniform vec3 uCove;
   uniform float uMaxDepth;
   varying vec3 vWorld;
   #include <fog_pars_fragment>
@@ -315,6 +324,9 @@ const WATER_FRAGMENT = /* glsl */ `
     vec2 uv = vWorld.xz / uTile + 0.5;
     bool inside = uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0;
     float d = inside ? texture2D(uDepth, uv).r * uMaxDepth : uMaxDepth;
+    // The pirates' island has its own patch of depths, far out past the main tile
+    vec2 coveUv = (vWorld.xz - uCove.xy) / uCove.z + 0.5;
+    if (coveUv.x > 0.0 && coveUv.x < 1.0 && coveUv.y > 0.0 && coveUv.y < 1.0) d = texture2D(uCoveDepth, coveUv).r * uMaxDepth;
     vec2 p = vWorld.xz;
     float slow = valueNoise(p * 0.35 + vec2(uTime * 0.05, -uTime * 0.04));
     float fine = valueNoise(p * 1.3 - uTime * 0.12);
@@ -356,6 +368,8 @@ function Sea() {
             uTime: { value: 0 },
             uDepth: { value: null },
             uTile: { value: TILE },
+            uCoveDepth: { value: null },
+            uCove: { value: new THREE.Vector3(COVE_PATCH.x, COVE_PATCH.z, COVE_PATCH.size) },
             uMaxDepth: { value: MAX_DEPTH },
           },
         ]),
@@ -369,12 +383,15 @@ function Sea() {
   )
   useEffect(() => {
     const texture = depthTexture()
+    const cove = depthTexture(COVE_PATCH.x, COVE_PATCH.z, COVE_PATCH.size, COVE_DEPTH_RES)
     // Its colours are island time's, shared with DayNight (merge above would have copied them)
     Object.assign(sea.current.material.uniforms, SEA_UNIFORMS)
     sea.current.material.uniformsNeedUpdate = true
     sea.current.material.uniforms.uDepth.value = texture
+    sea.current.material.uniforms.uCoveDepth.value = cove
     return () => {
       texture.dispose()
+      cove.dispose()
       material.dispose()
     }
   }, [material])
@@ -840,6 +857,7 @@ export default function Scenery() {
       <Sky />
       <Gulls />
       <Land />
+      <Land x={COVE_PATCH.x} z={COVE_PATCH.z} size={COVE_PATCH.size} segments={COVE_SEGMENTS} />
       <Sea />
       <SeaLife />
       <FloatingBathers />
@@ -848,6 +866,7 @@ export default function Scenery() {
       <AdBoard />
       <Palms palms={props.palms} />
       <Palms palms={props.sandbankPalms} />
+      <Palms palms={props.covePalms} />
       <Trees trees={props.trees} />
       <BananaGrove />
       <BeachWalkers />
@@ -864,9 +883,11 @@ export default function Scenery() {
       {props.huts.map((hut, i) => <Hut key={i} hut={hut} />)}
       {BRIDGES.map((bridge, i) => <ArchBridge key={i} deck={bridge} />)}
       <Deck deck={PIER} />
+      <Deck deck={COVE_DOCK} />
       <Lighthouse at={props.lighthouse} />
       <Boats />
       <PirateShip />
+      <PirateIsland />
       {/* Lying along the shore: a towel's length (its local x) turned onto the beach's tangent */}
       {props.sunbathers.map((spot) => (
         <group key={spot.seed} position={[spot.x, spot.y - 0.02, spot.z]} rotation-y={Math.atan2(-Math.cos(spot.angle), -Math.sin(spot.angle)) + (spot.turn - Math.PI) * 0.08}>

@@ -7,7 +7,7 @@
  * past the edge of the world.
  */
 
-import { PIER, WORLD_RADIUS, deckAt, footingAt, heightAt } from './terrain'
+import { MOORED, PIER, WORLD_RADIUS, deckAt, footingAt, heightAt } from './terrain'
 
 // --- Settings ---
 
@@ -32,8 +32,12 @@ const CLIMB = 1.6
 
 // --- Water ---
 
-/** Whether a hull's point can be at (x, z): deep enough water, inside the world. */
-const floats = (x, z) => Math.hypot(x, z) < WORLD_RADIUS - 2 && heightAt(x, z) < DRAFT && (deckAt(x, z) ?? Infinity) >= HEADROOM
+/** Whether a hull's point can be at (x, z): deep enough water, inside the world, clear of moored ships. */
+const floats = (x, z) =>
+  Math.hypot(x, z) < WORLD_RADIUS - 2 &&
+  heightAt(x, z) < DRAFT &&
+  (deckAt(x, z) ?? Infinity) >= HEADROOM &&
+  MOORED.every((ship) => Math.hypot(x - ship.x, z - ship.z) > ship.r)
 
 /**
  * Whether a boat heading `facing` (a bearing: (sin f, cos f) is ahead) fits at (x, z): its middle,

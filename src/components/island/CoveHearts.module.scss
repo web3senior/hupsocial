@@ -1,0 +1,85 @@
+@use '../game-hud/hud' as *;
+
+// Your hearts at Skull Cove, top middle, clear of the HUD's corners
+.hearts {
+  position: absolute;
+  z-index: 3;
+  top: max(0.75rem, env(safe-area-inset-top));
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.75rem;
+  transform: translateX(-50%);
+  pointer-events: none;
+
+  &--hit {
+    animation: shake 0.4s ease-out;
+  }
+
+  &__skull {
+    color: $hud-ink;
+  }
+
+  &__row {
+    display: inline-flex;
+    gap: 0.2rem;
+  }
+
+  &__heart {
+    color: $hud-danger;
+    filter: drop-shadow(0 1px 2px rgb(0 0 0 / 35%));
+    transition:
+      color 0.2s,
+      opacity 0.2s;
+
+    &--lost {
+      color: $hud-muted;
+      opacity: 0.45;
+    }
+  }
+}
+
+// The screen's edge flashing red as you're hit
+.flash {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  box-shadow: inset 0 0 90px 20px rgb(255 40 40 / 55%);
+  opacity: 0;
+  pointer-events: none;
+  animation: hit 0.6s ease-out;
+}
+
+@keyframes shake {
+  0%,
+  100% {
+    transform: translateX(-50%);
+  }
+
+  20% {
+    transform: translateX(calc(-50% - 6px));
+  }
+
+  40% {
+    transform: translateX(calc(-50% + 6px));
+  }
+
+  60% {
+    transform: translateX(calc(-50% - 3px));
+  }
+
+  80% {
+    transform: translateX(calc(-50% + 3px));
+  }
+}
+
+@keyframes hit {
+  0% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}

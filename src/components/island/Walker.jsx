@@ -26,6 +26,7 @@ import { findWear } from '@/config/islandWardrobe'
 import { effectMotion, findMushroomEffect } from './mushroomWorld'
 import { EffectShow } from './MushroomEffect'
 import { CROWD, VISITOR } from './crowd'
+import { takeKnock } from './coveDanger'
 import { ROWBOAT, boardAt, boatFits, landingNear, nearDock } from './boatWorld'
 import { RowboatModel, strokeAt } from './Rowboat'
 
@@ -738,6 +739,45 @@ function keepOut(p, fromX, fromZ) {
   }
 }
 
+// A pirate's hit (coveDanger): how long it throws you, and how high it bumps you off your feet
+const KNOCK_TIME = 0.35
+const KNOCK_HOP = 3.2
+
+/** Starts a pirate's hit throwing you (or your boat) back. Changes the pose in place. */
+function startKnock(p, knock) {
+  p.knock = { x: knock.x * knock.power, z: knock.z * knock.power, left: KNOCK_TIME }
+  if (p.boat) p.boat.speed *= 0.2
+  else if (!p.swim && p.air <= 0) p.rise = Math.max(p.rise, KNOCK_HOP)
+}
+
+/** Carries you on with a hit's throw, easing off, as far as the ground (or the water, in a boat) lets you. */
+function knockStep(p, dt) {
+  const knock = p.knock
+  if (!knock) return
+  const share = Math.max(0, knock.left / KNOCK_TIME)
+  knock.left -= dt
+  if (knock.left <= 0) p.knock = null
+  const dx = knock.x * share * dt
+  const dz = knock.z * share * dt
+  const from = { x: p.x, y: p.y, z: p.z, swim: p.swim }
+  if (p.boat) {
+    if (boatFits(p.x + dx, p.z, p.facing)) p.x += dx
+    if (boatFits(p.x, p.z + dz, p.facing)) p.z += dz
+    return
+  }
+  for (const [mx, mz] of [[dx, 0], [0, dz]]) {
+    const footing = footingAt(p.x + mx, p.z + mz)
+    if (!footing || footing.y - p.y > 0.9) continue
+    p.x += mx
+    p.z += mz
+    p.y = footing.y
+    p.swim = footing.swim
+  }
+  keepOut(p, from.x, from.z)
+  const footing = footingAt(p.x, p.z)
+  if (!footing) Object.assign(p, from)
+}
+
 export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = null, active, name, seed, gender = null, style = null, adult = false, away = false, crown = false, onMove, focus = null, dragRef = null, start = null, onTravel = null, emote = null, says = null, effect = null, onPick = null, hidden = false, onZoomed = null, autoCamera = true, tired = false, onBoat = null }) {
   const { get, size } = useThree()
   const pose = useRef(null)
@@ -986,7 +1026,7 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = nu
     const begin = startPose(reset.to)
     // An exact spot may be in the water (beside a swimmer): stand, or swim, as the footing there says
     const footing = typeof reset.to?.facing === 'number' ? footingAt(begin.x, begin.z) : null
-    Object.assign(pose.current, { x: begin.x, z: begin.z, y: footing?.y ?? groundAt(begin.x, begin.z) ?? 0, view: null, swim: footing?.swim ?? false, facing: begin.facing, yaw: begin.facing + Math.PI, pitch: 0.32, air: 0, rise: 0, boat: null })
+    Object.assign(pose.current, { x: begin.x, z: begin.z, y: footing?.y ?? groundAt(begin.x, begin.z) ?? 0, view: null, swim: footing?.swim ?? false, facing: begin.facing, yaw: begin.facing + Math.PI, pitch: 0.32, air: 0, rise: 0, boat: null, knock: null })
     // Travelling leaves the boat behind (it's back by the pier)
     Object.assign(stride.current, { row: 0, rowing: false })
     placeBody()
@@ -1056,6 +1096,10 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = nu
         Object.assign(s, { row: 1, rowing: false, amount: 0 })
       }
     }
+    // A pirate's hit throws you back
+    const knock = takeKnock()
+    if (knock && active) startKnock(p, knock)
+    knockStep(p, Math.min(delta, 0.05))
     let forward = Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown'))
     let side = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'))
     const length = Math.hypot(forward, side)
@@ -1175,7 +1219,7 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = nu
     placeBody()
     follow(camera)
     // Where you stand, for the beach-goers to step round
-    Object.assign(VISITOR, { x: p.x, y: p.y + p.air, z: p.z, known: true })
+    Object.assign(VISITOR, { x: p.x, y: p.y + p.air, z: p.z, known: true, boat: Boolean(p.boat), swim: p.swim })
     // Ten times a second at most, for live presence
     // The clock restarts at 0 when the frame loop pauses (a hidden tab, a wallet popup): send then too
     const since = clock.elapsedTime - lastSent.current

@@ -4,7 +4,7 @@
 @use '../game-hud/hud' as *;
 
 // Half the island image's width in metres (EXTENT in the component)
-$extent: 190;
+$extent: 285;
 
 .minimap {
   --size: 8.5rem;

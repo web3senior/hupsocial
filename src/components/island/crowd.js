@@ -10,5 +10,5 @@
 /** The beach-goers, by their seed: { target: { x, y, z } }, the shape Walker reads players in. */
 export const CROWD = new Map()
 
-/** Where you stand, as Walker last put you; `known` once you've stood anywhere. */
-export const VISITOR = { x: 0, y: 0, z: 0, known: false }
+/** Where you stand, as Walker last put you; `known` once you've stood anywhere; `boat` while rowing, `swim` while swimming. */
+export const VISITOR = { x: 0, y: 0, z: 0, known: false, boat: false, swim: false }

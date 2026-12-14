@@ -21,8 +21,11 @@ import { gradientMap, toon } from './toon'
 
 // --- Where it sails ---
 
-/** Its loop round the island, clear of the Reef ring (about 173 m out) and the walkable world. */
-const RADIUS = 198
+/**
+ * Its loop round the island: out past the Reef ring (its shores end about 166 m out) and inside
+ * Skull Cove, the pirates' island (its near shore about 240 m out), so it's seen from the beaches.
+ */
+const RADIUS = 205
 // Radians a second on average: one loop in about 13 minutes
 const SPEED = 0.008
 const PHASE = 2.6
@@ -164,7 +167,7 @@ function drawJollyRoger(ctx, cx, cy, size, background) {
 
 let roger = null
 /** The flag and the main sail, each a Jolly Roger painted once on a canvas. */
-const rogerMaterials = () => {
+export const rogerMaterials = () => {
   if (roger) return roger
   const paint = (width, height, background, size) => {
     const canvas = document.createElement('canvas')
@@ -239,7 +242,7 @@ const CAPTAIN = {
   glass: true,
 }
 
-const CREW = {
+export const CREW = {
   bosun: { skin: '#d9a07a', coat: '#e94e5b', shirt: '#e94e5b', trousers: '#e8dcc0', boots: '#3a2a20', beard: '#3a2a20', beardSize: 'big', hat: 'bandana', bandana: '#2f3a4f', patch: true },
   gunner: { skin: '#8d5a3b', coat: '#5a3420', shirt: '#fff6ea', trousers: '#2f3a4f', boots: '#1b1b24', hat: 'bandana', bandana: '#e94e5b', earring: true },
   swabber: { skin: '#ffe0c7', coat: '#fff6ea', shirt: '#fff6ea', stripes: '#e94e5b', trousers: '#4f7ad1', boots: '#3a2a20', beard: '#c98b4a', beardSize: 'small', hat: 'bandana', bandana: '#ffc46b', earring: true },
@@ -258,7 +261,7 @@ const STRIPES = [
  * legL / legR (hips), armL / armR (shoulders) and, for the captain, glass and glint. The figure's
  * left is +x. Anything passed as children is carried in the root (a mop, say).
  */
-function Pirate({ look, rig, children }) {
+export function Pirate({ look, rig, children }) {
   const s = pirateShapes()
   const box = boatShapes().box
   const hold = (key) => (node) => {
@@ -578,7 +581,7 @@ function Flag() {
   )
 }
 
-function Ship() {
+export function Ship() {
   const b = boatShapes()
   const s = pirateShapes()
   const sternLight = toon('#ffd27a', { emissive: '#ffb347' })

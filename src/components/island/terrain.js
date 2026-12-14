@@ -2,8 +2,8 @@
  * @file components/island/terrain.js
  * @description The shape of Hup Island, as pure functions shared by what's drawn and where you can
  * walk: one main island with lobed beaches and a green hill, open to everyone, ringed by mini
- * islands people own (an inner Lagoon ring bridged to the main island and to each other, an outer
- * Reef ring bridged inward), the Lighthouse Rock and a pier out to sea. Sea level is y = 0; `heightAt` is the land (or sea floor)
+ * islands people own (an inner Lagoon ring, each bridged to the main island, and an outer
+ * Reef ring, each bridged in to its nearest Lagoon island), the Lighthouse Rock and a pier out to sea. Sea level is y = 0; `heightAt` is the land (or sea floor)
  * under any point, `groundAt` the height a walker stands at there, or undefined where the water
  * is too deep to wade (`footingAt` lets you swim there). Props (palms, umbrellas, rocks, huts) are placed from a fixed seed, so
  * every visitor sees the same island.
@@ -128,19 +128,12 @@ const bridgeFromMain = (to, toRadius) => {
   return bridgeBetween(start, 0, to, toRadius)
 }
 
-/** Every bridge: main island out to the Lighthouse and each Lagoon island, round the Lagoon ring, and each Reef island inward. */
+/** Every bridge: main island out to the Lighthouse and each Lagoon island, and each Reef island in to its nearest. Lagoon neighbours aren't bridged to each other. */
 export const BRIDGES = (() => {
   const lagoon = MINIS.filter((mini) => mini.tier === 'lagoon')
   const rock = { ...ISLETS[0], angle: LIGHTHOUSE_ANGLE }
   const reach = (spot) => (spot === rock ? rock.radius - 2 : MINI_RADIUS)
   const bridges = [bridgeFromMain(rock, reach(rock)), ...lagoon.map((mini) => bridgeFromMain(mini, MINI_RADIUS))]
-  // Round the ring, neighbour to neighbour (the pier's gap stays open water)
-  const ring = [rock, ...lagoon].sort((a, b) => a.angle - b.angle)
-  ring.forEach((here, i) => {
-    const next = ring[(i + 1) % ring.length]
-    if (Math.hypot(next.x - here.x, next.z - here.z) > 70) return
-    bridges.push(bridgeBetween(here, reach(here), next, reach(next)))
-  })
   for (const mini of MINIS.filter((entry) => entry.tier === 'reef')) {
     const distance = (anchor) => Math.hypot(anchor.x - mini.x, anchor.z - mini.z)
     const nearest = [...lagoon, rock].reduce((best, anchor) => (distance(anchor) < distance(best) ? anchor : best))
@@ -176,11 +169,134 @@ export const BOATYARD = (() => {
 })()
 export const BOATYARD_REACH = 3
 
+// --- The pirates' island: Skull Cove ---
+
+/**
+ * The pirates' hideout, far out on the horizon past the Reef ring (a long row from anywhere) on
+ * the far side from the pier, facing the main island between two Reef islands. It's laid out in its own frame: +z (front) toward the main
+ * island's middle, +x to the right seen from there. Reached only by boat (or a long swim).
+ */
+const SKULL_COVE_ANGLE = -0.87
+const SKULL_COVE_OUT = 262
+const SKULL_COVE_AT = { x: Math.cos(SKULL_COVE_ANGLE) * SKULL_COVE_OUT, z: Math.sin(SKULL_COVE_ANGLE) * SKULL_COVE_OUT }
+const coveFront = (() => {
+  const length = Math.hypot(SKULL_COVE_AT.x, SKULL_COVE_AT.z)
+  return { x: -SKULL_COVE_AT.x / length, z: -SKULL_COVE_AT.z / length }
+})()
+export const SKULL_COVE = { ...SKULL_COVE_AT, facing: Math.atan2(coveFront.x, coveFront.z) }
+/**
+ * The square of land and sea floor drawn round the cove (it lies outside the main island's tile),
+ * `size` metres across, centred on it.
+ */
+export const COVE_PATCH = { x: SKULL_COVE_AT.x, z: SKULL_COVE_AT.z, size: 72 }
+
+/** A point in the cove's own frame, on the map. */
+export const coveAt = (x, z) => ({
+  x: SKULL_COVE.x + x * coveFront.z + z * coveFront.x,
+  z: SKULL_COVE.z - x * coveFront.x + z * coveFront.z,
+})
+
+/** A map point in the cove's own frame. */
+export const coveLocal = (x, z) => {
+  const dx = x - SKULL_COVE.x
+  const dz = z - SKULL_COVE.z
+  return { x: dx * coveFront.z - dz * coveFront.x, z: dx * coveFront.x + dz * coveFront.z }
+}
+
+/**
+ * Its land, as round lobes in its frame: the main body with the beach and the tavern, the skull
+ * rock's footing, the cliff the tent stands on, the treasure islet across the rope bridge and the
+ * headland the cannon fort holds.
+ */
+const COVE_LOBES = [
+  { x: 3, z: -3, r: 11, seed: 1 },
+  { x: -4, z: -9, r: 7.5, seed: 2 },
+  { x: 11, z: -9, r: 8, seed: 3 },
+  { x: -19, z: -1, r: 5.5, seed: 4 },
+  { x: 13, z: 2.5, r: 4.8, seed: 5 },
+]
+/** The cliff top the tent and spyglass stand on, in the cove's frame, and how high it rises. */
+export const COVE_CLIFF = { x: 11, z: -10, rise: 3.6, flat: 3.6, foot: 7 }
+/** The flat sandy top of the cove's beaches. */
+const COVE_SAND = 0.68
+
+/** How far inland of the cove's shore a point in its frame is (negative out at sea). */
+const coveInland = (x, z) => {
+  let inland = -Infinity
+  for (const lobe of COVE_LOBES) {
+    const angle = Math.atan2(z - lobe.z, x - lobe.x)
+    const shore = lobe.r + 0.7 * Math.sin(3 * angle + lobe.seed * 1.9) + 0.4 * Math.sin(5 * angle + lobe.seed)
+    inland = Math.max(inland, shore - Math.hypot(x - lobe.x, z - lobe.z))
+  }
+  return inland
+}
+
+/** The cove's land or sea floor at a point in its frame. */
+const coveHeight = (x, z) => {
+  const inland = coveInland(x, z)
+  if (inland < 0) return Math.max(-6, inland * 0.36)
+  const sand = Math.min(1, inland / 2.4) * COVE_SAND
+  const cliff = COVE_CLIFF.rise * (1 - smooth(COVE_CLIFF.flat, COVE_CLIFF.foot, Math.hypot(x - COVE_CLIFF.x, z - COVE_CLIFF.z)))
+  return sand + cliff * smooth(0, 2.5, inland)
+}
+
+/** The decks of the cove: its dock out into the bay, the rope bridge to the treasure islet and the stilt hut's walk and porch. */
+const coveDeck = (from, to, width, deck, sag = 0) => ({ start: coveAt(from[0], from[1]), end: coveAt(to[0], to[1]), width, deck, arch: -sag, cove: true })
+export const COVE_DOCK = coveDeck([1, 6], [1, 17.5], 2.6, 1.05)
+export const COVE_ROPE_BRIDGE = coveDeck([-15, -1.8], [-6.6, -1.8], 1.6, 1.05, 0.35)
+export const COVE_HUT_WALK = coveDeck([-3.6, 5.2], [-6.9, 5.9], 1.4, 1.1)
+export const COVE_HUT_PORCH = coveDeck([-6.8, 6], [-9.8, 6], 3.2, 1.1)
+export const COVE_DECKS = [COVE_DOCK, COVE_ROPE_BRIDGE, COVE_HUT_WALK, COVE_HUT_PORCH]
+
+/** Where the pirates' sloop lies moored, alongside the dock, bow out to sea, in the cove's frame. */
+export const COVE_SLOOP = { x: -3.7, z: 12.2 }
+/** Where boats can't go: the sloop's hull, as circles on the water. */
+export const MOORED = [-4, -1.3, 1.3, 4].map((along) => ({ ...coveAt(COVE_SLOOP.x, COVE_SLOOP.z + along), r: 2 }))
+
+/**
+ * The cove's set pieces, in its frame (each `{ x, z }`, with `facing` turned in the frame where it
+ * matters): the skull rock, the tavern, the pirates' table, the cannon fort, the tent and its
+ * spyglass up the cliff, the stairs up to them, the stilt huts, the treasure chest and the parrot.
+ */
+export const COVE = {
+  skull: { x: -4, z: -9.5 },
+  tavern: { x: 7, z: 0.5 },
+  table: { x: 2.9, z: 3.4 },
+  fort: { x: 13.2, z: 3.2 },
+  tent: { x: 12.2, z: -11.4 },
+  spyglass: { x: 9, z: -8.6 },
+  stairs: [{ x: 9.4, z: -0.4 }, { x: 10.4, z: -5.4 }],
+  hut: { x: -8.4, z: 6 },
+  islandHut: { x: -21.4, z: -5.2 },
+  chest: { x: -20.6, z: 1.8 },
+  parrot: { x: -15.3, z: -3.1 },
+}
+
+/** The cove's solid things, as SOLIDS circles in its frame. */
+const COVE_SOLIDS = [
+  [COVE.skull.x, COVE.skull.z, 5.4],
+  [COVE.skull.x - 3.6, COVE.skull.z + 2.4, 2],
+  [COVE.skull.x + 3.6, COVE.skull.z + 2.4, 2],
+  [COVE.tavern.x - 1.4, COVE.tavern.z - 0.4, 2.3],
+  [COVE.tavern.x + 1.4, COVE.tavern.z - 0.4, 2.3],
+  [COVE.table.x, COVE.table.z, 1.25],
+  [COVE.tent.x, COVE.tent.z, 1.9],
+  [COVE.spyglass.x, COVE.spyglass.z, 0.45],
+  [COVE.hut.x - 0.4, COVE.hut.z, 1.3],
+  [COVE.islandHut.x, COVE.islandHut.z, 1.6],
+  [COVE.chest.x, COVE.chest.z, 0.75],
+  [COVE.parrot.x, COVE.parrot.z, 0.2],
+  // The fort's two cannons and its low wall round them
+  [COVE.fort.x - 1.2, COVE.fort.z + 0.6, 0.9],
+  [COVE.fort.x + 1, COVE.fort.z - 0.9, 0.9],
+  ...[-0.9, -0.3, 0.3, 0.9, 1.5].map((a) => [COVE.fort.x + Math.sin(a) * 3.2 - 0.6, COVE.fort.z + Math.cos(a) * 3.2 - 0.6, 0.55]),
+].map(([x, z, r]) => ({ ...coveAt(x, z), r }))
+
 export const SEA_LEVEL = 0
 /** Walkers may wade where the sea floor is no deeper than this. */
 const WADE_DEPTH = -0.75
-/** Where the walkable world ends (the open sea beyond is drawn, not reachable). */
-export const WORLD_RADIUS = 175
+/** Where the walkable world ends (the open sea beyond is drawn, not reachable): past the pirates' island, so boats can row round it. */
+export const WORLD_RADIUS = 295
 
 const smooth = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
@@ -280,6 +396,11 @@ function naturalHeight(x, z) {
     const d = islet.radius + 1.6 * Math.sin(Math.atan2(z - islet.z, x - islet.x) * 4 + islet.x) - Math.hypot(x - islet.x, z - islet.z)
     height = Math.max(height, profile(d * 1.3, islet.peak))
   }
+  // The pirates' island, far out on its own
+  if (Math.abs(x - SKULL_COVE.x) < 40 && Math.abs(z - SKULL_COVE.z) < 40) {
+    const local = coveLocal(x, z)
+    height = Math.max(height, coveHeight(local.x, local.z))
+  }
   for (const mini of MINIS) {
     const dx = x - mini.x
     const dz = z - mini.z
@@ -300,7 +421,7 @@ const alongSegment = (px, pz, a, b) => {
 
 /** The deck height under (x, z) if it's on a bridge or the pier, else null. */
 export function deckAt(x, z) {
-  for (const deck of [...BRIDGES, PIER]) {
+  for (const deck of [...BRIDGES, PIER, ...COVE_DECKS]) {
     const { distance, t } = alongSegment(x, z, deck.start, deck.end)
     if (distance < deck.width / 2) return deckHeight(deck, t)
   }
@@ -538,6 +659,8 @@ export const SOLIDS = [
   // The upturned boat on its trestles, and Sam beside it
   ...[-0.8, 0, 0.8].map((k) => ({ x: BOATYARD.x + Math.sin(BOATYARD.facing) * k, z: BOATYARD.z + Math.cos(BOATYARD.facing) * k, r: 0.75 })),
   { x: BOATYARD.sam.x, z: BOATYARD.sam.z, r: 0.35 },
+  // The pirates' island: the skull rock, the tavern, the fort and the rest
+  ...COVE_SOLIDS,
   // The billboard: its face down to knee height, wall to wall between its posts, and its torches
   ...[-2.4, -1.2, 0, 1.2, 2.4].map((across) => ({ ...adBoardAt(across), r: 0.45 })),
   ...[-1, 1].map((side) => ({ ...adBoardAt(side * AD_BOARD.post), r: 0.3 })),
@@ -651,6 +774,28 @@ function sandbankPalms() {
   ).filter((palm) => clearOfDecks(palm.x, palm.z, 1.2))
 }
 
+/**
+ * The pirates' island's palms, in its frame: on the treasure islet, along the beach, up the cliff
+ * and growing out of the skull rock's ledges (`lift` metres up off the land).
+ */
+const COVE_PALMS = [
+  [-19.8, -2.6, 0.95, 0],
+  [-21.8, 0.3, 0.8, 0],
+  [-17.2, 1.8, 0.75, 0],
+  [-5.6, 2.6, 0.85, 0],
+  [10.2, 4.6, 0.8, 0],
+  [15.6, -7, 0.9, 0],
+  [13.8, -14.2, 0.85, 0],
+  [7.4, -13, 0.8, 0],
+  [-0.1, -10.2, 0.7, 8.1],
+  [-7.9, -10.6, 0.65, 7.9],
+]
+const covePalms = () =>
+  COVE_PALMS.map(([lx, lz, size, lift], k) => {
+    const { x, z } = coveAt(lx, lz)
+    return { x, z, y: heightAt(x, z) + lift, angle: 0, turn: k * 1.7, size }
+  })
+
 let PROPS = null
 
 /** Everything placed on the island, worked out once and shared. */
@@ -734,5 +879,6 @@ function layProps() {
     rimPalms,
     sandbankPalms: sandbankPalms(),
     lighthouse: { x: ISLETS[0].x, z: ISLETS[0].z, y: heightAt(ISLETS[0].x, ISLETS[0].z) },
+    covePalms: covePalms(),
   }
 }

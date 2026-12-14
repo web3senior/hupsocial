@@ -70,6 +70,8 @@ import { MinimapWatch } from './IslandMinimap'
 import { NeedsWatch } from './IslandNeeds'
 import { OfficeButton, OfficeWatch, RealEstateOffice } from './RealEstateOffice'
 import { BoatButton, DockBoat } from './Rowboat'
+import CoveHearts from './CoveHearts'
+import { onSunk, restore } from './coveDanger'
 import Shipwright, { ShipwrightButton, ShipwrightWatch } from './Shipwright'
 import { HupLore, LoreButton, LoreWatch } from './HupLore'
 import LoreBook from './LoreBook'
@@ -337,6 +339,16 @@ export default function IslandWorld() {
     return TREASURE_KIT.filter((item) => found[item.id]).map((item) => ({ ...item, left: found[item.id] - (placed.get(item.id) || 0) }))
   }, [digging.me, world.plots, address, draft])
   const backToPier = () => setReset((current) => ({ n: current.n + 1, to: null }))
+  // Run off Skull Cove by its pirates (your last heart gone): you wash up by the pier, hearts back
+  useEffect(
+    () =>
+      onSunk(() => {
+        setReset((current) => ({ n: current.n + 1, to: null }))
+        restore()
+        toast('The pirates ran you off Skull Cove. You washed up by the pier.', 'info')
+      }),
+    [],
+  )
   // Go to someone: stand a step in front of them, facing them (or the nearest spot around them you
   // can stand or swim in)
   const goTo = (id) => {
@@ -687,6 +699,7 @@ export default function IslandWorld() {
         <PlotEditorPanel draft={draft} treasures={treasures} wallet={address} busy={busy} onAdd={addObject} onChange={setDraft} onSave={savePlot} onCancel={stopEditing} />
       )}
 
+      {mode === 'walk' && <CoveHearts />}
       <DigHud ref={digHud} digging={digging} near={digNear} atTrader={atTrader} needNear={needNear} active={mode === 'walk' && !draft} />
       {/* At the real estate office, unless there's a spot to dig right there */}
       {mode === 'walk' && !draft && atOffice && digNear === null && !market && <OfficeButton onOpen={() => setMarket({ focus: null })} />}

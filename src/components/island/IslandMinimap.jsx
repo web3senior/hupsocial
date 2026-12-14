@@ -14,12 +14,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import clsx from 'clsx'
-import { CAVE, FALLS, OFFICE, PIER, STREAM_WIDTH, TRADER, deckAt, heightAt, onTrail, streamDistance } from './terrain'
+import { CAVE, FALLS, OFFICE, PIER, SKULL_COVE, STREAM_WIDTH, TRADER, deckAt, heightAt, onTrail, streamDistance } from './terrain'
 import styles from './IslandMinimap.module.scss'
 
-// The image covers the world from -EXTENT to +EXTENT on both axes, a pixel per two metres
-const EXTENT = 190
-const PIXELS = 190
+// The image covers the world from -EXTENT to +EXTENT on both axes, out to the pirates' island, a pixel per two metres
+const EXTENT = 285
+const PIXELS = 285
 const POOL_RADIUS = 4.25 * FALLS.scale
 
 const COLORS = {
@@ -81,6 +81,7 @@ const PLACES = [
   { id: 'falls', label: 'Falls', x: FALLS.x, z: FALLS.z },
   { id: 'cave', label: 'Cave', x: CAVE.x, z: CAVE.z },
   { id: 'dock', label: 'Dock', x: PIER.end.x, z: PIER.end.z },
+  { id: 'cove', label: 'Pirates', x: SKULL_COVE.x, z: SKULL_COVE.z },
 ]
 
 /** Where a world point sits on the map layer, as CSS. */

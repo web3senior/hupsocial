@@ -17,7 +17,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { SEA_UNIFORMS } from './daylight'
-import { SPAWN, WORLD_RADIUS, heightAt } from './terrain'
+import { SPAWN, heightAt } from './terrain'
 import { gradientMap, outline, toon } from './toon'
 import Seals from './Seals'
 import Swamp from './Swamp'
@@ -173,16 +173,19 @@ const NEAR_REACH = 55
 
 /**
  * A point to try: off the arrival beach now and then (`nearShare` of the time), otherwise anywhere
- * in the walkable sea short of `margin` from its edge, thinning out toward the edge so the main
+ * in the sea round the islands short of `margin` from its edge (LIFE_REACH), thinning out toward the edge so the main
  * island's shallows stay the busiest.
  */
+/** How far out the sea life lives: round the main island and its rings, not out to the pirates' island. */
+const LIFE_REACH = 175
+
 function pickPoint(rand, nearShare, margin) {
   const angle = rand() * Math.PI * 2
   if (rand() < nearShare) {
     const reach = Math.sqrt(rand()) * NEAR_REACH
     return { x: SPAWN.x + Math.cos(angle) * reach, z: SPAWN.z + Math.sin(angle) * reach }
   }
-  const reach = rand() * (WORLD_RADIUS - margin)
+  const reach = rand() * (LIFE_REACH - margin)
   return { x: Math.cos(angle) * reach, z: Math.sin(angle) * reach }
 }
 
