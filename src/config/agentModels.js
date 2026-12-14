@@ -23,6 +23,9 @@ const RETIRED_MODELS = Object.freeze({
   'openai/gpt-5-mini-2025-08-07': 'openai/gpt-5.4-mini',
 })
 
+/** A model id as AIML serves it now: its successor if it was retired, else itself. */
+export const liveModel = (id) => RETIRED_MODELS[id] ?? id
+
 export const isAgentModel = (id) => AGENT_MODELS.some((model) => model.id === id)
 
 /** The model a stored id runs on now: itself, its successor if retired, else the default. */

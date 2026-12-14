@@ -8,6 +8,7 @@
  */
 
 import OpenAI from 'openai'
+import { liveModel } from '../config/agentModels.js'
 
 const AIML_BASE_URL = 'https://api.aimlapi.com/v1'
 const DEFAULT_MODEL = 'openai/gpt-5.4-nano'
@@ -22,7 +23,8 @@ export const DEFAULT_MAX_COMPLETION_TOKENS = 2000
 export const createModelClient = () => {
   const apiKey = process.env.AIMLAPI_API_KEY
   if (!apiKey) return null
-  return { client: new OpenAI({ apiKey, baseURL: AIML_BASE_URL }), model: process.env.AIMLAPI_MODEL || DEFAULT_MODEL }
+  // A deployment's env may still name a model AIML has since retired: run on its successor
+  return { client: new OpenAI({ apiKey, baseURL: AIML_BASE_URL }), model: liveModel(process.env.AIMLAPI_MODEL || DEFAULT_MODEL) }
 }
 
 /**
