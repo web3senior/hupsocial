@@ -249,10 +249,17 @@ export default function DigHud({ ref, digging, near, atTrader, needNear = null, 
   const takeRefill = async (source) => {
     if (!address) return openConnect()
     setBusy({ id: source, step: source === 'drink' ? 'Drinking…' : 'Shaking…' })
+    // Show only what the meters really gain: drinking or eating while full is fine, it just tops nothing up
+    const add = (meter, amount) => (me ? Math.max(0, Math.min(amount, NEEDS_MAX - me[meter])) : amount)
+    const gains = source === 'drink'
+      ? [[add('water', DRINK_WATER), 'water']]
+      : [[add('food', COCONUT.food), 'food'], [add('water', COCONUT.water), 'water']]
+    const gained = gains.filter(([amount]) => amount > 0).map(([amount, meter]) => `+${amount} ${meter}`).join(', ')
+    const opener = source === 'drink' ? '💧 Ahh, fresh water!' : '🥥 A coconut!'
     try {
       if (!signedIn) await signIn()
       await refill(source)
-      toast(source === 'drink' ? `💧 Ahh, fresh water! +${DRINK_WATER} water` : `🥥 A coconut! +${COCONUT.food} food, +${COCONUT.water} water`, 'success')
+      toast(gained ? `${opener} ${gained}` : opener, 'success')
     } catch (error) {
       if (!declined(error)) toast(islandError(error), 'error')
     } finally {
@@ -279,8 +286,6 @@ export default function DigHud({ ref, digging, near, atTrader, needNear = null, 
       .then(() => trading.current?.open())
       .catch((error) => !declined(error) && toast(islandError(error), 'error'))
   }
-  // A snack does nothing for someone already full of what it gives
-  const fullFor = (entry) => Boolean(me) && (!entry.food || me.food >= NEEDS_MAX) && (!entry.water || me.water >= NEEDS_MAX)
   const legendaryFound = Boolean(found?.jackpot || found?.goldenPiece) || found?.finds.some((id) => FINDS[id].rarity === 'legendary')
   const rareFound = found?.finds.some((id) => FINDS[id].rarity === 'rare')
 
@@ -582,7 +587,7 @@ export default function DigHud({ ref, digging, near, atTrader, needNear = null, 
                   type="button"
                   className={styles['chest__trade-go']}
                   onClick={() => doTrade(entry)}
-                  disabled={Boolean(busy) || !canAfford(entry) || (entry.shovel !== undefined && (me?.level ?? 0) >= entry.shovel) || (entry.id === 'chest-map' && Boolean(me?.chest)) || (Boolean(entry.food || entry.water) && fullFor(entry))}
+                  disabled={Boolean(busy) || !canAfford(entry) || (entry.shovel !== undefined && (me?.level ?? 0) >= entry.shovel) || (entry.id === 'chest-map' && Boolean(me?.chest))}
                 >
                   {busy?.id === entry.id ? <Spinner size={12} label="Trading" /> : 'Trade'}
                 </button>

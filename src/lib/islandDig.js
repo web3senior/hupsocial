@@ -540,8 +540,6 @@ export async function makeTrade(db, wallet, tradeId, item) {
       await addPoints(connection, wallet, trade.coins)
     } else if (trade.food || trade.water) {
       // One of Pete's snacks (config/islandNeeds.js): coins for food and water
-      const counts = shapeDigger(row, digDay(), plots)
-      if ((!trade.food || counts.food >= NEEDS_MAX) && (!trade.water || counts.water >= NEEDS_MAX)) throw new LayoutError('You’re full! Save it for when you’re hungry.')
       if (Number(row.coins) < trade.give.coins) throw new LayoutError(`You need ${trade.give.coins} coins for that`, 402)
       await connection.execute('UPDATE island_diggers SET coins = coins - ?, food = LEAST(food + ?, ?), water = LEAST(water + ?, ?) WHERE wallet_address = ?', [
         trade.give.coins,
@@ -580,11 +578,10 @@ export async function refillNeeds(db, wallet, source) {
     const [[row]] = await connection.execute('SELECT * FROM island_diggers WHERE wallet_address = ? FOR UPDATE', [wallet])
     const counts = shapeDigger(row, day, plots)
     if (source === 'drink') {
-      if (counts.water >= NEEDS_MAX) throw new LayoutError('You’re not thirsty right now.')
+      // Water is free and unlimited: drink whenever you like, even when full (the meter just stays topped up)
       await connection.execute('UPDATE island_diggers SET water = LEAST(water + ?, ?) WHERE wallet_address = ?', [DRINK_WATER, NEEDS_MAX, wallet])
     } else {
       if (counts.coconutsLeft < 1) throw new LayoutError(`You’ve had your ${COCONUTS_PER_PERIOD} coconuts for now. More come with the next dig spots, or Pete sells snacks.`, 429)
-      if (counts.food >= NEEDS_MAX && counts.water >= NEEDS_MAX) throw new LayoutError('You’re full! Save the coconuts for later.')
       await connection.execute(
         'UPDATE island_diggers SET food = LEAST(food + ?, ?), water = LEAST(water + ?, ?), coconuts_used = IF(snack_day = ?, coconuts_used, 0) + 1, snack_day = ? WHERE wallet_address = ?',
         [COCONUT.food, NEEDS_MAX, COCONUT.water, NEEDS_MAX, day, day, wallet],
