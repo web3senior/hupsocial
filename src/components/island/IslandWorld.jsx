@@ -611,7 +611,7 @@ export default function IslandWorld() {
         <Scenery />
         {/* The season or holiday the admin scheduled: its weather, snow, tint and set pieces */}
         <SeasonScene />
-        <Plots sold={sold} wallet={address} editing={draft?.plot ?? null} sounds={sounds} playing={sound.live && !hushed && earshot.level > 0 ? earshot.plot : null} paused={paused} onSpeaker={tapSpeaker} onOwner={mode === 'walk' && !draft ? openOwner : undefined} onShowcase={mode === 'walk' && !draft ? setShowcase : undefined} />
+        <Plots sold={sold} editing={draft?.plot ?? null} sounds={sounds} playing={sound.live && !hushed && earshot.level > 0 ? earshot.plot : null} paused={paused} onSpeaker={tapSpeaker} onOwner={mode === 'walk' && !draft ? openOwner : undefined} onShowcase={mode === 'walk' && !draft ? setShowcase : undefined} />
         {draft && editingPlot && <PlotEditor plot={editingPlot} draft={draft} onChange={setDraft} dragRef={dragRef} />}
         <PlotWatch onPlot={onPlot} />
         <SoundWatch sounds={sounds} onSound={setEarshot} />

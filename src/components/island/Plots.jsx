@@ -2,8 +2,8 @@
 
 /**
  * @file components/island/Plots.jsx
- * @description The plots on Hup Island: a ring on the ground round each (dashed white while it's for
- * sale, solid and pink once owned, brighter for the visitor's own), a little wooden sign with its
+ * @description The plots on Hup Island: a dashed white ring on the ground round each while it's for
+ * sale (an owned island has none, so its sand runs clear to the water), a little wooden sign with its
  * name or "For sale", and whatever its owner has placed on it. `PlotWatch` tells the page which plot the
  * walker stands on.
  */
@@ -12,7 +12,6 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { PLOT_RADIUS } from '@/config/islandPlots'
-import { sameAddress } from '@/lib/address'
 import DecorObject from './DecorObject'
 import { Palms } from './Scenery'
 import { PALETTE, outline, toon } from './toon'
@@ -269,7 +268,6 @@ const SPEAKER_SIDE = 1.35
 
 /**
  * @param {Map<number, { owner: string, name: string, objects: object[] }>} props.sold sold plots by id
- * @param {string|undefined} props.wallet
  * @param {number|null} props.editing the plot open in the editor, drawn by the editor instead
  * @param {Map<number, string>} [props.sounds] owners' sound URLs by plot id: those islands get a speaker
  * @param {number|null} [props.playing] the island whose sound you're hearing now
@@ -278,7 +276,7 @@ const SPEAKER_SIDE = 1.35
  * @param {(plotId: number) => void} [props.onOwner] a tap on an owned island's sign
  * @param {(nft: { collection: string, tokenId: string }) => void} [props.onShowcase] a tap on an NFT frame
  */
-export default function Plots({ sold, wallet, editing, sounds, playing = null, paused, onSpeaker, onOwner, onShowcase }) {
+export default function Plots({ sold, editing, sounds, playing = null, paused, onSpeaker, onOwner, onShowcase }) {
   // The rim palms of the islands still for sale; a sold island is its owner's to plant
   const rimPalms = useMemo(() => RIM_PALMS.filter((palm) => !sold.has(palm.plot)), [sold])
   return (
@@ -286,13 +284,12 @@ export default function Plots({ sold, wallet, editing, sounds, playing = null, p
       <Palms palms={rimPalms} />
       {PLOTS.map((plot) => {
         const held = sold.get(plot.id)
-        const mine = Boolean(held) && sameAddress(held.owner, wallet)
         const facing = Math.atan2(-plot.x, -plot.z) + SIGN_TURN
         const lift = heightAt(plot.x + Math.sin(facing) * SIGN_RADIUS, plot.z + Math.cos(facing) * SIGN_RADIUS) - plot.y
         const lines = held ? [held.name || `Island #${plot.id}`, held.name ? `#${plot.id}` : 'Owned'] : [`Island #${plot.id}`, 'For sale']
         return (
           <group key={plot.id} position={[plot.x, plot.y, plot.z]}>
-            <Ring plot={plot} color={mine ? '#d9487a' : held ? '#ff9cc2' : '#ffffff'} dashed={!held} />
+            {!held && <Ring plot={plot} color="#ffffff" dashed />}
             <group rotation-y={facing}>
               <Sign lines={lines} lift={lift} onPick={held && onOwner ? () => onOwner(plot.id) : null} />
               {sounds?.has(plot.id) && (
