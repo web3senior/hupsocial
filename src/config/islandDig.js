@@ -8,7 +8,7 @@
  */
 
 import { SNACKS } from '@/config/islandNeeds'
-import { BRIDGES, CAVE, DECKS, CAVE_REACH, FALLS, FALLS_REACH, OFFICE, onTrail, PIER, PLOTS, PLOT_RADIUS, SPAWN, TRADER, YOGA, YOGA_REACH, deckAt, groundAt, heightAt, islandProps, mainInland } from '@/components/island/terrain'
+import { BRIDGES, CAVE, CLUB_ERA_DECKS, DECKS, LEGACY_DECKS, CAVE_REACH, FALLS, FALLS_REACH, OFFICE, onTrail, PIER, PLOTS, PLOT_RADIUS, SPAWN, TRADER, YOGA, YOGA_REACH, deckAt, groundAt, heightAt, islandProps, mainInland } from '@/components/island/terrain'
 
 // --- Digs ---
 
@@ -209,6 +209,18 @@ const daySpots = new Map()
  * the club island's bridge, and may lie where the old bridges came ashore. Earlier periods keep theirs.
  */
 const CLUB_DIG_FROM = '20261215-1'
+/**
+ * The first dig period with the plots' bridges back up beside the club's: its spots keep off all
+ * of them. Periods from CLUB_DIG_FROM up to this one keep the spots they were laid with.
+ */
+const BRIDGES_BACK_FROM = '20261215-3'
+
+/** The decks a dig period's spots were laid round, and the decks they keep a margin from. */
+const decksOf = (day) => {
+  if (day < CLUB_DIG_FROM) return { decks: LEGACY_DECKS, margin: [...BRIDGES, PIER] }
+  if (day < BRIDGES_BACK_FROM) return { decks: CLUB_ERA_DECKS, margin: CLUB_ERA_DECKS }
+  return { decks: DECKS, margin: DECKS }
+}
 
 /**
  * The day's dig spots: `{ i, x, z }`, numbered from 0, on the main island's sand and grass, clear
@@ -218,7 +230,7 @@ export function digSpots(day = digDay()) {
   if (daySpots.has(day)) return daySpots.get(day)
   const random = seeded(`hup-island-dig:${day}`)
   const spots = []
-  const legacy = day < CLUB_DIG_FROM
+  const { decks, margin } = decksOf(day)
   for (let tries = 0; spots.length < SPOTS_PER_DAY && tries < SPOTS_PER_DAY * 80; tries++) {
     const angle = random() * Math.PI * 2
     const r = random() * 80
@@ -226,8 +238,8 @@ export function digSpots(day = digDay()) {
     const z = Math.sin(angle) * r
     const inland = mainInland(x, z)
     if (inland < 1.5 || inland > 45) continue
-    const ground = groundAt(x, z)
-    if (ground === undefined || ground < 0.05 || deckAt(x, z, { legacy }) !== null || alongDeck(x, z, legacy ? [...BRIDGES, PIER] : DECKS)) continue
+    const ground = groundAt(x, z, { decks })
+    if (ground === undefined || ground < 0.05 || deckAt(x, z, { decks }) !== null || alongDeck(x, z, margin)) continue
     if (Math.hypot(x - SPAWN.x, z - SPAWN.z) < 7 || !clearOfProps(x, z)) continue
     if (spots.some((spot) => Math.hypot(spot.x - x, spot.z - z) < 7)) continue
     spots.push({ i: spots.length, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100 })

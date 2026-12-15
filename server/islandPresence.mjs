@@ -54,6 +54,7 @@
 //
 // Protocol (JSON): client → { t: 'hello', token?, guest?, away?, visible?, gender?, adult? }, { t: 'adult', on }, { t: 'move', x, y, z, f, m, v? },
 //                           { t: 'emote', e }, { t: 'say', text }, { t: 'away', on }, { t: 'tab', visible },
+//                           { t: 'away', on, note? }, { t: 'knock' | 'leave' | 'tape' | … } (islandMachine.mjs),
 //                           { t: 'look', gender?, style? }, { t: 'pet' }, { t: 'throw' }, { t: 'treat' }, { t: 'fed' }, { t: 'shroom' },
 //                           { t: 'deck', a, ... } (islandClub.mjs), { t: 'drank' } (a drink bought at the club's bar), { t: 'usedrink', d } (which of yours is on), { t: 'kiss', id } (one of the club's own)
 //                  server → { t: 'welcome', you, people, dog, diary, bowl, locals, club }, { t: 'club', c }, { t: 'decknote', text }, { t: 'people', list }, { t: 'gone', id },
@@ -70,6 +71,7 @@ import { existsSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { WebSocketServer } from 'ws'
 import { createDog } from './islandDog.mjs'
+import { MACHINE_MESSAGES, createMachine } from './islandMachine.mjs'
 import { createLocals } from './islandLocals.mjs'
 import { createClub } from './islandClub.mjs'
 import { findDrink } from '../src/config/islandClubBar.js'
@@ -149,6 +151,10 @@ const looksRead = new Map()
 const looksSaving = new Map()
 /** The mushroom each person is under now: { e, until } (ms), by the same id; gone when it wears off. */
 const effects = new Map()
+/** What each away person's answering machine says to whoever stops by (their away greeting), by id. */
+const awayNotes = new Map()
+// Longest away greeting, in characters
+const AWAY_NOTE_MAX = 80
 /** The Hup Club drink each signed-in person has running: { d, until } (ms), by id; gone when it runs out. */
 const drinks = new Map()
 /**
@@ -261,7 +267,8 @@ const listOf = () => {
   return [...people.values()].map(({ id, wallet, x, y, z, f, m, v }) => {
     const effect = effects.get(id)
     const drink = drinks.get(id)
-    return { id, wallet, x, y, z, f, m, v, b: genders.get(id), st: styles.get(id) || undefined, a: isAway(id) ? 1 : undefined, fx: effect?.e, fs: effect ? Math.ceil((effect.until - now) / 1000) : undefined, dk: drink?.d, ds: drink ? Math.ceil((drink.until - now) / 1000) : undefined }
+    const gone = isAway(id)
+    return { id, wallet, x, y, z, f, m, v, b: genders.get(id), st: styles.get(id) || undefined, a: gone ? 1 : undefined, an: gone ? awayNotes.get(id) : undefined, fx: effect?.e, fs: effect ? Math.ceil((effect.until - now) / 1000) : undefined, dk: drink?.d, ds: drink ? Math.ceil((drink.until - now) / 1000) : undefined }
   })
 }
 const finite = (value, max) => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= max
@@ -307,6 +314,8 @@ const toPerson = (id, message) => {
 /** Coco, and the island's regulars. */
 const dog = createDog({ people, awayNow, cleanLine, broadcast: toEveryone, tell: toPerson })
 const locals = createLocals({ people, awayNow, cleanLine, broadcast: toEveryone, tell: toPerson, toAdults, isAdult, drinkOf: (id) => (drinks.get(id)?.until > Date.now() ? drinks.get(id).d : null) })
+/** The answering machine: messages left for people while they're away. */
+const machine = createMachine({ database, people, isAway: (id) => awayNow()(id), connectionsOf, tell: toPerson, cleanLine })
 /** The Hup Club's decks: who's DJing and what they're playing. */
 const club = createClub({ people, broadcast: toEveryone, tell: toPerson })
 
@@ -433,6 +442,16 @@ async function readDrink(id, want = null) {
   }
 }
 
+/** Keeps the away greeting a tab sent with going away (or arriving away); none once they're back. */
+function takeAwayNote(client, message) {
+  if (!client.id) return
+  const going = message.t === 'hello' ? message.away === true : message.on === true
+  const note = going ? cleanLine(typeof message.note === 'string' ? message.note : '').slice(0, AWAY_NOTE_MAX) : ''
+  if (note) awayNotes.set(client.id, note)
+  else awayNotes.delete(client.id)
+  if (people.has(client.id)) dirty = true
+}
+
 async function handle(client, message) {
   if (message.t === 'hello') {
     if (client.greeted) return
@@ -455,6 +474,7 @@ async function handle(client, message) {
       if (!clients.has(client)) return
     }
     client.visible = message.visible !== false
+    takeAwayNote(client, message)
     client.adult = message.adult === true
     // Away or not as this tab has it: the latest word, so it holds for the person's other tabs too
     // (a new tab says not away: whoever opens one is back)
@@ -482,6 +502,7 @@ async function handle(client, message) {
     dog.welcome({ id: client.id, wallet })
     locals.welcome({ id: client.id, wallet })
     if (wallet) readDrink(client.id)
+    machine.welcome({ wallet })
     return
   }
   if (message.t === 'look') {
@@ -513,6 +534,7 @@ async function handle(client, message) {
       return
     }
     client.awayAt = now
+    takeAwayNote(client, message)
     setAway(client.id, message.on)
     return
   }
@@ -533,6 +555,11 @@ async function handle(client, message) {
     if (!finite(message.x, FAR) || !finite(message.z, FAR) || !finite(message.y, 60) || !finite(message.f, 100)) return
     people.set(client.id, { id: client.id, wallet: client.wallet, x: round(message.x), y: round(message.y), z: round(message.z), f: round(message.f), m: Boolean(message.m), v: typeof message.v === 'string' && VESSEL.test(message.v) ? message.v : undefined, at: now })
     dirty = true
+    return
+  }
+  // The answering machine: a missed call or a message for someone away, or playing back your own
+  if (MACHINE_MESSAGES.has(message.t)) {
+    if (client.id) await machine.handle(client, message)
     return
   }
   // They bought a drink at the club's bar (read it and show everyone), or chose which of theirs is on
@@ -624,6 +651,7 @@ wss.on('connection', (socket, request) => {
       looksRead.delete(client.id)
       effects.delete(client.id)
       drinks.delete(client.id)
+      awayNotes.delete(client.id)
       dog.left(client.id)
       locals.left(client.id)
       club.left(client.id)

@@ -2,7 +2,7 @@
  * @file components/island/terrain.js
  * @description The shape of Hup Island, as pure functions shared by what's drawn and where you can
  * walk: one main island with lobed beaches and a green hill, open to everyone, ringed by mini
- * islands people own (an inner Lagoon ring and an outer Reef ring, reached by boat), the Lighthouse
+ * islands people own (an inner Lagoon ring and an outer Reef ring, on bridges), the Lighthouse
  * Rock, a pier out to sea and the club's island with its bridge. Sea level is y = 0; `heightAt` is the land (or sea floor)
  * under any point, `groundAt` the height a walker stands at there, or undefined where the water
  * is too deep to wade (`footingAt` lets you swim there). Props (palms, umbrellas, rocks, huts) are placed from a fixed seed, so
@@ -41,10 +41,10 @@ const PIER_ANGLE = Math.PI / 2 + 0.25
 
 // --- Mini islands: the land people buy and decorate ---
 
-/** A mini island's shoreline radius; its flat grass top (where things go) is PLOT_RADIUS across. */
+/** A mini island's shoreline radius; its flat sandy top (where things go) is PLOT_RADIUS across. */
 export const MINI_RADIUS = 12
 /**
- * How far from its centre a mini island can be built on, in metres: the grass top and the sand rim
+ * How far from its centre a mini island can be built on, in metres: the sandy top and its rim
  * down to just short of the water (the shore never comes closer than 10.8 m), so a crab or a
  * deck chair can sit by the sea.
  */
@@ -87,7 +87,7 @@ function makeMinis() {
 const MINIS = makeMinis()
 
 /**
- * The sandbanks that make each mini island its own shape: one or two spits of sand and grass
+ * The sandbanks that make each mini island its own shape: one or two spits of sand
  * reaching out past the round shore, at bearings and sizes fixed by the island's number. They only
  * ever add land outside the shore, so an owner's buildable circle (PLOT_RADIUS) is never touched.
  */
@@ -112,6 +112,21 @@ const lobeReach = (mini, angle) =>
 
 /** A mini island's shoreline radius at a bearing from its centre: a gentle wobble plus its sandbanks, never round. */
 const miniShore = (mini, angle) => MINI_RADIUS + 0.8 * Math.sin(3 * angle + mini.id * 1.7) + 0.4 * Math.sin(5 * angle + mini.id) + lobeReach(mini, angle)
+
+/**
+ * How far inside a mini island's shore (x, z) is, in metres: positive on its sand, negative out in
+ * the water, -Infinity far from every mini island. The ground's painter reads its golden sand from it.
+ */
+export function miniInland(x, z) {
+  let most = -Infinity
+  for (const mini of MINIS) {
+    const dx = x - mini.x
+    const dz = z - mini.z
+    if (Math.abs(dx) > MINI_RADIUS + 12 || Math.abs(dz) > MINI_RADIUS + 12) continue
+    most = Math.max(most, miniShore(mini, Math.atan2(dz, dx)) - Math.hypot(dx, dz))
+  }
+  return most
+}
 
 /**
  * How high a bridge's arch rises over its ends at the middle, in metres: enough for a rowboat (and
@@ -147,10 +162,9 @@ const bridgeFromMain = (to, toRadius) => {
 }
 
 /**
- * Where the bridges out to the Lighthouse and the plots ran (main island to each Lagoon island, each
- * Reef island in to its nearest). They're gone: the plots and the rock are reached by boat or a swim,
- * and only the club has a bridge (CLUB_BRIDGE). Their lines still lay out the island's seeded props
- * and the dig spots of periods laid before they went, so nothing moved when they did.
+ * The bridges out to the Lighthouse and the plots (main island to each Lagoon island, each Reef
+ * island in to its nearest). They were taken down when the club came and put back after; their
+ * lines lay out the island's seeded props and dig spots all along, so nothing moved either time.
  */
 export const BRIDGES = (() => {
   const lagoon = MINIS.filter((mini) => mini.tier === 'lagoon')
@@ -372,7 +386,7 @@ function volcanoRise(x, z) {
   return VOLCANO_HEIGHT * (1 - smooth(0.26, 1, radius)) ** 1.5
 }
 
-/** How high a mini island's flat green top stands. */
+/** How high a mini island's flat sandy top stands. */
 export const MINI_TOP = 1.25
 
 /** A mini island's height for distance `inland` from its shore: a sand rim, then the flat top. */
@@ -453,26 +467,29 @@ const alongSegment = (px, pz, a, b) => {
 }
 
 /**
- * The deck height under (x, z) if it's on the pier, the club island's bridge or one of Skull Cove's
- * decks, else null. `legacy` asks of the decks as they stood before the club came, the bridges out
- * to the plots and the Lighthouse Rock included (dig spots laid back then).
+ * The deck height under (x, z) if it's on a bridge, the pier or one of Skull Cove's decks, else
+ * null. `decks` asks of the decks as they stood at another time (a dig period laid back then:
+ * LEGACY_DECKS, CLUB_ERA_DECKS).
  */
-export function deckAt(x, z, { legacy = false } = {}) {
-  for (const deck of legacy ? LEGACY_DECKS : DECKS) {
+export function deckAt(x, z, { decks = DECKS } = {}) {
+  for (const deck of decks) {
     const { distance, t } = alongSegment(x, z, deck.start, deck.end)
     if (distance < deck.width / 2) return deckHeight(deck, t)
   }
   return null
 }
 
-const LEGACY_DECKS = [...BRIDGES, PIER, ...COVE_DECKS]
-/** Every deck you can walk on now: the pier, Skull Cove's, and the bridge out to the club. */
-export const DECKS = [PIER, ...COVE_DECKS, CLUB_BRIDGE]
+/** The decks before the club came: the bridges out to the plots and the rock, the pier, Skull Cove's. */
+export const LEGACY_DECKS = [...BRIDGES, PIER, ...COVE_DECKS]
+/** The decks while the plots' bridges were down: the pier, Skull Cove's and the club's bridge. */
+export const CLUB_ERA_DECKS = [PIER, ...COVE_DECKS, CLUB_BRIDGE]
+/** Every deck you can walk on now: the bridges out to the plots and the rock, the pier, Skull Cove's, and the bridge out to the club. */
+export const DECKS = [...BRIDGES, PIER, ...COVE_DECKS, CLUB_BRIDGE]
 
 /** Where a walker stands at (x, z): a deck, the land, shallow water, or undefined (too deep). */
-export function groundAt(x, z) {
+export function groundAt(x, z, { decks = DECKS } = {}) {
   if (Math.hypot(x, z) > WORLD_RADIUS) return undefined
-  const deck = deckAt(x, z)
+  const deck = deckAt(x, z, { decks })
   const land = heightAt(x, z)
   if (deck !== null) return Math.max(deck, land)
   const floor = clubFloorAt(x, z)

@@ -20,7 +20,7 @@ import clsx from 'clsx'
 import { Canvas } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useConfig, useConnection, useSignMessage } from 'wagmi'
-import { ArrowFatUpIcon, BackpackIcon, CameraRotateIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpIcon, ClockIcon, GearSixIcon, HammerIcon, ListIcon, MapTrifoldIcon, MoonIcon, PersonSimpleRunIcon, PersonSimpleWalkIcon, MagnifyingGlassMinusIcon, QuestionIcon, StorefrontIcon, SunIcon, TShirtIcon } from '@phosphor-icons/react'
+import { ArrowFatUpIcon, BackpackIcon, CameraRotateIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpIcon, ClockIcon, GearSixIcon, HammerIcon, ListIcon, MapTrifoldIcon, MoonIcon, PersonSimpleRunIcon, PersonSimpleWalkIcon, MagnifyingGlassMinusIcon, QuestionIcon, StorefrontIcon, SunIcon, TShirtIcon, VoicemailIcon } from '@phosphor-icons/react'
 import { findPlot } from '@/config/islandPlots'
 import { TREASURE_KIT, findTreasure } from '@/config/islandDig'
 import { SHOWCASE_CHAIN_ID } from '@/config/islandShowcase'
@@ -49,6 +49,7 @@ import People from './People'
 import IslandRoster from './IslandRoster'
 import { defaultGender } from './islanderFigure'
 import IslanderCard from './IslanderCard'
+import AnsweringMachine from './AnsweringMachine'
 import OwnerCard from './OwnerCard'
 import IslandDog from './IslandDog'
 import { PirateMapPin } from './PirateShip'
@@ -427,6 +428,13 @@ export default function IslandWorld() {
     presence.kiss(id)
   }
   const [barOpen, setBarOpen] = useState(false)
+  // Your answering machine's panel, and the server's word on a message you left someone
+  const [machineOpen, setMachineOpen] = useState(false)
+  const machineNote = presence.machineNote
+  useEffect(() => {
+    if (machineNote) toast(machineNote.text, 'info')
+  }, [machineNote])
+  const myWallet = presence.me?.wallet ?? null
   const [barBusy, setBarBusy] = useState(null)
   const buyDrink = async (id) => {
     if (!address) return openConnect()
@@ -718,6 +726,7 @@ export default function IslandWorld() {
             <HudDockItem icon={HammerIcon} label="Build" onClick={build} />
             <HudDockItem icon={TShirtIcon} label="Closet" onClick={() => setLookOpen('wardrobe')} />
             <HudDockItem icon={StorefrontIcon} label="Market" onClick={() => setMarket({ focus: null })} />
+            {address && <HudDockItem icon={VoicemailIcon} label="Messages" onClick={() => setMachineOpen(true)} pressed={machineOpen} badge={presence.machineUnread} />}
             <HudDockItem icon={SwitchIcon} label={switchLabel} onClick={switchView} pressed={mode === 'map'} />
           </HudDock>
         }
@@ -829,12 +838,30 @@ export default function IslandWorld() {
         person={picked}
         here={Boolean(picked && presence.roster.some((person) => person.id === picked.id))}
         away={Boolean(picked && presence.roster.find((person) => person.id === picked.id)?.away)}
+        awayNote={(picked && presence.roster.find((person) => person.id === picked.id)?.awayNote) || ''}
+        canCall={Boolean(myWallet && picked?.wallet && !sameAddress(picked.wallet, myWallet))}
+        onKnock={presence.knock}
+        onLeave={presence.leaveMessage}
         muted={Boolean(picked && muted.has(picked.id))}
         onGo={goTo}
         onWave={() => presence.emote('wave')}
         onTipped={() => presence.emote('cheer')}
         onMute={toggleMute}
         onExited={() => setPicked(null)}
+      />
+
+      <AnsweringMachine
+        open={machineOpen}
+        onClose={() => setMachineOpen(false)}
+        signedIn={Boolean(myWallet)}
+        away={presence.away}
+        onAway={presence.online ? presence.setAway : null}
+        greeting={presence.awayNote}
+        onGreeting={presence.setAwayNote}
+        tape={presence.tape}
+        onPlay={presence.playTape}
+        onDelete={presence.deleteMessage}
+        onBlock={presence.blockCaller}
       />
 
       {/* An NFT on show in an island's frame, tapped: the token's own card (mounted while open) */}

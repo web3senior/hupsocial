@@ -81,12 +81,24 @@ export function HudDock({ label, fit = false, className, children }) {
 
 /**
  * One tile of the dock.
- * @param {{ icon: React.ComponentType<any>, label: string, onClick: () => void, pressed?: boolean, disabled?: boolean }} props
+ * @param {{ icon: React.ComponentType<any>, label: string, onClick: () => void, pressed?: boolean, disabled?: boolean, badge?: number }} props
+ * `badge` is a count waiting behind the tile (new messages, say), shown on its corner when above 0.
  */
-export function HudDockItem({ icon: Icon, label, onClick, pressed, disabled }) {
+export function HudDockItem({ icon: Icon, label, onClick, pressed, disabled, badge = 0 }) {
+  const count = badge > 0 ? new Intl.NumberFormat(undefined, { notation: 'compact' }).format(badge) : null
   return (
-    <button type="button" className={clsx(styles.dock__item, pressed && styles['dock__item--on'])} onClick={onClick} aria-pressed={pressed} disabled={disabled} title={label}>
-      <Icon size={22} weight="duotone" aria-hidden="true" />
+    <button
+      type="button"
+      className={clsx(styles.dock__item, pressed && styles['dock__item--on'])}
+      onClick={onClick}
+      aria-pressed={pressed}
+      disabled={disabled}
+      title={count ? `${label} (${count} new)` : label}
+    >
+      <span className={styles.dock__icon}>
+        <Icon size={22} weight="duotone" aria-hidden="true" />
+        {count && <span className={styles.dock__badge} aria-hidden="true">{count}</span>}
+      </span>
       <span className={styles.dock__label}>{label}</span>
     </button>
   )

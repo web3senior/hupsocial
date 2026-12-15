@@ -93,6 +93,11 @@ const keptSetting = (key, parse) => {
 const genderSetting = keptSetting('hup:island-gender', (text) => (GENDERS.includes(text) ? text : null))
 /** Your own look (islanderFigure's style text); null while your id picks it all. A copy: signed in, the server's saved one wins. */
 const styleSetting = keptSetting('hup:island-style', (text) => (text && text.length <= STYLE_MAX && STYLE_PATTERN.test(text) ? text : null))
+/** What your answering machine says to whoever stops by while you're away (your away greeting); '' for none. */
+const awayNoteSetting = keptSetting('hup:island-away-note', (text) => (typeof text === 'string' ? text.slice(0, 80) : ''))
+/** An away islander's greeting, as the server passes it on. */
+const awayNoteOf = (person) => (person.a === 1 && typeof person.an === 'string' ? person.an.slice(0, 80) : '')
+
 /** What a regular keeps doing until the server says otherwise, as an emote held this many seconds. */
 const HELD = new Map([
   ['sunbathe', emoteSeconds('sunbathe')],
@@ -166,6 +171,12 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
   const gender = useSyncExternalStore(genderSetting.subscribe, genderSetting.read, () => null)
   const style = useSyncExternalStore(styleSetting.subscribe, styleSetting.read, () => null)
   const adult = useSyncExternalStore(adultSetting.subscribe, adultSetting.read, () => false)
+  const awayNote = useSyncExternalStore(awayNoteSetting.subscribe, awayNoteSetting.read, () => '')
+  // Your answering machine: how many new messages, the tape once played back, and the server's word
+  // on a message you tried to leave
+  const [machineUnread, setMachineUnread] = useState(0)
+  const [tape, setTape] = useState(null)
+  const [machineNote, setMachineNote] = useState(null)
   const styleTimer = useRef(null)
   // Coco the dog: where he is and what he's doing (`target`, ten times a second, read by
   // IslandDog each frame without re-rendering) and his ball in the air (`flight`); how you stand
@@ -297,10 +308,10 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
   // Who's around changed: re-render the roster only when someone came, went, changed figure or
   // went away or came back
   const syncRoster = useCallback(() => {
-    const next = [...peopleRef.current.entries()].map(([id, person]) => ({ id, wallet: person.wallet, gender: person.gender, style: person.style, away: person.away }))
+    const next = [...peopleRef.current.entries()].map(([id, person]) => ({ id, wallet: person.wallet, gender: person.gender, style: person.style, away: person.away, awayNote: person.awayNote }))
     setRoster((current) =>
       current.length === next.length &&
-      current.every((entry, i) => entry.id === next[i].id && entry.wallet === next[i].wallet && entry.gender === next[i].gender && entry.style === next[i].style && entry.away === next[i].away)
+      current.every((entry, i) => entry.id === next[i].id && entry.wallet === next[i].wallet && entry.gender === next[i].gender && entry.style === next[i].style && entry.away === next[i].away && entry.awayNote === next[i].awayNote)
         ? current
         : next,
     )
@@ -363,7 +374,7 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
       ws.onopen = () => {
         wait = 1000
         ws.send(
-          JSON.stringify({ t: 'hello', token: token || undefined, guest: guestId(), away: awayRef.current || undefined, visible: frontRef.current, adult: adultSetting.read() || undefined, gender: genderSetting.read() || undefined, style: styleSetting.read() || undefined }),
+          JSON.stringify({ t: 'hello', token: token || undefined, guest: guestId(), away: awayRef.current || undefined, note: (awayRef.current && awayNoteSetting.read()) || undefined, visible: frontRef.current, adult: adultSetting.read() || undefined, gender: genderSetting.read() || undefined, style: styleSetting.read() || undefined }),
         )
       }
       ws.onmessage = (event) => {
@@ -380,7 +391,7 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
           takeSelf(message.you)
           people.clear()
           for (const person of message.people) {
-            people.set(person.id, { wallet: person.wallet, gender: genderOf(person), style: styleOf(person), away: person.a === 1, target: person, seen: Date.now() })
+            people.set(person.id, { wallet: person.wallet, gender: genderOf(person), style: styleOf(person), away: person.a === 1, awayNote: awayNoteOf(person), target: person, seen: Date.now() })
             if (person.fx) showEffect(person.id, person.fx, person.fs)
             if (person.dk) showDrink(person.id, person.dk, person.ds)
           }
@@ -401,7 +412,7 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
           for (const person of message.list) {
             if (person.id === myId.current) continue
             const known = people.get(person.id)
-            const entry = { wallet: person.wallet, gender: genderOf(person), style: styleOf(person), away: person.a === 1, target: person, seen: now }
+            const entry = { wallet: person.wallet, gender: genderOf(person), style: styleOf(person), away: person.a === 1, awayNote: awayNoteOf(person), target: person, seen: now }
             if (known) Object.assign(known, entry)
             else people.set(person.id, entry)
             // Under a mushroom the island hasn't shown yet (they ate before you came)
@@ -437,6 +448,12 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
             setAte({ e: message.e, at: Date.now() })
             if (Number.isInteger(message.p) && message.r > 0) setBare((current) => new Map(current).set(message.p, Date.now() + message.r * 1000))
           } else if (people.has(message.id)) showEffect(message.id, message.e, message.s)
+        } else if (message.t === 'machine') {
+          if (Number.isFinite(message.unread)) setMachineUnread(Math.max(0, message.unread))
+        } else if (message.t === 'tape') {
+          if (Array.isArray(message.list)) setTape(message.list.filter((entry) => Number.isFinite(entry?.id) && typeof entry.from === 'string'))
+        } else if (message.t === 'machinenote') {
+          if (typeof message.text === 'string' && message.text) setMachineNote({ text: message.text, at: Date.now() })
         } else if (message.t === 'drinks') {
           const now = Date.now()
           setMyDrinks(Array.isArray(message.list) ? message.list.filter((entry) => findDrink(entry?.d) && entry.s > 0).map((entry) => ({ d: entry.d, until: now + entry.s * 1000 })) : [])
@@ -570,8 +587,34 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
     awayRef.current = on
     setAwayState(on)
     const ws = socket.current
-    if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'away', on }))
+    if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'away', on, note: (on && awayNoteSetting.read()) || undefined }))
   }, [])
+
+  /** Sets your away greeting, kept on this device: what callers hear while you're away (now, if you are). */
+  const setAwayNote = useCallback((text) => {
+    const note = String(text ?? '').slice(0, 80)
+    awayNoteSetting.write(note || null)
+    const ws = socket.current
+    if (awayRef.current && ws?.readyState === 1) ws.send(JSON.stringify({ t: 'away', on: true, note: note || undefined }))
+  }, [])
+
+  // --- The answering machine ---
+
+  const sendMachine = useCallback((message) => {
+    const ws = socket.current
+    if (ws?.readyState === 1) ws.send(JSON.stringify(message))
+  }, [])
+  /** You stopped by an away islander (`to`, their id): a missed call on their machine. */
+  const knock = useCallback((to) => sendMachine({ t: 'knock', to }), [sendMachine])
+  /** Leaves an away islander (`to`) a message; the server says how it went (`machineNote`). */
+  const leaveMessage = useCallback((to, text) => sendMachine({ t: 'leave', to, text }), [sendMachine])
+  /** Plays back your own machine (into `tape`), and marks it all heard. */
+  const playTape = useCallback(() => {
+    sendMachine({ t: 'tape' })
+    window.setTimeout(() => sendMachine({ t: 'tapeseen' }), 500)
+  }, [sendMachine])
+  const deleteMessage = useCallback((id) => sendMachine({ t: 'tapedel', id }), [sendMachine])
+  const blockCaller = useCallback((wallet) => sendMachine({ t: 'tapeblock', wallet }), [sendMachine])
 
   /** Walk as a girl or a boy. Kept for next time, and told to the server, so everyone sees it. */
   const setGender = useCallback((next) => {
@@ -684,5 +727,5 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
     if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'deck', a: action, ...fields }))
   }, [])
 
-  return { deck, deckNote, drank, myDrinks, chooseDrink, kiss, eatMushroom, ate, bare, shroomNote, peopleRef, roster, me, move, showName, emote, say, shows, lines, online, away, setAway, gender, setGender, style, setStyle, adult, setAdult, dogRef, dogHere, dogYou, diary, dogNote, dogAction, bowl, dogFed, localsRef, locals, localsYou }
+  return { awayNote, setAwayNote, machineUnread, tape, machineNote, knock, leaveMessage, playTape, deleteMessage, blockCaller, deck, deckNote, drank, myDrinks, chooseDrink, kiss, eatMushroom, ate, bare, shroomNote, peopleRef, roster, me, move, showName, emote, say, shows, lines, online, away, setAway, gender, setGender, style, setStyle, adult, setAdult, dogRef, dogHere, dogYou, diary, dogNote, dogAction, bowl, dogFed, localsRef, locals, localsYou }
 }

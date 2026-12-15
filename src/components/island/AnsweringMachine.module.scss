@@ -1,0 +1,236 @@
+// Your answering machine (NativeDialog, through IslandSheet, places and animates it)
+.machine {
+  width: min(400px, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1rem;
+  overflow-y: auto;
+  color: var(--text);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--global-border-radius);
+  box-shadow: var(--shadow-md);
+
+  &[open] {
+    display: flex;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-width: 0;
+  }
+
+  &__badge {
+    display: grid;
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    background: var(--hover);
+    border-radius: 50%;
+    font-size: 1.4rem;
+  }
+
+  &__who {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+  }
+
+  &__title {
+    font-size: 1rem;
+  }
+
+  &__sub {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+  }
+
+  &__close {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    color: var(--text-muted);
+    background: none;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+
+    @media (hover: hover) {
+      &:hover {
+        color: var(--text);
+        background-color: var(--hover);
+      }
+    }
+  }
+
+  &__greeting {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.75rem;
+    background: var(--hover);
+    border-radius: calc(var(--global-border-radius) * 0.75);
+  }
+
+  &__label {
+    display: flex;
+    justify-content: space-between;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    font-weight: 600;
+
+    span {
+      font-weight: 400;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  &__input {
+    width: 100%;
+    padding: 0.5rem 0.65rem;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 0.6rem;
+    font: inherit;
+    font-size: 0.88rem;
+  }
+
+  &__row {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+  }
+
+  &__tape {
+    display: flex;
+    flex-direction: column;
+    min-height: 4rem;
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__call {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--global-border-radius) * 0.75);
+
+    // Not heard yet: a pink edge
+    &--new {
+      border-color: #d9487a;
+      box-shadow: inset 3px 0 0 #d9487a;
+    }
+  }
+
+  &__caller {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-width: 0;
+
+    // The face and the name are enough here
+    code {
+      display: none;
+    }
+  }
+
+  &__when {
+    flex-shrink: 0;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+  }
+
+  &__text {
+    margin: 0;
+    font-size: 0.9rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+
+    &--missed {
+      color: var(--text-muted);
+      font-style: italic;
+    }
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  &__confirm {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.8rem;
+
+    span {
+      flex: 1 1 100%;
+      color: var(--text-muted);
+    }
+  }
+
+  &__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    min-height: 2rem;
+    padding: 0.3rem 0.7rem;
+    color: var(--text);
+    background: var(--hover);
+    border: 0;
+    border-radius: 999px;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+
+    &--primary {
+      color: #fff;
+      background: #d9487a;
+    }
+
+    &--on {
+      color: var(--warning-700);
+    }
+
+    &--danger {
+      color: #fff;
+      background: #dc2626;
+    }
+  }
+
+  &__empty {
+    margin: auto 0;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    text-align: center;
+  }
+}

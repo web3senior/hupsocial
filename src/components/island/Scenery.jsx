@@ -7,7 +7,7 @@
  * and the globes' sea (flat turquoise deepening to blue, a white lap of foam at the shore and
  * bands of wave lines rolling in). Props: ringed palms with arching fronds, round trees, striped
  * umbrellas and towels, straw huts, rocks, glowing magic mushrooms (MagicMushrooms), the waterfall (Waterfall), Fabian Vogelsteller's statue (VogelstellerStatue), starfish, beach
- * balls, the bridge out to the club's island and a pier, the lighthouse, the pirates' island (PirateIsland), the Hup Club (HupClub), and "hup.social" written in the sand where visitors arrive. Repeated props are
+ * balls, wooden bridges out to the plots, the lighthouse rock and the club's island, a pier, the lighthouse, the pirates' island (PirateIsland), the Hup Club (HupClub), and "hup.social" written in the sand where visitors arrive. Repeated props are
  * instanced, outlines included, so the island draws in a handful of calls.
  */
 
@@ -16,7 +16,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { loadIslandFont } from './islandFont'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { CLUB_BRIDGE, COVE_DOCK, COVE_PATCH, CREEK_DEPTH, PATH_WIDTH, PIER, SPAWN, creekCut, deckHeight, heightAt, islandProps, pathDistance, volcanoRadius } from './terrain'
+import { BRIDGES, CLUB_BRIDGE, COVE_DOCK, COVE_PATCH, CREEK_DEPTH, PATH_WIDTH, PIER, SPAWN, creekCut, deckHeight, heightAt, islandProps, miniInland, pathDistance, volcanoRadius } from './terrain'
 import { PALETTE, gradientMap, landColor, outline, toon } from './toon'
 import { GlobeProp } from './DecorObject'
 import Boats from './Boats'
@@ -115,6 +115,9 @@ const summitRock = new THREE.Color('#9c5f3c')
 const forestGreen = new THREE.Color('#467d4b')
 const dirt = new THREE.Color('#c9a26a')
 const creekBed = new THREE.Color('#b8a274')
+// The mini islands' golden sand: deeper toward the water, sun-bright on top
+const duneRim = new THREE.Color('#f2bd5c')
+const duneTop = new THREE.Color('#fcdc84')
 
 /** Whether a point is near enough the dirt paths (which all run on the volcano's south side) to look. */
 const nearPaths = (x, z) => x > -26 && x < 20 && z > -18 && z < 56
@@ -122,6 +125,7 @@ const nearPaths = (x, z) => x > -26 && x < 20 && z > -18 && z < 56
 const SWASH_VERTEX = /* glsl */ `
   #include <project_vertex>
   vLandWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+  vDune = aDune;
 `
 
 // The swash keeps time with the sea's lap of foam (same 0.75 rhythm and phase along the shore):
@@ -177,6 +181,21 @@ const SWASH_FRAGMENT = /* glsl */ `
     lawn *= mix(vec3(0.95, 0.97, 0.94), vec3(1.07, 1.06, 0.95), light);
     diffuseColor.rgb = mix(diffuseColor.rgb, lawn, green);
   }
+  // The mini islands' golden sand: long wind-swept streaks a shade deeper and warmer, laid
+  // across the island in one direction like drifts blown off the sea, over soft sunlit patches;
+  // all fading out into the wet sand at the waterline
+  if (vDune > 0.001) {
+    vec2 p = vLandWorld.xz;
+    vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;
+    float dry = smoothstep(0.12, 0.5, vLandWorld.y) * vDune;
+    float warp = valueNoise(p * 0.09 + 5.3) * 5.0;
+    float streak = valueNoise(vec2(q.x * 0.11, q.y * 0.95 + warp));
+    float band = smoothstep(0.52, 0.62, streak) * (1.0 - smoothstep(0.8, 0.94, streak));
+    band *= smoothstep(0.3, 0.6, valueNoise(q * 0.16 - 2.4));
+    float sun = smoothstep(0.45, 0.75, valueNoise(p * 0.12 + 9.1));
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(1.04, 1.03, 0.96), sun * dry);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.95, 0.83, 0.66), band * 0.9 * dry);
+  }
   // Snow, while a season lays it (season.js): over everything above the wet sand, in soft drifts
   // that close up as it deepens, a little bluer in the hollows of the drift noise
   if (uSnow > 0.001) {
@@ -204,15 +223,15 @@ const landMaterial = () => {
     land = new THREE.MeshToonMaterial({ color: '#ffffff', vertexColors: true, gradientMap: gradientMap() })
     land.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, { uTime: SEA_UNIFORMS.uTime, uShallow: SEA_UNIFORMS.uShallow, uFoam: SEA_UNIFORMS.uFoam, uLawn: { value: lawnTexture() }, uSnow: SEASON_UNIFORMS.uSnow })
-      shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying vec3 vLandWorld;\nvoid main() {').replace('#include <project_vertex>', SWASH_VERTEX)
+      shader.vertexShader = shader.vertexShader.replace('void main() {', 'attribute float aDune;\nvarying float vDune;\nvarying vec3 vLandWorld;\nvoid main() {').replace('#include <project_vertex>', SWASH_VERTEX)
       shader.fragmentShader = shader.fragmentShader
         .replace(
           'void main() {',
-          `uniform float uTime;\nuniform vec3 uShallow;\nuniform vec3 uFoam;\nuniform sampler2D uLawn;\nuniform float uSnow;\n#define LAWN_TILE ${LAWN_TILE}\n#define LAWN_GREEN ${LAWN_GREEN}\nvarying vec3 vLandWorld;\n${NOISE_GLSL}\nvoid main() {`,
+          `uniform float uTime;\nvarying float vDune;\nuniform vec3 uShallow;\nuniform vec3 uFoam;\nuniform sampler2D uLawn;\nuniform float uSnow;\n#define LAWN_TILE ${LAWN_TILE}\n#define LAWN_GREEN ${LAWN_GREEN}\nvarying vec3 vLandWorld;\n${NOISE_GLSL}\nvoid main() {`,
         )
         .replace('#include <color_fragment>', SWASH_FRAGMENT)
     }
-    land.customProgramCacheKey = () => 'hup-land-swash-lawn-snow'
+    land.customProgramCacheKey = () => 'hup-land-swash-lawn-dunes-snow'
   }
   return land
 }
@@ -225,11 +244,20 @@ function Land({ x = 0, z = 0, size = TILE, segments = 300 }) {
     plane.translate(x, 0, z)
     const position = plane.attributes.position
     const colors = new Float32Array(position.count * 3)
+    const dunes = new Float32Array(position.count)
     const color = new THREE.Color()
+    const sand = new THREE.Color()
     for (let i = 0; i < position.count; i++) {
       const height = heightAt(position.getX(i), position.getZ(i))
       position.setY(i, height)
       landColor(height, color)
+      // The mini islands: golden sand all over, in place of the main island's grass
+      const inland = miniInland(position.getX(i), position.getZ(i))
+      if (inland > -1.5) {
+        const dune = THREE.MathUtils.smoothstep(inland, -1.5, 0.6)
+        color.lerp(sand.copy(duneRim).lerp(duneTop, THREE.MathUtils.smoothstep(inland, 0.5, 4)), dune)
+        dunes[i] = dune
+      }
       const radius = volcanoRadius(position.getX(i), position.getZ(i))
       if (radius < 1) {
         // Green slopes, a bare brown cone above them, dark rock in the crater and lava's glow on its floor
@@ -249,6 +277,7 @@ function Land({ x = 0, z = 0, size = TILE, segments = 300 }) {
       color.toArray(colors, i * 3)
     }
     plane.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+    plane.setAttribute('aDune', new THREE.BufferAttribute(dunes, 1))
     plane.computeVertexNormals()
     return plane
   }, [x, z, size, segments])
@@ -893,7 +922,9 @@ export default function Scenery() {
       <Starfish spots={props.starfish} />
       <Balls spots={props.balls} />
       {props.huts.map((hut, i) => <Hut key={i} hut={hut} />)}
-      <ArchBridge deck={CLUB_BRIDGE} />
+      {[...BRIDGES, CLUB_BRIDGE].map((bridge, i) => (
+        <ArchBridge key={i} deck={bridge} />
+      ))}
       <Deck deck={PIER} />
       <Deck deck={COVE_DOCK} />
       <Lighthouse at={props.lighthouse} />
