@@ -1,0 +1,8 @@
+// The post, sort row, reply bar and replies stacked as the post page stacks them. The column that
+// holds this (width, scroller, surface) belongs to the lightbox in Gallery.module.scss.
+.media-post-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding-bottom: 24px;
+}

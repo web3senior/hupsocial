@@ -146,8 +146,10 @@ const isPlainClick = (event) => event.button === 0 && !event.metaKey && !event.c
  * @param {Object} props
  * @param {boolean} [props.mediaPriority] Feed hint passed to MediaGallery: true for a card at the
  *   top of a feed, false further down, unset for surfaces that keep browser defaults.
+ * @param {boolean} [props.hideMedia] Leave the post's own gallery out: the media viewer's side
+ *   column draws the post beside media that already fill the rest of the screen.
  */
-export default function Post({ item, showContent, actions, chainId, hasCommentBelow = false, authorFallback = false, threadAuthor = null, mediaPriority }) {
+export default function Post({ item, showContent, actions, chainId, hasCommentBelow = false, authorFallback = false, threadAuthor = null, mediaPriority, hideMedia = false }) {
   const router = useRouter()
   const [showCommentModal, setShowCommentModal] = useState()
   const [showTipModal, setShowTipModal] = useState()
@@ -387,9 +389,12 @@ export default function Post({ item, showContent, actions, chainId, hasCommentBe
                     baseClassName={styles.post__main__content}
                   />
 
-                  <div className={`${styles.post__main__media}`}>
-                    <MediaGallery data={displayItem.content.elements[1].data.items} priority={mediaPriority} />
-                  </div>
+                  {!hideMedia && (
+                    <div className={`${styles.post__main__media}`}>
+                      {/* The post rides along so the viewer can show it, and its replies, beside the media */}
+                      <MediaGallery data={displayItem.content.elements[1].data.items} priority={mediaPriority} post={displayItem} />
+                    </div>
+                  )}
                 </>
               ) : (
                 <PostText
@@ -1399,7 +1404,8 @@ const QuotedPost = ({ networkId, quoteId, quotedBy, mediaPriority }) => {
       )}
       {quotedMedia.length > 0 && (
         <div className={styles.post__quoteCard__media}>
-          <MediaGallery data={quotedMedia} priority={mediaPriority} />
+          {/* The quoted post's own id: its row is fetched by quoteId, and the viewer threads replies by it */}
+          <MediaGallery data={quotedMedia} priority={mediaPriority} post={{ ...quotedPost, id: quoteId, network_id: networkId }} />
         </div>
       )}
       {quotedPost?.content?.nftListing && (

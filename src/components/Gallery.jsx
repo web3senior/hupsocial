@@ -1,11 +1,16 @@
 'use client'
 
-import React, { useState, useEffect, useRef, useCallback } from 'react'
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useId } from 'react'
+import { createPortal } from 'react-dom'
+import dynamic from 'next/dynamic'
 import useEmblaCarousel from 'embla-carousel-react'
-import { ArrowLeftIcon, ArrowRightIcon, CornersOutIcon, PauseIcon, PlayIcon, SparkleIcon, SpeakerHighIcon, SpeakerSlashIcon, XIcon } from '@phosphor-icons/react'
+import { ArrowLeftIcon, ArrowRightIcon, CaretLeftIcon, CaretRightIcon, CornersOutIcon, PauseIcon, PlayIcon, SparkleIcon, SpeakerHighIcon, SpeakerSlashIcon, XIcon } from '@phosphor-icons/react'
 import styles from './Gallery.module.scss'
 import NativeDialog from '@/components/ui/NativeDialog'
+import { ContentSpinner } from '@/components/Loading'
 import useMediaZoom from '@/hooks/useMediaZoom'
+import useMediaQuery from '@/hooks/useMediaQuery'
+import useStoredChoice from '@/hooks/useStoredChoice'
 import { primaryGateway } from '@/lib/ipfsGateways'
 import { resolveIPFSUrl, resolveIPFSImageUrl, resolveStorageStreamUrls } from '@/lib/storageHelper'
 import { DEFAULT_SOUND_PREFS, loadSoundPrefs, saveSoundPrefs } from '@/lib/soundPrefs'
@@ -36,6 +41,16 @@ const HOVER_PREVIEW_GAP = 16
 // Below this much room beside the feed the preview gives up on the side and centers instead
 const HOVER_PREVIEW_MIN_ROOM = 240
 
+/* Threads' media viewer: on a screen wide enough for both, the post and its replies sit in a
+   column beside the media. Narrower screens keep the media alone, full screen. */
+const SIDE_PANEL_QUERY = '(min-width: 1024px)'
+const SIDE_PANEL_CHOICES = ['shown', 'hidden']
+
+/* Loaded with the first viewer that shows it: it carries the post, its replies and the reply
+   composer, none of which a feed card needs before then. Post renders this gallery, so a static
+   import of a panel that renders Post would also tie the two modules into a cycle. */
+const MediaPostPanel = dynamic(() => import('./MediaPostPanel'), { loading: () => <ContentSpinner /> })
+
 /**
  * @param {Object} props
  * @param {Array} props.data The post's media items.
@@ -43,8 +58,10 @@ const HOVER_PREVIEW_MIN_ROOM = 240
  *   the top of a feed) fetches the first item eagerly at high priority, as the LCP candidate.
  *   `false` (any card further down) lazy-loads everything, so offscreen cards stop competing with
  *   the top of the page. Left unset, the browser's default heuristics decide.
+ * @param {Object|null} [props.post] The post these media belong to (the original behind a
+ *   repost). Given, the lightbox shows the post and its replies beside the media on wide screens.
  */
-export default function MediaGallery({ data = [], priority }) {
+export default function MediaGallery({ data = [], priority, post = null }) {
   // State for gallery behavior
   const autoplay = useAutoplayPreference()
   /* Keyed by index and fed by the elements' own play/pause events, so the play button reflects
@@ -66,6 +83,18 @@ export default function MediaGallery({ data = [], priority }) {
 
   // State for Lightbox (Maximize)
   const [selectedIndex, setSelectedIndex] = useState(null)
+
+  /* The lightbox's side column. The reader's hide/show choice is a habit, not a per-post thing,
+     so it is remembered across posts and visits. */
+  const isWideViewer = useMediaQuery(SIDE_PANEL_QUERY)
+  const [panelChoice, setPanelChoice] = useStoredChoice('media-viewer-panel', SIDE_PANEL_CHOICES)
+  const hasSidePanel = Boolean(post) && isWideViewer
+  const isPanelShown = hasSidePanel && panelChoice === 'shown'
+  const panelId = useId()
+  /* The lightbox mounts with its first open and then stays, so the exit fade still plays on
+     close. A card that is never opened (most of a feed) carries no dialog at all, and the portal
+     to <body> only ever runs in the browser. */
+  const [hasLightbox, setHasLightbox] = useState(false)
 
   const videoRefs = useRef([])
   // The lightbox renders a second <video> per slide; these are kept apart from the inline
@@ -276,6 +305,23 @@ export default function MediaGallery({ data = [], priority }) {
     scrollLightboxTo((selectedIndex + 1) % visualData.length)
   }
 
+  /* The slides are as wide as the room the side column leaves, so showing or hiding it (or a
+     resize across the breakpoint) changes every offset in the strip. Put the open slide back
+     before paint rather than trusting each browser to re-snap. */
+  useLayoutEffect(() => {
+    if (selectedIndex === null) return
+    zoom.reset(false)
+    scrollLightboxTo(selectedIndex, 'auto')
+    // Only a change of layout moves the strip; a change of slide already scrolled it
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPanelShown])
+
+  const togglePanel = (e) => {
+    // The media area behind closes the viewer on click
+    e.stopPropagation()
+    setPanelChoice(isPanelShown ? 'hidden' : 'shown')
+  }
+
   // Video visibility observer. Scrolling a video out of view always pauses it — a player the
   // reader can no longer see should not keep running — and scrolling one in starts it muted,
   // unless the reader turned autoplay off in Settings.
@@ -334,6 +380,7 @@ export default function MediaGallery({ data = [], priority }) {
     /* Fired from inside the card, whose own click would otherwise open the post */
     e.stopPropagation()
     hideHoverPreview()
+    setHasLightbox(true)
     setSelectedIndex(index)
   }
 
@@ -803,71 +850,101 @@ export default function MediaGallery({ data = [], priority }) {
         })()}
       </div>
 
-      {/* Lightbox Overlay */}
-      <NativeDialog
-        ref={lightboxDialogRef}
-        className={styles.lightbox}
-        aria-label="Media viewer"
-        /* React re-dispatches these up the tree, where the post card or a parent dialog would act on them */
-        onClick={(e) => e.stopPropagation()}
-        onCancel={(e) => e.stopPropagation()}
-        onClose={(e) => {
-          e.stopPropagation()
-          handleLightboxClosed()
-        }}
-      >
-      {isLightboxOpen && (
-        <div className={styles.lightbox__body} ref={lightboxRef} onClick={closeLightbox}>
-          <button className={styles.closeBtn} onClick={(e) => { e.stopPropagation(); closeLightbox() }} aria-label={`Close fullscreen view`}>
-            <XIcon size={20} />
-          </button>
-
-          {visualData.length > 1 && (
-            <button
-              className={`${styles.navBtn} ${styles.prev}`}
-              onClick={handlePrev}
-              aria-label={`Previous media`}
-            >
-              <ArrowLeftIcon size={24} />
-            </button>
-          )}
-
-          <div
-            className={styles.lightboxScroll}
-            ref={lightboxScrollRef}
-            data-zoomed={zoom.isZoomed ? '' : undefined}
-            onClick={(e) => {
+      {/* Lightbox Overlay. On <body>, not in place: in place it is a DOM descendant of the post
+          card, and every descendant rule the card's stylesheet scopes to it (the media wrapper's
+          :has([data-carousel]), the card's colour and cursor) would land on the post and replies
+          in the side column too — the same reason CopyPostImageDialog mounts on <body>. */}
+      {hasLightbox &&
+        createPortal(
+          <NativeDialog
+            ref={lightboxDialogRef}
+            className={styles.lightbox}
+            aria-label="Media viewer"
+            /* React re-dispatches these up the tree, where the post card or a parent dialog would act on them */
+            onClick={(e) => e.stopPropagation()}
+            onCancel={(e) => e.stopPropagation()}
+            onClose={(e) => {
               e.stopPropagation()
-              // Close on backdrop clicks; the slides fill the viewport, so
-              // anything that isn't the media itself counts as backdrop.
-              const tag = e.target.tagName
-              if (tag !== 'IMG' && tag !== 'VIDEO') closeLightbox()
+              /* A dialog opened from the side column (the reply composer, a tip, a report) closing
+                 re-dispatches its close up through here as well; only the viewer's own ends it */
+              if (e.target !== e.currentTarget) return
+              handleLightboxClosed()
             }}
           >
-            {visualData.map((item, i) => (
-              <div
-                className={styles.lightboxSlide}
-                key={`full-${i}`}
-                data-index={i}
-                ref={(el) => (lightboxSlideRefs.current[i] = el)}
-              >
-                {renderMedia(item, i, true)}
-              </div>
-            ))}
-          </div>
+            {isLightboxOpen && (
+              <div className={styles.lightbox__body} ref={lightboxRef} onClick={closeLightbox}>
+                <button className={styles.closeBtn} onClick={(e) => { e.stopPropagation(); closeLightbox() }} aria-label={`Close fullscreen view`}>
+                  <XIcon size={20} />
+                </button>
 
-          {visualData.length > 1 && (
-            <button
-              className={`${styles.navBtn} ${styles.next}`}
-              onClick={handleNext}
-              aria-label={`Next media`}
-            >
-              <ArrowRightIcon size={24} />
-            </button>
-          )}
-        </div>
-      )}
-      </NativeDialog>
+                {hasSidePanel && (
+                  <button
+                    type="button"
+                    className={styles.lightbox__panelToggle}
+                    onClick={togglePanel}
+                    aria-expanded={isPanelShown}
+                    aria-controls={panelId}
+                    aria-label={isPanelShown ? 'Hide post and replies' : 'Show post and replies'}
+                  >
+                    {/* Points the way the column goes: out to the right, or back in from it */}
+                    {isPanelShown ? <CaretRightIcon size={20} /> : <CaretLeftIcon size={20} />}
+                  </button>
+                )}
+
+                {visualData.length > 1 && (
+                  <button
+                    className={`${styles.navBtn} ${styles.prev}`}
+                    onClick={handlePrev}
+                    aria-label={`Previous media`}
+                  >
+                    <ArrowLeftIcon size={24} />
+                  </button>
+                )}
+
+                <div
+                  className={styles.lightboxScroll}
+                  ref={lightboxScrollRef}
+                  data-zoomed={zoom.isZoomed ? '' : undefined}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    // Close on backdrop clicks; the slides fill the viewport, so
+                    // anything that isn't the media itself counts as backdrop.
+                    const tag = e.target.tagName
+                    if (tag !== 'IMG' && tag !== 'VIDEO') closeLightbox()
+                  }}
+                >
+                  {visualData.map((item, i) => (
+                    <div
+                      className={styles.lightboxSlide}
+                      key={`full-${i}`}
+                      data-index={i}
+                      ref={(el) => (lightboxSlideRefs.current[i] = el)}
+                    >
+                      {renderMedia(item, i, true)}
+                    </div>
+                  ))}
+                </div>
+
+                {visualData.length > 1 && (
+                  <button
+                    className={`${styles.navBtn} ${styles.next}`}
+                    onClick={handleNext}
+                    aria-label={`Next media`}
+                  >
+                    <ArrowRightIcon size={24} />
+                  </button>
+                )}
+              </div>
+            )}
+
+            {isLightboxOpen && isPanelShown && (
+              <aside id={panelId} className={styles.lightbox__panel} aria-label="Post and replies">
+                <MediaPostPanel post={post} onNavigate={closeLightbox} />
+              </aside>
+            )}
+          </NativeDialog>,
+          document.body
+        )}
     </div>
   )
 }

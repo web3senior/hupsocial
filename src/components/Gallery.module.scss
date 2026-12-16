@@ -523,6 +523,21 @@
     align-items: center;
     justify-content: center;
   }
+
+  // Threads' side column: the post and its replies beside the media (MediaPostPanel), on the
+  // page's own surface. Its own scroller, contained so reaching the end of the replies does not
+  // carry on into the page behind the viewer.
+  &__panel {
+    flex: none;
+    width: min(420px, 40%);
+    height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-left: 1px solid var(--border);
+    background-color: var(--surface);
+    color: var(--text);
+    cursor: auto;
+  }
 }
 
 .lightboxScroll {
@@ -569,12 +584,16 @@
   padding: 40px;
   /* Clip the zoomed image to its own slide instead of over its neighbours */
   overflow: hidden;
+  /* Sized by the strip, never by its media, so the media below can size itself to the room the
+     slide has: the whole screen, or what the side column leaves of it */
+  container-type: size;
 }
 
 .fullscreenImage,
 .fullscreenVideo {
-  max-width: 90vw;
-  max-height: 90vh;
+  /* The slide's content box, held to 90% of the viewport so a full-width viewer looks as before */
+  max-width: min(90vw, 100cqw);
+  max-height: min(90vh, 100cqh);
   object-fit: contain;
   box-shadow: 0 0 30px rgba(0, 0, 0, 0.5);
 }
@@ -593,7 +612,8 @@
 
 /* Shared circular control (dark disc + subtle icon, per design reference) */
 .closeBtn,
-.navBtn {
+.navBtn,
+.lightbox__panelToggle {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -620,6 +640,13 @@
   position: absolute;
   top: 20px;
   left: 20px;
+}
+
+/* Opposite the close button, where Threads puts the control that folds its side column away */
+.lightbox__panelToggle {
+  position: absolute;
+  top: 20px;
+  right: 20px;
 }
 
 .navBtn {
