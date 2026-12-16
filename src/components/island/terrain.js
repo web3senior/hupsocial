@@ -41,10 +41,10 @@ const PIER_ANGLE = Math.PI / 2 + 0.25
 
 // --- Mini islands: the land people buy and decorate ---
 
-/** A mini island's shoreline radius; its flat sandy top (where things go) is PLOT_RADIUS across. */
+/** A mini island's shoreline radius: a flat lawn on a low bank, ringed by golden beach. */
 export const MINI_RADIUS = 12
 /**
- * How far from its centre a mini island can be built on, in metres: the sandy top and its rim
+ * How far from its centre a mini island can be built on, in metres: the lawn and the beach round it
  * down to just short of the water (the shore never comes closer than 10.8 m), so a crab or a
  * deck chair can sit by the sea.
  */
@@ -87,7 +87,7 @@ function makeMinis() {
 const MINIS = makeMinis()
 
 /**
- * The sandbanks that make each mini island its own shape: one or two spits of sand
+ * The sandbanks that make each mini island its own shape: one or two low spits of sand
  * reaching out past the round shore, at bearings and sizes fixed by the island's number. They only
  * ever add land outside the shore, so an owner's buildable circle (PLOT_RADIUS) is never touched.
  */
@@ -110,22 +110,79 @@ const lobesOf = (mini) => {
 const lobeReach = (mini, angle) =>
   lobesOf(mini).reduce((most, lobe) => Math.max(most, lobe.reach * Math.max(0, Math.cos(angle - lobe.angle)) ** 6), 0)
 
-/** A mini island's shoreline radius at a bearing from its centre: a gentle wobble plus its sandbanks, never round. */
-const miniShore = (mini, angle) => MINI_RADIUS + 0.8 * Math.sin(3 * angle + mini.id * 1.7) + 0.4 * Math.sin(5 * angle + mini.id) + lobeReach(mini, angle)
+/**
+ * Each mini island's broad beach: a low crescent of sand fanning out on the side across from its
+ * first sandbank, wider on some islands than others. Like the sandbanks, it only adds land.
+ */
+const fanOf = (mini) => ({ angle: mini.id * 2.399 + Math.PI + (((mini.id * 3) % 5) - 2) * 0.3, reach: 1.5 + ((mini.id * 5) % 4) * 0.3 })
+
+/** How far a mini island's broad beach pushes its shore out at a bearing from its centre. */
+const fanReach = (mini, angle) => {
+  const fan = fanOf(mini)
+  return fan.reach * Math.max(0, Math.cos(angle - fan.angle)) ** 2
+}
+
+/** A mini island's shore without its sandbanks and beach: a gentle wobble, never closer in than 10.8 m. */
+const coreShore = (mini, angle) => MINI_RADIUS + 0.8 * Math.sin(3 * angle + mini.id * 1.7) + 0.4 * Math.sin(5 * angle + mini.id)
+
+/** A mini island's shoreline radius at a bearing from its centre: its wobble plus its sandbanks and broad beach, never round. */
+const miniShore = (mini, angle) => coreShore(mini, angle) + Math.max(lobeReach(mini, angle), fanReach(mini, angle))
 
 /**
- * How far inside a mini island's shore (x, z) is, in metres: positive on its sand, negative out in
- * the water, -Infinity far from every mini island. The ground's painter reads its golden sand from it.
+ * Where each bridge comes ashore on a mini island, as bearings from its middle (every bridge lands
+ * `MINI_RADIUS - 3` metres from the middle of the islands it joins).
  */
-export function miniInland(x, z) {
-  let most = -Infinity
+const LANDINGS = new Map()
+const landingsOf = (mini) => {
+  if (!LANDINGS.has(mini.id)) {
+    const bearings = []
+    for (const bridge of BRIDGES) {
+      for (const end of [bridge.start, bridge.end]) {
+        if (Math.hypot(end.x - mini.x, end.z - mini.z) < MINI_RADIUS - 1) bearings.push(Math.atan2(end.z - mini.z, end.x - mini.x))
+      }
+    }
+    LANDINGS.set(mini.id, bearings)
+  }
+  return LANDINGS.get(mini.id)
+}
+
+/** Where a bridge's planks come down: the lawn's bank is met there, halfway up, at the deck's own height. */
+const LANDING_REACH = MINI_RADIUS - 3
+
+/**
+ * How far from its middle a mini island's lawn reaches at a bearing: a beach of its own width in from
+ * the shore (wider one side, narrower the other), drawn in to meet each bridge where it lands so you
+ * step off the planks onto the grass's bank.
+ */
+const turfEdge = (mini, angle) => {
+  let edge = coreShore(mini, angle) - (2.5 + 0.6 * Math.sin(2 * angle + mini.id * 2.3) + 0.3 * Math.sin(7 * angle + mini.id * 0.6))
+  for (const landing of landingsOf(mini)) edge += (LANDING_REACH - edge) * (1 - smooth(0.18, 0.42, angleGap(angle, landing)))
+  return edge
+}
+
+/** How far from a mini island's middle its land and the shelf of shallows round it reach. */
+const MINI_REACH = MINI_RADIUS + 24
+
+/**
+ * The mini island ground at (x, z), for painting it: `inland`, how far inside its shore (positive
+ * on its sand, negative out in the water, -Infinity far from every mini island), and `turf`, how far
+ * inside its lawn's edge (negative on the beach). Taken from the island whose shore it's furthest inside.
+ */
+export function miniGround(x, z) {
+  let inland = -Infinity
+  let turf = -Infinity
   for (const mini of MINIS) {
     const dx = x - mini.x
     const dz = z - mini.z
     if (Math.abs(dx) > MINI_RADIUS + 12 || Math.abs(dz) > MINI_RADIUS + 12) continue
-    most = Math.max(most, miniShore(mini, Math.atan2(dz, dx)) - Math.hypot(dx, dz))
+    const angle = Math.atan2(dz, dx)
+    const r = Math.hypot(dx, dz)
+    const here = miniShore(mini, angle) - r
+    if (here <= inland) continue
+    inland = here
+    turf = turfEdge(mini, angle) - r
   }
-  return most
+  return { inland, turf }
 }
 
 /**
@@ -134,11 +191,26 @@ export function miniInland(x, z) {
  */
 export const ARCH_RISE = 1.6
 
+/** How far across the middle of a round landing where two bridges cross, and how far along each bridge it levels out to meet it. */
+export const CROSSING_RADIUS = 3
+const CROSSING_EASE = 4
+/** How far below a landing's floor the planks of the bridges running into it level out, so the floor covers them. */
+const CROSSING_STEP = 0.05
+
 /**
  * The walking height of a deck `t` of the way along it (0 to 1): flat for the pier, an arch for a
- * bridge, low at its ends and high over the water between them.
+ * bridge, low at its ends and high over the water between them, levelling out where it runs into a
+ * landing it crosses another bridge on (CROSSINGS).
  */
-export const deckHeight = (deck, t) => deck.deck + (deck.arch ?? 0) * Math.sin(Math.PI * Math.max(0, Math.min(1, t))) ** 0.7
+export const deckHeight = (deck, t) => {
+  const along = Math.max(0, Math.min(1, t))
+  let y = deck.deck + (deck.arch ?? 0) * Math.sin(Math.PI * along) ** 0.7
+  for (const level of deck.levels ?? []) {
+    const away = Math.abs(along - level.t) * level.length
+    y += (level.y - y) * (1 - smooth(CROSSING_RADIUS, CROSSING_RADIUS + CROSSING_EASE, away))
+  }
+  return y
+}
 
 /** A wooden bridge from circle `a` to circle `b`, landing `into` metres inside each shore, arched over the water. */
 const bridgeBetween = (a, aRadius, b, bRadius, into = 3) => {
@@ -184,6 +256,42 @@ export const BRIDGES = (() => {
  * Kept out of BRIDGES so nothing seeded off them (props, dig spots) moved when the club came.
  */
 export const CLUB_BRIDGE = bridgeFromMain(CLUB_ISLAND, CLUB_ISLAND.r)
+
+/** Where two decks' middle lines cross, `{ x, z, a, b }` (how far along each, 0 to 1), or null. */
+const crossingOf = (one, other) => {
+  const ax = one.end.x - one.start.x
+  const az = one.end.z - one.start.z
+  const bx = other.end.x - other.start.x
+  const bz = other.end.z - other.start.z
+  const across = ax * bz - az * bx
+  if (Math.abs(across) < 1e-9) return null
+  const gx = other.start.x - one.start.x
+  const gz = other.start.z - one.start.z
+  const a = (gx * bz - gz * bx) / across
+  const b = (gx * az - gz * ax) / across
+  if (a <= 0 || a >= 1 || b <= 0 || b >= 1) return null
+  return { x: one.start.x + ax * a, z: one.start.z + az * a, a, b }
+}
+
+/**
+ * The round landings where the club's bridge crosses a plot's bridge (it was laid while the plots'
+ * bridges were down, and one of them came back across it): `{ x, z, y, r, decks }`, its floor `y` up
+ * at the higher of the two bridges there. Both bridges level out to run into it (`levels`, read by
+ * deckHeight), so neither passes through the other; their lines, which seed the island, don't move.
+ */
+export const CROSSINGS = BRIDGES.flatMap((bridge) => {
+  const hit = crossingOf(CLUB_BRIDGE, bridge)
+  if (!hit) return []
+  const y = Math.max(deckHeight(CLUB_BRIDGE, hit.a), deckHeight(bridge, hit.b)) + CROSSING_STEP
+  for (const [deck, t] of [
+    [CLUB_BRIDGE, hit.a],
+    [bridge, hit.b],
+  ]) {
+    deck.levels = [...(deck.levels ?? []), { t, y: y - CROSSING_STEP, length: Math.hypot(deck.end.x - deck.start.x, deck.end.z - deck.start.z) }]
+  }
+  return [{ x: hit.x, z: hit.z, y, r: CROSSING_RADIUS, decks: [CLUB_BRIDGE, bridge] }]
+})
+
 const pierStart = { x: Math.cos(PIER_ANGLE) * (MAIN_RADIUS(PIER_ANGLE) - 4), z: Math.sin(PIER_ANGLE) * (MAIN_RADIUS(PIER_ANGLE) - 4) }
 export const PIER = {
   start: pierStart,
@@ -341,7 +449,8 @@ const WADE_DEPTH = -0.75
 /** Where the walkable world ends (the open sea beyond is drawn, not reachable): past the pirates' island, so boats can row round it. */
 export const WORLD_RADIUS = 295
 
-const smooth = (a, b, x) => {
+// A declaration, so the decks laid out above (CROSSINGS) can already use it
+function smooth(a, b, x) {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
   return t * t * (3 - 2 * t)
 }
@@ -386,11 +495,24 @@ function volcanoRise(x, z) {
   return VOLCANO_HEIGHT * (1 - smooth(0.26, 1, radius)) ** 1.5
 }
 
-/** How high a mini island's flat sandy top stands. */
+/** How high a mini island's flat lawn stands. */
 export const MINI_TOP = 1.25
+/** How high a mini island's beach rises before the lawn's bank, and how far either side of the lawn's edge the bank climbs. */
+const BEACH_TOP = 0.55
+const BANK = 0.75
 
-/** A mini island's height for distance `inland` from its shore: a sand rim, then the flat top. */
-const miniProfile = (inland) => {
+/**
+ * A mini island's height, for distance `inland` from its shore and `turf` from its lawn's edge: a
+ * beach rising gently from the water, a short bank up to the flat lawn. Out at sea, a shelf of
+ * clear shallows rings it before the sea floor drops away.
+ */
+const miniProfile = (inland, turf) => {
+  if (inland < 0) return Math.max(-6, -Math.min(0.55, -inland * 0.2) + Math.min(0, inland + 2.75) * 0.45)
+  return Math.min(BEACH_TOP, inland * 0.26) + (MINI_TOP - BEACH_TOP) * smooth(-BANK, BANK, turf)
+}
+
+/** The club's island's height for distance `inland` from its shore: a sand rim, then a flat grass top (the shape the mini islands once had). */
+const clubProfile = (inland) => {
   if (inland < 0) return Math.max(-6, inland * 0.22)
   if (inland < 2.2) return (inland / 2.2) * 0.7
   return 0.7 + (MINI_TOP - 0.7) * smooth(2.2, 3.4, inland)
@@ -435,10 +557,10 @@ export function heightAt(x, z) {
 function naturalHeight(x, z) {
   const inland = mainInland(x, z)
   let height = profile(inland, 1.4 + Math.max(0, hills(x, z))) + volcanoRise(x, z)
-  // The club's island: a sand rim up to a flat grass top, as a mini island has
+  // The club's island: a sand rim up to a flat grass top
   const clubDx = x - CLUB_ISLAND.x
   const clubDz = z - CLUB_ISLAND.z
-  if (Math.abs(clubDx) < 45 && Math.abs(clubDz) < 45) height = Math.max(height, miniProfile(clubIslandShore(Math.atan2(clubDz, clubDx)) - Math.hypot(clubDx, clubDz)))
+  if (Math.abs(clubDx) < 45 && Math.abs(clubDz) < 45) height = Math.max(height, clubProfile(clubIslandShore(Math.atan2(clubDz, clubDx)) - Math.hypot(clubDx, clubDz)))
   for (const islet of ISLETS) {
     const d = islet.radius + 1.6 * Math.sin(Math.atan2(z - islet.z, x - islet.x) * 4 + islet.x) - Math.hypot(x - islet.x, z - islet.z)
     height = Math.max(height, profile(d * 1.3, islet.peak))
@@ -451,9 +573,11 @@ function naturalHeight(x, z) {
   for (const mini of MINIS) {
     const dx = x - mini.x
     const dz = z - mini.z
+    if (Math.abs(dx) > MINI_REACH || Math.abs(dz) > MINI_REACH) continue
     const r = Math.hypot(dx, dz)
-    if (r > MINI_RADIUS + 36) continue
-    height = Math.max(height, miniProfile(miniShore(mini, Math.atan2(dz, dx)) - r))
+    const angle = Math.atan2(dz, dx)
+    const inland = miniShore(mini, angle) - r
+    height = Math.max(height, miniProfile(inland, inland < 0 ? -Infinity : turfEdge(mini, angle) - r))
   }
   return height
 }
@@ -467,11 +591,15 @@ const alongSegment = (px, pz, a, b) => {
 }
 
 /**
- * The deck height under (x, z) if it's on a bridge, the pier or one of Skull Cove's decks, else
- * null. `decks` asks of the decks as they stood at another time (a dig period laid back then:
+ * The deck height under (x, z) if it's on a bridge, the landing where two bridges cross, the pier
+ * or one of Skull Cove's decks, else null. `decks` asks of the decks as they stood at another time (a dig period laid back then:
  * LEGACY_DECKS, CLUB_ERA_DECKS).
  */
 export function deckAt(x, z, { decks = DECKS } = {}) {
+  // A landing where two bridges cross, while both of them stand
+  for (const crossing of CROSSINGS) {
+    if (Math.hypot(x - crossing.x, z - crossing.z) < crossing.r && crossing.decks.every((deck) => decks.includes(deck))) return crossing.y
+  }
   for (const deck of decks) {
     const { distance, t } = alongSegment(x, z, deck.start, deck.end)
     if (distance < deck.width / 2) return deckHeight(deck, t)
@@ -931,25 +1059,71 @@ function slopeTrees(taken) {
 }
 
 /**
- * Palms on the mini islands' sandbanks, from their own seed so nothing else moved. They stand past
- * the buildable circle, so unlike the rim palms they stay once an island is sold.
+ * Rocks in the surf round the mini islands, from their own seed so nothing else moved: two to four
+ * little clusters on each, half in the water at its plain shore (never out on a sandbank or its
+ * broad beach, never by a bridge), and always past its buildable circle.
  */
-function sandbankPalms() {
-  const random = seeded(20261213)
-  return MINIS.flatMap((mini) =>
-    lobesOf(mini).flatMap((lobe) => {
-      const shore = miniShore(mini, lobe.angle)
-      const room = shore - 1.6 - (PLOT_RADIUS + 1)
-      if (room <= 0) return []
-      return Array.from({ length: room > 1.5 ? 2 : 1 }, (_, k) => {
-        const angle = lobe.angle + (k ? 1 : -1) * (0.05 + random() * 0.1)
-        const r = PLOT_RADIUS + 1 + random() * room
-        const x = mini.x + Math.cos(angle) * r
-        const z = mini.z + Math.sin(angle) * r
-        return { x, z, y: heightAt(x, z), angle, turn: random() * Math.PI * 2, size: 0.8 + random() * 0.35 }
+function shoreRocks() {
+  const random = seeded(20261217)
+  const rocks = []
+  for (const mini of MINIS) {
+    const clusters = 2 + Math.floor(random() * 3)
+    for (let k = 0; k < clusters; k++) {
+      const angle = random() * Math.PI * 2
+      const count = 1 + Math.floor(random() * 3)
+      const sizes = Array.from({ length: count }, (_, n) => (n ? 0.4 + random() * 0.3 : 0.6 + random() * 0.45))
+      const offsets = Array.from({ length: count }, () => [random() - 0.5, random() - 0.5])
+      if (lobeReach(mini, angle) > 0.4 || fanReach(mini, angle) > 0.5) continue
+      if (landingsOf(mini).some((landing) => angleGap(angle, landing) < 0.4)) continue
+      sizes.forEach((size, n) => {
+        const r = Math.max(coreShore(mini, angle) + 0.2, PLOT_RADIUS + size * 1.3) + offsets[n][0] * 1.4
+        const turn = angle + offsets[n][1] * 0.5
+        const x = mini.x + Math.cos(turn) * r
+        const z = mini.z + Math.sin(turn) * r
+        if (Math.hypot(x - mini.x, z - mini.z) < PLOT_RADIUS + size || !clearOfDecks(x, z, 1)) return
+        rocks.push({ x, z, y: heightAt(x, z), turn: random() * Math.PI * 2, size })
       })
-    }),
-  ).filter((palm) => clearOfDecks(palm.x, palm.z, 1.2))
+    }
+  }
+  return rocks
+}
+
+/**
+ * Tufts of grass on the mini islands, from their own seed so nothing else moved: a fringe all round
+ * each lawn's edge, spilling onto the beach; a few out on its lawn; and taller, sun-bleached dune
+ * grass on its sandbanks and broad beach (`dune`). Those inside the buildable circle carry their
+ * island's number (`plot`), so an owner's things never stand in grass (Plots); the rest always grow.
+ */
+function grassTufts() {
+  const random = seeded(20261218)
+  const tufts = []
+  const add = (mini, angle, r, size, dune = false) => {
+    const x = mini.x + Math.cos(angle) * r
+    const z = mini.z + Math.sin(angle) * r
+    if (!clearOfDecks(x, z, 0.5)) return
+    tufts.push({ x, z, y: heightAt(x, z), turn: random() * Math.PI * 2, size, dune, plot: r < PLOT_RADIUS ? mini.id : null })
+  }
+  for (const mini of MINIS) {
+    const fringe = 30
+    for (let k = 0; k < fringe; k++) {
+      const angle = ((k + random() * 0.7) / fringe) * Math.PI * 2
+      add(mini, angle, turfEdge(mini, angle) - 0.25 + random() * 0.85, 0.75 + random() * 0.5)
+    }
+    for (let k = 0; k < 7; k++) {
+      const angle = random() * Math.PI * 2
+      add(mini, angle, 1.5 + Math.sqrt(random()) * 4.5, 0.65 + random() * 0.35)
+    }
+    for (const bank of [...lobesOf(mini), fanOf(mini)]) {
+      for (let k = 0; k < 4; k++) {
+        const angle = bank.angle + (random() - 0.5) * 0.7
+        const shore = miniShore(mini, angle)
+        const from = Math.max(PLOT_RADIUS + 0.4, turfEdge(mini, angle) + 0.6)
+        if (shore - 1.3 <= from) continue
+        add(mini, angle, from + random() * (shore - 1.3 - from), 1.3 + random() * 0.6, true)
+      }
+    }
+  }
+  return tufts
 }
 
 /**
@@ -1046,17 +1220,6 @@ function layProps() {
     taken: [...trees, ...palms, ...huts, ...umbrellas, ...rocks, ...mushrooms],
     attempts: 4000,
   })[0]
-  // Two or three palms on each mini island's sand rim, clear of its bridges: drawn only while the
-  // island is for sale (components/island/Plots), so they never stand in an owner's way
-  const rimPalms = MINIS.flatMap((mini) =>
-    Array.from({ length: 2 + Math.floor(random() * 2) }, () => {
-      const angle = random() * Math.PI * 2
-      const r = 8.6 + random() * 1.4
-      const x = mini.x + Math.cos(angle) * r
-      const z = mini.z + Math.sin(angle) * r
-      return { plot: mini.id, x, z, y: heightAt(x, z), angle, turn: random() * Math.PI * 2, size: 0.75 + random() * 0.3 }
-    }).filter((palm) => clearOfDecks(palm.x, palm.z, 1.2)),
-  )
   // The waterfall moved against the volcano and the cave opened in its slope after all of the above
   // was placed: whatever stood there now gives way, and nothing else moves
   const clear = (list, pad) => list.filter((prop) => !inFallsOrCave(prop.x, prop.z, pad))
@@ -1071,8 +1234,8 @@ function layProps() {
     sunbathers: clear(sunbathers, 1),
     mushrooms: clear(mushrooms, 1),
     farm: farm && !inFallsOrCave(farm.x, farm.z, 6) ? farm : null,
-    rimPalms,
-    sandbankPalms: sandbankPalms(),
+    shoreRocks: shoreRocks(),
+    tufts: grassTufts(),
     lighthouse: { x: ISLETS[0].x, z: ISLETS[0].z, y: heightAt(ISLETS[0].x, ISLETS[0].z) },
     covePalms: covePalms(),
     clubPalms: clubPalms(),

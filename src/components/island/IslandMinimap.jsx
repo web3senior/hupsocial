@@ -14,7 +14,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import clsx from 'clsx'
-import { CAVE, CLUB, FALLS, OFFICE, PET_SHOP, PIER, SKULL_COVE, STREAM_WIDTH, TRADER, deckAt, heightAt, miniInland, onTrail, streamDistance } from './terrain'
+import { CAVE, CLUB, FALLS, OFFICE, PET_SHOP, PIER, SKULL_COVE, STREAM_WIDTH, TRADER, deckAt, heightAt, miniGround, onTrail, streamDistance } from './terrain'
 import styles from './IslandMinimap.module.scss'
 
 // The image covers the world from -EXTENT to +EXTENT on both axes, out to the pirates' island, a pixel per two metres
@@ -42,9 +42,10 @@ function colorAt(x, z) {
   const height = heightAt(x, z)
   if (height < 0) return height < -3.5 ? COLORS.deep : height < -1 ? COLORS.sea : COLORS.shallow
   if (streamDistance(x, z) < STREAM_WIDTH / 2 || Math.hypot(x - FALLS.x, z - FALLS.z) < POOL_RADIUS) return COLORS.shallow
+  // The mini islands: a lawn ringed by golden beach
+  const isle = miniGround(x, z)
+  if (isle.inland > 0) return isle.turf > 0 ? COLORS.grass : COLORS.dune
   if (height < 0.6) return COLORS.sand
-  // The mini islands: golden sand all over
-  if (miniInland(x, z) > 0) return COLORS.dune
   if (onTrail(x, z)) return COLORS.path
   if (height < 4) return COLORS.grass
   if (height < 12) return COLORS.forest

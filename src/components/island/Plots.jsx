@@ -2,72 +2,20 @@
 
 /**
  * @file components/island/Plots.jsx
- * @description The plots on Hup Island: a dashed white ring on the ground round each while it's for
- * sale (an owned island has none, so its sand runs clear to the water), a little wooden sign with its
- * name or "For sale", and whatever its owner has placed on it. `PlotWatch` tells the page which plot the
- * walker stands on.
+ * @description The plots on Hup Island: on each mini island a little wooden sign with its name or
+ * "For sale", the grass tufts growing inside it (never under its owner's things), and whatever its
+ * owner has placed on it. `PlotWatch` tells the page which plot the walker stands on.
  */
 
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { PLOT_RADIUS } from '@/config/islandPlots'
+import { footprintOf } from '@/lib/islandLayout'
 import DecorObject from './DecorObject'
-import { Palms } from './Scenery'
+import { GrassTufts } from './Scenery'
 import { PALETTE, outline, toon } from './toon'
 import { PLOTS, heightAt, islandProps, plotAt } from './terrain'
-
-
-/**
- * A ring of short segments (dashed) or a whole one, lying on the ground: it runs round the sand rim,
- * which slopes, so every vertex is lifted to the land under it. Built flat in x/y, then turned flat
- * onto the ground, where local z is up and local y runs to world -z.
- */
-function Ring({ plot, color, dashed, width = 0.24 }) {
-  const geometry = useMemo(() => {
-    let ring
-    if (!dashed) ring = new THREE.RingGeometry(PLOT_RADIUS - width, PLOT_RADIUS, 96)
-    else {
-      const pieces = []
-      const count = 36
-      for (let i = 0; i < count; i++) {
-        const start = (i / count) * Math.PI * 2
-        pieces.push(new THREE.RingGeometry(PLOT_RADIUS - width, PLOT_RADIUS, 4, 1, start, (Math.PI * 2) / count / 1.8))
-      }
-      ring = mergeRings(pieces)
-    }
-    const position = ring.attributes.position
-    for (let i = 0; i < position.count; i++) {
-      position.setZ(i, heightAt(plot.x + position.getX(i), plot.z - position.getY(i)) - plot.y + 0.06)
-    }
-    return ring
-  }, [plot, dashed, width])
-  useEffect(() => () => geometry.dispose(), [geometry])
-  return (
-    <mesh geometry={geometry} rotation-x={-Math.PI / 2}>
-      <meshBasicMaterial color={color} transparent opacity={0.9} depthWrite={false} polygonOffset polygonOffsetFactor={-2} />
-    </mesh>
-  )
-}
-
-/** Joins flat ring pieces into one geometry (they share no attributes beyond position and uv). */
-function mergeRings(pieces) {
-  const positions = []
-  const indices = []
-  let offset = 0
-  for (const piece of pieces) {
-    const p = piece.attributes.position
-    for (let i = 0; i < p.count; i++) positions.push(p.getX(i), p.getY(i), p.getZ(i))
-    const index = piece.index.array
-    for (let i = 0; i < index.length; i++) indices.push(index[i] + offset)
-    offset += p.count
-    piece.dispose()
-  }
-  const merged = new THREE.BufferGeometry()
-  merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-  merged.setIndex(indices)
-  return merged
-}
 
 /** A sign's text, drawn once to a canvas. */
 const signTexture = (lines) => {
@@ -277,11 +225,20 @@ const SPEAKER_SIDE = 1.35
  * @param {(nft: { collection: string, tokenId: string }) => void} [props.onShowcase] a tap on an NFT frame
  */
 export default function Plots({ sold, editing, sounds, playing = null, paused, onSpeaker, onOwner, onShowcase }) {
-  // The rim palms of the islands still for sale; a sold island is its owner's to plant
-  const rimPalms = useMemo(() => RIM_PALMS.filter((palm) => !sold.has(palm.plot)), [sold])
+  // The grass inside each island, cleared from under (and just round) whatever its owner has placed
+  const tufts = useMemo(
+    () =>
+      PLOT_TUFTS.filter((tuft) => {
+        const objects = sold.get(tuft.plot)?.objects
+        if (!objects?.length) return true
+        const plot = PLOTS[tuft.plot - 1]
+        return objects.every((object) => Math.hypot(plot.x + object.x - tuft.x, plot.z + object.z - tuft.z) > (footprintOf(object.item) ?? 1) * (object.scale ?? 1) + TUFT_CLEARANCE)
+      }),
+    [sold],
+  )
   return (
     <>
-      <Palms palms={rimPalms} />
+      <GrassTufts tufts={tufts} />
       {PLOTS.map((plot) => {
         const held = sold.get(plot.id)
         const facing = Math.atan2(-plot.x, -plot.z) + SIGN_TURN
@@ -289,7 +246,6 @@ export default function Plots({ sold, editing, sounds, playing = null, paused, o
         const lines = held ? [held.name || `Island #${plot.id}`, held.name ? `#${plot.id}` : 'Owned'] : [`Island #${plot.id}`, 'For sale']
         return (
           <group key={plot.id} position={[plot.x, plot.y, plot.z]}>
-            {!held && <Ring plot={plot} color="#ffffff" dashed />}
             <group rotation-y={facing}>
               <Sign lines={lines} lift={lift} onPick={held && onOwner ? () => onOwner(plot.id) : null} />
               {sounds?.has(plot.id) && (
@@ -314,7 +270,9 @@ export default function Plots({ sold, editing, sounds, playing = null, paused, o
   )
 }
 
-const RIM_PALMS = islandProps().rimPalms
+const PLOT_TUFTS = islandProps().tufts.filter((tuft) => tuft.plot !== null)
+/** How far past an owner's thing (its footprint) the grass keeps clear, in metres. */
+const TUFT_CLEARANCE = 0.3
 
 // An owner's sound carries this far past the island's buildable edge, fading out over the distance
 const HEAR_FALLOFF = 22

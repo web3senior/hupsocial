@@ -7,7 +7,7 @@
  * and the globes' sea (flat turquoise deepening to blue, a white lap of foam at the shore and
  * bands of wave lines rolling in). Props: ringed palms with arching fronds, round trees, striped
  * umbrellas and towels, straw huts, rocks, glowing magic mushrooms (MagicMushrooms), the waterfall (Waterfall), Fabian Vogelsteller's statue (VogelstellerStatue), starfish, beach
- * balls, wooden bridges out to the plots, the lighthouse rock and the club's island, a pier, the lighthouse, the pirates' island (PirateIsland), the Hup Club (HupClub), and "hup.social" written in the sand where visitors arrive. Repeated props are
+ * balls, the mini islands' lawns and beaches with their grass tufts and surf rocks, wooden bridges out to the plots, the lighthouse rock and the club's island (with a round landing where two cross), a pier, the lighthouse, the pirates' island (PirateIsland), the Hup Club (HupClub), and "hup.social" written in the sand where visitors arrive. Repeated props are
  * instanced, outlines included, so the island draws in a handful of calls.
  */
 
@@ -16,7 +16,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { loadIslandFont } from './islandFont'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { BRIDGES, CLUB_BRIDGE, COVE_DOCK, COVE_PATCH, CREEK_DEPTH, PATH_WIDTH, PIER, SPAWN, creekCut, deckHeight, heightAt, islandProps, miniInland, pathDistance, volcanoRadius } from './terrain'
+import { BRIDGES, CLUB_BRIDGE, COVE_DOCK, COVE_PATCH, CREEK_DEPTH, CROSSINGS, PATH_WIDTH, PIER, SPAWN, creekCut, deckHeight, heightAt, islandProps, miniGround, pathDistance, volcanoRadius } from './terrain'
 import { PALETTE, gradientMap, landColor, outline, toon } from './toon'
 import { GlobeProp } from './DecorObject'
 import Boats from './Boats'
@@ -115,9 +115,11 @@ const summitRock = new THREE.Color('#9c5f3c')
 const forestGreen = new THREE.Color('#467d4b')
 const dirt = new THREE.Color('#c9a26a')
 const creekBed = new THREE.Color('#b8a274')
-// The mini islands' golden sand: deeper toward the water, sun-bright on top
+// The mini islands' golden beaches: deeper toward the water, sun-bright up by the lawn
 const duneRim = new THREE.Color('#f2bd5c')
 const duneTop = new THREE.Color('#fcdc84')
+/** How far either side of a mini island's lawn edge the painter tells the shader about, in metres. */
+const TURF_SPAN = 4
 
 /** Whether a point is near enough the dirt paths (which all run on the volcano's south side) to look. */
 const nearPaths = (x, z) => x > -26 && x < 20 && z > -18 && z < 56
@@ -125,7 +127,7 @@ const nearPaths = (x, z) => x > -26 && x < 20 && z > -18 && z < 56
 const SWASH_VERTEX = /* glsl */ `
   #include <project_vertex>
   vLandWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
-  vDune = aDune;
+  vIsle = aIsle;
 `
 
 // The swash keeps time with the sea's lap of foam (same 0.75 rhythm and phase along the shore):
@@ -162,13 +164,44 @@ const SWASH_FRAGMENT = /* glsl */ `
     float caustic = pow(1.0 - abs(c1 - c2), 14.0);
     diffuseColor.rgb += uFoam * caustic * 0.2 * fade;
   }
+  // The mini islands: a lawn on a low bank, ringed by golden beach. The lawn's edge is drawn here,
+  // finer than the ground's mesh: a line that wanders and breaks into scallops, with little patches
+  // of grass spilling out past it and a soft shade on the sand just below the bank. On the beach,
+  // long wind-swept streaks a shade deeper, laid one way like drifts blown off the sea, over soft
+  // sunlit patches, and here and there a pale shell; all fading out into the wet sand at the waterline
+  float isleTurf = 0.0;
+  float isleEdge = -4.0;
+  if (vIsle.x > 0.001) {
+    vec2 p = vLandWorld.xz;
+    isleEdge = vIsle.y + (valueNoise(p * 0.45 + 2.7) - 0.5) * 0.9 + (valueNoise(p * 1.7 - 4.1) - 0.5) * 0.4;
+    float aa = max(fwidth(isleEdge), 0.02);
+    float spill = smoothstep(0.66, 0.74, valueNoise(p * 2.2 + 1.3)) * (1.0 - smoothstep(0.0, 0.8, -isleEdge));
+    isleTurf = max(smoothstep(-aa, aa, isleEdge), spill) * vIsle.x;
+    float sand = (1.0 - isleTurf) * vIsle.x;
+    vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;
+    float dry = smoothstep(0.12, 0.45, vLandWorld.y) * sand;
+    float warp = valueNoise(p * 0.09 + 5.3) * 5.0;
+    float streak = valueNoise(vec2(q.x * 0.11, q.y * 0.95 + warp));
+    float band = smoothstep(0.52, 0.62, streak) * (1.0 - smoothstep(0.8, 0.94, streak));
+    band *= smoothstep(0.3, 0.6, valueNoise(q * 0.16 - 2.4));
+    float sun = smoothstep(0.45, 0.75, valueNoise(p * 0.12 + 9.1));
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(1.04, 1.03, 0.96), sun * dry);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.95, 0.83, 0.66), band * 0.9 * dry);
+    vec2 cell = floor(p * 1.3);
+    float pick = hash2(cell + 17.0);
+    vec2 spot = (cell + 0.2 + 0.6 * vec2(hash2(cell + 3.1), hash2(cell + 5.9))) / 1.3;
+    float shell = (1.0 - smoothstep(0.035, 0.06, length(p - spot))) * step(0.955, pick) * (1.0 - smoothstep(0.03, 0.08, fwidth(p.x)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, pick > 0.985 ? vec3(1.0, 0.7, 0.66) : vec3(1.0, 0.96, 0.88), shell * dry);
+    diffuseColor.rgb *= mix(1.0, 0.86, (1.0 - smoothstep(0.0, 0.45, -isleEdge)) * sand);
+    diffuseColor.rgb = mix(diffuseColor.rgb, LAWN_GREEN, isleTurf);
+  }
   // The lawn, on the green only (sand and rock have no green lead over red and blue): fine blades
   // from the painted tile, laid two ways (the second turned, swapped in by broad noise) so the
   // tile never shows its repeat, under soft patches a shade lighter and warmer. Bright blade tips
-  // warm toward yellow, as sunlit grass does
+  // warm toward yellow, as sunlit grass does. A mini island's lawn has it at any height
   {
     vec2 p = vLandWorld.xz;
-    float green = smoothstep(0.015, 0.08, diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) * smoothstep(0.85, 1.2, vLandWorld.y);
+    float green = smoothstep(0.015, 0.08, diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) * max(smoothstep(0.85, 1.2, vLandWorld.y), isleTurf);
     float broad = valueNoise(p * 0.07 + 3.1) * 0.65 + valueNoise(p * 0.21 - 1.7) * 0.35;
     float light = smoothstep(0.5, 0.64, broad);
     vec2 tile = p / LAWN_TILE;
@@ -181,20 +214,17 @@ const SWASH_FRAGMENT = /* glsl */ `
     lawn *= mix(vec3(0.95, 0.97, 0.94), vec3(1.07, 1.06, 0.95), light);
     diffuseColor.rgb = mix(diffuseColor.rgb, lawn, green);
   }
-  // The mini islands' golden sand: long wind-swept streaks a shade deeper and warmer, laid
-  // across the island in one direction like drifts blown off the sea, over soft sunlit patches;
-  // all fading out into the wet sand at the waterline
-  if (vDune > 0.001) {
+  // Over a mini island's lawn: a darker lip of turf along its edge, as if cut, and little flowers,
+  // white, yellow and pink, dotted over it away from the edge (gone where they'd be under a pixel)
+  if (isleTurf > 0.001) {
     vec2 p = vLandWorld.xz;
-    vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;
-    float dry = smoothstep(0.12, 0.5, vLandWorld.y) * vDune;
-    float warp = valueNoise(p * 0.09 + 5.3) * 5.0;
-    float streak = valueNoise(vec2(q.x * 0.11, q.y * 0.95 + warp));
-    float band = smoothstep(0.52, 0.62, streak) * (1.0 - smoothstep(0.8, 0.94, streak));
-    band *= smoothstep(0.3, 0.6, valueNoise(q * 0.16 - 2.4));
-    float sun = smoothstep(0.45, 0.75, valueNoise(p * 0.12 + 9.1));
-    diffuseColor.rgb *= mix(vec3(1.0), vec3(1.04, 1.03, 0.96), sun * dry);
-    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.95, 0.83, 0.66), band * 0.9 * dry);
+    diffuseColor.rgb *= mix(1.0, 0.8, (1.0 - smoothstep(0.0, 0.5, isleEdge)) * isleTurf);
+    vec2 cell = floor(p * 1.1);
+    float pick = hash2(cell + 41.0);
+    vec2 spot = (cell + 0.25 + 0.5 * vec2(hash2(cell + 8.3), hash2(cell + 2.6))) / 1.1;
+    float bloom = (1.0 - smoothstep(0.05, 0.085, length(p - spot))) * step(0.93, pick) * smoothstep(0.6, 1.2, isleEdge) * (1.0 - smoothstep(0.03, 0.08, fwidth(p.x)));
+    vec3 petal = pick > 0.98 ? vec3(1.0, 0.45, 0.55) : pick > 0.955 ? vec3(1.0, 0.82, 0.25) : vec3(1.0, 0.98, 0.94);
+    diffuseColor.rgb = mix(diffuseColor.rgb, petal, bloom * isleTurf);
   }
   // Snow, while a season lays it (season.js): over everything above the wet sand, in soft drifts
   // that close up as it deepens, a little bluer in the hollows of the drift noise
@@ -223,15 +253,15 @@ const landMaterial = () => {
     land = new THREE.MeshToonMaterial({ color: '#ffffff', vertexColors: true, gradientMap: gradientMap() })
     land.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, { uTime: SEA_UNIFORMS.uTime, uShallow: SEA_UNIFORMS.uShallow, uFoam: SEA_UNIFORMS.uFoam, uLawn: { value: lawnTexture() }, uSnow: SEASON_UNIFORMS.uSnow })
-      shader.vertexShader = shader.vertexShader.replace('void main() {', 'attribute float aDune;\nvarying float vDune;\nvarying vec3 vLandWorld;\nvoid main() {').replace('#include <project_vertex>', SWASH_VERTEX)
+      shader.vertexShader = shader.vertexShader.replace('void main() {', 'attribute vec2 aIsle;\nvarying vec2 vIsle;\nvarying vec3 vLandWorld;\nvoid main() {').replace('#include <project_vertex>', SWASH_VERTEX)
       shader.fragmentShader = shader.fragmentShader
         .replace(
           'void main() {',
-          `uniform float uTime;\nvarying float vDune;\nuniform vec3 uShallow;\nuniform vec3 uFoam;\nuniform sampler2D uLawn;\nuniform float uSnow;\n#define LAWN_TILE ${LAWN_TILE}\n#define LAWN_GREEN ${LAWN_GREEN}\nvarying vec3 vLandWorld;\n${NOISE_GLSL}\nvoid main() {`,
+          `uniform float uTime;\nvarying vec2 vIsle;\nuniform vec3 uShallow;\nuniform vec3 uFoam;\nuniform sampler2D uLawn;\nuniform float uSnow;\n#define LAWN_TILE ${LAWN_TILE}\n#define LAWN_GREEN ${LAWN_GREEN}\nvarying vec3 vLandWorld;\n${NOISE_GLSL}\nvoid main() {`,
         )
         .replace('#include <color_fragment>', SWASH_FRAGMENT)
     }
-    land.customProgramCacheKey = () => 'hup-land-swash-lawn-dunes-snow'
+    land.customProgramCacheKey = () => 'hup-land-swash-lawn-isles-snow'
   }
   return land
 }
@@ -244,20 +274,22 @@ function Land({ x = 0, z = 0, size = TILE, segments = 300 }) {
     plane.translate(x, 0, z)
     const position = plane.attributes.position
     const colors = new Float32Array(position.count * 3)
-    const dunes = new Float32Array(position.count)
+    // Per vertex, for the shader: how much is a mini island's ground, and how far inside its lawn's edge
+    const isles = new Float32Array(position.count * 2)
     const color = new THREE.Color()
     const sand = new THREE.Color()
     for (let i = 0; i < position.count; i++) {
       const height = heightAt(position.getX(i), position.getZ(i))
       position.setY(i, height)
       landColor(height, color)
-      // The mini islands: golden sand all over, in place of the main island's grass
-      const inland = miniInland(position.getX(i), position.getZ(i))
-      if (inland > -1.5) {
-        const dune = THREE.MathUtils.smoothstep(inland, -1.5, 0.6)
-        color.lerp(sand.copy(duneRim).lerp(duneTop, THREE.MathUtils.smoothstep(inland, 0.5, 4)), dune)
-        dunes[i] = dune
+      // The mini islands: golden sand, under the lawn the shader lays on their tops
+      const isle = miniGround(position.getX(i), position.getZ(i))
+      if (isle.inland > -1.5) {
+        const ground = THREE.MathUtils.smoothstep(isle.inland, -1.5, 0.6)
+        color.lerp(sand.copy(duneRim).lerp(duneTop, THREE.MathUtils.smoothstep(isle.inland, 0.5, 3)), ground)
+        isles[i * 2] = ground
       }
+      isles[i * 2 + 1] = THREE.MathUtils.clamp(isle.turf, -TURF_SPAN, TURF_SPAN)
       const radius = volcanoRadius(position.getX(i), position.getZ(i))
       if (radius < 1) {
         // Green slopes, a bare brown cone above them, dark rock in the crater and lava's glow on its floor
@@ -277,7 +309,7 @@ function Land({ x = 0, z = 0, size = TILE, segments = 300 }) {
       color.toArray(colors, i * 3)
     }
     plane.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-    plane.setAttribute('aDune', new THREE.BufferAttribute(dunes, 1))
+    plane.setAttribute('aIsle', new THREE.BufferAttribute(isles, 2))
     plane.computeVertexNormals()
     return plane
   }, [x, z, size, segments])
@@ -560,6 +592,95 @@ export function Palms({ palms }) {
   )
 }
 
+/**
+ * A tuft of grass: thin blades fanning out from one root, dark at the root and sunlit at the tips.
+ * Each blade has both faces, and every normal points straight up, so a tuft is lit as the ground
+ * under it is and never goes dark on its side away from the sun.
+ */
+const makeTuft = () => {
+  const positions = []
+  const colors = []
+  const root = new THREE.Color('#3d7a34')
+  const tip = new THREE.Color('#b9e27a')
+  const BLADES = 9
+  for (let i = 0; i < BLADES; i++) {
+    const around = (i / BLADES) * Math.PI * 2 + (i % 2) * 0.5
+    const lean = 0.2 + ((i * 3) % 4) * 0.1
+    const tall = 0.3 + ((i * 5) % 4) * 0.055
+    const out = [Math.cos(around), Math.sin(around)]
+    const side = [-out[1] * 0.045, out[0] * 0.045]
+    const left = [out[0] * 0.05 - side[0], 0, out[1] * 0.05 - side[1]]
+    const right = [out[0] * 0.05 + side[0], 0, out[1] * 0.05 + side[1]]
+    const top = [out[0] * (0.05 + Math.sin(lean) * tall), Math.cos(lean) * tall, out[1] * (0.05 + Math.sin(lean) * tall)]
+    positions.push(...left, ...right, ...top, ...right, ...left, ...top)
+    for (const shade of [root, root, tip, root, root, tip]) colors.push(shade.r, shade.g, shade.b)
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(positions.map((_, k) => (k % 3 === 1 ? 1 : 0)), 3))
+  return geometry
+}
+
+// The grass leans with the breeze: its tips more than its roots, every tuft the same way across the
+// world, each a beat apart from its neighbours (the push is turned back out of the tuft's own turn and size)
+const GRASS_SWAY = /* glsl */ `
+  #include <begin_vertex>
+  {
+    vec2 root = vec2(0.0);
+    #ifdef USE_INSTANCING
+      root = instanceMatrix[3].xz;
+    #endif
+    float gust = sin(uTime * 1.6 + root.x * 0.55 + root.y * 0.4) + 0.5 * sin(uTime * 2.7 + root.x * 1.3 - root.y * 0.9);
+    vec3 push = vec3(0.8, 0.0, 0.5) * gust * 0.3 * transformed.y * transformed.y;
+    #ifdef USE_INSTANCING
+      mat3 turn = mat3(instanceMatrix);
+      transformed += transpose(turn) * push / dot(turn[0], turn[0]);
+    #else
+      transformed += push;
+    #endif
+  }
+`
+
+let grass = null
+/** The grass tufts' toon material, swaying on island time (the sea's clock). */
+const grassMaterial = () => {
+  if (!grass) {
+    grass = new THREE.MeshToonMaterial({ color: '#ffffff', vertexColors: true, gradientMap: gradientMap() })
+    grass.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = SEA_UNIFORMS.uTime
+      shader.vertexShader = shader.vertexShader.replace('void main() {', 'uniform float uTime;\nvoid main() {').replace('#include <begin_vertex>', GRASS_SWAY)
+    }
+    grass.customProgramCacheKey = () => 'hup-grass-sway'
+  }
+  return grass
+}
+
+// Dune grass on the sandbanks: taller, and bleached toward straw by the sun
+const DUNE_GRASS = new THREE.Color('#ead9a0')
+const PLAIN_GRASS = new THREE.Color('#ffffff')
+
+/** Tufts of grass (terrain's islandProps().tufts), instanced, with no ink outline: blades this thin would be all outline. */
+export function GrassTufts({ tufts }) {
+  const mesh = useRef(null)
+  const geometry = useMemo(() => makeTuft(), [])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  useLayoutEffect(() => {
+    const target = mesh.current
+    if (!target) return
+    tufts.forEach((tuft, i) => {
+      // Rooted a little into the ground, so a tuft on a slope never shows a gap under it
+      target.setMatrixAt(i, compose(tuft.x, tuft.y - 0.03, tuft.z, { turn: tuft.turn, scale: tuft.size, sy: tuft.size * (tuft.dune ? 1.5 : 1) }))
+      target.setColorAt(i, tuft.dune ? DUNE_GRASS : PLAIN_GRASS)
+    })
+    target.instanceMatrix.needsUpdate = true
+    if (target.instanceColor) target.instanceColor.needsUpdate = true
+    target.computeBoundingSphere()
+  }, [tufts])
+  if (!tufts.length) return null
+  return <instancedMesh ref={mesh} args={[geometry, grassMaterial(), tufts.length]} receiveShadow />
+}
+
 /** Forked inland trees with low spreading boughs and a lighter upper crown. */
 function Trees({ trees }) {
   const geometry = useMemo(() => ({ trunk: new THREE.CylinderGeometry(0.22, 0.32, 2, 8), puff: new THREE.SphereGeometry(1, 16, 12), puff2: new THREE.SphereGeometry(1, 16, 12) }), [])
@@ -752,12 +873,34 @@ function ArchBridge({ deck }) {
   const geometry = useMemo(() => {
     const at = (z) => deckHeight(deck, z / length + 0.5)
     const edge = deck.width / 2 - 0.1
-    // Planks across, each tilted to the arch where it lies
+    // The landings this bridge runs into where it crosses another (CROSSINGS), in its own frame: its
+    // planks, beams and rails stop under and at their round floors, which carry the way on
+    const mid = { x: (deck.start.x + deck.end.x) / 2, z: (deck.start.z + deck.end.z) / 2 }
+    const landings = CROSSINGS.filter((crossing) => crossing.decks.includes(deck)).map((crossing) => ({
+      x: (crossing.x - mid.x) * Math.cos(angle) - (crossing.z - mid.z) * Math.sin(angle),
+      z: (crossing.x - mid.x) * Math.sin(angle) + (crossing.z - mid.z) * Math.cos(angle),
+      r: crossing.r,
+    }))
+    const covered = (x, z, inset = 0) => landings.some((landing) => Math.hypot(x - landing.x, z - landing.z) < landing.r - inset)
+    // The stretches of the line along the bridge at `x`, from z0 to z1, outside every landing (shrunk by `inset`)
+    const outside = (x, z0, z1, inset) => {
+      let pieces = [[z0, z1]]
+      for (const landing of landings) {
+        const reach = (landing.r - inset) ** 2 - (x - landing.x) ** 2
+        if (reach <= 0) continue
+        const from = landing.z - Math.sqrt(reach)
+        const to = landing.z + Math.sqrt(reach)
+        pieces = pieces.flatMap(([a, b]) => [[a, Math.min(b, from)], [Math.max(a, to), b]]).filter(([a, b]) => b - a > 0.01)
+      }
+      return pieces
+    }
+    // Planks across, each tilted to the arch where it lies (those wholly under a landing's floor left out)
     const planks = []
     const count = Math.max(2, Math.round(length / PLANK))
     for (let i = 0; i < count; i++) {
       const z = -length / 2 + ((i + 0.5) / count) * length
       const step = length / count
+      if ([-1, 1].every((across) => [-1, 1].every((along) => covered((across * deck.width) / 2, z + (along * step) / 2, 0.02)))) continue
       const slope = Math.atan2(at(z + step / 2) - at(z - step / 2), step)
       planks.push(new THREE.BoxGeometry(deck.width, 0.1, step - 0.05).rotateX(-slope).translate(0, at(z) - 0.05, z))
     }
@@ -770,9 +913,12 @@ function ArchBridge({ deck }) {
       for (const side of [-1, 1]) {
         const x = side * edge
         const point = (z, lift) => new THREE.Vector3(x, at(z) + lift, z)
-        timber.push(beam(point(z0, -0.08), point(z1, -0.08), 0.2, 0.32))
-        timber.push(beam(point(z0, RAIL[0]), point(z1, RAIL[0]), 0.14, 0.12))
-        timber.push(beam(point(z0, RAIL[1]), point(z1, RAIL[1]), 0.08, 0.08))
+        for (const [a, b] of outside(x, z0, z1, 0.05)) timber.push(beam(point(a, -0.08), point(b, -0.08), 0.2, 0.32))
+        // The rails end at the landing's own rail posts, just in from its edge
+        for (const [a, b] of outside(x, z0, z1, LANDING_RAIL_INSET)) {
+          timber.push(beam(point(a, RAIL[0]), point(b, RAIL[0]), 0.14, 0.12))
+          timber.push(beam(point(a, RAIL[1]), point(b, RAIL[1]), 0.08, 0.08))
+        }
       }
     }
     // Posts along both sides, the end ones thicker, taller and footed in the shore
@@ -782,6 +928,7 @@ function ArchBridge({ deck }) {
       const end = i === 0 || i === posts
       for (const side of [-1, 1]) {
         const x = side * edge
+        if (covered(x, z, -0.35)) continue
         if (end) {
           timber.push(post(x, z, -FOOTING, at(z) + RAIL[0] + 0.25, 0.26))
           timber.push(post(x, z, at(z) + RAIL[0] + 0.25, at(z) + RAIL[0] + 0.33, 0.34))
@@ -791,11 +938,75 @@ function ArchBridge({ deck }) {
     const merged = { planks: mergeGeometries(planks), timber: mergeGeometries(timber) }
     ;[...planks, ...timber].forEach((part) => part.dispose())
     return merged
-  }, [deck, length])
+  }, [deck, length, angle])
   useEffect(() => () => Object.values(geometry).forEach((g) => g.dispose()), [geometry])
   return (
     <group position={[(deck.start.x + deck.end.x) / 2, 0, (deck.start.z + deck.end.z) / 2]} rotation-y={angle}>
       <Solid geometry={geometry.planks} color={PALETTE.wood} />
+      <Solid geometry={geometry.timber} color={PALETTE.woodDark} />
+    </group>
+  )
+}
+
+/** How far in from a crossing landing's edge its rail runs (and the bridges' rails end, at its posts). */
+const LANDING_RAIL_INSET = 0.1
+
+/**
+ * The round landing where two bridges cross (terrain's CROSSINGS): a plank floor on legs down into
+ * the sea, and a rail round it between the four ways on, with a stout post either side of each, where
+ * the bridges' own rails end. Two merged meshes, as a bridge is.
+ */
+function CrossingLanding({ crossing }) {
+  const geometry = useMemo(() => {
+    const { y, r } = crossing
+    const floor = new THREE.CylinderGeometry(r, r, 0.24, 36).translate(0, y - 0.12, 0)
+    const timber = []
+    for (let k = 0; k < 6; k++) {
+      const around = (k / 6) * Math.PI * 2 + 0.3
+      timber.push(post(Math.cos(around) * (r - 0.45), Math.sin(around) * (r - 0.45), -FOOTING, y - 0.2, 0.24))
+    }
+    // The four ways on, as bearings round the floor (atan2(z, x)), each as wide as its bridge's rails are apart
+    const ring = r - LANDING_RAIL_INSET
+    const ways = crossing.decks
+      .flatMap((deck) => {
+        const along = Math.atan2(deck.end.z - deck.start.z, deck.end.x - deck.start.x)
+        return [along, along + Math.PI].map((bearing) => ({ bearing: THREE.MathUtils.euclideanModulo(bearing, Math.PI * 2), half: Math.asin(Math.min(1, (deck.width / 2 - 0.1) / ring)) }))
+      })
+      .sort((a, b) => a.bearing - b.bearing)
+    const on = (bearing) => [Math.cos(bearing) * ring, Math.sin(bearing) * ring]
+    const rail = (bearing, lift) => new THREE.Vector3(Math.cos(bearing) * ring, y + lift, Math.sin(bearing) * ring)
+    ways.forEach((way, k) => {
+      const next = ways[(k + 1) % ways.length]
+      const from = way.bearing + way.half
+      const to = next.bearing - next.half + (k === ways.length - 1 ? Math.PI * 2 : 0)
+      for (const bearing of [from, to]) {
+        const [x, z] = on(bearing)
+        timber.push(post(x, z, y - 0.3, y + RAIL[0] + 0.25, 0.26))
+        timber.push(post(x, z, y + RAIL[0] + 0.25, y + RAIL[0] + 0.33, 0.34))
+      }
+      const span = to - from
+      if (span <= 0.02) return
+      const runs = Math.max(1, Math.ceil((span * ring) / 0.5))
+      for (let i = 0; i < runs; i++) {
+        const a = from + (span * i) / runs
+        const b = from + (span * (i + 1)) / runs
+        timber.push(beam(rail(a, RAIL[0]), rail(b, RAIL[0]), 0.14, 0.12))
+        timber.push(beam(rail(a, RAIL[1]), rail(b, RAIL[1]), 0.08, 0.08))
+      }
+      const between = Math.floor((span * ring) / BALUSTER_GAP)
+      for (let i = 1; i <= between; i++) {
+        const [x, z] = on(from + (span * i) / (between + 1))
+        timber.push(post(x, z, y - 0.3, y + RAIL[0] + 0.08, 0.13))
+      }
+    })
+    const merged = mergeGeometries(timber)
+    timber.forEach((part) => part.dispose())
+    return { floor, timber: merged }
+  }, [crossing])
+  useEffect(() => () => Object.values(geometry).forEach((g) => g.dispose()), [geometry])
+  return (
+    <group position={[crossing.x, 0, crossing.z]}>
+      <Solid geometry={geometry.floor} color={PALETTE.wood} />
       <Solid geometry={geometry.timber} color={PALETTE.woodDark} />
     </group>
   )
@@ -891,6 +1102,8 @@ function SandWriting({ text = 'hup.social' }) {
 
 export default function Scenery() {
   const props = useMemo(() => islandProps(), [])
+  // The tufts out past every buildable circle; the ones inside are their island's (Plots)
+  const openTufts = useMemo(() => props.tufts.filter((tuft) => tuft.plot === null), [props])
   return (
     <>
       <Sky />
@@ -904,7 +1117,6 @@ export default function Scenery() {
       <BeachPriceBoards />
       <AdBoard />
       <Palms palms={props.palms} />
-      <Palms palms={props.sandbankPalms} />
       <Palms palms={props.covePalms} />
       <Palms palms={props.clubPalms} />
       <Trees trees={props.trees} />
@@ -914,6 +1126,8 @@ export default function Scenery() {
       <HupClub />
       {props.umbrellas.map((spot, i) => <Umbrella key={i} spot={spot} color={UMBRELLA_COLORS[i % UMBRELLA_COLORS.length]} />)}
       <Rocks rocks={props.rocks} />
+      <Rocks rocks={props.shoreRocks} />
+      <GrassTufts tufts={openTufts} />
       <MagicMushrooms patches={props.mushrooms} />
       {props.farm && <Farmstead farm={props.farm} />}
       <Waterfall />
@@ -924,6 +1138,9 @@ export default function Scenery() {
       {props.huts.map((hut, i) => <Hut key={i} hut={hut} />)}
       {[...BRIDGES, CLUB_BRIDGE].map((bridge, i) => (
         <ArchBridge key={i} deck={bridge} />
+      ))}
+      {CROSSINGS.map((crossing, i) => (
+        <CrossingLanding key={i} crossing={crossing} />
       ))}
       <Deck deck={PIER} />
       <Deck deck={COVE_DOCK} />

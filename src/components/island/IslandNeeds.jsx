@@ -19,9 +19,8 @@ const POOL_RADIUS = 4.25 * FALLS.scale
 export function sourceAt(x, z) {
   if (Math.hypot(x - FALLS.x, z - FALLS.z) <= POOL_RADIUS + WATER_REACH) return 'water'
   if (streamDistance(x, z) <= STREAM_WIDTH / 2 + WATER_REACH) return 'water'
-  const { palms, sandbankPalms } = islandProps()
-  const nearPalm = (palm) => Math.hypot(x - palm.x, z - palm.z) <= PALM_REACH * (palm.size ?? 1)
-  if (palms.some(nearPalm) || sandbankPalms.some(nearPalm)) return 'palm'
+  const { palms } = islandProps()
+  if (palms.some((palm) => Math.hypot(x - palm.x, z - palm.z) <= PALM_REACH * (palm.size ?? 1))) return 'palm'
   return null
 }
 
