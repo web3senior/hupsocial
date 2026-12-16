@@ -8,10 +8,9 @@
  * someone. Pure, and loaded by plain Node too, so imports carry their file extension.
  */
 
-import { DOG_HOME } from './dogWorld.js'
 import { CLUB, CLUB_FLOOR, OFFICE, TRADER, clubAt, footingAt, insideSolid, islandProps, mainInland } from './terrain.js'
 
-/** Every regular's id starts with this, so it never meets a player's (w:… or g:…) or Coco's. */
+/** Every regular's id starts with this, so it never meets a player's (w:… or g:…) or a pet's. */
 export const LOCAL_PREFIX = 'npc:'
 export const isLocal = (id) => typeof id === 'string' && id.startsWith(LOCAL_PREFIX)
 
@@ -113,7 +112,7 @@ const WAIST = 0.35
 let places = null
 /**
  * Places they walk round rather than through: the farm in the meadow, the straw huts, the trader's
- * stall, the real estate office and Coco's kennel. Worked out once, on first use.
+ * stall and the real estate office. Worked out once, on first use.
  */
 const keepOut = () => {
   if (places) return places
@@ -124,7 +123,6 @@ const keepOut = () => {
     ...huts.map((hut) => ({ x: hut.x, z: hut.z, r: 3 * (hut.size ?? 1) })),
     { x: TRADER.x, z: TRADER.z, r: 3.5 },
     { x: OFFICE.x, z: OFFICE.z, r: 4.5 },
-    { x: DOG_HOME.x, z: DOG_HOME.z, r: 1.6 },
   ]
   return places
 }

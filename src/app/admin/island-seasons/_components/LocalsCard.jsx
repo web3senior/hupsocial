@@ -4,7 +4,7 @@
  * @file app/admin/island-seasons/_components/LocalsCard.jsx
  * @description What Hup Island's regulars (Mara the fisher, Kai the surfer, Juno the gardener)
  * know, for the admin (lib/islandLocalsAdmin.js): one text every regular knows and one each, added
- * to their AI prompt like Coco's knowledge. The presence server picks a change up within half a
+ * to their AI prompt. The presence server picks a change up within half a
  * minute.
  */
 
@@ -95,7 +95,7 @@ export default function LocalsCard({ adminPass }) {
         <>
           <p className={styles.admin__lead}>
             Facts the regulars can talk about, one per line. They&apos;re added to their AI prompt and they say them in their own words when they come up. They already know who they are, each
-            other, Coco and the island&apos;s places.
+            other and the island&apos;s places.
           </p>
           <KnowledgeBox
             title="What everyone knows"

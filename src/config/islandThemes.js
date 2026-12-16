@@ -26,7 +26,6 @@ export const WEATHER = {
 /** Set pieces a theme can place, each drawn by SeasonScene. */
 export const PIECES = {
   christmasTree: { label: 'Christmas tree', blurb: 'A tall decorated tree with presents and snowmen, straight ahead of arriving visitors' },
-  santaHat: { label: 'Santa hat on Coco', blurb: 'Coco the island dog wears a Santa hat' },
 }
 
 export const GREETING_MAX = 90
@@ -72,7 +71,7 @@ export const PRESETS = {
     name: 'Christmas',
     from: [12, 10],
     to: [1, 7],
-    config: { weather: 'snow', weatherAmount: 0.7, snowCover: 0.85, tint: '#cfe0ff', tintAmount: 0.18, pieces: ['christmasTree', 'santaHat'], greeting: '🎄 Merry Christmas from Hup Island! Find the tree on the beach.' },
+    config: { weather: 'snow', weatherAmount: 0.7, snowCover: 0.85, tint: '#cfe0ff', tintAmount: 0.18, pieces: ['christmasTree'], greeting: '🎄 Merry Christmas from Hup Island! Find the tree on the beach.' },
   },
   winter: {
     name: 'Winter',

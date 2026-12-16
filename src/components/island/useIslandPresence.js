@@ -38,10 +38,11 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { clearChatToken, ensureChatSession, readChatToken, subscribeChatToken } from '@/lib/chatApi'
 import { GENDERS, SAY_MAX, SAY_STACK, emoteSeconds, findEmote, saySeconds } from './islandSocial'
-import { DOG_FEELINGS, DOG_ID } from './dogWorld'
 import { findLocal, isLocal, localY } from './localsWorld'
 import { findMushroomEffect } from './mushroomWorld'
 import { findDrink } from '@/config/islandClubBar'
+import { petIdOf } from '@/config/islandPets'
+import { PET_FEELINGS } from './petWorld'
 import { clearClub, takeClub } from './clubLive'
 import { STYLE_MAX, STYLE_PATTERN } from './islanderFigure'
 
@@ -159,9 +160,9 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
   // The last few lines said on the island (yours too), for the feed over the talk box while you
   // type on a phone, where the keyboard hides the speech bubbles
   const [lines, setLines] = useState([])
-  const logLine = useCallback((id, wallet, text) => {
+  const logLine = useCallback((id, wallet, text, name = null) => {
     const at = Date.now()
-    setLines((current) => [...current.slice(-(LINES_KEPT - 1)), { key: `${at}:${id}`, id, wallet, text, at }])
+    setLines((current) => [...current.slice(-(LINES_KEPT - 1)), { key: `${at}:${id}`, id, wallet, text, at, ...(name ? { name } : {}) }])
   }, [])
   // Away by your own say, for this visit (the ref is what a reconnect tells the server)
   const [away, setAwayState] = useState(false)
@@ -178,16 +179,6 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
   const [tape, setTape] = useState(null)
   const [machineNote, setMachineNote] = useState(null)
   const styleTimer = useRef(null)
-  // Coco the dog: where he is and what he's doing (`target`, ten times a second, read by
-  // IslandDog each frame without re-rendering) and his ball in the air (`flight`); how you stand
-  // with him, his diary, and the last thing he couldn't do for you (each a render)
-  const dogRef = useRef({ target: null, flight: null })
-  const [dogHere, setDogHere] = useState(false)
-  const [dogYou, setDogYou] = useState(null)
-  const [diary, setDiary] = useState(null)
-  const [dogNote, setDogNote] = useState(null)
-  // Her food bowl (her AI credit): { usd, level, chatsLeft }, as the presence server last said
-  const [bowl, setBowl] = useState(null)
   // Magic mushrooms: your latest bite ({ e, at }), the patches you ate bare (patch → regrows at, ms),
   // why you couldn't eat, and who the island has shown under one until when (so the list repeating
   // it doesn't start it over)
@@ -202,6 +193,14 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
   const localsRef = useRef(new Map())
   const [locals, setLocals] = useState([])
   const [localsYou, setLocalsYou] = useState(() => new Map())
+  // People's pets: what each is and where (number → { info, target, flight }, the position read each
+  // frame without re-rendering), what each on the island is (a new list whenever one comes, goes or
+  // is renamed), how you stand with each, your own pets, and the last thing one couldn't do for you
+  const petsRef = useRef(new Map())
+  const [pets, setPets] = useState([])
+  const [petYou, setPetYou] = useState(() => new Map())
+  const [myPets, setMyPets] = useState({ list: [], plots: [] })
+  const [petNote, setPetNote] = useState(null)
 
   /** Puts an emote or a line over someone's head, and takes it down when it has played. */
   const show = useCallback((id, kind, value, seconds) => {
@@ -355,14 +354,30 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
     [show, unshow],
   )
 
+  /** Pets that came onto the island (or were renamed): what each is, and a fresh list so they redraw. */
+  const takePets = useCallback((infos, list) => {
+    const known = petsRef.current
+    for (const info of Array.isArray(infos) ? infos : []) {
+      if (!Number.isInteger(info?.id) || typeof info.b !== 'string') continue
+      const entry = known.get(info.id)
+      if (entry) entry.info = info
+      else known.set(info.id, { info, target: null, flight: null })
+    }
+    for (const place of Array.isArray(list) ? list : []) {
+      const entry = known.get(place?.id)
+      if (entry && Number.isFinite(place.x) && Number.isFinite(place.z)) entry.target = place
+    }
+    setPets([...known.values()].filter((entry) => entry.target).map((entry) => entry.info))
+  }, [])
+
   // The connection, opened again (with a growing wait) whenever it drops, and anew when the token changes
   useEffect(() => {
     let closed = false
     let retry = null
     let wait = 1000
     const people = peopleRef.current
-    const dog = dogRef.current
     const regulars = localsRef.current
+    const ownPets = petsRef.current
     const connect = () => {
       let ws
       try {
@@ -396,14 +411,10 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
             if (person.dk) showDrink(person.id, person.dk, person.ds)
           }
           syncRoster()
-          if (message.dog) {
-            dogRef.current.target = message.dog
-            setDogHere(true)
-          }
-          if (message.diary?.entry) setDiary(message.diary)
-          if (message.bowl) setBowl(message.bowl)
           takeLocals(message.locals)
           takeClub(message.club)
+          ownPets.clear()
+          takePets(message.pets?.info, message.pets?.list)
           // Show up where you stand right away
           last.current.sent = ''
           if (last.current.pose) ws.send(JSON.stringify({ t: 'move', ...last.current.pose }))
@@ -426,13 +437,15 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
           people.delete(message.id)
           syncRoster()
         } else if (message.t === 'emote') {
-          if (message.id === DOG_ID && DOG_FEELINGS[message.e]) show(DOG_ID, 'emote', { e: message.e }, 2.6)
+          if (ownPets.has(petIdOf(message.id)) && PET_FEELINGS[message.e]) show(message.id, 'emote', { e: message.e }, 2.6)
           else if ((people.has(message.id) || regulars.has(message.id)) && findEmote(message.e)) show(message.id, 'emote', { e: message.e }, emoteSeconds(message.e))
         } else if (message.t === 'say') {
           const text = typeof message.text === 'string' ? message.text.slice(0, SAY_MAX) : ''
-          if (message.id === DOG_ID && text) {
-            showSay(DOG_ID, text)
-            logLine(DOG_ID, null, text)
+          if (ownPets.has(petIdOf(message.id)) && text) {
+            showSay(message.id, text)
+            const pet = ownPets.get(petIdOf(message.id))
+            const mine = last.current.pose
+            if (pet.target && (!mine || Math.hypot(mine.x - pet.target.x, mine.z - pet.target.z) < LOCAL_FEED_RANGE)) logLine(message.id, null, text, pet.info?.n)
           } else if (isLocal(message.id) && regulars.has(message.id) && text) {
             showSay(message.id, text)
             const spot = regulars.get(message.id).target
@@ -462,29 +475,42 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
           else if (people.has(message.id)) showDrink(message.id, message.d, message.s)
         } else if (message.t === 'shroomnote') {
           if (typeof message.text === 'string' && message.text) setShroomNote({ text: message.text, at: Date.now() })
-        } else if (message.t === 'dog') {
-          if (message.d && Number.isFinite(message.d.x) && Number.isFinite(message.d.z)) {
-            dogRef.current.target = message.d
-            setDogHere(true)
-          }
-        } else if (message.t === 'ball') {
-          if (Array.isArray(message.from) && Array.isArray(message.to)) dogRef.current.flight = { by: message.by, from: message.from, to: message.to, at: performance.now() }
-        } else if (message.t === 'dogyou') {
-          const { t: _type, ...standing } = message
-          setDogYou(standing)
-        } else if (message.t === 'dognote') {
-          if (typeof message.text === 'string' && message.text) setDogNote({ text: message.text, at: Date.now() })
-        } else if (message.t === 'bowl') {
-          const { t: _type, ...state } = message
-          setBowl(state)
-        } else if (message.t === 'diary') {
-          if (message.entry) setDiary({ day: message.day, entry: message.entry })
         } else if (message.t === 'locals') {
           takeLocals(message.list)
         } else if (message.t === 'club') {
           takeClub(message.c)
         } else if (message.t === 'decknote') {
           if (typeof message.text === 'string' && message.text) setDeckNote({ text: message.text, at: Date.now() })
+        } else if (message.t === 'petsin') {
+          takePets(message.list, null)
+        } else if (message.t === 'pets') {
+          if (Array.isArray(message.list)) {
+            let arrived = false
+            for (const place of message.list) {
+              const entry = ownPets.get(place?.id)
+              if (!entry || !Number.isFinite(place.x) || !Number.isFinite(place.z)) continue
+              if (!entry.target) arrived = true
+              entry.target = place
+            }
+            if (arrived) setPets([...ownPets.values()].filter((entry) => entry.target).map((entry) => entry.info))
+          }
+        } else if (message.t === 'petsout') {
+          if (Array.isArray(message.ids)) {
+            for (const id of message.ids) ownPets.delete(id)
+            setPets([...ownPets.values()].filter((entry) => entry.target).map((entry) => entry.info))
+          }
+        } else if (message.t === 'petball') {
+          const entry = ownPets.get(message.id)
+          if (entry && Array.isArray(message.from) && Array.isArray(message.to)) entry.flight = { by: message.by, from: message.from, to: message.to, at: performance.now() }
+        } else if (message.t === 'petyou') {
+          if (Number.isInteger(message.id)) {
+            const { t: _type, ...standing } = message
+            setPetYou((current) => new Map(current).set(message.id, standing))
+          }
+        } else if (message.t === 'petnote') {
+          if (typeof message.text === 'string' && message.text) setPetNote({ text: message.text, at: Date.now() })
+        } else if (message.t === 'mypets') {
+          if (Array.isArray(message.list)) setMyPets({ list: message.list, plots: Array.isArray(message.plots) ? message.plots : [] })
         } else if (message.t === 'localsyou') {
           if (Array.isArray(message.list)) setLocalsYou(new Map(message.list.filter((entry) => findLocal(entry?.id)).map((entry) => [entry.id, entry])))
         }
@@ -505,15 +531,16 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
       people.clear()
       setRoster([])
       setMe(null)
-      dog.target = null
-      setDogHere(false)
-      setDogYou(null)
       regulars.clear()
       setLocals([])
       setLocalsYou(new Map())
+      ownPets.clear()
+      setPets([])
+      setPetYou(new Map())
+      setMyPets({ list: [], plots: [] })
       clearClub()
     }
-  }, [token, syncRoster, show, showSay, showEffect, showDrink, takeSelf, logLine, takeLocals])
+  }, [token, syncRoster, show, showSay, showEffect, showDrink, takeSelf, logLine, takeLocals, takePets])
 
   // Away while this tab is behind others or the window is minimised (at once), or while you're in
   // another app or window (after a short grace). Back the moment you return. The server shows you
@@ -686,18 +713,29 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
     [showSay, me, logLine],
   )
 
-  /** Pets Coco, throws his ball or gives him a treat; the server says why if he can't (`dogNote`). */
-  const dogAction = useCallback((kind) => {
-    if (!['pet', 'throw', 'treat'].includes(kind)) return
-    const ws = socket.current
-    if (ws?.readyState === 1) ws.send(JSON.stringify({ t: kind }))
-  }, [])
+  // --- Pets ---
 
-  /** Tells Coco she was just fed (a treat pack the site counted): she reads her bowl again and thanks you. */
-  const dogFed = useCallback(() => {
+  const sendPet = useCallback((message) => {
     const ws = socket.current
-    if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'fed' }))
+    if (ws?.readyState === 1) ws.send(JSON.stringify(message))
   }, [])
+  /** Pets someone's pet, throws its ball or gives it a treat; the server says why if it can't (`petNote`). */
+  const petAction = useCallback(
+    (kind, id) => {
+      if (['pet', 'throw', 'treat'].includes(kind)) sendPet({ t: `pet${kind}`, id })
+    },
+    [sendPet],
+  )
+  /** Your own pet: follow, stay, home, come, or a trick. */
+  const petCommand = useCallback((id, c) => sendPet({ t: 'petcmd', id, c }), [sendPet])
+  /** Your own pet's settings: `{ name?, profile?, home?, out?, chatAll? }`. */
+  const petSetting = useCallback((id, fields) => sendPet({ t: 'petset', id, ...fields }), [sendPet])
+  /** Asks how you stand with a pet (its card opened). */
+  const petLook = useCallback((id) => sendPet({ t: 'petlook', id }), [sendPet])
+  /** Says you just bought a pet (the site counted it): it's read and comes out with you. */
+  const petSync = useCallback(() => sendPet({ t: 'petsync' }), [sendPet])
+  /** Says you just bought food for a pet: its bowl is read again and it thanks you. */
+  const petFed = useCallback((id) => sendPet({ t: 'petfed', id }), [sendPet])
 
   /** Says you just bought a drink at the club's bar (the site counted it): the server reads it and shows everyone. */
   const drank = useCallback(() => {
@@ -727,5 +765,5 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
     if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'deck', a: action, ...fields }))
   }, [])
 
-  return { awayNote, setAwayNote, machineUnread, tape, machineNote, knock, leaveMessage, playTape, deleteMessage, blockCaller, deck, deckNote, drank, myDrinks, chooseDrink, kiss, eatMushroom, ate, bare, shroomNote, peopleRef, roster, me, move, showName, emote, say, shows, lines, online, away, setAway, gender, setGender, style, setStyle, adult, setAdult, dogRef, dogHere, dogYou, diary, dogNote, dogAction, bowl, dogFed, localsRef, locals, localsYou }
+  return { awayNote, setAwayNote, machineUnread, tape, machineNote, knock, leaveMessage, playTape, deleteMessage, blockCaller, deck, deckNote, drank, myDrinks, chooseDrink, kiss, eatMushroom, ate, bare, shroomNote, peopleRef, roster, me, move, showName, emote, say, shows, lines, online, away, setAway, gender, setGender, style, setStyle, adult, setAdult, localsRef, locals, localsYou, petsRef, pets, petYou, myPets, petNote, petAction, petCommand, petSetting, petLook, petSync, petFed }
 }

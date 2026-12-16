@@ -8,7 +8,7 @@
  */
 
 import { SNACKS } from '@/config/islandNeeds'
-import { BRIDGES, CAVE, CLUB_ERA_DECKS, DECKS, LEGACY_DECKS, CAVE_REACH, FALLS, FALLS_REACH, OFFICE, onTrail, PIER, PLOTS, PLOT_RADIUS, SPAWN, TRADER, YOGA, YOGA_REACH, deckAt, groundAt, heightAt, islandProps, mainInland } from '@/components/island/terrain'
+import { BRIDGES, CAVE, CLUB_ERA_DECKS, DECKS, LEGACY_DECKS, CAVE_REACH, FALLS, FALLS_REACH, OFFICE, onTrail, PET_SHOP, PIER, PLOTS, PLOT_RADIUS, SPAWN, TRADER, YOGA, YOGA_REACH, deckAt, groundAt, heightAt, islandProps, mainInland } from '@/components/island/terrain'
 
 // --- Digs ---
 
@@ -189,7 +189,13 @@ const seeded = (text) => {
 }
 
 let props = null
-const clearOfProps = (x, z) => {
+/**
+ * The first dig period with the pet shop standing: its spots keep 7 m off the shop and its pen.
+ * Earlier periods keep the spots they were laid with.
+ */
+const PET_SHOP_DIG_FROM = '20261216-3'
+const clearOfProps = (x, z, day) => {
+  if (day >= PET_SHOP_DIG_FROM && Math.hypot(PET_SHOP.x - x, PET_SHOP.z - z) < 7) return false
   props ??= islandProps()
   const solid = [...props.huts, ...props.palms, ...props.trees, ...props.umbrellas, ...props.sunbathers]
   // Off the yoga mats too, which nobody can stand on to dig
@@ -240,7 +246,7 @@ export function digSpots(day = digDay()) {
     if (inland < 1.5 || inland > 45) continue
     const ground = groundAt(x, z, { decks })
     if (ground === undefined || ground < 0.05 || deckAt(x, z, { decks }) !== null || alongDeck(x, z, margin)) continue
-    if (Math.hypot(x - SPAWN.x, z - SPAWN.z) < 7 || !clearOfProps(x, z)) continue
+    if (Math.hypot(x - SPAWN.x, z - SPAWN.z) < 7 || !clearOfProps(x, z, day)) continue
     if (spots.some((spot) => Math.hypot(spot.x - x, spot.z - z) < 7)) continue
     spots.push({ i: spots.length, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100 })
   }

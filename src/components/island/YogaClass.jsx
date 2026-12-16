@@ -6,7 +6,7 @@
  * side along the shore, facing the sea, each of them at her own point in the same practice
  * (yogaPoses: sun salutation, downward and upward dog, warrior, tree, child's pose, a quiet sit), so
  * there is always more than one pose to see. Each mat follows the slope of the sand under it. Where
- * they are (terrain YOGA) is solid (terrain SOLIDS), so visitors, beach-goers and Coco walk round
+ * they are (terrain YOGA) is solid (terrain SOLIDS), so visitors, beach-goers and dogs walk round
  * the mats, not across, and no dig spot lands on them. Girls far from the camera are neither drawn
  * nor animated.
  */

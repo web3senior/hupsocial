@@ -27,7 +27,6 @@ import styles from './page.module.scss'
 
 const ADMIN_WALLET = process.env.NEXT_PUBLIC_ADMIN_WALLET_ADDRESS?.toLowerCase()
 const ADMIN_KEY = '/api/v1/admin/island-seasons'
-const DOG_KEY = '/api/v1/admin/island-dog'
 const MARKET_KEY = '/api/v1/admin/island-market'
 // The market contract's fee to start with, in percent of the price
 const DEFAULT_MARKET_FEE = '5'
@@ -217,7 +216,6 @@ export default function IslandSeasonsAdminPage() {
         <DiggingCard adminPass={adminPass} />
 
         <OwnersCard adminPass={adminPass} />
-        <CocoCard adminPass={adminPass} />
         <LocalsCard adminPass={adminPass} />
         <MarketCard adminPass={adminPass} config={config} address={address} chain={chain} />
         <ThemesCard adminPass={adminPass} />
@@ -481,138 +479,6 @@ function DiggingCard({ adminPass }) {
       />
       <DigLog key={lookup ?? 'everyone'} adminPass={adminPass} logKey={logKey} wallet={lookup} onPage={setLogPage} onEveryone={() => setLookup(null)} />
     </>
-  )
-}
-
-const money = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' })
-
-/**
- * Coco the island dog: her food bowl (the AI credit her chats spend), what they've cost, treat packs
- * sold, where pack payments go (empty: the island treasury) and what she knows, which is added to
- * her AI prompt.
- */
-function CocoCard({ adminPass }) {
-  const { data, error, mutate } = useSWR(DOG_KEY, adminPass.adminFetch)
-  const [address, setAddress] = useState(null)
-  const [notes, setNotes] = useState(null)
-  const [busy, setBusy] = useState(null)
-  // What she knows: the admin's typing, else what's saved
-  const knowledge = notes ?? data?.knowledge ?? ''
-  const knowledgeChanged = knowledge.trim() !== (data?.knowledge ?? '').trim()
-  const knowledgeLong = data ? knowledge.trim().length > data.knowledgeMax : false
-  // What the field shows: the admin's typing, else the saved payee
-  const typed = address ?? data?.payee ?? ''
-  const clean = typed.trim().toLowerCase()
-  const valid = !clean || /^0x[0-9a-f]{40}$/.test(clean)
-  const changed = clean !== (data?.payee ?? '')
-
-  const send = async (body, done) => {
-    setBusy(body.action)
-    try {
-      const response = await fetch(DOG_KEY, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', [ADMIN_PASS_HEADER]: encodeAdminPass(adminPass.pass) },
-        body: JSON.stringify(body),
-      })
-      const result = await response.json()
-      if (!result.success) throw new Error(result.error || 'Could not save')
-      await mutate(result.data, { revalidate: false })
-      toast(done(result.data), 'success')
-      return true
-    } catch (failure) {
-      toast(failure.message, 'error')
-      return false
-    } finally {
-      setBusy(null)
-    }
-  }
-  const save = async (next) => {
-    if (await send({ action: 'payee', address: next }, (saved) => (saved.payee ? 'Treat packs now pay that address' : 'Treat packs now pay the island treasury'))) setAddress(null)
-  }
-  const saveKnowledge = async () => {
-    if (await send({ action: 'knowledge', text: knowledge }, () => 'Saved. Coco knows it within half a minute')) setNotes(null)
-  }
-
-  return (
-    <section className={styles.admin__card}>
-      <h2 className={styles.admin__heading}>Coco the dog</h2>
-      {error ? (
-        <p className={styles.admin__error}>{error.message}</p>
-      ) : !data ? (
-        <ContentSpinner />
-      ) : (
-        <>
-          <div className={styles.admin__stats}>
-            <div className={styles.admin__stat}>
-              <strong>{money.format(data.bowl.usd)}</strong>
-              <span>in her bowl (about {data.bowl.chatsLeft} chats)</span>
-            </div>
-            <div className={styles.admin__stat}>
-              <strong>{money.format(data.spent.usd)}</strong>
-              <span>spent on {data.spent.chats} AI chats</span>
-            </div>
-            <div className={styles.admin__stat}>
-              <strong>{money.format(data.sold.usd)}</strong>
-              <span>
-                {data.sold.packs} treat packs from {data.sold.feeders} people
-              </span>
-            </div>
-          </div>
-          <p className={styles.admin__lead}>
-            Treat pack payments go to {data.payee ? 'the address below' : data.treasury ? `the island treasury (${data.treasury})` : 'the island treasury, which isn’t set on this deployment'}. Set an
-            address to send them somewhere else, such as Coco&apos;s own profile; leave it empty for the treasury. Purchases already started keep paying the address they were quoted.
-          </p>
-          <form
-            className={styles.admin__actions}
-            style={{ justifyContent: 'flex-start' }}
-            onSubmit={(event) => {
-              event.preventDefault()
-              if (valid && changed) save(clean)
-            }}
-          >
-            <input
-              className={clsx(styles.admin__input, styles['admin__input--wallet'])}
-              value={typed}
-              onChange={(event) => setAddress(event.target.value)}
-              placeholder={data.treasury ?? 'Payment address (0x…)'}
-              aria-label="Treat pack payment address"
-              spellCheck={false}
-            />
-            <button type="submit" className={styles.admin__primary} disabled={Boolean(busy) || !valid || !changed}>
-              {busy === 'payee' ? <><Spinner size={14} label="Saving" /> Saving…</> : 'Save'}
-            </button>
-            {data.payee && (
-              <button type="button" className={styles.admin__secondary} disabled={Boolean(busy)} onClick={() => save('')}>
-                Use the treasury
-              </button>
-            )}
-          </form>
-          {!valid && <p className={styles.admin__error}>That isn&apos;t an address (0x and 40 hex characters).</p>}
-
-          <h3 className={styles.admin__subheading}>What she knows</h3>
-          <p className={styles.admin__lead}>
-            Facts Coco can talk about, one per line: news on the island, Hup, LUKSO, events. They&apos;re added to her AI prompt and she says them in her own doggy words when they come up.
-            She already knows she&apos;s a golden retriever with her own Universal Profile on LUKSO.
-          </p>
-          <textarea
-            className={clsx(styles.admin__input, styles.admin__textarea)}
-            value={knowledge}
-            onChange={(event) => setNotes(event.target.value)}
-            rows={6}
-            placeholder={'Hup is a social app on LUKSO where people post, chat and play.\nThis weekend there is a treasure hunt on the island.'}
-            aria-label="What Coco knows"
-          />
-          <div className={styles.admin__actions} style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-            <span className={clsx(styles.admin__muted, knowledgeLong && styles.admin__error)}>
-              {knowledge.trim().length} / {data.knowledgeMax}
-            </span>
-            <button type="button" className={styles.admin__primary} disabled={Boolean(busy) || !knowledgeChanged || knowledgeLong} onClick={saveKnowledge}>
-              {busy === 'knowledge' ? <><Spinner size={14} label="Saving" /> Saving…</> : 'Save what she knows'}
-            </button>
-          </div>
-        </>
-      )}
-    </section>
   )
 }
 

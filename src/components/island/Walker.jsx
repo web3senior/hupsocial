@@ -118,7 +118,7 @@ const AWAY = '#fbbf24'
 /**
  * A small name tag drawn once to a canvas, as a sprite that always faces the camera: a status dot
  * (green here, amber away), the name, and "Away" after it while they are. It fades out with
- * distance, so a crowd far off isn't a wall of names. `y` is its height over the feet (Coco's
+ * distance, so a crowd far off isn't a wall of names. `y` is its height over the feet (a dog's
  * is lower).
  */
 export function NameTag({ name, away = false, y = 2.2 }) {
@@ -216,8 +216,8 @@ const BUBBLE_GAP = 0.05
 const OLDER_BUBBLE_OPACITY = 0.82
 
 /** Draws one speech bubble: white and rounded, with a tail pointing down under it when `tail`. */
-// How each kind of speaker's bubble looks: islanders in white, Coco the dog in warm honey with a
-// paw before her words and the island's regulars in pale sea blue, so nobody mistakes their lines
+// How each kind of speaker's bubble looks: islanders in white, people's dogs in warm honey with a
+// paw before their words and the island's regulars in pale sea blue, so nobody mistakes their lines
 // for another player's
 const BUBBLE_LOOKS = {
   person: { fill: 'rgba(255, 255, 255, 0.96)', ink: '#1b1b24', prefix: '', weight: 500 },
@@ -301,7 +301,7 @@ function Bubble({ bubble, y }) {
  * Someone's recent lines over their head, oldest first in `lines` ([{ text, at, until }]): the
  * newest sits just above the name tag with its tail pointing down (its tip at `y`), older ones
  * stacked above it, a little faded, until each one's time is up. `variant` is who's talking:
- * 'person', 'local' for the island's regulars, 'dog' for Coco's own look, or 'frog' for the pond's frogs.
+ * 'person', 'local' for the island's regulars, 'dog' for people's dogs, or 'frog' for the pond's frogs.
  */
 export function SpeechStack({ lines, y = 2.33, variant = 'person' }) {
   const bubbles = useMemo(

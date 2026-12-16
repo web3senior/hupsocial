@@ -6,8 +6,7 @@
  * theme's snow and tint to season.js (DayNight and the materials ease into them), lets its weather
  * fall (Weather), places its set pieces (SCENE_PIECES) and greets each visitor once with its line.
  * The theme is the admin's (config/islandThemes.js, lib/islandThemes.js) and comes with the world,
- * or from a preview link (/islands?theme=<id>). Pieces worn rather than placed, such as Coco's
- * Santa hat, are drawn by their wearer (IslandDog).
+ * or from a preview link (/islands?theme=<id>).
  */
 
 import { useEffect } from 'react'

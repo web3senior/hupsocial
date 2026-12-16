@@ -83,7 +83,7 @@ const FROG_LINES = [
   "Shh, the fish are napping.",
   'I like this lily pad.',
   'Hop hop!',
-  "Don't tell Coco I'm here.",
+  "Don't tell the dogs I'm here.",
   'Listen to the waterfall…',
   'Boop! You found me.',
   'Ribbit. That means hi.',

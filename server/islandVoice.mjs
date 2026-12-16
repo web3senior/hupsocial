@@ -1,5 +1,5 @@
-// What Hup Island's AI characters share: Coco the dog (islandDog.mjs) and the island's regulars
-// (islandLocals.mjs). Small sums for walking about and the clock; asking the model for one short
+// What Hup Island's AI characters share: the island's regulars (islandLocals.mjs) and people's
+// pets (islandPets.mjs). Small sums for walking about and the clock; asking the model for one short
 // reply and reading its answer; keeping a few short notes about someone; and keeping wallet
 // addresses, links and *actions* out of everything they say or remember.
 

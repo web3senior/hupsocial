@@ -1,7 +1,7 @@
 /**
  * @file components/island/modelPieces.js
  * @description Building small toon models out of plain shapes, for the farm (Farmstead) and
- * Coco the dog (dogFigure). Each shape is placed, sized, turned and painted in vertex colours.
+ * people's dogs (petFigure). Each shape is placed, sized, turned and painted in vertex colours.
  * A model merges them into one mesh, with an ink hull made from its larger shapes, so a whole
  * creature draws in a couple of calls. Pure three.js.
  */

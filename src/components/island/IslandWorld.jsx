@@ -20,7 +20,7 @@ import clsx from 'clsx'
 import { Canvas } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useConfig, useConnection, useSignMessage } from 'wagmi'
-import { ArrowFatUpIcon, BackpackIcon, CameraRotateIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpIcon, ClockIcon, GearSixIcon, HammerIcon, ListIcon, MapTrifoldIcon, MoonIcon, PersonSimpleRunIcon, PersonSimpleWalkIcon, MagnifyingGlassMinusIcon, QuestionIcon, StorefrontIcon, SunIcon, TShirtIcon, VoicemailIcon } from '@phosphor-icons/react'
+import { ArrowFatUpIcon, BackpackIcon, CameraRotateIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpIcon, ClockIcon, GearSixIcon, HammerIcon, ListIcon, MapTrifoldIcon, MoonIcon, PersonSimpleRunIcon, PersonSimpleWalkIcon, MagnifyingGlassMinusIcon, PawPrintIcon, QuestionIcon, StorefrontIcon, SunIcon, TShirtIcon, VoicemailIcon } from '@phosphor-icons/react'
 import { findPlot } from '@/config/islandPlots'
 import { TREASURE_KIT, findTreasure } from '@/config/islandDig'
 import { SHOWCASE_CHAIN_ID } from '@/config/islandShowcase'
@@ -51,18 +51,20 @@ import { defaultGender } from './islanderFigure'
 import IslanderCard from './IslanderCard'
 import AnsweringMachine from './AnsweringMachine'
 import OwnerCard from './OwnerCard'
-import IslandDog from './IslandDog'
 import { PirateMapPin } from './PirateShip'
-import DogCard from './DogCard'
 import Locals from './Locals'
 import LocalCard from './LocalCard'
-import { DOG_ID } from './dogWorld'
+import Pets from './Pets'
+import PetCard from './PetCard'
+import MyPets from './MyPets'
+import { PetShop, PetShopButton, PetShopWatch } from './PetShop'
+import PetShopPanel from './PetShopPanel'
 import IslandTalk from './IslandTalk'
 import IslandMarket from './IslandMarket'
 import EmoteWheel from './EmoteWheel'
 import LookEditor from './LookEditor'
 import usePayChain from './usePayChain'
-import { footingAt } from './terrain'
+import { PET_SHOP, PET_SHOP_COUNTER, footingAt } from './terrain'
 import useIslandDig from './useIslandDig'
 import DigSpots, { DigWatch } from './DigSpots'
 import DigHud from './DigHud'
@@ -164,6 +166,9 @@ export default function IslandWorld() {
   const [needNear, setNeedNear] = useState(null)
   // Standing at the real estate office's counter
   const [atOffice, setAtOffice] = useState(false)
+  // Standing at Penny's pet shop counter; her shop open (on a breed, when a puppy was tapped)
+  const [atPetShop, setAtPetShop] = useState(false)
+  const [petShop, setPetShop] = useState(null)
   // Within reach of Sam at the boatyard
   const [atYard, setAtYard] = useState(false)
   // At the club's DJ booth ('booth'), elsewhere in the club ('club') or away (null)
@@ -378,17 +383,28 @@ export default function IslandWorld() {
     const person = presence.peopleRef.current.get(id)
     if (person) setPicked({ id, wallet: person.wallet })
   }
-  // Coco's card, opened by tapping him; what he was doing when you tapped
-  const [dogCard, setDogCard] = useState(null)
-  const pickDog = () => setDogCard({ act: presence.dogRef.current.target?.a ?? null })
   // One of the island's regulars, opened by tapping them; what they were doing when you tapped
   const [localCard, setLocalCard] = useState(null)
   const pickLocal = (id) => setLocalCard({ id, act: presence.localsRef.current.get(id)?.target.a ?? null })
-  // Why he couldn't do what you asked (too far, napping, out of treats…)
-  const dogNote = presence.dogNote
+  // Someone's pet, opened by tapping it or from My pets; what it was doing when you tapped
+  const [petCard, setPetCard] = useState(null)
+  const pickPet = (id) => {
+    const pet = presence.petsRef.current.get(id)
+    setPetCard({ id, act: pet?.target?.a ?? null, info: pet?.info ?? presence.myPets.list.find((one) => one.id === id) ?? null })
+    presence.petLook(id)
+  }
+  const [myPetsOpen, setMyPetsOpen] = useState(false)
+  // Why a pet couldn't do what you asked (not yours, no home yet, too many out…)
+  const petNote = presence.petNote
   useEffect(() => {
-    if (dogNote) toast(dogNote.text, 'info')
-  }, [dogNote])
+    if (petNote) toast(petNote.text, 'info')
+  }, [petNote])
+  // A walk to Penny's counter, facing her shop
+  const goPetShop = () => {
+    setDraft(null)
+    setMode('walk')
+    setReset((current) => ({ n: current.n + 1, to: { x: PET_SHOP_COUNTER.x, z: PET_SHOP_COUNTER.z, facing: PET_SHOP.facing + Math.PI } }))
+  }
   // The club's decks: the server's word on why you can't take or play them, or that it's your turn;
   // and when they become yours, a walk straight to the booth
   const deckNote = presence.deckNote
@@ -397,26 +413,6 @@ export default function IslandWorld() {
   }, [deckNote])
   const toBooth = useCallback((spot) => setReset((current) => ({ n: current.n + 1, to: spot })), [])
   useBecameDj(presence.me?.id ?? null, toBooth)
-  // Filling her food bowl from her card: a treat pack, paid like an island
-  const [dogBusy, setDogBusy] = useState(null)
-  const [dogShopRead, setDogShopRead] = useState(0)
-  const fedDog = (message) => {
-    presence.dogFed()
-    setDogShopRead((n) => n + 1)
-    toast(message, 'success')
-  }
-  const buyTreats = async (pack) => {
-    if (!address) return openConnect()
-    try {
-      const result = await buyIsland({ config, address, walletChainId: chain?.id, chainId: payChain.id, kind: 'treats', items: [pack], onStep: setDogBusy })
-      if (!result) toast('Payment sent. Your treats will arrive shortly.', 'info')
-      else fedDog('Thank you! Your treats are ready and Coco’s bowl is fuller.')
-    } catch (error) {
-      toast(declined(error) ? 'You declined in the wallet' : islandError(error), 'error')
-    } finally {
-      setDogBusy(null)
-    }
-  }
   // The club's bar: a drink paid like a Closet item gives you its special dance for a while
   const [atBar, setAtBar] = useState(false)
   // Which of the club's own you stand right by (to kiss, with a drink running), if any
@@ -617,7 +613,7 @@ export default function IslandWorld() {
         <SoundWatch sounds={sounds} onSound={setEarshot} />
         <Walker mode={mode} reset={reset} inputRef={inputRef} peopleRef={presence.peopleRef} localsRef={presence.localsRef} active={visible && !draft} name={name} seed={mySeed} gender={myGender} style={presence.style} adult={presence.adult} away={presence.away} crown={Boolean(champion) && sameAddress(champion, address)} onMove={presence.move} focus={editingPlot} dragRef={dragRef} start={startPlot} onTravel={walkHere} emote={myShow?.emote ?? null} says={myShow?.says ?? null} effect={myShow?.effect ?? null} drink={myShow?.drink ?? null} onPick={mode === 'walk' && !draft ? () => setWheel(true) : null} hidden={!meKnown} onZoomed={setZoomed} autoCamera={autoCamera} tired={Boolean(digging.me?.thirsty)} onBoat={setBoatState} />
         <People roster={presence.roster} peopleRef={presence.peopleRef} adult={presence.adult} champion={champion} shows={presence.shows} muted={muted} onPick={mode === 'walk' && !draft ? pickPerson : null} />
-        {presence.dogHere && <IslandDog dogRef={presence.dogRef} peopleRef={presence.peopleRef} me={presence.me} show={presence.shows.get(DOG_ID)} mode={mode} onPick={mode === 'walk' && !draft ? pickDog : null} />}
+        <Pets pets={presence.pets} petsRef={presence.petsRef} peopleRef={presence.peopleRef} me={presence.me} shows={presence.shows} muted={muted} mode={mode} onPick={mode === 'walk' && !draft ? pickPet : null} />
         <Locals ids={presence.locals} localsRef={presence.localsRef} shows={presence.shows} muted={muted} onPick={mode === 'walk' && !draft ? pickLocal : null} />
         {mode === 'map' && <PirateMapPin />}
         <DigSpots spots={digging.spots} privateSpots={digging.me?.privateSpots} chest={digging.me?.chest} jackpot={digging.season?.chest} />
@@ -625,6 +621,8 @@ export default function IslandWorld() {
         <NeedsWatch onNear={setNeedNear} />
         <RealEstateOffice />
         <OfficeWatch onOffice={setAtOffice} />
+        <PetShop onPuppy={mode === 'walk' && !draft ? (breed) => setPetShop({ breed }) : null} />
+        <PetShopWatch onShop={setAtPetShop} />
         {/* Rowing, your own boat is the one by the pier */}
         {(boatState === null || boatState === 'dock') && <DockBoat />}
         <Shipwright />
@@ -726,6 +724,7 @@ export default function IslandWorld() {
             <HudDockItem icon={HammerIcon} label="Build" onClick={build} />
             <HudDockItem icon={TShirtIcon} label="Closet" onClick={() => setLookOpen('wardrobe')} />
             <HudDockItem icon={StorefrontIcon} label="Market" onClick={() => setMarket({ focus: null })} />
+            {address && <HudDockItem icon={PawPrintIcon} label="Pets" onClick={() => setMyPetsOpen(true)} pressed={myPetsOpen} />}
             {address && <HudDockItem icon={VoicemailIcon} label="Messages" onClick={() => setMachineOpen(true)} pressed={machineOpen} badge={presence.machineUnread} />}
             <HudDockItem icon={SwitchIcon} label={switchLabel} onClick={switchView} pressed={mode === 'map'} />
           </HudDock>
@@ -757,7 +756,9 @@ export default function IslandWorld() {
       {/* At the real estate office, unless there's a spot to dig right there */}
       {mode === 'walk' && !draft && atOffice && digNear === null && !market && <OfficeButton onOpen={() => setMarket({ focus: null })} />}
       {/* Row a boat from the pier, and get out (or jump in) again */}
-      {mode === 'walk' && !draft && !atOffice && digNear === null && <BoatButton state={boatState} onPress={pressBoat} />}
+      {/* At Penny's pet shop counter */}
+      {mode === 'walk' && !draft && atPetShop && digNear === null && !petShop && <PetShopButton onOpen={() => setPetShop({ breed: null })} />}
+      {mode === 'walk' && !draft && !atOffice && !atPetShop && digNear === null && <BoatButton state={boatState} onPress={pressBoat} />}
       {mode === 'walk' && !draft && atYard && !boatState && digNear === null && !lookOpen && <ShipwrightButton onOpen={() => setLookOpen('boats')} />}
       {mode === 'walk' && !draft && atBar && !barOpen && <ClubBarButton onOpen={() => setBarOpen(true)} />}
       {/* Anywhere else in the club, with drinks running: switch which one is on */}
@@ -817,7 +818,26 @@ export default function IslandWorld() {
         />
       )}
 
-      <DogCard open={Boolean(dogCard)} act={dogCard?.act ?? null} you={presence.dogYou} diary={presence.diary} bowl={presence.bowl} signedIn={Boolean(presence.me?.wallet)} busy={dogBusy} refresh={dogShopRead} onAction={presence.dogAction} onBuy={buyTreats} onExited={() => setDogCard(null)} />
+      {/* Mounted while open, so each opening starts on the breed it was opened for */}
+      {petShop && <PetShopPanel open breedId={petShop.breed} owned={presence.myPets.list.length} onAdopted={presence.petSync} onExited={() => setPetShop(null)} />}
+      {petCard?.info && (
+        <PetCard
+          key={petCard.id}
+          open
+          info={presence.pets.find((pet) => pet.id === petCard.id) ?? presence.myPets.list.find((pet) => pet.id === petCard.id) ?? petCard.info}
+          act={petCard.act}
+          you={presence.petYou.get(petCard.id) ?? null}
+          mine={presence.myPets.list.find((pet) => pet.id === petCard.id) ?? null}
+          plots={presence.myPets.plots}
+          signedIn={Boolean(presence.me?.wallet)}
+          onAction={(kind) => presence.petAction(kind, petCard.id)}
+          onCommand={(c) => presence.petCommand(petCard.id, c)}
+          onSetting={(fields) => presence.petSetting(petCard.id, fields)}
+          onFed={() => presence.petFed(petCard.id)}
+          onExited={() => setPetCard(null)}
+        />
+      )}
+      <MyPets open={myPetsOpen} list={presence.myPets.list} signedIn={Boolean(address)} onOpenPet={pickPet} onOut={(id, out) => presence.petSetting(id, { out })} onShop={goPetShop} onExited={() => setMyPetsOpen(false)} />
 
       <LocalCard
         local={localCard}

@@ -737,7 +737,7 @@ function dotTexture() {
 }
 
 /**
- * The ship on the map, like Coco's pin: a Jolly Roger badge over it, the same size on screen however
+ * The ship on the map: a Jolly Roger badge over it, the same size on screen however
  * far out the map is zoomed, trailing a fading wake of dots along the way it came, so you can see it
  * moving and which way (the dots bunch up as it slows to look round). It follows the same clock as
  * the ship, so it is always over it. While the ship is out of view the badge waits at the edge of

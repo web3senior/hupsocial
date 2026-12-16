@@ -537,7 +537,7 @@ export const TRADER = {
 }
 
 // The real estate office, where islands are bought and sold between players: up the beach from where
-// visitors arrive, past the price boards and clear of Coco's kennel and the banana grove, on a patch no seeded prop
+// visitors arrive, past the price boards and clear of the banana grove, on a patch no seeded prop
 // stands on (so placing it moved nothing), its counter facing the arrival point
 const OFFICE_ANGLE = PIER_ANGLE - 0.55
 const OFFICE_INLAND = 13
@@ -617,7 +617,7 @@ const smoothLine = (points, step = 0.8) => {
 }
 
 /**
- * The dirt paths, each a dense line: from the beach (between Coco's kennel and the Christmas tree's spot)
+ * The dirt paths, each a dense line: from the beach (beside the Christmas tree's spot)
  * winding up to the cave, a branch across to the waterfall's pool, and switchbacks from the cave up
  * the mountain to the crater's rim.
  */
@@ -660,7 +660,7 @@ const LORE_SIGN_AT = fallsFrame(-2.3, 4.7)
 export const LORE_SIGN = { ...LORE_SIGN_AT, facing: FALLS.facing - 0.25 }
 
 // Fabian Vogelsteller's statue: him, painted and half again life size, on a low round base on the
-// grass just up from where visitors arrive (behind Coco's kennel), waving at them. No seeded prop stands
+// grass just up from where visitors arrive, waving at them. No seeded prop stands
 // within 6 m of it, so placing it moved nothing
 const STATUE_X = -6
 const STATUE_Z = 37
@@ -690,6 +690,40 @@ export const adBoardAt = (across) => ({ x: AD_BOARD.x + Math.cos(AD_BOARD.facing
 export const YOGA = { x: 19.5, z: 45.5 }
 /** How far from the middle of the yoga class its mats reach. */
 export const YOGA_REACH = 1.9
+
+// The pet shop (PetShop): Penny's little shop up the beach past the real estate office and the yoga
+// class, its counter turned to where visitors arrive, with a pen of puppies at its side. No seeded
+// prop stands within 5 m of it, so placing it moved nothing. Laid out in its own frame (petShopAt):
+// +z out of its counter, +x to its right seen from there
+const PET_SHOP_X = 26.5
+const PET_SHOP_Z = 40.5
+export const PET_SHOP = {
+  x: PET_SHOP_X,
+  z: PET_SHOP_Z,
+  facing: Math.atan2(SPAWN.x - PET_SHOP_X, SPAWN.z - PET_SHOP_Z),
+}
+/** A point given in the pet shop's frame (+z out of its counter, +x its right seen from there), on the island. */
+export const petShopAt = (lx, lz) => {
+  const c = Math.cos(PET_SHOP.facing)
+  const s = Math.sin(PET_SHOP.facing)
+  return { x: PET_SHOP.x + lx * c + lz * s, z: PET_SHOP.z - lx * s + lz * c }
+}
+/** Where things stand at the pet shop, in its frame: the shop itself, Penny, the puppies' pen and the kennel on show. */
+export const PET_SHOP_SPOTS = {
+  // The shop: `width` across, `depth` back from its counter (the front, at z 0)
+  shop: { x: 0, z: -1.3, width: 3.6, depth: 2.6 },
+  penny: { x: 0, z: -0.75 },
+  pen: { x: -3.3, z: 0.4, half: 1.15 },
+  kennel: { x: 2.9, z: 0.2 },
+}
+/** Where a visitor stands to buy a pet (in front of the counter), and how near counts. */
+export const PET_SHOP_COUNTER = petShopAt(0, 1.1)
+export const PET_SHOP_REACH = 2.6
+const PET_SHOP_SOLIDS = [
+  ...[-1.2, 0, 1.2].map((x) => ({ ...petShopAt(x, PET_SHOP_SPOTS.shop.z), r: 1.4 })),
+  { ...petShopAt(PET_SHOP_SPOTS.pen.x, PET_SHOP_SPOTS.pen.z), r: PET_SHOP_SPOTS.pen.half * 1.35 },
+  { ...petShopAt(PET_SHOP_SPOTS.kennel.x, PET_SHOP_SPOTS.kennel.z), r: 0.75 },
+]
 
 // The Hup Club (HupClub): an open-air nightclub on its own island (CLUB_ISLAND), its DJ at the back
 // and its open front turned to the bridge and the main island. Laid out in its own frame (clubAt):
@@ -783,7 +817,7 @@ const fallsAhead = (ahead) => ({ x: FALLS.x + Math.sin(FALLS.facing) * ahead * F
  * What a walker can't walk through, as circles on the ground: the waterfall's pool with its rim of
  * stones, the cliff behind it, the cave's sealed mouth, the statue's base, the yoga mats, the Book of Hup and its board, and
  * the ad billboard, the seals' rock, and the boatyard's upturned boat and Sam. Walker keeps visitors out of
- * these as it keeps them out of each other; the island's own folk (the beach-goers, Coco) never step
+ * these as it keeps them out of each other; the island's own folk (the beach-goers, the regulars, pets) never step
  * into them (insideSolid).
  */
 export const SOLIDS = [
@@ -803,6 +837,8 @@ export const SOLIDS = [
   ...COVE_SOLIDS,
   // The club's DJ booth, speakers, dancers' podiums, light truss, fog machines and gate
   ...CLUB_SOLIDS,
+  // The pet shop, its puppies' pen and the kennel on show
+  ...PET_SHOP_SOLIDS,
   // The billboard: its face down to knee height, wall to wall between its posts, and its torches
   ...[-2.4, -1.2, 0, 1.2, 2.4].map((across) => ({ ...adBoardAt(across), r: 0.45 })),
   ...[-1, 1].map((side) => ({ ...adBoardAt(side * AD_BOARD.post), r: 0.3 })),
@@ -812,7 +848,7 @@ export const SOLIDS = [
 /**
  * Solid things a season's set pieces put on the island while they stand (the Christmas tree), the
  * same circles as SOLIDS: each piece adds its own when it appears and takes it away when it goes
- * (SeasonScene). Only the page knows of them; Coco's walks are planned on the server without.
+ * (SeasonScene). Only the page knows of them; the server plans walks without them.
  */
 export const PIECE_SOLIDS = []
 

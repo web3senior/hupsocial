@@ -28,19 +28,20 @@
 // every device: what's saved wins over the browser's copy, which only fills in what was never saved
 // (looks chosen before they were saved). A walker without a wallet keeps theirs in their browser.
 //
-// Coco the island dog lives here too (islandDog.mjs): one brain everyone shares. Where he is and
-// what he's doing go out as `dog` whenever it changes (on its own, so a moving dog doesn't resend
-// everyone's positions). Anyone standing on the island may pet him or throw his ball; a signed-in
-// walker may also give him treats, and he hears what's said near him and answers in a bubble of his
-// own (`say` and `emote` with id 'dog'). How each person stands with him comes to them alone
-// (`dogyou`), and so does why he couldn't do what they asked (`dognote`).
+// People's own pets from Penny's pet shop live here too (islandPets.mjs), a brain each: what each is
+// goes out as `petsin` when it comes onto the island (and when its owner renames it), where it is and
+// what it's doing as `pets` (only those that changed), and `petsout` when it leaves. They talk and
+// emote with the same `say` and `emote` messages as everyone (ids pet:<number>). Anyone standing on
+// the island may pet one, throw its ball or (signed in) give it treats; only its owner commands it
+// from its card and changes its name, its own address, its home island and the rest. A line said
+// on the island goes first to a pet called by name, or to the speaker's own pets beside them.
 //
 // The island's regulars live here as well (islandLocals.mjs): Mara, Kai and Juno, a brain each.
 // Where they are and what they're doing go out as `locals` whenever it changes; they greet, chat
 // and emote with the same `say` and `emote` messages as everyone (ids npc:<name>), and how each
 // person stands with them comes to that person alone (`localsyou`). A line said on the island is
-// answered by one listener at most: a regular called by name or already chatting with the speaker,
-// else Coco (islandLocals decides, from Coco's `hearing` of the line).
+// answered by one listener at most: a pet called by name or its owner's beside them, else a regular
+// called by name, already chatting with the speaker or alone near them.
 //
 // The Hup Club's decks live here too (islandClub.mjs): who's DJing, who's in line, and what's
 // playing go out as `club` whenever they change; `deck` messages take, leave and play the decks.
@@ -55,22 +56,23 @@
 // Protocol (JSON): client → { t: 'hello', token?, guest?, away?, visible?, gender?, adult? }, { t: 'adult', on }, { t: 'move', x, y, z, f, m, v? },
 //                           { t: 'emote', e }, { t: 'say', text }, { t: 'away', on }, { t: 'tab', visible },
 //                           { t: 'away', on, note? }, { t: 'knock' | 'leave' | 'tape' | … } (islandMachine.mjs),
-//                           { t: 'look', gender?, style? }, { t: 'pet' }, { t: 'throw' }, { t: 'treat' }, { t: 'fed' }, { t: 'shroom' },
-//                           { t: 'deck', a, ... } (islandClub.mjs), { t: 'drank' } (a drink bought at the club's bar), { t: 'usedrink', d } (which of yours is on), { t: 'kiss', id } (one of the club's own)
-//                  server → { t: 'welcome', you, people, dog, diary, bowl, locals, club }, { t: 'club', c }, { t: 'decknote', text }, { t: 'people', list }, { t: 'gone', id },
+//                           { t: 'look', gender?, style? }, { t: 'shroom' },
+//                           { t: 'deck', a, ... } (islandClub.mjs), { t: 'drank' } (a drink bought at the club's bar), { t: 'usedrink', d } (which of yours is on), { t: 'kiss', id } (one of the club's own),
+//                           { t: 'petpet' | 'petthrow' | 'pettreat' | 'petlook', id }, { t: 'petcmd', id, c }, { t: 'petset', id, name?, profile?, home?, out?, chatAll? },
+//                           { t: 'petsync' } (you bought a pet), { t: 'petfed', id } (you bought a pet food)
+//                  server → { t: 'welcome', you, people, locals, club, pets }, { t: 'club', c }, { t: 'decknote', text }, { t: 'people', list }, { t: 'gone', id },
 //                           { t: 'emote', id, e }, { t: 'say', id, text }, { t: 'you', away, gender, style },
-//                           { t: 'dog', d: { x, z, f, a, c?, ball?, l?, j, e, h } }, { t: 'ball', by, from, to },
-//                           { t: 'dogyou', name, affection, hearts, pets, fetches, treats, talks, notes, treatsLeft, met },
-//                           { t: 'dognote', text }, { t: 'diary', day, entry }, { t: 'bowl', usd, level, chatsLeft },
 //                           { t: 'shroom', id, e, s, p, r }, { t: 'shroomnote', text }, { t: 'drink', id, d, s }, { t: 'drinks', list: [{ d, s }] } (yours), (people carry fx/fs, dk/ds too),
-//                           { t: 'locals', list: [{ id, x, z, f, a }] }, { t: 'localsyou', list: [{ id, name, affection, hearts, talks, notes, met }] }
+//                           { t: 'locals', list: [{ id, x, z, f, a }] }, { t: 'localsyou', list: [{ id, name, affection, hearts, talks, notes, met }] },
+//                           { t: 'petsin', list: [{ id, o, b, n, s, p?, h? }] }, { t: 'pets', list: [{ id, x, z, f, a, c?, ball?, l?, j }] }, { t: 'petsout', ids },
+//                           { t: 'petball', id, by, from, to }, { t: 'petyou', id, owner, hearts, ... }, { t: 'petnote', text }, { t: 'mypets', list, plots }
 // Run: node server/islandPresence.mjs (pnpm island-presence)
 
 import { randomBytes, randomInt } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { WebSocketServer } from 'ws'
-import { createDog } from './islandDog.mjs'
+import { createPets } from './islandPets.mjs'
 import { MACHINE_MESSAGES, createMachine } from './islandMachine.mjs'
 import { createLocals } from './islandLocals.mjs'
 import { createClub } from './islandClub.mjs'
@@ -311,9 +313,10 @@ const toPerson = (id, message) => {
   for (const client of connectionsOf(id)) send(client, message)
 }
 
-/** Coco, and the island's regulars. */
-const dog = createDog({ people, awayNow, cleanLine, broadcast: toEveryone, tell: toPerson })
+/** The island's regulars. */
 const locals = createLocals({ people, awayNow, cleanLine, broadcast: toEveryone, tell: toPerson, toAdults, isAdult, drinkOf: (id) => (drinks.get(id)?.until > Date.now() ? drinks.get(id).d : null) })
+/** People's own pets. */
+const pets = createPets({ people, awayNow, cleanLine, broadcast: toEveryone, tell: toPerson })
 /** The answering machine: messages left for people while they're away. */
 const machine = createMachine({ database, people, isAway: (id) => awayNow()(id), connectionsOf, tell: toPerson, cleanLine })
 /** The Hup Club's decks: who's DJing and what they're playing. */
@@ -493,14 +496,12 @@ async function handle(client, message) {
       t: 'welcome',
       you: { id: client.id, wallet, away: gone, gender: genders.get(client.id) ?? null, style: styles.get(client.id) ?? null },
       people: listOf().filter((person) => person.id !== client.id),
-      dog: dog.snapshot(),
-      diary: dog.diary(),
-      bowl: dog.bowl(),
       locals: locals.snapshot(),
       club: club.snapshot(),
+      pets: pets.snapshot(),
     })
-    dog.welcome({ id: client.id, wallet })
     locals.welcome({ id: client.id, wallet })
+    pets.welcome({ id: client.id, wallet })
     if (wallet) readDrink(client.id)
     machine.welcome({ wallet })
     return
@@ -569,16 +570,24 @@ async function handle(client, message) {
     readDrink(client.id, message.t === 'usedrink' && findDrink(message.d) ? message.d : null)
     return
   }
+  // Pets: an owner's own word to theirs (commands, settings) and the site's word on a purchase, from
+  // anywhere on the page; a few a second at most
+  if (message.t === 'petcmd' || message.t === 'petset' || message.t === 'petlook' || message.t === 'petsync' || message.t === 'petfed') {
+    if (!client.id) return
+    const now = Date.now()
+    const gap = message.t === 'petsync' || message.t === 'petfed' ? 2000 : 250
+    if (now - (client.petAt?.[message.t] ?? 0) < gap) return
+    client.petAt = { ...client.petAt, [message.t]: now }
+    const person = people.get(client.id) ?? { id: client.id, wallet: client.wallet }
+    if (message.t === 'petcmd') return pets.command(person, message.id, String(message.c), now)
+    if (message.t === 'petset') return pets.setting(person, message)
+    if (message.t === 'petlook') return pets.look(person, message.id)
+    if (message.t === 'petsync') return pets.sync(person)
+    return pets.fed(person, message.id)
+  }
   // This tab said it's 18+, or took it back
   if (message.t === 'adult') {
     client.adult = message.on === true
-    return
-  }
-  // Someone fed Coco (a treat pack the site has counted): she reads her bowl again and thanks them
-  if (message.t === 'fed') {
-    if (!client.id || Date.now() - (client.fedAt ?? 0) < 5000) return
-    client.fedAt = Date.now()
-    dog.fed({ id: client.id, wallet: client.wallet })
     return
   }
   // Only someone standing on the island emotes or talks
@@ -590,10 +599,10 @@ async function handle(client, message) {
     relay(client.id, { t: 'emote', id: client.id, e: message.e })
     return
   }
-  // Coco: he keeps his own gaps between pats, throws and treats for each person
-  if (message.t === 'pet') return dog.pet(people.get(client.id), now)
-  if (message.t === 'throw') return dog.throwBall(people.get(client.id), now)
-  if (message.t === 'treat') return dog.treat(people.get(client.id), now)
+  // Someone's pet: each keeps its own gaps for each person
+  if (message.t === 'petpet') return pets.pat(people.get(client.id), message.id, now)
+  if (message.t === 'petthrow') return pets.throwBall(people.get(client.id), message.id, now)
+  if (message.t === 'pettreat') return pets.treat(people.get(client.id), message.id, now)
   if (message.t === 'shroom') return eatMushroom(client, now)
   if (message.t === 'deck') return club.handle(client, message, now)
   // A kiss for one of the club's own: for someone with a drink from its bar running who said they're 18+
@@ -613,9 +622,11 @@ async function handle(client, message) {
     client.saidAt = now
     client.said.push(now)
     relay(client.id, { t: 'say', id: client.id, text })
-    // One listener answers: a regular, if the line is theirs to take, else Coco
+    // One listener answers: a pet called by name or the speaker's own beside them, else a regular,
+    // if the line is theirs to take
     const person = people.get(client.id)
-    if (!locals.heard(person, text, now, dog.hearing(person, text))) dog.heard(person, text, now)
+    if (pets.heard(person, text, now, { named: false, gap: Math.min(Infinity, ...locals.snapshot().map((local) => Math.hypot(local.x - person.x, local.z - person.z))) })) return
+    locals.heard(person, text, now)
   }
 }
 
@@ -652,8 +663,8 @@ wss.on('connection', (socket, request) => {
       effects.delete(client.id)
       drinks.delete(client.id)
       awayNotes.delete(client.id)
-      dog.left(client.id)
       locals.left(client.id)
+      pets.left(client.id)
       club.left(client.id)
     } else if (people.has(client.id)) {
       dirty = true
@@ -662,13 +673,13 @@ wss.on('connection', (socket, request) => {
 })
 
 // Positions go out ten times a second, only when something changed; walkers idle a minute time
-// out, away ones half an hour. Coco and the regulars move on with the same beat
+// out, away ones half an hour. The regulars and the pets move on with the same beat
 setInterval(() => {
   const now = Date.now()
   const isAway = awayNow()
   for (const person of people.values()) if (now - person.at > (isAway(person.id) ? AWAY_IDLE_MS : IDLE_MS)) remove(person.id)
-  dog.tick(now)
   locals.tick(now)
+  pets.tick(now)
   club.tick(now)
   // A mushroom wearing off: everyone sees it go with this round of positions
   for (const [id, effect] of effects) {
@@ -708,11 +719,11 @@ setInterval(() => {
 
 http.listen(PORT, () => console.log(`[island-presence] listening on ${PORT}, site ${SITE}`))
 
-// Stopping (PM2 restarts, Ctrl+C): what Coco and the regulars learned since the last save, and
+// Stopping (PM2 restarts, Ctrl+C): what the regulars and the pets learned since the last save, and
 // looks still being saved, are saved first
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => {
-    Promise.allSettled([dog.flush(), locals.flush(), ...looksSaving.values()])
+    Promise.allSettled([locals.flush(), pets.flush(), ...looksSaving.values()])
       .then((results) => {
         for (const result of results) if (result.status === 'rejected') console.error('[island-presence]', result.reason)
       })

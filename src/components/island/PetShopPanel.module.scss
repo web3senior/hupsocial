@@ -1,0 +1,343 @@
+// Penny's pet shop (NativeDialog places and animates it; IslandSheet docks it on a phone)
+$accent: #e0608f;
+$rare: #3f8fd1;
+$legendary: #d99a2e;
+
+.shop {
+  width: min(420px, calc(100vw - 28px));
+  max-height: calc(100dvh - 40px);
+  padding: 0;
+  overflow: hidden;
+  flex-direction: column;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  box-shadow: var(--shadow-md);
+
+  &[open] {
+    display: flex;
+  }
+
+  &__body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    padding: 1rem 1rem 1.5rem;
+    overflow-y: auto;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-width: 0;
+  }
+
+  &__mark {
+    display: grid;
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    background: color-mix(in srgb, $accent 18%, transparent);
+    border-radius: 50%;
+    font-size: 1.5rem;
+    line-height: 1;
+  }
+
+  &__who {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+  }
+
+  &__name {
+    font-size: 1rem;
+  }
+
+  &__sub {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+  }
+
+  &__close {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    color: var(--text-muted);
+    background: none;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+
+    @media (hover: hover) {
+      &:hover:not(:disabled) {
+        color: var(--text);
+        background-color: var(--hover);
+      }
+    }
+  }
+
+  // The chosen breed, turning on its round of grass
+  &__stage {
+    flex-shrink: 0;
+    height: 190px;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 70%, color-mix(in srgb, $accent 16%, transparent), transparent 70%), linear-gradient(180deg, #dff3ff, #fff6fa);
+    border-radius: 16px;
+  }
+
+  &__chosen {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  &__chosenName {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+
+    strong {
+      font-size: 1.05rem;
+    }
+  }
+
+  &__price {
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__tier {
+    padding: 0.05rem 0.45rem;
+    color: var(--text-muted);
+    background: var(--hover);
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+
+    &--rare {
+      color: $rare;
+      background: color-mix(in srgb, $rare 14%, transparent);
+    }
+
+    &--legendary {
+      color: $legendary;
+      background: color-mix(in srgb, $legendary 16%, transparent);
+    }
+  }
+
+  &__blurb,
+  &__hint {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.82rem;
+    line-height: 1.45;
+  }
+
+  &__group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  &__title {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+
+  &__breeds {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.4rem;
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  &__sexes {
+    display: inline-flex;
+    gap: 0.15rem;
+    padding: 0.15rem;
+    background: var(--hover);
+    border-radius: 999px;
+  }
+
+  &__sex {
+    padding: 0.35rem 0.9rem;
+    color: var(--text-muted);
+    background: none;
+    border: 0;
+    border-radius: 999px;
+    font: inherit;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    &--on {
+      color: var(--text);
+      background: var(--surface);
+      box-shadow: var(--shadow-sm, 0 1px 3px rgb(0 0 0 / 12%));
+    }
+  }
+
+  &__field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+
+    label {
+      color: var(--text-muted);
+      font-size: 0.85rem;
+    }
+
+    input,
+    textarea {
+      width: 100%;
+      min-width: 0;
+      padding: 0.65rem 0.75rem;
+      color: var(--text);
+      background: var(--background);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font: inherit;
+      font-size: 0.95rem;
+      resize: none;
+
+      &:focus {
+        outline: none;
+        border-color: $accent;
+      }
+
+      &:disabled {
+        opacity: 0.6;
+      }
+    }
+  }
+
+  &__nameRow {
+    display: flex;
+    gap: 0.4rem;
+  }
+
+  &__roll {
+    display: inline-grid;
+    flex-shrink: 0;
+    width: 2.6rem;
+    place-items: center;
+    color: var(--text);
+    background: var(--hover);
+    border: 0;
+    border-radius: 10px;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
+
+  &__toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    input {
+      accent-color: $accent;
+    }
+  }
+
+  &__coin {
+    align-self: flex-start;
+  }
+
+  &__adopt {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 0.8rem 1rem;
+    color: #fff;
+    background: $accent;
+    border: 0;
+    border-radius: 999px;
+    font: inherit;
+    font-size: 0.95rem;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
+}
+
+// One breed in the grid: a swatch of its coat and its name
+.breed {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  padding: 0.4rem 0.55rem;
+  color: var(--text);
+  background: var(--hover);
+  border: 2px solid transparent;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  &--on {
+    background: color-mix(in srgb, $accent 12%, transparent);
+    border-color: $accent;
+  }
+
+  &__swatch {
+    flex-shrink: 0;
+    width: 1.3rem;
+    height: 1.3rem;
+    border: 1px solid rgb(0 0 0 / 12%);
+    border-radius: 50%;
+  }
+
+  &__name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

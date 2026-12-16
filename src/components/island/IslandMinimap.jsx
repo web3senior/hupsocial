@@ -14,7 +14,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import clsx from 'clsx'
-import { CAVE, CLUB, FALLS, OFFICE, PIER, SKULL_COVE, STREAM_WIDTH, TRADER, deckAt, heightAt, miniInland, onTrail, streamDistance } from './terrain'
+import { CAVE, CLUB, FALLS, OFFICE, PET_SHOP, PIER, SKULL_COVE, STREAM_WIDTH, TRADER, deckAt, heightAt, miniInland, onTrail, streamDistance } from './terrain'
 import styles from './IslandMinimap.module.scss'
 
 // The image covers the world from -EXTENT to +EXTENT on both axes, out to the pirates' island, a pixel per two metres
@@ -81,6 +81,7 @@ function paintIsland() {
 const PLACES = [
   { id: 'pete', label: 'Pete', x: TRADER.x, z: TRADER.z },
   { id: 'office', label: 'Office', x: OFFICE.x, z: OFFICE.z },
+  { id: 'pets', label: 'Pets', x: PET_SHOP.x, z: PET_SHOP.z },
   { id: 'falls', label: 'Falls', x: FALLS.x, z: FALLS.z },
   { id: 'cave', label: 'Cave', x: CAVE.x, z: CAVE.z },
   { id: 'dock', label: 'Dock', x: PIER.end.x, z: PIER.end.z },

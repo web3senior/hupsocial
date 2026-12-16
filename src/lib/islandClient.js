@@ -130,17 +130,18 @@ export async function confirmPendingIslandOrders() {
 
 /**
  * Buys islands, a dig pack, Closet items and the rest: quote, one transfer, confirm. Closet items
- * (kind 'wear') can be a gift: `gift.to` is the wallet they're for, `gift.note` a line for them.
- * @param {{ config: object, address: string, walletChainId?: number, chainId: number, kind: 'plot'|'shovels'|'upgrade'|'treats'|'ad'|'wear'|'drink', items: string[], gift?: { to: string, note?: string }, onStep?: (label: string) => void }} params
+ * (kind 'wear') and pets (kind 'pet') can be a gift: `gift.to` is the wallet they're for,
+ * `gift.note` a line for them. A pet's `name` is what it'll be called.
+ * @param {{ config: object, address: string, walletChainId?: number, chainId: number, kind: 'plot'|'shovels'|'upgrade'|'ad'|'wear'|'drink'|'pet'|'petfood', items: string[], gift?: { to: string, note?: string }, name?: string, onStep?: (label: string) => void }} params
  * @returns {Promise<{ kind: string, items: string[], inventory: object } | null>} null when paid but
  *   not confirmed yet (it will be on a later visit)
  */
-export async function buyIsland({ config, address, walletChainId, chainId, kind, items, gift = null, onStep = () => {} }) {
+export async function buyIsland({ config, address, walletChainId, chainId, kind, items, gift = null, name, onStep = () => {} }) {
   // The buyer is whoever the wallet has connected now: the transfer comes from them
   const buyer = connectedAccount(config, address)
   onStep('Pricing…')
   const giftFields = gift ? { giftTo: normalizeAddress(gift.to), giftNote: gift.note || undefined } : {}
-  const quote = await postJson('/api/v1/islands/quote', { buyer: normalizeAddress(buyer), kind, items, chainId, ...giftFields })
+  const quote = await postJson('/api/v1/islands/quote', { buyer: normalizeAddress(buyer), kind, items, chainId, ...giftFields, ...(name ? { name } : {}) })
   if (!quote.ok) throw new Error(quote.error || 'Could not price that')
   const { orderId, to, amountWei, chainId: payChainId } = quote.data
 

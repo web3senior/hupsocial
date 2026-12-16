@@ -1,8 +1,8 @@
-// Coco's card, tapped on the island (NativeDialog places and animates it)
+// A pet's card, tapped on the island or opened from My pets (NativeDialog places and animates it)
 $accent: #d9487a;
 $gold: #d99a4e;
 
-.dog {
+.pet {
   width: min(360px, calc(100vw - 2rem));
   max-height: calc(100dvh - 2rem);
   flex-direction: column;
@@ -18,7 +18,6 @@ $gold: #d99a4e;
   &[open] {
     display: flex;
   }
-
 
   // The coin purchases are paid in (PayWith)
   &__coin {
@@ -170,6 +169,9 @@ $gold: #d99a4e;
   }
 
   &__hint--busy {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
     color: var(--text);
     font-weight: 600;
   }
@@ -206,6 +208,84 @@ $gold: #d99a4e;
       color: #fff;
       background: $accent;
     }
+
+    &--on {
+      color: $accent;
+      background: color-mix(in srgb, $accent 14%, transparent);
+    }
+  }
+
+  // Its tricks: smaller buttons that wrap
+  &__tricks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  &__chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.3rem 0.65rem;
+    color: var(--text);
+    background: var(--hover);
+    border: 0;
+    border-radius: 999px;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  &__field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+
+    label {
+      color: var(--text-muted);
+      font-size: 0.8rem;
+    }
+
+    input,
+    select {
+      width: 100%;
+      min-width: 0;
+      padding: 0.5rem 0.65rem;
+      color: var(--text);
+      background: var(--background);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font: inherit;
+      font-size: 0.9rem;
+
+      &:focus {
+        outline: none;
+        border-color: $accent;
+      }
+
+      &[aria-invalid='true'] {
+        border-color: var(--danger-500, #e5484d);
+      }
+    }
+  }
+
+  &__inline {
+    display: flex;
+    gap: 0.4rem;
+  }
+
+  &__switch {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.86rem;
+    cursor: pointer;
+
+    input {
+      flex-shrink: 0;
+      accent-color: $accent;
+    }
   }
 
   &__count {
@@ -222,7 +302,7 @@ $gold: #d99a4e;
 
   &__packs {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(3, 1fr);
     gap: 0.5rem;
   }
 
@@ -266,19 +346,9 @@ $gold: #d99a4e;
     }
   }
 
-  &__diary {
-    margin: 0;
-    padding: 0.6rem 0.75rem;
-    background: color-mix(in srgb, $gold 12%, transparent);
-    border-left: 3px solid $gold;
-    border-radius: 0.4rem;
-    font-size: 0.84rem;
-    font-style: italic;
-    line-height: 1.45;
-  }
 }
 
-// Her food bowl: how full, as a bar that turns red when it's empty
+// Its food bowl: how full, as a bar that turns red when it's empty
 .bowl {
   height: 0.6rem;
   overflow: hidden;
@@ -295,77 +365,5 @@ $gold: #d99a4e;
     &--empty {
       background: var(--danger-500, #e5484d);
     }
-  }
-}
-
-// Who fed her most: this week, or ever
-.board {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-
-  &__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-  }
-
-  &__tabs {
-    display: inline-flex;
-    gap: 0.15rem;
-    padding: 0.15rem;
-    background: var(--hover);
-    border-radius: 999px;
-  }
-
-  &__tab {
-    padding: 0.2rem 0.6rem;
-    color: var(--text-muted);
-    background: none;
-    border: 0;
-    border-radius: 999px;
-    font: inherit;
-    font-size: 0.74rem;
-    font-weight: 600;
-    cursor: pointer;
-
-    &--on {
-      color: var(--text);
-      background: var(--surface);
-    }
-  }
-
-  &__row {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.35rem 0.5rem;
-    background: var(--hover);
-    border-radius: 0.6rem;
-    font-size: 0.84rem;
-  }
-
-  &__rank {
-    width: 1.1rem;
-    color: var(--text-muted);
-    font-weight: 700;
-    text-align: center;
-  }
-
-  &__name {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  &__amount {
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
   }
 }

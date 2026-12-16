@@ -22,13 +22,12 @@ import { addSaleToJackpot, creditShovelLevel, creditShovels, diamondCount, shove
 import { LAYOUT_SIGNATURE_TTL, LayoutError, islandLayoutMessage, normalizeLayout, normalizePlotName, normalizeSound } from '@/lib/islandLayout'
 import { assertShowcaseHeld, markShowcaseHeld } from '@/lib/islandShowcase'
 import { blockTime, coinPrice, isTxHash, paymentChain, readPayment } from '@/lib/onchainPayment'
-import { fillBowl, readPayee } from '@/lib/islandDogShop'
 import { FIRST_SELLER } from '@/lib/islandMarket'
 import { grantAd, quoteAd } from '@/lib/islandAds'
 import { readActiveTheme } from '@/lib/islandThemes'
 import { giftOf, grantWear, notifyGift, quoteWear } from '@/lib/islandWardrobe'
-import { DOG_TREAT_PACKS } from '@/components/island/dogWorld'
 import { DRINK_MINUTES, findDrink } from '@/config/islandClubBar'
+import { grantPet, grantPetFood, notifyPetGift, petTablesMissing, quotePet, quotePetFood } from '@/lib/islandPets'
 
 const QUOTE_TTL_SECONDS = 15 * 60
 // A retry gets the buyer's own open quote back while it has at least this long to run
@@ -59,9 +58,6 @@ const treasury = () => {
   if (!address) throw new LayoutError('Hup Island sales are not set up on this deployment', 503)
   return address
 }
-
-/** Where an order of this kind pays: treat packs to the address set in the admin, if any. */
-const payeeFor = async (db, kind) => (kind === 'treats' && (await readPayee(db))) || treasury()
 
 // --- Reads ---
 
@@ -163,24 +159,33 @@ async function openQuoteFor(db, buyer, ids, networkId) {
 }
 
 /**
- * Prices islands, a dig pack, a shovel upgrade, a billboard ad or wardrobe items for a buyer and opens one order for them.
- * @param {Object} body `{ buyer, kind: 'plot'|'shovels'|'upgrade'|'treats'|'ad'|'wear'|'drink', items, chainId, giftTo?, giftNote? }`:
+ * Prices islands, a dig pack, a shovel upgrade, a billboard ad, wardrobe items, a pet or food for
+ * one for a buyer and opens one order for them.
+ * @param {Object} body `{ buyer, kind: 'plot'|'shovels'|'upgrade'|'ad'|'wear'|'drink'|'pet'|'petfood', items, chainId, giftTo?, giftNote?, name? }`:
  *   island numbers, one dig pack id (config/islandDig's SHOVEL_PACKS), one shovel id ('iron',
- *   'golden', 'diamond'), one treat pack id for Coco (components/island/dogWorld's DOG_TREAT_PACKS),
- *   one saved ad draft's id (lib/islandAds.js), wardrobe item ids (config/islandWardrobe.js) or
- *   one drink from the Hup Club's bar (config/islandClubBar.js).
- *   Wardrobe items can be a gift: `giftTo` is the wallet they're for, `giftNote` a line for them.
+ *   'golden', 'diamond'), one saved ad draft's id (lib/islandAds.js), wardrobe item ids (config/islandWardrobe.js) or
+ *   one drink from the Hup Club's bar (config/islandClubBar.js), a pet (`[breed, sex]`, with `name`
+ *   what it'll be called) or food for one (`[pet id, pack id]`, config/islandPets.js).
+ *   Wardrobe items and pets can be a gift: `giftTo` is the wallet they're for, `giftNote` a line for them.
  */
 export async function quoteIslandOrder(db, body) {
   const buyer = normalizeAddress(body?.buyer)
   if (!isEvmAddress(buyer)) throw new LayoutError('A valid wallet address is required')
-  const kind = ['plot', 'shovels', 'upgrade', 'treats', 'ad', 'wear', 'drink'].includes(body?.kind) ? body.kind : null
+  const kind = ['plot', 'shovels', 'upgrade', 'ad', 'wear', 'drink', 'pet', 'petfood'].includes(body?.kind) ? body.kind : null
   if (!kind) throw new LayoutError('Choose something to buy')
-  const to = await payeeFor(db, kind)
+  const to = treasury()
   let priceUsd
   let items
-  const gift = kind === 'wear' ? giftOf(buyer, body) : null
-  if (kind === 'ad') {
+  // A pet order's name for its pet
+  let label = null
+  const gift = kind === 'wear' || kind === 'pet' ? giftOf(buyer, body) : null
+  if (kind === 'pet') {
+    ;({ priceUsd, items, label } = quotePet(body?.items, body?.name))
+  } else if (kind === 'petfood') {
+    ;({ priceUsd, items } = await quotePetFood(db, body?.items).catch((error) => {
+      throw petTablesMissing(error) ?? error
+    }))
+  } else if (kind === 'ad') {
     ;({ priceUsd, items } = await quoteAd(db, buyer, body?.items))
   } else if (kind === 'wear') {
     ;({ priceUsd, items } = await quoteWear(db, buyer, body?.items, gift?.to))
@@ -200,11 +205,6 @@ export async function quoteIslandOrder(db, body) {
     if (!drink) throw new LayoutError('Choose something from the bar')
     priceUsd = drink.priceUsd
     items = [drink.id]
-  } else if (kind === 'treats') {
-    const pack = DOG_TREAT_PACKS[Array.isArray(body?.items) ? body.items[0] : null]
-    if (!pack) throw new LayoutError('Choose a treat pack')
-    priceUsd = pack.priceUsd
-    items = [pack.id]
   } else if (kind === 'shovels') {
     const pack = SHOVEL_PACKS[Array.isArray(body?.items) ? body.items[0] : null]
     if (!pack) throw new LayoutError('Choose a shovel pack')
@@ -234,7 +234,18 @@ export async function quoteIslandOrder(db, body) {
   const id = randomBytes(16).toString('hex')
   const createdAt = now()
   const expiresAt = createdAt + QUOTE_TTL_SECONDS
-  if (gift) {
+  if (kind === 'pet') {
+    // A pet: the name it'll carry, and who it's for when it's a gift (deploy/migrations/20261216-island-pets.sql)
+    await db
+      .execute(
+        `INSERT INTO island_orders (id, kind, buyer_address, items, gift_to, gift_note, label, network_id, pay_to, amount_wei, price_usd, coin_usd_price, created_at, expires_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, kind, buyer, items.join(','), gift?.to ?? null, gift?.note ?? null, label, chain.id, to, amountWei.toString(), priceUsd, usdPrice, createdAt, expiresAt],
+      )
+      .catch((error) => {
+        throw petTablesMissing(error) ?? error
+      })
+  } else if (gift) {
     // A gift names who it's for (deploy/migrations/20261214-island-gifts.sql)
     await db
       .execute(
@@ -310,6 +321,12 @@ export async function confirmIslandOrder(db, body) {
     if (order.kind === 'wear') {
       // Wardrobe items: the buyer's to wear from now on
       await grantWear(connection, order, paidAt)
+    } else if (order.kind === 'pet') {
+      // A pet: its buyer's (or the one it's a gift for) from now on
+      await grantPet(connection, order, paidAt)
+    } else if (order.kind === 'petfood') {
+      // Food for a pet: its price fills that pet's bowl
+      await grantPetFood(connection, order)
     } else if (order.kind === 'ad') {
       // A billboard ad: its weeks are booked and it waits for the admin's review
       await grantAd(connection, order)
@@ -329,10 +346,7 @@ export async function confirmIslandOrder(db, body) {
       const from = Math.max(paidAt, Number(running?.ends_at) || 0)
       await connection.execute('INSERT INTO island_club_drinks (order_id, wallet_address, item_id, starts_at, ends_at) VALUES (?, ?, ?, ?, ?)', [order.id, order.buyer_address, drink.id, paidAt, from + DRINK_MINUTES * 60])
     } else if (order.kind === 'treats') {
-      // Coco's treat pack: its price fills her food bowl, its treats are the buyer's to give her
-      const pack = DOG_TREAT_PACKS[items[0]]
-      if (!pack) throw new LayoutError('That treat pack no longer exists. Contact Hup support for a refund.', 409)
-      await fillBowl(connection, { wallet: order.buyer_address, kind: 'pack', usd: Number(order.price_usd), treats: pack.treats, networkId: Number(order.network_id), txHash })
+      // A treat pack for Coco the island dog, quoted before she left: paid, with nothing left to grant
     } else {
       // The order's coins in cents of its USD price, to split between its islands for their history
       const orderCents = BigInt(Math.round(Number(order.price_usd) * 100))
@@ -362,6 +376,7 @@ export async function confirmIslandOrder(db, body) {
   if (order.kind === 'shovels' || order.kind === 'upgrade') await addSaleToJackpot(db, Number(order.price_usd))
   // A gift: its new owner hears who it's from
   if (order.kind === 'wear') await notifyGift(db, { ...order, tx_hash: txHash })
+  if (order.kind === 'pet') await notifyPetGift(db, { ...order, tx_hash: txHash })
   return done()
 }
 
