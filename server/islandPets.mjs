@@ -276,19 +276,24 @@ export function createPets({ people, awayNow, broadcast, tell, cleanLine }) {
     pet.called = nameMatcher(name)
   }
 
-  /** Reads an owner's pets (and which islands they own, for homes); once per arrival. */
+  /**
+   * Reads an owner's pets (and which islands they own, for homes) on each arrival, so a pet given
+   * to them or granted since they were last read shows up when they come back or reload. A read
+   * already under way is shared.
+   */
   function loadOwner(wallet) {
-    const known = owners.get(wallet)
-    if (known) {
-      known.gone = null
-      return known.loading
+    let entry = owners.get(wallet)
+    if (entry?.loading) return entry.loading
+    if (!entry) {
+      entry = { loading: null, gone: null, plots: new Set() }
+      owners.set(wallet, entry)
     }
-    const entry = { loading: null, gone: null, plots: new Set() }
-    owners.set(wallet, entry)
-    entry.loading = readOwner(wallet, entry).finally(() => {
-      entry.loading = null
+    entry.gone = null
+    const loading = readOwner(wallet, entry).finally(() => {
+      if (entry.loading === loading) entry.loading = null
     })
-    return entry.loading
+    entry.loading = loading
+    return loading
   }
 
   async function readOwner(wallet, entry = owners.get(wallet)) {
