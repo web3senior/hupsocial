@@ -14,7 +14,7 @@ $app-toolbar-clearance: 5.25rem;
 // A messenger card in the bottom-right corner
 .dock {
   --dock-width: 360px;
-  --dock-height: min(640px, calc(100vh - var(--header-height) - 2rem));
+  --dock-height: min(640px, calc(100vh - var(--header-height) - var(--dock-bottom) - 1rem));
   --dock-radius: 1.25rem;
   --dock-bar-height: calc(36px + 1.5rem + 1px);
 
@@ -36,11 +36,13 @@ $app-toolbar-clearance: 5.25rem;
   --bubble-mine: var(--dock-accent);
   --bubble-mine-text: var(--dock-accent-text);
 
-  --dock-right: 1rem;
+  // Pill and open card share one seat, set in from the corner like a desktop messenger
+  --dock-right: 2rem;
+  --dock-bottom: 2rem;
 
   position: fixed;
   right: var(--dock-right);
-  bottom: 1rem;
+  bottom: var(--dock-bottom);
   z-index: 90;
   display: flex;
   flex-direction: column;
@@ -72,7 +74,7 @@ $app-toolbar-clearance: 5.25rem;
 
   &--expanded {
     width: min(520px, calc(100vw - var(--dock-right) - 1rem));
-    height: calc(100vh - var(--header-height) - 2rem);
+    height: calc(100vh - var(--header-height) - var(--dock-bottom) - 1rem);
   }
 
   @include md-down() {
@@ -331,7 +333,10 @@ $app-toolbar-clearance: 5.25rem;
   display: flex;
   align-items: center;
   gap: 0.625rem;
-  padding: 0.5rem 0.5rem 0.5rem 0.875rem;
+  // One width whether one face shows or three, so the pill never resizes as voices come and go
+  width: 15.5rem;
+  // The faces fill the height, so the space round them matches top, bottom and right
+  padding: 0.625rem 0.625rem 0.625rem 1rem;
   color: inherit;
   font-weight: 700;
   font-size: var(--font-size-16);
@@ -364,19 +369,20 @@ $app-toolbar-clearance: 5.25rem;
   &__faces {
     display: inline-flex;
     flex-shrink: 0;
+    margin-inline-start: auto;
     padding-inline-start: 6px;
   }
 
   // A fixed square: the row's negative margins would otherwise let the picture shrink in
   // width alone and come out squeezed
   &__face {
-    flex: 0 0 28px;
-    width: 28px;
-    height: 28px;
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
     max-width: none;
     aspect-ratio: 1;
     box-sizing: border-box;
-    margin-inline-start: -8px;
+    margin-inline-start: -10px;
     border-radius: 50%;
     border: 2px solid var(--dock-surface);
     object-fit: cover;

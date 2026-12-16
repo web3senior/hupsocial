@@ -253,9 +253,9 @@ $fold: 0.42s cubic-bezier(0.32, 0.72, 0, 1);
     justify-content: center;
     width: 40px;
     height: 40px;
-    border-radius: 50%;
-    background-color: color-mix(in srgb, var(--foreground) 8%, transparent);
-    transition: background-color 0.15s ease;
+    // A plain glyph in the tabs' own colours, no disc behind it
+    color: var(--text-muted);
+    transition: color 0.2s ease;
 
     .footer__dot {
       top: 7px;
@@ -263,8 +263,15 @@ $fold: 0.42s cubic-bezier(0.32, 0.72, 0, 1);
     }
   }
 
-  &__activity--active &__bell {
-    background-color: color-mix(in srgb, var(--foreground) 16%, transparent);
+  @media (hover: hover) and (pointer: fine) {
+    &__activity:hover &__bell {
+      color: var(--foreground);
+    }
+  }
+
+  &__activity--active &__bell,
+  &__activity--active:hover &__bell {
+    color: var(--blue-500);
   }
 
   &__avatar {
