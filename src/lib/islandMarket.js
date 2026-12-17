@@ -4,19 +4,22 @@
  *
  * Owners list islands at a fixed price in LYX and take offers on any island they own (listed or
  * not); each of those is signed by the wallet doing it, over lib/islandMarketMessage's text.
- * Islands can't be given away: every change of hands is a sale through the contract, so Hup's fee
- * can't be skipped by settling the price elsewhere and gifting the island. Gifts made before that
- * stay in the history. Buying goes the way the island shop does, through a quote, a
+ * Owners can also transfer an island to another wallet for free, but only while the admin has
+ * transfers on. While they're off, every change of hands is a sale through the contract, so Hup's
+ * fee can't be skipped by settling the price elsewhere and transferring the island. Transfers are
+ * kept as kind 'gift', as the history has always called them. Buying goes the way the island shop does, through a quote, a
  * payment and a confirm, but the payment goes through the HupIslandMarket contract on LUKSO, which
  * pays the seller and Hup's fee in one transaction and logs `Paid(orderId, buyer, seller, …)`.
  * Confirming reads that log and moves the island.
  *
  * A purchase holds its island while the buyer pays (15 minutes for a listing, a day for an
- * accepted offer): meanwhile the island can't be repriced, delisted or sold to anyone else, so the seller can't take a payment and keep the island. Islands change hands furnished:
+ * accepted offer): meanwhile the island can't be repriced, delisted, transferred or sold to anyone
+ * else, so the seller can't take a payment and keep the island. Islands change hands furnished:
  * the layout, name and sound go with them. Legendary dig finds placed on the island stay with the
  * seller, since they count against what each owner has dug up.
  *
- * The contract's address is the admin's setting (island_settings), not an env variable.
+ * The contract's address and the transfers switch are the admin's settings (island_settings), not
+ * env variables.
  */
 
 import { randomBytes } from 'node:crypto'
@@ -84,6 +87,18 @@ export async function setMarketAddress(db, address) {
   if (provider && (await provider.getCode(market)) === '0x') throw new LayoutError('There is no contract at that address on LUKSO')
   await db.execute("INSERT INTO island_settings (name, value, updated_at) VALUES ('market_address', ?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value), updated_at = VALUES(updated_at)", [market, now()])
   return market
+}
+
+/** Whether owners may transfer islands to other wallets (the admin's switch; off until turned on). */
+export async function readTransfersOpen(db) {
+  const [[row]] = await db.execute("SELECT value FROM island_settings WHERE name = 'transfers'")
+  return row?.value === '1'
+}
+
+/** Turns island transfers on or off. */
+export async function setTransfersOpen(db, open) {
+  await db.execute("INSERT INTO island_settings (name, value, updated_at) VALUES ('transfers', ?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value), updated_at = VALUES(updated_at)", [open ? '1' : '0', now()])
+  return Boolean(open)
 }
 
 let feeCache = null
@@ -182,14 +197,15 @@ async function lyxUsd() {
 }
 
 /**
- * What the market shows: islands for sale, recent sales and gifts, every owned island with its
+ * What the market shows: islands for sale, recent sales and transfers, every owned island with its
  * owner, the market's figures (cheapest listing, last sale, LYX traded, owners), the contract and
- * its fee, and, for `wallet`, the offers they've made and the ones on their islands.
+ * its fee, whether transfers are on, and, for `wallet`, the offers they've made and the ones on
+ * their islands.
  */
 export async function readMarket(db, wallet) {
   const at = now()
   const address = await readMarketAddress(db)
-  const [[listings], [sales], [owned], [resales], contract, usd] = await Promise.all([
+  const [[listings], [sales], [owned], [resales], contract, usd, transfers] = await Promise.all([
     db.execute(
       `SELECT l.plot_id, l.seller_address, l.price_wei, l.created_at, p.name, ly.objects,
          (SELECT COUNT(*) FROM island_trades t WHERE t.plot_id = l.plot_id AND t.tx_hash IS NULL AND t.expires_at > ?) AS held
@@ -203,9 +219,11 @@ export async function readMarket(db, wallet) {
     db.execute("SELECT plot_id, price_wei, price_usd, created_at FROM island_plot_history WHERE kind = 'sale' ORDER BY created_at DESC, id DESC"),
     readMarketContract(address),
     lyxUsd(),
+    readTransfersOpen(db),
   ])
   const result = {
     market: address ? { address, chainId: MARKET_CHAIN_ID, feeBps: contract?.feeBps ?? null } : null,
+    transfers,
     listings: listings.map((row) => ({
       ...plotView(row.plot_id),
       name: row.name,
@@ -272,7 +290,7 @@ export async function readMarket(db, wallet) {
 
 /**
  * Does one signed market action (lib/islandMarketMessage's list) for the wallet that signed it.
- * @param {Object} body `{ action, address, signedAt, signature, chainId?, plot?, priceWei?, offer? }`
+ * @param {Object} body `{ action, address, signedAt, signature, chainId?, plot?, priceWei?, to?, offer? }`
  */
 export async function islandMarketAction(db, body, verifySignature) {
   const action = MARKET_ACTIONS.includes(body?.action) ? body.action : null
@@ -283,23 +301,26 @@ export async function islandMarketAction(db, body, verifySignature) {
   if (!Number.isInteger(signedAt) || Math.abs(now() - signedAt) > LAYOUT_SIGNATURE_TTL) throw new LayoutError('That signature is too old, sign again')
   if (typeof body?.signature !== 'string' || !body.signature || body.signature.length > 16384) throw new LayoutError('A wallet signature is required')
 
-  const plot = ['list', 'delist', 'offer'].includes(action) ? findPlot(body?.plot) : null
-  if (['list', 'delist', 'offer'].includes(action) && !plot) throw new LayoutError('That island does not exist')
+  const plot = ['list', 'delist', 'gift', 'offer'].includes(action) ? findPlot(body?.plot) : null
+  if (['list', 'delist', 'gift', 'offer'].includes(action) && !plot) throw new LayoutError('That island does not exist')
   const priceWei = ['list', 'offer'].includes(action) ? readPrice(body?.priceWei).toString() : undefined
+  const to = action === 'gift' ? normalizeAddress(body?.to) : undefined
+  if (action === 'gift' && !isEvmAddress(to)) throw new LayoutError('Enter the wallet to transfer it to (0x…)')
+  if (action === 'gift' && !(await readTransfersOpen(db))) throw new LayoutError('Island transfers are turned off right now', 403)
   const offer = ['accept', 'decline', 'withdraw'].includes(action) ? Number(body?.offer) : undefined
   if (offer !== undefined && !(Number.isInteger(offer) && offer > 0)) throw new LayoutError('That offer does not exist')
 
-  const message = islandMarketMessage({ action, address, signedAt, plot: plot?.id, priceWei, offer })
+  const message = islandMarketMessage({ action, address, signedAt, plot: plot?.id, priceWei, to, offer })
   if (!(await verifySignature(address, message, body.signature, { chainId: body.chainId }))) throw new LayoutError('That signature does not match this wallet', 401)
 
-  const result = await applyAction(db, { action, address, plot, priceWei, offer })
+  const result = await applyAction(db, { action, address, plot, priceWei, to, offer })
   await logSignature(db, { action, address, message, signature: body.signature, plot: plot?.id ?? null, offer: offer ?? null, result })
   return result
 }
 
 /**
  * Keeps the signed message and its signature once the action it authorized has gone through, so
- * any listing, offer or acceptance can be proven later to have come from that wallet. The
+ * any listing, offer, acceptance or transfer can be proven later to have come from that wallet. The
  * action has already happened by now, so a failed write is reported rather than undoing it.
  */
 async function logSignature(db, { action, address, message, signature, plot, offer, result }) {
@@ -316,7 +337,7 @@ async function logSignature(db, { action, address, message, signature, plot, off
 }
 
 /** Does a verified market action. */
-async function applyAction(db, { action, address, plot, priceWei, offer }) {
+async function applyAction(db, { action, address, plot, priceWei, to, offer }) {
   if (action === 'offer') return makeOffer(db, address, plot.id, priceWei)
   if (action === 'withdraw') return withdrawOffer(db, address, offer)
   if (action === 'accept') return acceptOffer(db, address, offer)
@@ -325,6 +346,7 @@ async function applyAction(db, { action, address, plot, priceWei, offer }) {
   // The owner's own island, and not held by someone paying for it
   if ((await ownerOf(db, plot.id)) !== address) throw new LayoutError('Only the island’s owner can do that', 403)
   if (await openTrade(db, plot.id)) throw new LayoutError('Someone is paying for this island right now; try again once that’s done or lapsed', 409)
+  if (action === 'gift') return transferIsland(db, { plotId: plot.id, from: address, to })
   const at = now()
   if (action === 'list') {
     await db.execute(
@@ -521,6 +543,43 @@ export async function confirmIslandTrade(db, body) {
     connection.release()
   }
   return done()
+}
+
+/**
+ * Transfers an island to another wallet, free (the admin's switch is checked before the signature):
+ * furnished, the same way a sale moves it, then tells the new owner.
+ */
+async function transferIsland(db, { plotId, from, to }) {
+  if (sameAddress(to, from)) throw new LayoutError('It’s already yours')
+  const connection = await db.getConnection()
+  try {
+    await connection.beginTransaction()
+    // Checked again under lock: a buyer may have started paying since
+    if (await openTrade(connection, plotId, { lock: true })) throw new LayoutError('Someone is paying for this island right now; try again once that’s done or lapsed', 409)
+    await transferPlot(connection, { plotId, from, to, kind: 'gift' })
+    await connection.commit()
+  } catch (error) {
+    await connection.rollback().catch(() => {})
+    throw error
+  } finally {
+    connection.release()
+  }
+  await notifyTransfer(db, { plotId, from, to })
+  return { transferred: { plot: plotId, to } }
+}
+
+/** Tells a wallet an island was transferred to it. Best effort: the island is already theirs. */
+async function notifyTransfer(db, { plotId, from, to }) {
+  const short = `${from.slice(0, 6)}...${from.slice(-4)}`
+  try {
+    await db.execute(
+      `INSERT INTO notifications (recipient_wallet_address, actor_wallet_address, action_type, entity_type, entity_id, network_id, tx_hash, title, message, action_url, data, push_status, email_status)
+       VALUES (?, ?, 'island_gift_received', 'user', ?, ?, NULL, 'Island on Hup Island', ?, '/islands', ?, 'pending', 'skipped')`,
+      [to, from, from, MARKET_CHAIN_ID, `${short} transferred Island #${plotId} to you on Hup Island. It's yours now, furnished.`, JSON.stringify({ from, plot: plotId, transfer: true, offchain: true })],
+    )
+  } catch (error) {
+    console.warn('[ISLAND_TRANSFER_NOTIFY]:', error.message)
+  }
 }
 
 /**

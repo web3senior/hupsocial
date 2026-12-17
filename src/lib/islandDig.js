@@ -32,7 +32,6 @@ import {
   GOLDEN_PIECES_PER_DAY,
   DAILY_DIG_CAP,
   DEFAULT_POT_SHARE,
-  DIG_PERIOD_HOURS,
   JACKPOT_DIG_MS,
   JACKPOT_POINTS,
   JACKPOT_SPOT,
@@ -53,7 +52,7 @@ import {
   privateSpots,
   recentDigRounds,
   digRoundStart,
-  ROUNDS_SHOWN,
+  digRoundEnd,
   weekKey,
 } from '@/config/islandDig'
 import { PLOTS, PLOT_RADIUS, findPlot } from '@/config/islandPlots'
@@ -698,7 +697,7 @@ function adminWallet(address) {
  */
 export async function diggerReport(db, address) {
   const wallet = adminWallet(address)
-  const rounds = recentDigRounds(ROUNDS_SHOWN)
+  const rounds = recentDigRounds()
   const since = Math.floor(digRoundStart(rounds.at(-1)) / 1000)
   const [state, entries, [[row]], [days], [perRound]] = await Promise.all([
     readDigState(db, wallet),
@@ -761,11 +760,11 @@ function shapeRoundSums(row, full) {
  * @param {string} round 'YYYYMMDD-n', or anything else for the round now
  */
 export async function readRoundReport(db, round, { full = false } = {}) {
-  const rounds = recentDigRounds(ROUNDS_SHOWN)
+  const rounds = recentDigRounds()
   const chosen = rounds.includes(round) ? round : rounds[0]
   const since = Math.floor(digRoundStart(rounds.at(-1)) / 1000)
   const start = Math.floor(digRoundStart(chosen) / 1000)
-  const end = start + DIG_PERIOD_HOURS * 3600
+  const end = Math.floor(digRoundEnd(chosen) / 1000)
   // The UTC day's start: digs between it and the round count toward the same day's cap
   const dayStart = Math.floor(digRoundStart(`${calendarDay(chosen)}-0`) / 1000)
   const [[totals], [dugRows], [missedRows], [dayRows]] = await Promise.all([

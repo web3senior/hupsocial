@@ -4,7 +4,7 @@
  * @file components/island/IslandHistory.jsx
  * @description The real estate dialog's History tab (IslandMarket): every deal islands have been
  * through, from each island's first sale by Hup ($25 for a Lagoon island, $15 for a Reef island) to
- * sales between players and gifts. Each tier's first price, last and highest sale and deal count;
+ * sales between players and transfers. Each tier's first price, last and highest sale and deal count;
  * a chart of prices over time (IslandPriceChart); and the deals themselves, newest first, which can
  * be narrowed to sales between players or first sales and double as the chart's table view. Opened
  * on one island (`focus`), it can show that island alone or all of them.
@@ -49,7 +49,7 @@ export const HISTORY_KEY = '/api/v1/islands/market/history'
 
 /** A deal's price as the list shows it: USD for a first sale, LYX (and its USD then) for a resale. */
 function DealPrice({ deal }) {
-  if (deal.kind === 'gift') return <span className={styles.history__muted}>Gift</span>
+  if (deal.kind === 'gift') return <span className={styles.history__muted}>Transfer</span>
   if (deal.kind === 'first') return <strong>{deal.priceUsd === null ? '—' : usdFormat.format(deal.priceUsd)}</strong>
   return (
     <>

@@ -230,12 +230,14 @@ const MARKET_PAY_ABI = [
  * Signs one island market action with the connected wallet and sends it.
  * @param {{ config: object, address: string, chainId?: number, action: string, plot?: number, priceWei?: string, offer?: number }} params
  */
-export async function signMarketAction({ config, address, chainId, action, plot, priceWei, offer }) {
+export async function signMarketAction({ config, address, chainId, action, plot, priceWei, to, offer }) {
   const signer = normalizeAddress(connectedAccount(config, address))
   const signedAt = Math.floor(Date.now() / 1000)
-  const message = islandMarketMessage({ action, address: signer, signedAt, plot, priceWei, offer })
+  // The server signs over the lowercased wallet, so the text must match it exactly
+  const recipient = to ? normalizeAddress(to) : undefined
+  const message = islandMarketMessage({ action, address: signer, signedAt, plot, priceWei, to: recipient, offer })
   const signature = await signMessage(config, { message })
-  const result = await postJson('/api/v1/islands/market', { action, address: signer, signedAt, signature, chainId, plot, priceWei, offer })
+  const result = await postJson('/api/v1/islands/market', { action, address: signer, signedAt, signature, chainId, plot, priceWei, to: recipient, offer })
   if (!result.ok) throw new Error(result.error || 'Could not do that')
   return result.data
 }

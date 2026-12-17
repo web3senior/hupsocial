@@ -1,6 +1,7 @@
 // The island market (NativeDialog places, animates and backs it): one column on a phone, wide with
 // a side panel on a computer
 $accent: #2f8f6b;
+$danger: #c2413b;
 $wide: 960px;
 
 .market {
@@ -326,6 +327,18 @@ $wide: 960px;
       color: #fff;
       background: $accent;
     }
+
+    &--danger {
+      color: #fff;
+      background: $danger;
+    }
+  }
+
+  // Transfer to another wallet: the wallet field, a line of buttons, the last word before it goes
+  &__transfer {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
   }
 
   &__link {

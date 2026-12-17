@@ -18,7 +18,7 @@ import styles from './IslandPriceChart.module.scss'
 const DAY_MS = 24 * 60 * 60 * 1000
 // The tiers in a fixed order, so each keeps its colour whatever is shown
 export const TIER_ORDER = ['lagoon', 'reef']
-export const KIND_LABEL = { first: 'First sale', sale: 'Sold', gift: 'Gift' }
+export const KIND_LABEL = { first: 'First sale', sale: 'Sold', gift: 'Transfer' }
 
 const usdFormat = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 })
 const usdAxisFormat = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 })

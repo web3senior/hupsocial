@@ -134,19 +134,36 @@ export function weekKey(date = new Date()) {
 
 // --- Today's spots ---
 
-/** The dig period now: 'YYYYMMDD-n', n counting DIG_PERIOD_HOURS from 00:00 UTC ('-0' 00:00–06:00 … '-3' 18:00–24:00). */
-export const digDay = (date = new Date()) =>
-  `${date.toISOString().slice(0, 10).replaceAll('-', '')}-${Math.floor(date.getUTCHours() / DIG_PERIOD_HOURS)}`
-
 /**
  * How often digging refreshes: free digs, the public spots and island owners' private spots all
- * come anew every DIG_PERIOD_HOURS (at DIG_PERIOD_TIMES). `digDay` names the period as
- * 'YYYYMMDD-n' (n counting the periods of the UTC day), which fits the CHAR(10) dig_day columns.
- * It must divide 24, so periods line up with UTC midnight. 12 until 2026-12-14, then 6.
+ * come anew every DIG_PERIOD_HOURS (at DIG_PERIOD_TIMES). A multiple of SLOT_HOURS that divides 24,
+ * so periods line up with UTC midnight. 12 until 2026-12-14, 6 until TWELVE_HOUR_ROUNDS_FROM, then 12.
  */
-export const DIG_PERIOD_HOURS = 6
+export const DIG_PERIOD_HOURS = 12
 
-/** When the periods turn, for people: "00:00, 06:00, 12:00 and 18:00 UTC". */
+/** What period names count in (and how long periods ran from 2026-12-14 until TWELVE_HOUR_ROUNDS_FROM). */
+const SLOT_HOURS = 6
+
+/** When dig periods went back to 12 hours: 2026-12-17 00:00 UTC. */
+const TWELVE_HOUR_ROUNDS_FROM = Date.UTC(2026, 11, 17)
+
+/** How many hours the dig period running at `ms` lasts. */
+export const periodHoursAt = (ms) => (ms < TWELVE_HOUR_ROUNDS_FROM ? SLOT_HOURS : DIG_PERIOD_HOURS)
+
+/**
+ * The dig period now: 'YYYYMMDD-n', n the 6-hour slot of the UTC day it starts in ('-0' from 00:00,
+ * '-2' from 12:00), which fits the CHAR(10) dig_day columns. Counting slots rather than periods
+ * keeps a name meaning the same start whatever the period's length, so the 6-hour periods before
+ * TWELVE_HOUR_ROUNDS_FROM ('-0' to '-3') read right. (The first 12-hour periods, before 2026-12-14,
+ * named their halves '-0' and '-1', so that '-1' reads as 06:00.)
+ */
+export const digDay = (date = new Date()) => {
+  const hours = periodHoursAt(date.getTime())
+  const slot = Math.floor(date.getUTCHours() / hours) * (hours / SLOT_HOURS)
+  return `${date.toISOString().slice(0, 10).replaceAll('-', '')}-${slot}`
+}
+
+/** When the periods turn, for people: "00:00 and 12:00 UTC". */
 export const DIG_PERIOD_TIMES = `${new Intl.ListFormat('en', { type: 'conjunction' }).format(
   Array.from({ length: 24 / DIG_PERIOD_HOURS }, (_, i) => `${String(i * DIG_PERIOD_HOURS).padStart(2, '0')}:00`),
 )} UTC`
@@ -159,21 +176,34 @@ export const calendarDay = (period) => String(period).replaceAll('-', '').slice(
 
 /** When the next dig period starts, in ms (periods line up with UTC midnight). */
 export const nextDigPeriodAt = (now = Date.now()) => {
-  const length = DIG_PERIOD_HOURS * 3600 * 1000
+  const length = periodHoursAt(now) * 3600 * 1000
   return Math.floor(now / length) * length + length
 }
 
-/** When dig period `round` ('YYYYMMDD-n') starts, in ms; it ends DIG_PERIOD_HOURS later. */
+/** When dig period `round` ('YYYYMMDD-n') starts, in ms. */
 export const digRoundStart = (round) => {
   const text = String(round)
-  return Date.UTC(Number(text.slice(0, 4)), Number(text.slice(4, 6)) - 1, Number(text.slice(6, 8)), Number(text.slice(9) || 0) * DIG_PERIOD_HOURS)
+  return Date.UTC(Number(text.slice(0, 4)), Number(text.slice(4, 6)) - 1, Number(text.slice(6, 8)), Number(text.slice(9) || 0) * SLOT_HOURS)
 }
 
-/** The last `count` dig periods, newest (the one now) first: 'YYYYMMDD-n' each. */
-export const recentDigRounds = (count, now = Date.now()) => Array.from({ length: count }, (_, i) => digDay(new Date(now - i * DIG_PERIOD_HOURS * 3600 * 1000)))
+/** When dig period `round` ends, in ms: its start plus that period's length. */
+export const digRoundEnd = (round) => {
+  const start = digRoundStart(round)
+  return start + periodHoursAt(start) * 3600 * 1000
+}
 
-/** How many past periods the round views reach back: a week. */
-export const ROUNDS_SHOWN = (7 * 24) / DIG_PERIOD_HOURS
+/** How far back the round views reach: a week. */
+export const ROUNDS_SHOWN_MS = 7 * 24 * 3600 * 1000
+
+/**
+ * The dig periods of the past `span` ms, newest (the one now) first: 'YYYYMMDD-n' each. Walks back
+ * a period at a time, so it lists the 6-hour periods before TWELVE_HOUR_ROUNDS_FROM as they ran.
+ */
+export const recentDigRounds = (span = ROUNDS_SHOWN_MS, now = Date.now()) => {
+  const rounds = [digDay(new Date(now))]
+  while (digRoundStart(rounds.at(-1)) > now - span) rounds.push(digDay(new Date(digRoundStart(rounds.at(-1)) - 1)))
+  return rounds
+}
 
 /** A small seeded stream (mulberry32 over a string hash): the same day always lays the same spots. */
 const seeded = (text) => {

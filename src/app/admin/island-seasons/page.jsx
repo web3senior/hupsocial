@@ -486,7 +486,8 @@ function DiggingCard({ adminPass }) {
  * The island real estate market: the HupIslandMarket contract players pay through (seller and Hup's
  * fee in one transaction, on LUKSO). Deploy it from this wallet (which becomes its owner) or point
  * at one already deployed; then its fee and treasury, set onchain from the owner wallet, and sales
- * so far. The address is saved in the database, so buying works as soon as it's set.
+ * so far. The address is saved in the database, so buying works as soon as it's set. Below it,
+ * the switch that lets owners transfer islands to other wallets for free (off by default).
  */
 function MarketCard({ adminPass, config, address, chain }) {
   const { data, error, mutate } = useSWR(MARKET_KEY, adminPass.adminFetch)
@@ -501,16 +502,17 @@ function MarketCard({ adminPass, config, address, chain }) {
   const feeValid = Number.isFinite(feeBps) && feeBps >= 0 && feeBps <= 1000
   const isOwner = data?.contract && address?.toLowerCase() === data.contract.owner
 
-  const saveAddress = async (next) => {
+  const save = async (body) => {
     const response = await fetch(MARKET_KEY, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', [ADMIN_PASS_HEADER]: encodeAdminPass(adminPass.pass) },
-      body: JSON.stringify({ action: 'address', address: next }),
+      body: JSON.stringify(body),
     })
     const result = await response.json()
     if (!result.success) throw new Error(result.error || 'Could not save')
     await mutate(result.data, { revalidate: false })
   }
+  const saveAddress = (next) => save({ action: 'address', address: next })
 
   const run = async (label, work, done) => {
     setBusy(label)
@@ -656,6 +658,26 @@ function MarketCard({ adminPass, config, address, chain }) {
           <div className={styles.admin__actions} style={{ justifyContent: 'flex-start' }}>
             <button type="button" className={styles.admin__secondary} disabled={Boolean(busy)} onClick={() => run('off', () => saveAddress(''), 'Island buying is off')}>
               Turn buying off
+            </button>
+          </div>
+        </>
+      )}
+      {data && (
+        <>
+          <p className={styles.admin__lead}>
+            Transfers are <strong>{data.transfers ? 'on' : 'off'}</strong>.{' '}
+            {data.transfers
+              ? 'Owners can send their islands to another wallet for free from the market’s Mine tab, with no Hup fee. The island goes furnished, as in a sale.'
+              : 'Islands change hands only by sale, through the contract and its fee. Turn transfers on to let owners send an island to another wallet for free.'}
+          </p>
+          <div className={styles.admin__actions} style={{ justifyContent: 'flex-start' }}>
+            <button
+              type="button"
+              className={data.transfers ? styles.admin__secondary : styles.admin__primary}
+              disabled={Boolean(busy)}
+              onClick={() => run('transfers', () => save({ action: 'transfers', open: !data.transfers }), data.transfers ? 'Island transfers are off' : 'Island transfers are on')}
+            >
+              {busy === 'transfers' ? <Spinner size={14} label="Saving" /> : data.transfers ? 'Turn transfers off' : 'Turn transfers on'}
             </button>
           </div>
         </>

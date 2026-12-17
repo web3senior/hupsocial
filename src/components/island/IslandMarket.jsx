@@ -9,24 +9,26 @@
  *              furnished, seller and when listed; Buy or Visit
  *   Owners     every island that has an owner, and who: Buy it if it's listed, or make the owner an
  *              offer (any island can be offered for, listed or not); Visit
- *   Mine       your islands (list or reprice, delist, the offers on each, and what islands like it
- *              last sold for) and the offers you've made (withdraw, or pay once accepted: a day)
+ *   Mine       your islands (list or reprice, delist, the offers on each, what islands like it
+ *              last sold for and, while the admin has transfers on, transfer to another wallet)
+ *              and the offers you've made (withdraw, or pay once accepted: a day)
  *   History    past deals and their price chart (IslandHistory)
  * On a computer the dialog is wide, with a side panel: the price chart (IslandPriceChart), the
  * latest deals and a nudge to list or to offer. Opened on someone else's island (`focus`), or
- * after tapping Make offer, the island to buy or offer for sits at the top. Islands can't be given
- * away: they change hands only by sale, through the contract. Every change is signed in the
- * wallet; buying pays the seller through the market contract on LUKSO, Hup's fee coming out of the
- * price (lib/islandClient's payIslandTrade).
+ * after tapping Make offer, the island to buy or offer for sits at the top. Every change is signed
+ * in the wallet; buying pays the seller through the market contract on LUKSO, Hup's fee coming out
+ * of the price (lib/islandClient's payIslandTrade). A transfer is free and moves the island like a
+ * sale does.
  */
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import useSWR from 'swr'
 import clsx from 'clsx'
 import { formatEther, parseEther } from 'viem'
-import { MapPinIcon, StorefrontIcon, XIcon } from '@phosphor-icons/react'
+import { ArrowsLeftRightIcon, MapPinIcon, StorefrontIcon, XIcon } from '@phosphor-icons/react'
 import IslandSheet from './IslandSheet'
 import SegmentedControl from '@/components/ui/SegmentedControl'
+import RecipientField from '@/components/ui/RecipientField'
 import Profile from '@/components/Profile'
 import { ContentSpinner, Spinner } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
@@ -34,6 +36,7 @@ import { PLOT_TIERS, findPlot } from '@/config/islandPlots'
 import { sameAddress } from '@/lib/address'
 import { toRelativeTime } from '@/lib/dateHelper'
 import { declined, islandError, payIslandTrade, signMarketAction } from '@/lib/islandClient'
+import { EMPTY_RECIPIENT, rememberRecipient } from '@/lib/recipientSearch'
 import IslandHistory, { HISTORY_KEY, historyFetcher } from './IslandHistory'
 import IslandPriceChart, { TierSwatch } from './IslandPriceChart'
 import styles from './IslandMarket.module.scss'
@@ -101,7 +104,7 @@ const tierName = (plot) => PLOT_TIERS[findPlot(plot)?.tier]?.name ?? 'Island'
 const recentLine = (sale) => {
   if (sale.kind === 'sale') return `sold for ${lyx(sale.priceWei)}`
   if (sale.kind === 'first') return sale.priceUsd === null ? 'bought from Hup' : `bought from Hup for ${usdFormat.format(sale.priceUsd)}`
-  return 'given away'
+  return 'transferred'
 }
 
 /** One figure at the top: what it is, its value, and a line under it. */
@@ -130,6 +133,10 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
   const [busy, setBusy] = useState(null)
   const [step, setStep] = useState(null)
   const [prices, setPrices] = useState({})
+  // Transfers being filled in, by island: the wallet picked (RecipientField's value)
+  const [transfers, setTransfers] = useState({})
+  // The island whose transfer waits for a last "Yes"
+  const [confirming, setConfirming] = useState(null)
   const wide = useWide()
   const key = open ? `/api/v1/islands/market${me ? `?wallet=${me}` : ''}` : null
   const { data, error, mutate } = useSWR(key, fetcher, { refreshInterval: 20_000 })
@@ -403,6 +410,69 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
     return lastUsd && stats?.lyxUsd ? lastUsd / stats.lyxUsd : null
   }
 
+  /** Sends one of your islands to the wallet picked for it, once confirmed. */
+  const transferIsland = (plot, recipient) =>
+    run(`gift:${plot.id}`, () => sign({ action: 'gift', plot: plot.id, to: recipient.address }), `${plot.name || `Island #${plot.id}`} is on its way to ${recipient.input}`).then((done) => {
+      if (!done) return
+      rememberRecipient(address, recipient)
+      setTransfers(({ [plot.id]: _sent, ...rest }) => rest)
+      setConfirming(null)
+    })
+
+  /** Transfer to another wallet: a link, then the wallet field, Transfer, and a last confirm. */
+  const transferForm = (plot) => {
+    const recipient = transfers[plot.id]
+    if (!recipient) {
+      return (
+        <button type="button" className={styles.market__link} onClick={() => setTransfers((current) => ({ ...current, [plot.id]: EMPTY_RECIPIENT }))}>
+          <ArrowsLeftRightIcon size={13} weight="bold" aria-hidden="true" /> Transfer to another wallet
+        </button>
+      )
+    }
+    const self = Boolean(recipient.address) && sameAddress(recipient.address, me)
+    const sure = confirming === plot.id
+    return (
+      <div className={styles.market__transfer}>
+        <RecipientField
+          id={`islandTransfer${plot.id}`}
+          label="Wallet to transfer it to"
+          value={recipient}
+          onChange={(next) => {
+            setConfirming(null)
+            setTransfers((current) => ({ ...current, [plot.id]: next }))
+          }}
+          viewer={address}
+          exclude={me ? [me] : undefined}
+          disabled={Boolean(busy)}
+        />
+        {self && <p className={styles.market__hint}>That&apos;s you. Pick another wallet.</p>}
+        {sure && <p className={styles.market__hint}>{plot.name || `Island #${plot.id}`} goes to {recipient.input} for free, furnished, and only they can send it back. Legendary finds on it stay yours.</p>}
+        <div className={styles.market__line}>
+          {sure ? (
+            <button type="button" className={clsx(styles.market__btn, styles['market__btn--danger'])} disabled={Boolean(busy)} onClick={() => transferIsland(plot, recipient)}>
+              {busy === `gift:${plot.id}` ? <><Spinner size={12} label="Signing" /> Sign…</> : 'Yes, transfer it'}
+            </button>
+          ) : (
+            <button type="button" className={styles.market__btn} disabled={Boolean(busy) || !recipient.address || self} onClick={() => setConfirming(plot.id)}>
+              Transfer
+            </button>
+          )}
+          <button
+            type="button"
+            className={styles.market__btn}
+            disabled={Boolean(busy)}
+            onClick={() => {
+              setConfirming(null)
+              setTransfers(({ [plot.id]: _gone, ...rest }) => rest)
+            }}
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   const plotCard = (plot) => {
     const listing = listingOf(plot.id)
     const listed = listing && sameAddress(listing.seller, me)
@@ -445,6 +515,7 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
               )}
             </form>
             {wei && fee !== null && <p className={styles.market__hint}>You get {sellerGets(wei)} after Hup&apos;s {fee / 100}% fee.</p>}
+            {data?.transfers && transferForm(plot)}
           </>
         )}
         {offers.filter((offer) => offer.status === 'open').length > 0 && (

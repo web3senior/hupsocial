@@ -5,7 +5,7 @@
  * History and Rounds tabs and the admin's dig log.
  */
 
-import { DIG_PERIOD_HOURS, COIN_GLYPH, FINDS, GOLDEN_PIECES, SHOVELS } from '@/config/islandDig'
+import { COIN_GLYPH, FINDS, GOLDEN_PIECES, SHOVELS, periodHoursAt } from '@/config/islandDig'
 
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
 const shortDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
@@ -22,15 +22,17 @@ export const digWhen = (at, now) => {
 }
 
 /**
- * A dig round as people read it, from its start (ms): `utc` "Sat, Dec 6 · 12:00–18:00 UTC"
- * (the rounds turn on UTC) and `local` the same hours on this browser's clock.
+ * A dig round as people read it, from its start (ms): `utc` "Sat, Dec 19 · 12:00–24:00 UTC"
+ * (the rounds turn on UTC) and `local` the same hours on this browser's clock. Each round runs
+ * as long as rounds did then (6 hours before 2026-12-17).
  */
 export const roundLabel = (start) => {
   const hour = new Date(start).getUTCHours()
+  const hours = periodHoursAt(start)
   const clock = (h) => `${String(h).padStart(2, '0')}:00`
   return {
-    utc: `${roundDay.format(start)} · ${clock(hour)}–${clock(hour + DIG_PERIOD_HOURS)} UTC`,
-    local: `${localClock.format(start)} – ${localClock.format(start + DIG_PERIOD_HOURS * 3600 * 1000)} your time`,
+    utc: `${roundDay.format(start)} · ${clock(hour)}–${clock(hour + hours)} UTC`,
+    local: `${localClock.format(start)} – ${localClock.format(start + hours * 3600 * 1000)} your time`,
   }
 }
 
