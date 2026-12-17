@@ -604,11 +604,14 @@ export function deckAt(x, z, { decks = DECKS } = {}) {
     const { distance, t } = alongSegment(x, z, deck.start, deck.end)
     if (distance < deck.width / 2) return deckHeight(deck, t)
   }
-  // Upgraded islands' docks, only on today's decks (dig spots of past periods never knew them)
+  // Upgraded islands' docks and sandbars, only on today's decks (dig spots of past periods never knew them)
   if (decks === DECKS) {
     for (const dock of openDocks) {
       const { distance, t } = alongSegment(x, z, dock.start, dock.end)
       if (distance < dock.width / 2) return deckHeight(dock, t)
+    }
+    for (const bar of openSandbars) {
+      if (Math.hypot(x - bar.x, z - bar.z) < bar.radius) return bar.top
     }
   }
   return null
@@ -628,6 +631,18 @@ export function setOpenDocks(plotIds) {
   openDocks.splice(0, openDocks.length, ...wanted)
 }
 
+/** The sandbars of islands at the treasure level, walkable while they're here. */
+const openSandbars = []
+
+/**
+ * Opens the sandbars of the islands given (their ids) and closes the rest, as setOpenDocks does for
+ * docks. The browser's alone; the server never opens one.
+ */
+export function setOpenSandbars(plotIds) {
+  const wanted = [...new Set(plotIds)].flatMap((id) => plotPerks(id)?.sandbars ?? [])
+  openSandbars.splice(0, openSandbars.length, ...wanted)
+}
+
 /** The open dock under (x, z) and how far along it (0 at the beach, 1 at its end), or null. */
 export function dockAt(x, z) {
   for (const dock of openDocks) {
@@ -638,15 +653,24 @@ export function dockAt(x, z) {
 }
 
 const DOCK = { length: 9, width: 2.2, deck: 0.62, inland: 2.2 }
+/** A treasure sandbar: how wide, how high its flat top stands over the sea, how far out past the shore its middle sits. */
+const SANDBAR = { radius: 2.6, top: 0.16, out: 5.6 }
+const GEM_SLOTS = 14
 const PERKS = new Map()
+
+/** A fixed 0..1 for a number, the same everywhere: where gems lie and how they turn. */
+const jitter = (n) => {
+  const s = Math.sin(n * 12.9898) * 43758.5453
+  return s - Math.floor(s)
+}
 
 /**
  * Where an island's perks stand, in world metres: `fireflies` over its grass (a middle and a reach), `flag` on
  * its beach off to one side of its sign, and `dock` from its beach straight out to sea (a deck like
  * the pier's), on a side clear of its bridges, its sign and the other islands; `tv` where a TV
- * stands on its beach if its owner buys one, and the way its screen faces. Worked out once per
- * island, the same for everyone.
- * @returns {{ fireflies: { x: number, z: number, radius: number }, flag: { x: number, z: number }, dock: object|null, sign: number, tv: { x: number, z: number, facing: number } }|null}
+ * stands on its beach if its owner buys one, and the way its screen faces; `gems` glinting on its
+ * beach and `sandbars` out at sea, for the treasure level. Worked out once per island, the same for everyone.
+ * @returns {{ fireflies: { x: number, z: number, radius: number }, flag: { x: number, z: number }, dock: object|null, sign: number, tv: { x: number, z: number, facing: number }, gems: Array<{ x: number, z: number, turn: number, size: number }>, sandbars: Array<{ x: number, z: number, radius: number, top: number, angle: number, kind: number }> }|null}
  */
 export function plotPerks(plotId) {
   const mini = MINIS.find((entry) => entry.id === Number(plotId))
@@ -696,7 +720,47 @@ export function plotPerks(plotId) {
   const tvAt = at(tvAngle, coreShore(mini, tvAngle) - 1.8)
   const tv = { ...tvAt, facing: Math.atan2(mini.x - tvAt.x, mini.z - tvAt.z) }
 
-  const perks = { fireflies, flag, dock, sign, tv }
+  // The treasure level. Gems on the beach between the lawn and the water, off the bearings the
+  // bridges, the sign, the flag, the TV and the dock stand on
+  const taken = [sign, flagAngle, tvAngle, ...(dock ? [dock.angle] : [])]
+  const gems = []
+  for (let k = 0; k < GEM_SLOTS; k++) {
+    const angle = (k / GEM_SLOTS) * Math.PI * 2 + (jitter(mini.id * 31 + k) - 0.5) * 0.3
+    if (!clear(angle, 0.32) || taken.some((other) => angleGap(angle, other) < 0.24)) continue
+    const inner = turfEdge(mini, angle) + 0.6
+    const outer = miniShore(mini, angle) - 0.55
+    if (outer - inner < 0.3) continue
+    const spot = at(angle, inner + (outer - inner) * jitter(mini.id * 17 + k * 3))
+    gems.push({ ...spot, turn: jitter(mini.id + k * 7) * Math.PI * 2, size: 1.3 + jitter(mini.id * 5 + k) * 0.7 })
+  }
+
+  // Two sandbars out at sea, the first across the island from its sign: over open water, clear of
+  // every deck, the dock, the other islands and each other
+  const sandbars = []
+  const seaClear = (middle, radius) => {
+    if (Math.hypot(middle.x, middle.z) > WORLD_RADIUS - 12 || heightAt(middle.x, middle.z) > -0.3) return false
+    for (let i = 0; i < 8; i++) {
+      const around = (i / 8) * Math.PI * 2
+      if (heightAt(middle.x + Math.cos(around) * (radius + 1.2), middle.z + Math.sin(around) * (radius + 1.2)) > -0.2) return false
+    }
+    if (DECKS.some((deck) => alongSegment(middle.x, middle.z, deck.start, deck.end).distance < deck.width / 2 + radius + 2.5)) return false
+    if (dock && alongSegment(middle.x, middle.z, dock.start, dock.end).distance < dock.width / 2 + radius + 2) return false
+    if (MINIS.some((other) => other.id !== mini.id && Math.hypot(other.x - middle.x, other.z - middle.z) < MINI_RADIUS + radius + 5)) return false
+    return sandbars.every((bar) => Math.hypot(bar.x - middle.x, bar.z - middle.z) > bar.radius + radius + 4)
+  }
+  for (let k = 0; k < 52 && sandbars.length < 2; k++) {
+    const angle = sign + Math.PI + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.12
+    if (!clear(angle, 0.5) || taken.some((other) => angleGap(angle, other) < 0.45)) continue
+    // The roomiest fit first: a full bar a little way out, then nearer or further, then a smaller one
+    for (const [out, radius] of [[SANDBAR.out, SANDBAR.radius], [SANDBAR.out - 1.2, SANDBAR.radius], [SANDBAR.out + 1.8, SANDBAR.radius], [SANDBAR.out - 1.4, SANDBAR.radius - 0.6]]) {
+      const middle = at(angle, miniShore(mini, angle) + out)
+      if (!seaClear(middle, radius)) continue
+      sandbars.push({ ...middle, radius, top: SANDBAR.top, angle, kind: sandbars.length })
+      break
+    }
+  }
+
+  const perks = { fireflies, flag, dock, sign, tv, gems, sandbars }
   PERKS.set(mini.id, perks)
   return perks
 }

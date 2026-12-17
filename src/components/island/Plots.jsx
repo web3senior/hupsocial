@@ -12,7 +12,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { PLOT_RADIUS } from '@/config/islandPlots'
 import { footprintOf } from '@/lib/islandLayout'
-import { hasPerk } from '@/config/islandLevels'
+import { MAX_ISLAND_LEVEL, hasPerk } from '@/config/islandLevels'
 import { DEFAULT_PFP, useProfile } from '@/hooks/useProfile'
 import { resolveStorageImageUrl } from '@/lib/storageHelper'
 import DecorObject from './DecorObject'
@@ -101,7 +101,7 @@ const drawLevel = (g, level, golden, { x, y, r }) => {
 
 /**
  * A sign's face, drawn to a canvas: for an owned island the owner's picture, the island's name and
- * number, five stars filled up to its level and the level in a big badge; for one on sale, its
+ * number, a star for every level filled up to its own and the level in a big badge; for one on sale, its
  * number and "For sale".
  */
 const signTexture = ({ title, sub, owned, level, golden, picture }) => {
@@ -151,10 +151,12 @@ const signTexture = ({ title, sub, owned, level, golden, picture }) => {
     g.fillStyle = SIGN_WOOD
     g.font = '600 44px system-ui, sans-serif'
     g.fillText(sub, middle, 174, room)
-    // Five stars, filled up to the level
-    for (let i = 0; i < 5; i++) {
+    // A star for every level there is, filled up to this one, spaced to fit between the picture and the badge
+    const gap = Math.min(72, (room - 70) / (MAX_ISLAND_LEVEL - 1))
+    const star = Math.min(29, gap * 0.42)
+    for (let i = 0; i < MAX_ISLAND_LEVEL; i++) {
       const filled = i < level
-      drawStar(g, middle + (i - 2) * 72, 258, 29, filled ? (golden ? '#ffcc33' : '#f2b632') : '#efe2cb', filled ? '#a8701c' : '#d8c4a2')
+      drawStar(g, middle + (i - (MAX_ISLAND_LEVEL - 1) / 2) * gap, 258, star, filled ? (golden ? '#ffcc33' : '#f2b632') : '#efe2cb', filled ? '#a8701c' : '#d8c4a2')
     }
   }
   const map = new THREE.CanvasTexture(canvas)

@@ -64,7 +64,7 @@ import IslandMarket from './IslandMarket'
 import EmoteWheel from './EmoteWheel'
 import LookEditor from './LookEditor'
 import usePayChain from './usePayChain'
-import { PET_SHOP, PET_SHOP_COUNTER, footingAt, setOpenDocks } from './terrain'
+import { PET_SHOP, PET_SHOP_COUNTER, footingAt, setOpenDocks, setOpenSandbars } from './terrain'
 import { hasPerk } from '@/config/islandLevels'
 import useIslandDig from './useIslandDig'
 import DigSpots, { DigWatch } from './DigSpots'
@@ -279,6 +279,8 @@ export default function IslandWorld() {
   // Islands at the dock's level: their docks can be walked on (and fished from)
   useEffect(() => {
     setOpenDocks(world.plots.filter((plot) => hasPerk(plot.level, 'dock')).map((plot) => plot.id))
+    // and at the treasure level, their sandbars
+    setOpenSandbars(world.plots.filter((plot) => hasPerk(plot.level, 'treasure')).map((plot) => plot.id))
   }, [world.plots])
   const openOwner = useCallback(
     (plotId) => {
