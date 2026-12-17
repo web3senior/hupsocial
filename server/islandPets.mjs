@@ -497,6 +497,41 @@ export function createPets({ people, awayNow, broadcast, tell, cleanLine }) {
     return false
   }
 
+  /** How much room a pet takes on the ground: about half its length, by its breed's size (the seal is long). */
+  const bodyRadius = (pet) => (isSeal(pet.breed) ? 0.6 : 0.42) * (pet.breed.look.size ?? 1)
+
+  /**
+   * Bodies that bump: any two pets closer than their bodies allow are eased apart along the line
+   * between them, a little each tick so they slide rather than jump, and only onto ground a pet may
+   * stand on. Two pets on the very same spot part along a fixed bearing from their ids.
+   */
+  function keepApart(dt) {
+    const pets = [...world.values()]
+    const push = Math.min(1, dt * 8)
+    for (let i = 0; i < pets.length; i++) {
+      for (let j = i + 1; j < pets.length; j++) {
+        const a = pets[i]
+        const b = pets[j]
+        const room = bodyRadius(a) + bodyRadius(b) + 0.12
+        const gap = Math.hypot(b.x - a.x, b.z - a.z)
+        if (gap >= room) continue
+        // Which way b moves off a (a goes the other way)
+        const bearing = gap < 1e-3 ? ((a.id * 7 + b.id * 13) % 12) * (Math.PI / 6) : Math.atan2(b.x - a.x, b.z - a.z)
+        const ux = Math.sin(bearing)
+        const uz = Math.cos(bearing)
+        const overlap = ((room - gap) / 2) * push
+        for (const [pet, sign] of [[a, -1], [b, 1]]) {
+          const x = pet.x + ux * overlap * sign
+          const z = pet.z + uz * overlap * sign
+          if (petGround(x, z)) {
+            pet.x = x
+            pet.z = z
+          }
+        }
+      }
+    }
+  }
+
   function faceToward(pet, spot, dt) {
     if (distance(pet, spot) < 0.05) return true
     const turn = turnBetween(pet.f, Math.atan2(spot.x - pet.x, spot.z - pet.z))
@@ -1193,6 +1228,9 @@ export function createPets({ people, awayNow, broadcast, tell, cleanLine }) {
         if (!pet.task) begin(pet, choose(pet, now), now)
         if (STEPS[pet.task.kind](pet, pet.task, dt, now)) begin(pet, choose(pet, now), now)
       }
+    }
+    keepApart(dt)
+    for (const pet of world.values()) {
       const state = snapshotOf(pet)
       const text = JSON.stringify(state)
       if (text !== pet.published) {
