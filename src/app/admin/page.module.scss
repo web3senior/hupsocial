@@ -500,6 +500,13 @@
     &:focus {
       border-color: var(--network-color-primary, var(--accent, #f97316));
     }
+
+    // A message box (the Email section): the page's font, growing downwards only
+    &--textarea {
+      font-family: inherit;
+      line-height: 1.5;
+      resize: vertical;
+    }
   }
 
   &__actions {

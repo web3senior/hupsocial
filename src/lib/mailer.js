@@ -1,6 +1,7 @@
 /**
  * @file lib/mailer.js
- * @description SMTP delivery for transactional email (OTP codes). Server-only.
+ * @description SMTP delivery: transactional email (OTP codes) and the admin's announcements to
+ * users who opted in to email notifications. Server-only.
  *
  * Provider-agnostic on purpose: any SMTP mailbox works (Gmail app password,
  * Resend, Brevo, ...) via the SMTP_* env vars, so swapping providers is an env
@@ -11,7 +12,7 @@
 
 import nodemailer from 'nodemailer'
 
-const smtpConfigured = () => Boolean(process.env.SMTP_HOST)
+export const smtpConfigured = () => Boolean(process.env.SMTP_HOST)
 
 // RFC 2606 reserved domains can never receive mail — attempting delivery just
 // bounces back into our mailbox and burns the provider's hourly send quota
@@ -84,3 +85,45 @@ export const sendEmailVerifyCode = (to, code) =>
     subject: `${code} — verify your email for ${appName()} notifications`,
     heading: `Verify your notification email`,
   })
+
+const escapeHtml = (text) =>
+  String(text).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char])
+
+/**
+ * An announcement from the admin page (Email section) to one user who turned on email
+ * notifications. The body is plain text: blank lines split paragraphs, and every mail ends with
+ * where to turn these off. Throws on delivery failure so the caller can count it.
+ * @param {string} to
+ * @param {{ subject: string, body: string }} message
+ */
+export const sendAnnouncementEmail = async (to, { subject, body }) => {
+  const settings = `${(process.env.NEXT_PUBLIC_BASE_URL || '').replace(/\/$/, '')}/settings`
+  const footer = `You're getting this because you turned on email notifications on ${appName()}. Turn them off any time in Settings: ${settings}`
+  if (!smtpConfigured() || !deliverable(to)) {
+    if (!smtpConfigured() && process.env.NODE_ENV === 'production') throw new Error('SMTP is not configured')
+    console.log(`[EMAIL_ANNOUNCEMENT] to ${to}: ${subject}`)
+    return
+  }
+
+  const paragraphs = String(body)
+    .trim()
+    .split(/\n\s*\n/)
+    .map((part) => `<p style="margin: 0 0 14px; line-height: 1.55;">${escapeHtml(part).replace(/\n/g, '<br>')}</p>`)
+    .join('')
+
+  await getTransport().sendMail({
+    from: process.env.SMTP_FROM || process.env.SMTP_USER,
+    to,
+    subject,
+    text: `${String(body).trim()}\n\n--\n${footer}`,
+    html: `
+      <div style="font-family: -apple-system, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #1b1b24;">
+        ${paragraphs}
+        <p style="margin: 24px 0 0; padding-top: 14px; border-top: 1px solid #eee; color: #888; font-size: 12px; line-height: 1.5;">
+          You're getting this because you turned on email notifications on ${escapeHtml(appName())}.
+          <a href="${escapeHtml(settings)}" style="color: #888;">Turn them off in Settings</a>.
+        </p>
+      </div>
+    `,
+  })
+}

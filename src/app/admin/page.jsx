@@ -44,6 +44,7 @@ import RolesSection from './_components/RolesSection'
 import AchievementsSection from './_components/AchievementsSection'
 import FeedbackSection from './_components/FeedbackSection'
 import ReportsSection from './_components/ReportsSection'
+import EmailSection from './_components/EmailSection'
 import useAdminPass from './_components/useAdminPass'
 
 const ADMIN_WALLET = process.env.NEXT_PUBLIC_ADMIN_WALLET_ADDRESS?.toLowerCase()
@@ -148,6 +149,7 @@ const SECTIONS = [
   // HupUpDown on LUKSO. Not keyed to CONTRACTS so it shows right after a deploy, before the
   // address is in config: the section takes a pasted address until then.
   { id: 'updown', label: 'Up or Down', icon: '🔺', contractKey: null },
+  { id: 'email', label: 'Email', icon: '✉️', contractKey: null, offchain: true },
 ]
 
 const DEFAULT_SECTION = SECTIONS[0].id
@@ -2894,6 +2896,8 @@ export default function Page() {
           {activeSection === 'feedback' && <FeedbackSection adminFetch={adminPass.adminFetch} />}
 
           {activeSection === 'reports' && <ReportsSection adminFetch={adminPass.adminFetch} />}
+
+          {activeSection === 'email' && <EmailSection adminFetch={adminPass.adminFetch} pass={adminPass.pass} />}
 
           {activeSection === 'scheduling' && <ScheduleForwarderSection chains={visibleChains('scheduleForwarder')} />}
 
