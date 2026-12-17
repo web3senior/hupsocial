@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { PLOT_RADIUS } from '@/config/islandPlots'
 import { CLUB, CLUB_FLOOR, SOLID_LISTS, SPAWN, deckAt, footingAt, groundAt, heightAt } from './terrain'
 import { findDrink } from '@/config/islandClubBar'
 import { emoteSeconds, findEmote } from './islandSocial'
@@ -767,6 +768,7 @@ export function Person({ name, seed = name, gender = null, style = null, adult =
  * @param {'walk'|'map'|'edit'} props.mode `edit` orbits the plot being decorated (`focus`)
  * @param {{ x: number, y: number, z: number } | null} [props.focus] the plot in edit mode
  * @param {{ current: { dragging: boolean } }} [props.dragRef] the editor holds the orbit still while dragging
+ * @param {{ current: number }} [props.coverRef] in edit mode, the pixels of the canvas's bottom the editor panel covers; the view lifts the island above it
  * @param {{ x: number, z: number } | null} [props.start] a mini island to arrive on (a shared /islands?island= link)
  * @param {{ n: number, to: { x: number, z: number, facing?: number } | null }} props.reset a new value moves the visitor: to a mini island, to an exact spot when `to` has a `facing` (beside another walker), or back to the pier when `to` is null
  * @param {{ current: { keys: Set<string>, jump: boolean } }} props.inputRef keys held, shared with the touch pad
@@ -875,7 +877,7 @@ function knockStep(p, dt) {
   if (!footing) Object.assign(p, from)
 }
 
-export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = null, active, name, seed, gender = null, style = null, adult = false, away = false, crown = false, onMove, focus = null, dragRef = null, start = null, onTravel = null, emote = null, says = null, effect = null, drink = null, onPick = null, hidden = false, onZoomed = null, autoCamera = true, tired = false, onBoat = null }) {
+export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = null, active, name, seed, gender = null, style = null, adult = false, away = false, crown = false, onMove, focus = null, dragRef = null, coverRef = null, start = null, onTravel = null, emote = null, says = null, effect = null, drink = null, onPick = null, hidden = false, onZoomed = null, autoCamera = true, tired = false, onBoat = null }) {
   const { get, size } = useThree()
   const pose = useRef(null)
   if (pose.current == null) {
@@ -953,10 +955,26 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = nu
       if (mode === 'edit' && focus) {
         // Close over the plot being decorated, looking down at an angle from the sea side
         controls.target.set(focus.x, focus.y, focus.z)
-        controls.minDistance = 6
+        controls.minDistance = 4
         controls.maxDistance = 30
         const out = Math.hypot(focus.x, focus.z) || 1
         camera.position.set(focus.x + (focus.x / out) * 12, focus.y + 13, focus.z + (focus.z / out) * 12)
+        // Two fingers (or the right button) slide the view across the ground to look at any part of
+        // the island up close, kept within reach of it so it can't be lost
+        controls.screenSpacePanning = false
+        const reach = PLOT_RADIUS * 1.5
+        controls.addEventListener('change', () => {
+          const t = controls.target
+          const dx = t.x - focus.x
+          const dz = t.z - focus.z
+          const gap = Math.hypot(dx, dz)
+          if (gap > reach) {
+            const back = new THREE.Vector3(dx * (reach / gap - 1), 0, dz * (reach / gap - 1))
+            t.add(back)
+            camera.position.add(back)
+          }
+          t.y = focus.y
+        })
       } else {
         controls.target.set(0, 0, 0)
         controls.minDistance = 20
@@ -1004,6 +1022,7 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = nu
         canvas.removeEventListener('pointerdown', pressed)
         canvas.removeEventListener('pointerup', released)
         controls.dispose()
+        camera.clearViewOffset()
         // Disposing writes an inline touch-action: auto onto the canvas, which beats the stylesheet's
         // none: back in walk mode a phone then takes each drag as a page pan and cancels it a few
         // pixels in, so looking around jerks and stops. Clear it so the stylesheet rules again
@@ -1152,6 +1171,13 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = nu
       s.amount = Math.max(0, s.amount - delta * 4)
       // Dragging an object in the editor shouldn't spin the camera too
       if (orbit.current) orbit.current.enabled = !dragRef?.current.dragging
+      // The editor panel across a phone's bottom would hide half the island: shift the picture up by
+      // half what it covers, so the island sits in the middle of the part still showing
+      const lift = mode === 'edit' ? Math.round((coverRef?.current ?? 0) / 2) : 0
+      const view = camera.view
+      if (lift > 0 && (!view?.enabled || view.offsetY !== lift || view.fullWidth !== size.width || view.fullHeight !== size.height)) {
+        camera.setViewOffset(size.width, size.height, 0, lift, size.width, size.height)
+      } else if (lift === 0 && view?.enabled) camera.clearViewOffset()
       placeBody()
       return
     }

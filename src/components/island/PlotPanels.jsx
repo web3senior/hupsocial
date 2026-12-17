@@ -10,13 +10,14 @@
  *                    (signed) or cancel
  */
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { formatEther } from 'viem'
-import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, MinusIcon, MusicNotesIcon, PaintBrushIcon, PlusIcon, StorefrontIcon, TelevisionSimpleIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
+import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, CaretDownIcon, CaretUpIcon, CrosshairIcon, MinusIcon, MusicNotesIcon, PaintBrushIcon, PlusIcon, StorefrontIcon, TelevisionSimpleIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
 import { ISLAND_SOUND_MAX_MB, PLOT_NAME_MAX, PLOT_TIERS, findPlot } from '@/config/islandPlots'
 import { MAX_ISLAND_LEVEL, islandLevel, levelStars, nextIslandLevel } from '@/config/islandLevels'
-import { STARTER_KIT } from '@/config/islandDecor'
+import { STARTER_KIT, findStarter } from '@/config/islandDecor'
+import { findTreasure } from '@/config/islandDig'
 import { SHOWCASE_CHAIN_ID, SHOWCASE_FRAME, isShowcase, showcaseImageUrl, showcaseKey } from '@/config/islandShowcase'
 import { useWalletNfts } from '@/hooks/useWalletNfts'
 import { Spinner } from '@/components/Loading'
@@ -132,7 +133,7 @@ function LevelCard({ level, upgrading, disabled, onUpgrade }) {
         <span className={styles.editor__label}>Island level</span>
         <span className={styles.level__stars} aria-label={`Level ${level}`}>
           {levelStars(level)}
-          <span className={styles.level__dim}>{'★'.repeat(5 - level)}</span>
+          <span className={styles.level__dim}>{'★'.repeat(Math.max(0, MAX_ISLAND_LEVEL - level))}</span>
         </span>
       </div>
       {next ? (
@@ -281,8 +282,12 @@ function ShowcaseShelf({ wallet, objects, full, frames, onAdd }) {
  * @param {number} [props.level] the island's level (config/islandLevels.js), which sets how much it holds
  * @param {string|null} [props.upgrading] the step of an upgrade being paid for, or null
  * @param {() => void} [props.onUpgrade] buys the island's next level
+ * @param {(pixels: number) => void} [props.onCover] hears how many pixels of the canvas's bottom the
+ *   panel covers (on phones, where it spans the width), so the camera can lift the island above it
  */
-export function PlotEditorPanel({ draft, treasures = [], wallet, busy, level = 1, upgrading = null, onUpgrade, onAdd, onChange, onSave, onCancel }) {
+export function PlotEditorPanel({ draft, treasures = [], wallet, busy, level = 1, upgrading = null, onUpgrade, onAdd, onChange, onSave, onCancel, onCover = null }) {
+  const [collapsed, setCollapsed] = useState(false)
+  const panel = useRef(null)
   const selected = draft.selected !== null ? draft.objects[draft.selected] : null
   const limits = islandLevel(level)
   const full = draft.objects.length >= limits.objects
@@ -292,15 +297,52 @@ export function PlotEditorPanel({ draft, treasures = [], wallet, busy, level = 1
       objects[current.selected] = { ...objects[current.selected], ...patch(objects[current.selected]) }
       return { ...current, objects }
     })
+  const select = (index) => onChange((current) => ({ ...current, selected: current.selected === index ? null : index }))
+
+  // How much of the world the panel hides: only when it lies across the bottom (phones); down the
+  // left on wider screens it leaves the middle clear
+  useEffect(() => {
+    const node = panel.current
+    if (!node || !onCover) return
+    const measure = () => {
+      const rect = node.getBoundingClientRect()
+      const across = rect.width > window.innerWidth * 0.7
+      onCover(across ? Math.max(0, window.innerHeight - rect.top) : 0)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    window.addEventListener('resize', measure)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', measure)
+      onCover(0)
+    }
+  }, [onCover])
+
   return (
-    <section className={styles.editor} aria-label={`Decorate island ${draft.plot}`}>
+    <section ref={panel} className={clsx(styles.editor, collapsed && styles['editor--collapsed'])} aria-label={`Decorate island ${draft.plot}`}>
       <div className={styles.editor__head}>
         <h2 className={styles.editor__title}>Decorate island #{draft.plot}</h2>
-        <button type="button" className={styles.editor__close} onClick={onCancel} aria-label="Stop decorating" disabled={Boolean(busy)}>
-          <XIcon size={16} weight="bold" aria-hidden="true" />
-        </button>
+        <div className={styles['editor__head-actions']}>
+          <button
+            type="button"
+            className={styles.editor__close}
+            onClick={() => setCollapsed((value) => !value)}
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? 'Show the decorating panel' : 'Shrink the panel to see your island'}
+            title={collapsed ? 'Show panel' : 'Shrink panel'}
+          >
+            {collapsed ? <CaretUpIcon size={16} weight="bold" aria-hidden="true" /> : <CaretDownIcon size={16} weight="bold" aria-hidden="true" />}
+          </button>
+          <button type="button" className={styles.editor__close} onClick={onCancel} aria-label="Stop decorating" disabled={Boolean(busy)}>
+            <XIcon size={16} weight="bold" aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
+      {!collapsed && (
+      <>
       <label className={styles.editor__field}>
         <span className={styles.editor__label}>Name</span>
         <input
@@ -315,6 +357,33 @@ export function PlotEditorPanel({ draft, treasures = [], wallet, busy, level = 1
       <IslandSoundField sound={draft.sound} wallet={wallet} onChange={(sound) => onChange((current) => ({ ...current, sound }))} />
 
       <LevelCard level={limits.level} upgrading={upgrading} disabled={Boolean(busy)} onUpgrade={onUpgrade} />
+      </>
+      )}
+
+      {draft.objects.length > 0 && (
+        <div className={styles.editor__shelf}>
+          <span className={styles.editor__label}>On your island · tap to pick</span>
+          <ul className={styles.editor__placed}>
+            {draft.objects.map((object, index) => {
+              const kind = isShowcase(object) ? SHOWCASE_FRAME : (findStarter(object.item) ?? findTreasure(object.item))
+              return (
+                <li key={index}>
+                  <button
+                    type="button"
+                    className={clsx(styles.editor__chip, draft.selected === index && styles['editor__chip--selected'])}
+                    onClick={() => select(index)}
+                    aria-pressed={draft.selected === index}
+                    title={kind?.name ?? object.item}
+                  >
+                    <span aria-hidden="true">{kind?.emoji ?? '❔'}</span>
+                    <span className={styles['editor__chip-name']}>{kind?.name ?? object.item}</span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
 
       {selected ? (
         <div className={styles.editor__tools} role="group" aria-label="Selected object">
@@ -330,6 +399,9 @@ export function PlotEditorPanel({ draft, treasures = [], wallet, busy, level = 1
           <button type="button" onClick={() => update((o) => ({ scale: Math.min(2, (o.scale ?? 1) + 0.1) }))} aria-label="Bigger" title="Bigger">
             <PlusIcon size={16} weight="bold" aria-hidden="true" />
           </button>
+          <button type="button" onClick={() => update(() => ({ x: 0, z: 0 }))} aria-label="Bring to the middle" title="Bring to the middle">
+            <CrosshairIcon size={16} weight="bold" aria-hidden="true" />
+          </button>
           <button
             type="button"
             className={styles['editor__tool--danger']}
@@ -341,10 +413,12 @@ export function PlotEditorPanel({ draft, treasures = [], wallet, busy, level = 1
           </button>
         </div>
       ) : (
-        <p className={styles.editor__hint}>Tap something below to add it, then drag it into place. Tap a placed object to turn, size or remove it.</p>
+        <p className={styles.editor__hint}>
+          Add something, then drag it into place. Tap a placed object, or pick it from the list, to turn, size or remove it. Drag the view to turn it, use two fingers (or right-click) to move around, and shrink this panel to see more.
+        </p>
       )}
 
-      {treasures.length > 0 && (
+      {!collapsed && treasures.length > 0 && (
         <div className={styles.editor__shelf}>
           <span className={styles.editor__label}>Your treasures · found by digging</span>
           <ul className={styles.editor__items}>
@@ -361,8 +435,9 @@ export function PlotEditorPanel({ draft, treasures = [], wallet, busy, level = 1
         </div>
       )}
 
-      {wallet && <ShowcaseShelf wallet={wallet} objects={draft.objects} full={full} frames={limits.frames} onAdd={onAdd} />}
+      {!collapsed && wallet && <ShowcaseShelf wallet={wallet} objects={draft.objects} full={full} frames={limits.frames} onAdd={onAdd} />}
 
+      {!collapsed && (
       <div className={styles.editor__shelf}>
         <span className={styles.editor__label}>Starter kit · free</span>
         <ul className={styles.editor__items}>
@@ -376,7 +451,7 @@ export function PlotEditorPanel({ draft, treasures = [], wallet, busy, level = 1
           ))}
         </ul>
       </div>
-
+      )}
 
       <div className={styles.editor__actions}>
         <span className={clsx(styles.editor__meta, full && styles['editor__meta--full'])}>{draft.objects.length}/{limits.objects} objects</span>

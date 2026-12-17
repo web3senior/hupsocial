@@ -223,6 +223,11 @@ export default function IslandWorld() {
     inputRef.current.boat = true
   }, [])
   const dragRef = useRef({ dragging: false })
+  // Pixels of the canvas the decorating panel covers at the bottom (phones), for the edit camera
+  const editCoverRef = useRef(0)
+  const setEditCover = useCallback((pixels) => {
+    editCoverRef.current = pixels
+  }, [])
   // The HUD's minimap, moved each frame by MinimapWatch
   const mapRef = useRef(null)
   const { world, refresh: refreshWorld } = useIslandWorld()
@@ -679,7 +684,7 @@ export default function IslandWorld() {
         {draft && editingPlot && <PlotEditor plot={editingPlot} draft={draft} onChange={setDraft} dragRef={dragRef} />}
         <PlotWatch onPlot={onPlot} />
         <SoundWatch sounds={sounds} onSound={setEarshot} />
-        <Walker mode={mode} reset={reset} inputRef={inputRef} peopleRef={presence.peopleRef} localsRef={presence.localsRef} active={visible && !draft} name={name} seed={mySeed} gender={myGender} style={presence.style} adult={presence.adult} away={presence.away} crown={Boolean(champion) && sameAddress(champion, address)} onMove={presence.move} focus={editingPlot} dragRef={dragRef} start={startPlot} onTravel={walkHere} emote={myShow?.emote ?? null} says={myShow?.says ?? null} effect={myShow?.effect ?? null} drink={myShow?.drink ?? null} onPick={mode === 'walk' && !draft ? () => setWheel(true) : null} hidden={!meKnown} onZoomed={setZoomed} autoCamera={autoCamera} tired={Boolean(digging.me?.thirsty)} onBoat={setBoatState} />
+        <Walker mode={mode} reset={reset} inputRef={inputRef} peopleRef={presence.peopleRef} localsRef={presence.localsRef} active={visible && !draft} name={name} seed={mySeed} gender={myGender} style={presence.style} adult={presence.adult} away={presence.away} crown={Boolean(champion) && sameAddress(champion, address)} onMove={presence.move} focus={editingPlot} dragRef={dragRef} coverRef={editCoverRef} start={startPlot} onTravel={walkHere} emote={myShow?.emote ?? null} says={myShow?.says ?? null} effect={myShow?.effect ?? null} drink={myShow?.drink ?? null} onPick={mode === 'walk' && !draft ? () => setWheel(true) : null} hidden={!meKnown} onZoomed={setZoomed} autoCamera={autoCamera} tired={Boolean(digging.me?.thirsty)} onBoat={setBoatState} />
         <People roster={presence.roster} peopleRef={presence.peopleRef} adult={presence.adult} champion={champion} shows={presence.shows} muted={muted} onPick={mode === 'walk' && !draft ? pickPerson : null} />
         <Pets pets={presence.pets} petsRef={presence.petsRef} peopleRef={presence.peopleRef} me={presence.me} shows={presence.shows} muted={muted} mode={mode} onPick={mode === 'walk' && !draft ? pickPet : null} />
         <Locals ids={presence.locals} localsRef={presence.localsRef} shows={presence.shows} muted={muted} onPick={mode === 'walk' && !draft ? pickLocal : null} />
@@ -830,7 +835,7 @@ export default function IslandWorld() {
           level={sold.get(draft.plot)?.level ?? 1}
           upgrading={upgrading}
           onUpgrade={() => upgradePlot(draft.plot)}
-          onAdd={addObject} onChange={setDraft} onSave={savePlot} onCancel={stopEditing} />
+          onAdd={addObject} onChange={setDraft} onSave={savePlot} onCancel={stopEditing} onCover={setEditCover} />
       )}
 
       {mode === 'walk' && <CoveHearts />}
