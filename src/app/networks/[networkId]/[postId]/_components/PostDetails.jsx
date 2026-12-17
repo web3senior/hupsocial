@@ -186,7 +186,7 @@ export default function PostDetails({ networkId, postId, initialPost = null }) {
   return (
     <div ref={pageRef} className={`${styles.post}`}>
       {/* Above the card, not inside it: Threads titles the thread on the page itself */}
-      <div className={`__container`} data-width={`small`}>
+      <div className={clsx('__container', styles.title)} data-width={`small`}>
         <PostTitleRow post={post} networkId={resolvedNetworkId} />
       </div>
 

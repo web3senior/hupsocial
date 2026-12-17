@@ -37,7 +37,7 @@ import Volcano from './Volcano'
 import VogelstellerStatue from './VogelstellerStatue'
 import LighthouseBeam from './LighthouseBeam'
 import { lawnTexture } from './lawnTexture'
-import { SEA_UNIFORMS, SKY_UNIFORMS, SUN_DIRECTION } from './daylight'
+import { SEA_UNIFORMS, SKY_UNIFORMS, SUN_DIRECTION, tickClock } from './daylight'
 import { SEASON_UNIFORMS } from './season'
 import AdBoard from './AdBoard'
 import FloatingBathers from './FloatingBathers'
@@ -347,7 +347,11 @@ function depthTexture(cx = 0, cz = 0, size = TILE, res = DEPTH_RES) {
 /** Smooth value noise, shared by the sea and the wet beach so their foam breaks up alike. */
 const NOISE_GLSL = /* glsl */ `
   float hash2(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+    // Sine-free: sin() of the large inputs a long stay builds up loses precision on many GPUs and
+    // the noise turns blocky and steppy
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
   }
   float valueNoise(vec2 p) {
     vec2 i = floor(p);
@@ -458,7 +462,7 @@ function Sea() {
     }
   }, [material])
   useFrame((_, delta) => {
-    sea.current.material.uniforms.uTime.value += delta
+    tickClock(sea.current.material.uniforms.uTime, delta)
   })
   return (
     // First of the see-through things, so beams, glows and writing over the water blend onto it

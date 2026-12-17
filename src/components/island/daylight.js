@@ -90,6 +90,24 @@ export const SKY_UNIFORMS = {
   uTime: { value: 0 },
 }
 
+// Shader clocks wrap at an hour. A clock left to grow feeds ever larger numbers into the shaders'
+// sin() and noise, which lose precision as it climbs: after a long stay the sea stops flowing
+// and steps. The wrap costs one small jump of the pattern an hour.
+const CLOCK_WRAP = 3600
+
+/**
+ * Moves a shader clock uniform on by one frame. The step is capped so a tab coming back from the
+ * background does not leap the water forward.
+ * @param {{ value: number }} uniform
+ * @param {number} delta Seconds since the last frame.
+ */
+export const tickClock = (uniform, delta) => {
+  uniform.value = (uniform.value + Math.min(delta, 0.1)) % CLOCK_WRAP
+}
+
+/** A clock that only ever grows (three's elapsedTime), folded into the same hour. */
+export const wrapClock = (seconds) => seconds % CLOCK_WRAP
+
 /** The sea's colours and clock, shared the same way (the wet beach reads them too). */
 export const SEA_UNIFORMS = {
   uTime: { value: 0 },

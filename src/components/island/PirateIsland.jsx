@@ -21,6 +21,7 @@ import { RowboatModel } from './Rowboat'
 import { GlowSpot } from './GlowLights'
 import PirateGuards from './PirateGuards'
 import { outline, toon } from './toon'
+import { wrapClock } from './daylight'
 
 /** Beyond this from the camera (metres) the cove's small moving things aren't worth animating. */
 const FAR = 140
@@ -49,7 +50,13 @@ const FALL_FRAGMENT = /* glsl */ `
   uniform float uTime;
   varying vec2 vUv;
   #include <fog_pars_fragment>
-  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float hash(vec2 p) {
+    // Sine-free: sin() of the large inputs a long stay builds up loses precision on many GPUs and
+    // the noise turns blocky and steppy
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
   float noise(vec2 p) {
     vec2 i = floor(p);
     vec2 f = fract(p);
@@ -126,7 +133,7 @@ function CoveFalls() {
 
 /** Moves the falls' water on and churns its foam. */
 function tick(material, foam, t) {
-  material.uniforms.uTime.value = t
+  material.uniforms.uTime.value = wrapClock(t)
   foam?.children.forEach((blob, k) => {
     const pulse = 0.75 + 0.3 * Math.sin(t * 5 + k * 1.7)
     blob.scale.set(pulse, pulse * 0.55, pulse)

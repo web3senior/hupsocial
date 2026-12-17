@@ -30,7 +30,7 @@ export default function Loading() {
       <div className={pageStyles.page}>
         {cachedMatchesTarget ? (
           <div className={detailStyles.post}>
-            <div className={`__container`} data-width={`small`}>
+            <div className={clsx('__container', detailStyles.title)} data-width={`small`}>
               <PostTitleRow post={currentPost} networkId={params?.networkId} />
             </div>
             <div className={clsx('__container', detailStyles.page__container)} data-width={`small`}>
@@ -71,7 +71,7 @@ export default function Loading() {
 function Skeleton({ networkId }) {
   return (
     <div className={detailStyles.post}>
-      <div className={`__container`} data-width={`small`}>
+      <div className={clsx('__container', detailStyles.title)} data-width={`small`}>
         <PostTitleRow post={null} networkId={networkId} />
       </div>
       <div className={clsx('__container', detailStyles.page__container)} data-width={`small`}>

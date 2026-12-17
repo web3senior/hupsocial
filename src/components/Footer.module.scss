@@ -28,6 +28,10 @@ $fold: 0.42s cubic-bezier(0.32, 0.72, 0, 1);
 // rides the closing edge instead of jumping to the middle of a still-wide bubble.
 %bubble {
   @extend %glass;
+  // No rim or tight contact shadow on the bar's pieces: they read as a dark inner edge along the
+  // bottom of each. The wide soft shadow stays
+  border: 0;
+  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.14);
   display: flex;
   flex: 0 0 var(--bottom-nav-height);
   align-items: center;
@@ -94,6 +98,8 @@ $fold: 0.42s cubic-bezier(0.32, 0.72, 0, 1);
 
   &__bar {
     @extend %glass;
+    border: 0;
+    box-shadow: 0 8px 28px rgba(15, 23, 42, 0.14);
     position: relative;
     flex: 1 1 0;
     min-width: var(--bottom-nav-height);
@@ -229,8 +235,8 @@ $fold: 0.42s cubic-bezier(0.32, 0.72, 0, 1);
 
   &__profile {
     @extend %bubble;
-    // Centers the 40px avatar in the folded circle (the 1px border included)
-    padding: 0 calc((var(--bottom-nav-height) - 42px) / 2);
+    // Centers the 48px avatar in the folded circle, a thin ring of glass round it
+    padding: 0 calc((var(--bottom-nav-height) - 48px) / 2);
 
     &--expanded {
       flex: 1 1 0;
@@ -238,10 +244,10 @@ $fold: 0.42s cubic-bezier(0.32, 0.72, 0, 1);
   }
 
   // Activity: a round glass bubble beside the profile picture, the bell in a soft disc, the unread
-  // dot on the bell. Padding centers the 40px disc in the circle (the 1px border included).
+  // dot on the bell. Padding centers the 40px disc in the circle.
   &__activity {
     @extend %bubble;
-    padding: 0 calc((var(--bottom-nav-height) - 42px) / 2);
+    padding: 0 calc((var(--bottom-nav-height) - 40px) / 2);
     text-decoration: none;
   }
 
@@ -276,8 +282,8 @@ $fold: 0.42s cubic-bezier(0.32, 0.72, 0, 1);
 
   &__avatar {
     flex: none;
-    width: 40px;
-    height: 40px;
+    width: 48px;
+    height: 48px;
     border-radius: 50%;
     object-fit: cover;
   }

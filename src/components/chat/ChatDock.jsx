@@ -768,7 +768,7 @@ function RoomSkeleton() {
 // is the one identity that renders as a bare picture
 function PillFace({ wallet }) {
   const { profile } = useProfile(wallet)
-  return <Avatar src={profile?.profileImage} size={36} alt="" title={profile?.name} className={styles.pill__face} />
+  return <Avatar src={profile?.profileImage} size={30} alt="" title={profile?.name} className={styles.pill__face} />
 }
 
 function Room({

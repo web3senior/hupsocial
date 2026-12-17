@@ -1,3 +1,17 @@
+@use '@/styles/components/responsive' as *;
+
+// The "← Post · n views" row's holder (PostTitleRow). On phones the header is hidden on post
+// pages and the row is the top bar, so it stays pinned while the thread scrolls under it.
+// [data-width] outweighs Global.scss' div[class*='__container'] { position: relative }
+.title[data-width] {
+  @include md-down() {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background-color: var(--background);
+  }
+}
+
 .page {
   --page-bg: var(--surface);
   --page-bg-muted: var(--surface-muted);

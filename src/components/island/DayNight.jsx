@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { SEA_UNIFORMS, SKY_UNIFORMS, SUN_DIRECTION, blendLook, islandHour, lightDirection, lookAt, newLook } from './daylight'
+import { SEA_UNIFORMS, SKY_UNIFORMS, SUN_DIRECTION, blendLook, islandHour, lightDirection, lookAt, newLook, tickClock } from './daylight'
 import { stepSeason, tintLook } from './season'
 
 const SHADOW_REACH = 36
@@ -58,7 +58,7 @@ export default function DayNight({ mode, setting }) {
     SKY_UNIFORMS.uHorizon.value.copy(look.horizon)
     SKY_UNIFORMS.uNight.value += (look.night - SKY_UNIFORMS.uNight.value) * Math.min(1, delta * 4)
     SKY_UNIFORMS.uStars.value = look.stars
-    SKY_UNIFORMS.uTime.value += delta
+    tickClock(SKY_UNIFORMS.uTime, delta)
     SEA_UNIFORMS.uShallow.value.copy(look.water)
     SEA_UNIFORMS.uDeep.value.copy(look.deep)
     SEA_UNIFORMS.uFoam.value.copy(look.foam)
