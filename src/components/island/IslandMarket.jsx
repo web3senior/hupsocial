@@ -9,16 +9,17 @@
  *              furnished, seller and when listed; Buy or Visit
  *   Owners     every island that has an owner, and who: Buy it if it's listed, or make the owner an
  *              offer (any island can be offered for, listed or not); Visit
- *   Mine       your islands (list or reprice, delist, the offers on each, what islands like it
- *              last sold for and, while the admin has transfers on, transfer to another wallet)
- *              and the offers you've made (withdraw, or pay once accepted: a day)
+ *   Mine       your islands (list or reprice, delist, the offers on each to accept or decline,
+ *              what islands like it last sold for and, while the admin has transfers on, transfer
+ *              to another wallet) and the offers you've made (withdraw any time)
  *   History    past deals and their price chart (IslandHistory)
  * On a computer the dialog is wide, with a side panel: the price chart (IslandPriceChart), the
  * latest deals and a nudge to list or to offer. Opened on someone else's island (`focus`), or
  * after tapping Make offer, the island to buy or offer for sits at the top. Every change is signed
  * in the wallet; buying pays the seller through the market contract on LUKSO, Hup's fee coming out
- * of the price (lib/islandClient's payIslandTrade). A transfer is free and moves the island like a
- * sale does.
+ * of the price (lib/islandClient's payIslandTrade). Offers hold their LYX in escrow in the offers
+ * contract: accepting pays the owner at once and moves the island, declining or withdrawing sends
+ * the LYX back (lib/islandOffers.js). A transfer is free and moves the island like a sale does.
  */
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
@@ -35,7 +36,7 @@ import { toast } from '@/components/NextToast'
 import { PLOT_TIERS, findPlot } from '@/config/islandPlots'
 import { sameAddress } from '@/lib/address'
 import { toRelativeTime } from '@/lib/dateHelper'
-import { declined, islandError, payIslandTrade, signMarketAction } from '@/lib/islandClient'
+import { answerIslandOffer, declined, islandError, makeIslandOffer, payIslandTrade, signMarketAction, withdrawIslandOffer } from '@/lib/islandClient'
 import { EMPTY_RECIPIENT, rememberRecipient } from '@/lib/recipientSearch'
 import IslandHistory, { HISTORY_KEY, historyFetcher } from './IslandHistory'
 import IslandPriceChart, { TierSwatch } from './IslandPriceChart'
@@ -54,6 +55,10 @@ const TIER_FILTERS = [
   { value: 'lagoon', label: 'Lagoon' },
   { value: 'reef', label: 'Reef' },
 ]
+// How long an offer holds its LYX before the buyer can only take it back
+const OFFER_DAYS = 30
+// The smallest offer the contract takes
+const MIN_OFFER_WEI = 10n ** 16n
 // Wide enough for the side panel
 const WIDE = '(min-width: 960px)'
 
@@ -67,9 +72,10 @@ const toLyx = (wei) => Number(formatEther(BigInt(wei ?? 0)))
 /** A wei amount as "12.5 LYX". */
 const lyx = (wei) => `${lyxFormat.format(toLyx(wei))} LYX`
 
-/** "in 23 hours", "in 40 minutes": how long a buyer has left to pay. */
+/** "in 29 days", "in 5 hours": how long an offer has left. */
 const timeLeft = (at) => {
   const minutes = Math.max(1, Math.round((at * 1000 - Date.now()) / 60_000))
+  if (minutes >= 48 * 60) return whenFormat.format(Math.round(minutes / (24 * 60)), 'day')
   return minutes >= 90 ? whenFormat.format(Math.round(minutes / 60), 'hour') : whenFormat.format(minutes, 'minute')
 }
 
@@ -169,6 +175,9 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
   const ownerOf = (plot) => owners.find((island) => island.plot === plot)?.owner ?? null
   const received = data?.mine?.received ?? []
   const made = data?.mine?.made ?? []
+  // The escrow contract offers are held in; null (or paused) while offers aren't open
+  const escrow = data?.offers ?? null
+  const offersOpen = Boolean(escrow && !escrow.paused)
 
   /** About how much a wei amount is in USD now, or null without a price. */
   const usdOf = (wei) => (stats?.lyxUsd ? `≈ ${usdFormat.format(toLyx(wei) * stats.lyxUsd)}` : null)
@@ -194,17 +203,27 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
     run(`buy:${plot}`, () => payIslandTrade({ config, address, walletChainId: chainId, plot, onStep: setStep }), (result) =>
       result ? `${islandName(plot, names)} is yours!` : 'Payment sent. The island will be yours in a moment.',
     )
-  const payOffer = (offer) =>
-    run(`pay:${offer.id}`, () => payIslandTrade({ config, address, walletChainId: chainId, offer: offer.id, onStep: setStep }), (result) =>
-      result ? `${islandName(offer.plot, names)} is yours!` : 'Payment sent. The island will be yours in a moment.',
+  const offerFor = (plot, priceWei, replacing) =>
+    run(
+      `offer:${plot}`,
+      () => makeIslandOffer({ config, address, walletChainId: chainId, contract: escrow.address, plot, priceWei, days: OFFER_DAYS, onStep: setStep }),
+      replacing ? 'Offer changed. Your last offer’s LYX came back to you.' : 'Offer sent. Your LYX is held until the owner answers.',
+    ).then((sent) => sent && setPrices((current) => ({ ...current, [`offer:${plot}`]: '' })))
+  const withdraw = (offer) =>
+    run(`withdraw:${offer.id}`, () => withdrawIslandOffer({ config, address, walletChainId: chainId, contract: escrow.address, offer: offer.id, onStep: setStep }), `Offer withdrawn. ${lyx(offer.priceWei)} came back to you.`)
+  const answer = (offer, action) =>
+    run(`${action}:${offer.id}`, () => answerIslandOffer({ config, address, walletChainId: chainId, chainId, action, offer: offer.id, onStep: setStep }), (result) =>
+      action === 'decline' ? 'Declined. The buyer got their LYX back.' : result?.status === 'done' ? `Sold! ${sellerGets(offer.priceWei, offer.feeBps) ?? lyx(offer.priceWei)} is in your wallet.` : 'Accepted and paid. The island moves to the buyer in a moment.',
     )
+  /** A button's label while its action runs: the wallet step, or `fallback`. */
+  const working = (label, fallback) => (busy === label ? <><Spinner size={12} label={step ?? fallback} /> {step ?? fallback}</> : null)
   const visit = (plot) => {
     onVisit(plot)
     setLeaving(true)
   }
 
   const close = () => dialogRef.current?.close()
-  const sellerGets = (wei) => (fee === null ? null : lyx((BigInt(wei) * BigInt(10_000 - fee)) / 10_000n))
+  const sellerGets = (wei, bps = fee) => (bps === null || bps === undefined ? null : lyx((BigInt(wei) * BigInt(10_000 - bps)) / 10_000n))
 
   /** Buy (when listed), "Yours", or "Being bought": a listed island's own action. */
   const buyButton = (listing, label = 'Buy') => {
@@ -246,6 +265,7 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
     const owner = ownerOf(target)
     const typed = prices[`offer:${target}`] ?? ''
     const wei = toWei(typed)
+    const tooSmall = wei !== null && BigInt(wei) < MIN_OFFER_WEI
     const mineOffer = made.find((offer) => offer.plot === target && offer.status === 'open')
     return (
       <section ref={targetRef} className={styles.market__focus}>
@@ -281,18 +301,30 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
           onSubmit={(event) => {
             event.preventDefault()
             if (!address) return onConnect()
-            if (wei) run(`offer:${target}`, () => sign({ action: 'offer', plot: target, priceWei: wei }), mineOffer ? 'Offer updated' : 'Offer sent. The owner can accept it.')
+            if (wei && !tooSmall && offersOpen) offerFor(target, wei, Boolean(mineOffer))
           }}
         >
           <label className={styles.market__field}>
             <input className={styles.market__input} inputMode="decimal" placeholder={mineOffer ? lyx(mineOffer.priceWei) : 'Your offer'} value={typed} onChange={(event) => setPrices((current) => ({ ...current, [`offer:${target}`]: event.target.value }))} aria-label="Offer in LYX" />
             <span className={styles.market__unit}>LYX</span>
           </label>
-          <button type="submit" className={styles.market__btn} disabled={Boolean(busy) || (address && !wei)}>
-            {busy === `offer:${target}` ? <><Spinner size={12} label="Sending" /> Sending…</> : mineOffer ? 'Update offer' : 'Make offer'}
+          <button type="submit" className={styles.market__btn} disabled={Boolean(busy) || !offersOpen || (address && (!wei || tooSmall))}>
+            {working(`offer:${target}`, 'Sending…') ?? (mineOffer ? 'Change offer' : 'Make offer')}
           </button>
         </form>
-        <p className={styles.market__hint}>An offer is a promise: you pay only if the owner accepts, then you have a day to pay.</p>
+        {mineOffer && (
+          <p className={styles.market__hint}>
+            Your offer: {lyx(mineOffer.priceWei)}, held until the owner answers. A new offer replaces it and sends its LYX back.
+          </p>
+        )}
+        {tooSmall && <p className={styles.market__hint}>The smallest offer is 0.01 LYX.</p>}
+        <p className={styles.market__hint}>
+          {!escrow
+            ? 'Offers aren’t open yet.'
+            : escrow.paused
+              ? 'Offers are paused for now. Offers already made can still be withdrawn.'
+              : `Your LYX is held in escrow, not by the owner: they’re paid the moment they accept and the island is yours. You can take it back any time, a declined offer comes straight back, and after ${OFFER_DAYS} days it’s yours to take back.`}
+        </p>
       </section>
     )
   }
@@ -480,7 +512,6 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
     const listing = listingOf(plot.id)
     const listed = listing && sameAddress(listing.seller, me)
     const offers = received.filter((offer) => offer.plot === plot.id)
-    const pending = offers.find((offer) => offer.status === 'accepted')
     const typed = prices[plot.id] ?? ''
     const wei = toWei(typed)
     const worth = worthOf(plot.id)
@@ -491,55 +522,54 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
           <span className={listed ? styles.market__chip : styles.market__muted}>{listed ? `For sale · ${lyx(listing.priceWei)}` : 'Not for sale'}</span>
         </div>
         {!listed && worth && <p className={styles.market__nudge}>{tierName(plot.id)}s last sold for about {lyxFormat.format(Math.round(worth))} LYX. Buyers are looking: list yours.</p>}
-        {pending ? (
-          <p className={styles.market__hint}>
-            You accepted {lyx(pending.priceWei)}. The buyer has until {pending.trade ? timeLeft(pending.trade.expiresAt) : 'soon'} to pay; the island is held for them until then.
-          </p>
-        ) : (
+        <form
+          className={styles.market__line}
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (wei) run(`list:${plot.id}`, () => sign({ action: 'list', plot: plot.id, priceWei: wei }), listed ? 'Price updated' : 'Listed for sale')
+          }}
+        >
+          <label className={styles.market__field}>
+            <input className={styles.market__input} inputMode="decimal" placeholder={listed ? lyx(listing.priceWei) : worth ? `About ${lyxFormat.format(Math.round(worth))}` : 'Price'} value={typed} onChange={(event) => setPrices((current) => ({ ...current, [plot.id]: event.target.value }))} aria-label="Price in LYX" />
+            <span className={styles.market__unit}>LYX</span>
+          </label>
+          <button type="submit" className={clsx(styles.market__btn, styles['market__btn--primary'])} disabled={Boolean(busy) || !wei}>
+            {busy === `list:${plot.id}` ? <><Spinner size={12} label="Signing" /> Sign…</> : listed ? 'Update' : 'List for sale'}
+          </button>
+          {listed && (
+            <button type="button" className={styles.market__btn} disabled={Boolean(busy)} onClick={() => run(`delist:${plot.id}`, () => sign({ action: 'delist', plot: plot.id }), 'Taken off the market')}>
+              Delist
+            </button>
+          )}
+        </form>
+        {wei && fee !== null && <p className={styles.market__hint}>You get {sellerGets(wei)} after Hup&apos;s {fee / 100}% fee.</p>}
+        {data?.transfers && transferForm(plot)}
+        {offers.length > 0 && (
           <>
-            <form
-              className={styles.market__line}
-              onSubmit={(event) => {
-                event.preventDefault()
-                if (wei) run(`list:${plot.id}`, () => sign({ action: 'list', plot: plot.id, priceWei: wei }), listed ? 'Price updated' : 'Listed for sale')
-              }}
-            >
-              <label className={styles.market__field}>
-                <input className={styles.market__input} inputMode="decimal" placeholder={listed ? lyx(listing.priceWei) : worth ? `About ${lyxFormat.format(Math.round(worth))}` : 'Price'} value={typed} onChange={(event) => setPrices((current) => ({ ...current, [plot.id]: event.target.value }))} aria-label="Price in LYX" />
-                <span className={styles.market__unit}>LYX</span>
-              </label>
-              <button type="submit" className={clsx(styles.market__btn, styles['market__btn--primary'])} disabled={Boolean(busy) || !wei}>
-                {busy === `list:${plot.id}` ? <><Spinner size={12} label="Signing" /> Sign…</> : listed ? 'Update' : 'List for sale'}
-              </button>
-              {listed && (
-                <button type="button" className={styles.market__btn} disabled={Boolean(busy)} onClick={() => run(`delist:${plot.id}`, () => sign({ action: 'delist', plot: plot.id }), 'Taken off the market')}>
-                  Delist
-                </button>
-              )}
-            </form>
-            {wei && fee !== null && <p className={styles.market__hint}>You get {sellerGets(wei)} after Hup&apos;s {fee / 100}% fee.</p>}
-            {data?.transfers && transferForm(plot)}
-          </>
-        )}
-        {offers.filter((offer) => offer.status === 'open').length > 0 && (
-          <ul className={styles.card__offers}>
-            {offers
-              .filter((offer) => offer.status === 'open')
-              .map((offer) => (
+            <ul className={styles.card__offers}>
+              {offers.map((offer) => (
                 <li key={offer.id} className={styles.offer}>
                   <span className={styles.market__price}>{lyx(offer.priceWei)}</span>
                   <Profile creator={offer.buyer} variant="compact" size={14} fingerprint={false} minimal badgeSize="xs" />
                   <span className={styles.offer__actions}>
-                    <button type="button" className={clsx(styles.market__btn, styles['market__btn--primary'])} disabled={Boolean(busy) || Boolean(pending) || !market} onClick={() => run(`accept:${offer.id}`, () => sign({ action: 'accept', offer: offer.id }), 'Accepted. The buyer has a day to pay.')}>
-                      {busy === `accept:${offer.id}` ? <Spinner size={12} label="Signing" /> : 'Accept'}
+                    <button
+                      type="button"
+                      className={clsx(styles.market__btn, styles['market__btn--primary'])}
+                      disabled={Boolean(busy) || !offersOpen}
+                      title={sellerGets(offer.priceWei, offer.feeBps) ? `You get ${sellerGets(offer.priceWei, offer.feeBps)} now` : undefined}
+                      onClick={() => answer(offer, 'accept')}
+                    >
+                      {working(`accept:${offer.id}`, 'Accepting…') ?? 'Accept'}
                     </button>
-                    <button type="button" className={styles.market__btn} disabled={Boolean(busy)} onClick={() => run(`decline:${offer.id}`, () => sign({ action: 'decline', offer: offer.id }), 'Declined')}>
-                      Decline
+                    <button type="button" className={styles.market__btn} disabled={Boolean(busy) || !escrow} onClick={() => answer(offer, 'decline')}>
+                      {working(`decline:${offer.id}`, 'Declining…') ?? 'Decline'}
                     </button>
                   </span>
                 </li>
               ))}
-          </ul>
+            </ul>
+            <p className={styles.market__hint}>Offers hold their LYX in escrow: accept one and you’re paid on the spot, less Hup&apos;s fee, and the island goes to the buyer.</p>
+          </>
         )}
       </li>
     )
@@ -551,20 +581,13 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
         <li key={offer.id} className={styles.row}>
           <div className={styles.row__main}>
             <strong className={styles.island__name}>{islandName(offer.plot, names)}</strong>
-            <span className={styles.market__muted}>
-              {offer.status === 'accepted' ? `Accepted! Pay ${offer.trade ? timeLeft(offer.trade.expiresAt) : 'soon'}` : offer.status === 'lapsed' ? 'Accepted, but the day to pay ran out' : 'Waiting for the owner'}
-            </span>
+            <span className={styles.market__muted}>{offer.status === 'expired' ? 'Expired: take your LYX back' : `Held in escrow · ends ${timeLeft(offer.expiresAt)}`}</span>
           </div>
           <div className={styles.row__side}>
             <span className={styles.market__price}>{lyx(offer.priceWei)}</span>
             <div className={styles.row__actions}>
-              {offer.status === 'accepted' && (
-                <button type="button" className={clsx(styles.market__btn, styles['market__btn--primary'])} disabled={Boolean(busy)} onClick={() => payOffer(offer)}>
-                  {busy === `pay:${offer.id}` ? <><Spinner size={12} label={step ?? 'Paying'} /> {step ?? 'Paying…'}</> : 'Pay'}
-                </button>
-              )}
-              <button type="button" className={styles.market__btn} disabled={Boolean(busy)} onClick={() => run(`withdraw:${offer.id}`, () => sign({ action: 'withdraw', offer: offer.id }), 'Offer withdrawn')}>
-                {offer.status === 'lapsed' ? 'Clear' : 'Withdraw'}
+              <button type="button" className={clsx(styles.market__btn, offer.status === 'expired' && styles['market__btn--primary'])} disabled={Boolean(busy) || !escrow} onClick={() => withdraw(offer)}>
+                {working(`withdraw:${offer.id}`, 'Withdrawing…') ?? (offer.status === 'expired' ? 'Take back' : 'Withdraw')}
               </button>
             </div>
           </div>
@@ -651,8 +674,8 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
     )
   }
 
-  // Your attention: offers on your islands, and accepted offers of yours waiting for payment
-  const waiting = received.filter((offer) => offer.status === 'open').length + made.filter((offer) => offer.status === 'accepted').length
+  // Your attention: offers on your islands, and offers of yours that expired and wait to be taken back
+  const waiting = received.length + made.filter((offer) => offer.status === 'expired').length
   const tabs = TABS.map((option) => (option.value === 'mine' && waiting ? { ...option, label: `Mine (${waiting})` } : option))
 
   return (
@@ -689,7 +712,7 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
                   mineTab()
                 )}
               </div>
-              {data && !market && <p className={styles.market__hint}>Buying opens soon: you can already list islands and make offers.</p>}
+              {data && !market && <p className={styles.market__hint}>Buying opens soon: you can already list islands.</p>}
             </div>
             {data && (wide || tab === 'sale') && aside()}
           </div>

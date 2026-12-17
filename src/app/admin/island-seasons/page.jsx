@@ -23,6 +23,7 @@ import { ADMIN_PASS_HEADER, encodeAdminPass } from '@/lib/adminPass'
 import useAdminPass from '../_components/useAdminPass'
 import AdsCard from './_components/AdsCard'
 import LocalsCard from './_components/LocalsCard'
+import OffersCard from './_components/OffersCard'
 import PetsCard from './_components/PetsCard'
 import ThemesCard from './_components/ThemesCard'
 import TvsCard from './_components/TvsCard'
@@ -229,6 +230,7 @@ export default function IslandSeasonsAdminPage() {
         <OwnersCard adminPass={adminPass} />
         <LocalsCard adminPass={adminPass} />
         <MarketCard adminPass={adminPass} config={config} address={address} chain={chain} />
+        <OffersCard adminPass={adminPass} config={config} address={address} chain={chain} />
         <PetsCard adminPass={adminPass} />
         <ThemesCard adminPass={adminPass} />
         <AdsCard adminPass={adminPass} config={config} chain={chain} />
@@ -589,7 +591,7 @@ function MarketCard({ adminPass, config, address, chain }) {
       ) : !data.address ? (
         <>
           <p className={styles.admin__lead}>
-            Players buy islands from each other through the HupIslandMarket contract on LUKSO: it pays the seller and Hup&apos;s fee in one transaction. Listing and offers already work; buying opens once
+            Players buy islands from each other through the HupIslandMarket contract on LUKSO: it pays the seller and Hup&apos;s fee in one transaction. Listing already works; buying opens once
             the contract is set. Deploying makes this wallet its owner (it alone can change the fee, at most 10%, and the treasury).
           </p>
           <div className={styles.admin__grid}>

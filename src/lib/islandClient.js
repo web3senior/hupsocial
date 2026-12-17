@@ -7,6 +7,8 @@
  *   saveLayout    sign an island's layout, name and sound with the owner's wallet and save it
  *   signMarketAction  sign and send one island market action (list, offer, accept…)
  *   payIslandTrade    buy an island from another player through the market contract on LUKSO
+ *   makeIslandOffer, withdrawIslandOffer, answerIslandOffer
+ *                     escrowed offers on islands, through the HupIslandOffers contract on LUKSO
  * Both act for the account the wallet has connected right now (never an address remembered from
  * earlier), the way the rest of the app does: a wallet refuses to act for any other account
  * ("the requested account has not been authorized"), say after switching profiles.
@@ -89,7 +91,7 @@ const writePending = (list) => {
  * A purchase step (the `onStep` labels below) in a word or two, for a button too small for the
  * whole of it: "Confirm in wallet…" becomes "In wallet". Anything else comes back as it was.
  */
-const SHORT_STEPS = { 'Confirm in wallet…': 'In wallet', 'Confirming…': 'Confirming', 'Pricing…': 'Pricing', 'Getting ready…': 'Getting ready' }
+const SHORT_STEPS = { 'Confirm in wallet…': 'In wallet', 'Sign in wallet…': 'Signing', 'Confirming…': 'Confirming', 'Pricing…': 'Pricing', 'Getting ready…': 'Getting ready' }
 export const shortStep = (step) => SHORT_STEPS[step] ?? step
 
 export const postJson = async (url, body) => {
@@ -243,15 +245,15 @@ export async function signMarketAction({ config, address, chainId, action, plot,
 }
 
 /**
- * Buys an island from another player: a listed one (`plot`) or the buyer's accepted offer
- * (`offer`). Quote, pay through the market contract on LUKSO (the seller and Hup's fee in one
- * transaction), confirm. A payment sent but not confirmed yet is remembered and confirmed later.
+ * Buys a listed island (`plot`) from another player. Quote, pay through the market contract on
+ * LUKSO (the seller and Hup's fee in one transaction), confirm. A payment sent but not confirmed
+ * yet is remembered and confirmed later.
  * @returns {Promise<{ plot: number, owner: string } | null>} null when paid but not confirmed yet
  */
-export async function payIslandTrade({ config, address, walletChainId, plot, offer, onStep = () => {} }) {
+export async function payIslandTrade({ config, address, walletChainId, plot, onStep = () => {} }) {
   const buyer = normalizeAddress(connectedAccount(config, address))
   onStep('Getting ready…')
-  const quote = await postJson('/api/v1/islands/market/quote', offer ? { buyer, offer } : { buyer, plot })
+  const quote = await postJson('/api/v1/islands/market/quote', { buyer, plot })
   if (!quote.ok) throw new Error(quote.error || 'Could not price that island')
   const { orderId, market, seller, priceWei } = quote.data
 
@@ -261,8 +263,8 @@ export async function payIslandTrade({ config, address, walletChainId, plot, off
     await ensureChain(config, MARKET_CHAIN_ID, walletChainId)
     txHash = await writeContract(config, { address: market, abi: MARKET_PAY_ABI, functionName: 'pay', args: [orderId, seller], value: BigInt(priceWei), chainId: MARKET_CHAIN_ID })
   } catch (error) {
-    // Nothing was paid: a listing's hold goes at once (an accepted offer keeps its day to pay)
-    if (!offer) postJson('/api/v1/islands/market/release', { orderId, buyer }).catch(() => {})
+    // Nothing was paid: the listing's hold goes at once
+    postJson('/api/v1/islands/market/release', { orderId, buyer }).catch(() => {})
     throw error
   }
 
@@ -275,6 +277,76 @@ export async function payIslandTrade({ config, address, walletChainId, plot, off
   writePending(readPending().filter((entry) => entry.orderId !== orderId))
   if (!result.ok) throw new Error(result.error || 'Could not confirm that purchase')
   return result.data
+}
+
+// --- Escrowed offers (lib/islandOffers.js) ---
+
+const OFFERS_URL = '/api/v1/islands/market/offers'
+const OFFERS_ABI = [
+  { type: 'function', name: 'makeOffer', stateMutability: 'payable', inputs: [{ name: 'plot', type: 'uint256' }, { name: 'expiresAt', type: 'uint256' }], outputs: [{ name: 'offerId', type: 'uint256' }] },
+  { type: 'function', name: 'withdrawOffer', stateMutability: 'nonpayable', inputs: [{ name: 'offerId', type: 'uint256' }], outputs: [] },
+  { type: 'function', name: 'acceptOffer', stateMutability: 'nonpayable', inputs: [{ name: 'offerId', type: 'uint256' }, { name: 'deadline', type: 'uint256' }, { name: 'signature', type: 'bytes' }], outputs: [] },
+  { type: 'function', name: 'declineOffer', stateMutability: 'nonpayable', inputs: [{ name: 'offerId', type: 'uint256' }, { name: 'deadline', type: 'uint256' }, { name: 'signature', type: 'bytes' }], outputs: [] },
+]
+
+/** Sends one offers-contract transaction and waits for it to land; a reverted one throws. */
+async function offersTransaction({ config, walletChainId, contract, functionName, args, value, onStep }) {
+  onStep('Confirm in wallet…')
+  await ensureChain(config, MARKET_CHAIN_ID, walletChainId)
+  const hash = await writeContract(config, { address: contract, abi: OFFERS_ABI, functionName, args, value, chainId: MARKET_CHAIN_ID })
+  onStep('Confirming…')
+  const receipt = await waitForTransactionReceipt(config, { chainId: MARKET_CHAIN_ID, hash })
+  if (receipt.status !== 'success') throw new Error('That transaction failed onchain')
+  return hash
+}
+
+/** Has the server read an offer (or a wallet's offers) back from the chain; never fails the action. */
+const refreshOffers = async (body) => {
+  for (let attempt = 0; attempt < CONFIRM_ATTEMPTS; attempt += 1) {
+    const result = await postJson(OFFERS_URL, body).catch(() => null)
+    if (result?.ok) return result.data
+    await new Promise((resolve) => setTimeout(resolve, CONFIRM_RETRY_MS))
+  }
+  return null
+}
+
+/**
+ * Offers `priceWei` for island `plot`, held in escrow for `days` days: the LYX leaves the wallet
+ * now and comes back if the offer is declined, withdrawn or expires. A new offer on the same island
+ * replaces (and refunds) the buyer's last one.
+ */
+export async function makeIslandOffer({ config, address, walletChainId, contract, plot, priceWei, days, onStep = () => {} }) {
+  const buyer = normalizeAddress(connectedAccount(config, address))
+  const expiresAt = BigInt(Math.floor(Date.now() / 1000) + days * 24 * 60 * 60)
+  await offersTransaction({ config, walletChainId, contract, functionName: 'makeOffer', args: [BigInt(plot), expiresAt], value: BigInt(priceWei), onStep })
+  await refreshOffers({ wallet: buyer })
+}
+
+/** Takes an offer back (expired or not): its LYX returns to the buyer. */
+export async function withdrawIslandOffer({ config, address, walletChainId, contract, offer, onStep = () => {} }) {
+  connectedAccount(config, address)
+  await offersTransaction({ config, walletChainId, contract, functionName: 'withdrawOffer', args: [BigInt(offer)], onStep })
+  await refreshOffers({ offer })
+}
+
+/**
+ * The island's owner accepts or declines offer `offer`: signs the market message, gets a ticket
+ * from the server, and sends it to the contract. Accepting pays the owner at once and the island
+ * goes to the buyer; declining refunds the buyer.
+ * @returns {Promise<object|null>} the offer as the server now has it
+ */
+export async function answerIslandOffer({ config, address, walletChainId, chainId, action, offer, onStep = () => {} }) {
+  onStep('Sign in wallet…')
+  const { ticket } = await signMarketAction({ config, address, chainId, action, offer })
+  await offersTransaction({
+    config,
+    walletChainId,
+    contract: ticket.contract,
+    functionName: action === 'accept' ? 'acceptOffer' : 'declineOffer',
+    args: [BigInt(ticket.offerId), BigInt(ticket.deadline), ticket.signature],
+    onStep,
+  })
+  return (await refreshOffers({ offer }))?.offer ?? null
 }
 
 /** Whether an error is the person declining in their wallet. */

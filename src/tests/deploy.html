@@ -381,6 +381,13 @@
       // src/abis/HupIslandMarket.deploy.json). feeBps_ 500 = 5%, capped at 1000. LUKSO only. After
       // deploying, paste the address under "Island real estate" on /admin/island-seasons.
       { id: "HupIslandMarket", group: "Hup Island", label: "HupIslandMarket · island real estate payments in LYX (LUKSO; feeBps_ 500 = 5%)", file: "HupIslandMarket.json", signerArgs: ["owner_"], identifier: "island/HupIslandMarket.sol:HupIslandMarket" },
+      // Hup Island offers in escrow: each offer holds its LYX until the island's owner accepts (paid
+      // at once, less the fee), declines, the buyer withdraws or it expires. Built by
+      // deploy-artifacts/build-island-market.cjs <solc> HupIslandOffers. signer_ is the address
+      // /admin/island-seasons shows under "Island offers (escrow)" (the server's
+      // ISLAND_OFFERS_SIGNER_KEY); feeBps_ 500 = 5%, capped at 1000. LUKSO only. After deploying,
+      // paste the address into that card.
+      { id: "HupIslandOffers", group: "Hup Island", label: "HupIslandOffers · escrowed offers on islands in LYX (LUKSO; signer_ from the admin page)", file: "HupIslandOffers.json", signerArgs: ["owner_"], identifier: "island/HupIslandOffers.sol:HupIslandOffers" },
       { id: "HupOffers", group: "Extensions", label: "HupOffers (escrowed offers / OTC)", file: "HupOffers.json" },
       { id: "HupSell", group: "Extensions", label: "HupSell (gated content sales, escrowed until the key is granted)", file: "HupSell.json" },
       { id: "HupFund", group: "Extensions", label: "HupFund (fundraising campaigns, escrowed — admin only)", file: "HupFund.json" },
@@ -600,6 +607,11 @@
       // owner_ (wallet), treasury_ (DECORATIONS_TREASURY_ADDRESS, where island sales already pay), feeBps_
       HupIslandMarket: {
         42: ["", "0xD38265f15EF14Dff8aE7b8fA8D1E62d5f3d96135", "500"],
+      },
+      // owner_ (wallet), signer_ (the production server's ISLAND_OFFERS_SIGNER_KEY, also shown on
+      // /admin/island-seasons), treasury_, feeBps_
+      HupIslandOffers: {
+        42: ["", "0x6891ea2D957fA2CC809D8A5d4e4a80eD714dDF67", "0xD38265f15EF14Dff8aE7b8fA8D1E62d5f3d96135", "500"],
       },
       // One argument, deliberately: HupOffers takes no Hup core reference and no forwarder. It
       // credits msg.sender and nothing else, so there is no address to point it at but the admin.

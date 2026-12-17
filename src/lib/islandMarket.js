@@ -7,14 +7,15 @@
  * Owners can also transfer an island to another wallet for free, but only while the admin has
  * transfers on. While they're off, every change of hands is a sale through the contract, so Hup's
  * fee can't be skipped by settling the price elsewhere and transferring the island. Transfers are
- * kept as kind 'gift', as the history has always called them. Buying goes the way the island shop does, through a quote, a
- * payment and a confirm, but the payment goes through the HupIslandMarket contract on LUKSO, which
- * pays the seller and Hup's fee in one transaction and logs `Paid(orderId, buyer, seller, …)`.
- * Confirming reads that log and moves the island.
+ * kept as kind 'gift', as the history has always called them. Buying a listed island goes the way
+ * the island shop does, through a quote, a payment and a confirm, but the payment goes through the
+ * HupIslandMarket contract on LUKSO, which pays the seller and Hup's fee in one transaction and logs
+ * `Paid(orderId, buyer, seller, …)`. Confirming reads that log and moves the island. Offers are
+ * held in escrow by a contract of their own: lib/islandOffers.js.
  *
- * A purchase holds its island while the buyer pays (15 minutes for a listing, a day for an
- * accepted offer): meanwhile the island can't be repriced, delisted, transferred or sold to anyone
- * else, so the seller can't take a payment and keep the island. Islands change hands furnished:
+ * A purchase holds its island while the buyer pays (15 minutes for a listing, a few for an owner
+ * accepting an offer): meanwhile the island can't be repriced, delisted, transferred or sold to
+ * anyone else, so the seller can't take a payment and keep the island. Islands change hands furnished:
  * the layout, name and sound go with them. Legendary dig finds placed on the island stay with the
  * seller, since they count against what each owner has dug up.
  *
@@ -35,7 +36,6 @@ import { getServerProvider } from '@/lib/serverRpc'
 // LUKSO mainnet: prices are in LYX, so a Universal Profile seller is always paid where it exists
 export const MARKET_CHAIN_ID = 42
 const LISTING_HOLD_SECONDS = 15 * 60
-const OFFER_HOLD_SECONDS = 24 * 60 * 60
 const CLOCK_SKEW_SECONDS = 60
 const MIN_PRICE_WEI = 10n ** 16n // 0.01 LYX
 const MAX_PRICE_WEI = 10n ** 27n // a billion LYX
@@ -50,10 +50,10 @@ const FEE_CACHE_MS = 5 * 60_000
 const PAID_TOPIC = ethers.id('Paid(bytes32,address,address,uint256,uint256)')
 const MARKET_ABI = ['function feeBps() view returns (uint16)', 'function treasury() view returns (address)', 'function owner() view returns (address)', 'function version() view returns (string)']
 
-const now = () => Math.floor(Date.now() / 1000)
+export const now = () => Math.floor(Date.now() / 1000)
 
 /** A price in wei from what the page sent: a whole number within the market's range. */
-const readPrice = (value) => {
+export const readPrice = (value) => {
   let price
   try {
     price = BigInt(String(value ?? ''))
@@ -124,12 +124,12 @@ export async function readMarketContract(address, { fresh = false } = {}) {
 // --- Reads ---
 
 /** The open, unpaid purchase holding an island, if any. */
-const openTrade = async (db, plotId, { lock = false } = {}) => {
+export const openTrade = async (db, plotId, { lock = false } = {}) => {
   const [[trade]] = await db.execute(`SELECT * FROM island_trades WHERE plot_id = ? AND tx_hash IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1${lock ? ' FOR UPDATE' : ''}`, [plotId, now()])
   return trade ?? null
 }
 
-const ownerOf = async (db, plotId, { lock = false } = {}) => {
+export const ownerOf = async (db, plotId, { lock = false } = {}) => {
   const [[row]] = await db.execute(`SELECT owner_address FROM island_plots WHERE plot_id = ?${lock ? ' FOR UPDATE' : ''}`, [plotId])
   return row?.owner_address ?? null
 }
@@ -137,7 +137,7 @@ const ownerOf = async (db, plotId, { lock = false } = {}) => {
 const tradeView = (trade) =>
   trade && { orderId: `0x${trade.id}`, plot: trade.plot_id, seller: trade.seller_address, buyer: trade.buyer_address, priceWei: trade.price_wei, market: trade.market_address, chainId: trade.network_id, expiresAt: Number(trade.expires_at), paid: Boolean(trade.tx_hash) }
 
-const plotView = (plotId) => {
+export const plotView = (plotId) => {
   const plot = findPlot(plotId)
   return { plot: plotId, tier: plot?.tier ?? null, tierName: plot ? PLOT_TIERS[plot.tier]?.name : null }
 }
@@ -188,7 +188,7 @@ const countObjects = (json) => {
 }
 
 /** LYX's USD price now, or null if it can't be had (the deal still goes through, unpriced in USD). */
-async function lyxUsd() {
+export async function lyxUsd() {
   try {
     return await coinPrice(paymentChain(MARKET_CHAIN_ID))
   } catch {
@@ -199,10 +199,9 @@ async function lyxUsd() {
 /**
  * What the market shows: islands for sale, recent sales and transfers, every owned island with its
  * owner, the market's figures (cheapest listing, last sale, LYX traded, owners), the contract and
- * its fee, whether transfers are on, and, for `wallet`, the offers they've made and the ones on
- * their islands.
+ * its fee, and whether transfers are on. Offers come from lib/islandOffers.js's readOffers.
  */
-export async function readMarket(db, wallet) {
+export async function readMarket(db) {
   const at = now()
   const address = await readMarketAddress(db)
   const [[listings], [sales], [owned], [resales], contract, usd, transfers] = await Promise.all([
@@ -262,29 +261,6 @@ export async function readMarket(db, wallet) {
     lyxUsd: usd,
   }
 
-  const me = normalizeAddress(wallet || '')
-  if (isEvmAddress(me)) {
-    const [[made], [received]] = await Promise.all([
-      db.execute("SELECT * FROM island_offers WHERE buyer_address = ? AND status IN ('open', 'accepted') ORDER BY updated_at DESC", [me]),
-      db.execute(
-        "SELECT o.* FROM island_offers o JOIN island_plots p ON p.plot_id = o.plot_id AND p.owner_address = ? WHERE o.status IN ('open', 'accepted') ORDER BY o.updated_at DESC",
-        [me],
-      ),
-    ])
-    const offerIds = [...made, ...received].filter((row) => row.status === 'accepted').map((row) => row.id)
-    const trades = new Map()
-    if (offerIds.length) {
-      const [rows] = await db.query('SELECT * FROM island_trades WHERE offer_id IN (?) ORDER BY created_at DESC', [offerIds])
-      for (const row of rows) if (!trades.has(row.offer_id)) trades.set(row.offer_id, row)
-    }
-    const offerView = (row) => {
-      const trade = trades.get(row.id)
-      // An accepted offer whose day to pay ran out is over: the owner can take another
-      const lapsed = row.status === 'accepted' && (!trade || (!trade.tx_hash && Number(trade.expires_at) <= at))
-      return { id: Number(row.id), ...plotView(row.plot_id), buyer: row.buyer_address, seller: row.seller_address, priceWei: row.price_wei, status: lapsed ? 'lapsed' : row.status, createdAt: Number(row.created_at), trade: lapsed ? null : tradeView(trade) }
-    }
-    result.mine = { made: made.map(offerView), received: received.map(offerView) }
-  }
   return result
 }
 
@@ -292,9 +268,11 @@ export async function readMarket(db, wallet) {
 
 /**
  * Does one signed market action (lib/islandMarketMessage's list) for the wallet that signed it.
+ * Accepting or declining an escrowed offer hands back a ticket from `onOffer` (lib/islandOffers.js's
+ * offerTicket, passed in so the two files don't import each other).
  * @param {Object} body `{ action, address, signedAt, signature, chainId?, plot?, priceWei?, to?, offer? }`
  */
-export async function islandMarketAction(db, body, verifySignature) {
+export async function islandMarketAction(db, body, verifySignature, onOffer) {
   const action = MARKET_ACTIONS.includes(body?.action) ? body.action : null
   if (!action) throw new LayoutError('Unknown market action')
   const address = normalizeAddress(body?.address)
@@ -315,7 +293,7 @@ export async function islandMarketAction(db, body, verifySignature) {
   const message = islandMarketMessage({ action, address, signedAt, plot: plot?.id, priceWei, to, offer })
   if (!(await verifySignature(address, message, body.signature, { chainId: body.chainId }))) throw new LayoutError('That signature does not match this wallet', 401)
 
-  const result = await applyAction(db, { action, address, plot, priceWei, to, offer })
+  const result = await applyAction(db, { action, address, plot, priceWei, to, offer, onOffer })
   await logSignature(db, { action, address, message, signature: body.signature, plot: plot?.id ?? null, offer: offer ?? null, result })
   return result
 }
@@ -339,11 +317,10 @@ async function logSignature(db, { action, address, message, signature, plot, off
 }
 
 /** Does a verified market action. */
-async function applyAction(db, { action, address, plot, priceWei, to, offer }) {
-  if (action === 'offer') return makeOffer(db, address, plot.id, priceWei)
-  if (action === 'withdraw') return withdrawOffer(db, address, offer)
-  if (action === 'accept') return acceptOffer(db, address, offer)
-  if (action === 'decline') return declineOffer(db, address, offer)
+async function applyAction(db, { action, address, plot, priceWei, to, offer, onOffer }) {
+  // Offers are held in escrow onchain: made and withdrawn there, accepted and declined with a ticket
+  if (action === 'offer' || action === 'withdraw') throw new LayoutError('Offers are made onchain now: reload the page and try again', 410)
+  if (action === 'accept' || action === 'decline') return onOffer(db, { action, owner: address, offerId: offer })
 
   // The owner's own island, and not held by someone paying for it
   if ((await ownerOf(db, plot.id)) !== address) throw new LayoutError('Only the island’s owner can do that', 403)
@@ -361,73 +338,12 @@ async function applyAction(db, { action, address, plot, priceWei, to, offer }) {
   return { delisted: plot.id }
 }
 
-async function makeOffer(db, buyer, plotId, priceWei) {
-  const owner = await ownerOf(db, plotId)
-  if (!owner) throw new LayoutError('Nobody owns that island yet: buy it from the island shop instead', 409)
-  if (owner === buyer) throw new LayoutError('It’s already yours')
-  const at = now()
-  const [[open]] = await db.execute("SELECT id FROM island_offers WHERE plot_id = ? AND buyer_address = ? AND status = 'open'", [plotId, buyer])
-  if (open) {
-    await db.execute('UPDATE island_offers SET price_wei = ?, seller_address = ?, updated_at = ? WHERE id = ?', [priceWei, owner, at, open.id])
-    return { offer: { id: Number(open.id), plot: plotId, priceWei, updated: true } }
-  }
-  const [inserted] = await db.execute("INSERT INTO island_offers (plot_id, buyer_address, seller_address, price_wei, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'open', ?, ?)", [plotId, buyer, owner, priceWei, at, at])
-  return { offer: { id: Number(inserted.insertId), plot: plotId, priceWei } }
-}
-
-async function withdrawOffer(db, buyer, offerId) {
-  const [[offer]] = await db.execute('SELECT * FROM island_offers WHERE id = ?', [offerId])
-  if (!offer || offer.buyer_address !== buyer) throw new LayoutError('That offer does not exist', 404)
-  if (!['open', 'accepted'].includes(offer.status)) throw new LayoutError('That offer is already over')
-  const at = now()
-  await db.execute("UPDATE island_offers SET status = 'withdrawn', updated_at = ? WHERE id = ?", [at, offerId])
-  // An accepted offer held the island for this buyer: let it go
-  await db.execute('UPDATE island_trades SET expires_at = ? WHERE offer_id = ? AND tx_hash IS NULL AND expires_at > ?', [at - 1, offerId, at])
-  return { withdrawn: offerId }
-}
-
-async function declineOffer(db, owner, offerId) {
-  const [[offer]] = await db.execute('SELECT * FROM island_offers WHERE id = ?', [offerId])
-  if (!offer || (await ownerOf(db, offer.plot_id)) !== owner) throw new LayoutError('That offer does not exist', 404)
-  if (offer.status !== 'open') throw new LayoutError('Only an open offer can be declined')
-  await db.execute("UPDATE island_offers SET status = 'declined', updated_at = ? WHERE id = ?", [now(), offerId])
-  return { declined: offerId }
-}
-
-/** The owner accepts an offer: the buyer gets a day to pay, and the island is held for them. */
-async function acceptOffer(db, owner, offerId) {
-  const market = await readMarketAddress(db)
-  if (!market) throw new LayoutError('Island trading is not set up yet', 503)
-  const connection = await db.getConnection()
-  try {
-    await connection.beginTransaction()
-    const [[offer]] = await connection.execute('SELECT * FROM island_offers WHERE id = ? FOR UPDATE', [offerId])
-    if (!offer || (await ownerOf(connection, offer.plot_id, { lock: true })) !== owner) throw new LayoutError('That offer does not exist', 404)
-    if (offer.status !== 'open') throw new LayoutError('Only an open offer can be accepted')
-    if (await openTrade(connection, offer.plot_id, { lock: true })) throw new LayoutError('Someone is paying for this island right now; try again once that’s done or lapsed', 409)
-    const at = now()
-    const id = randomBytes(32).toString('hex')
-    await connection.execute(
-      'INSERT INTO island_trades (id, plot_id, seller_address, buyer_address, price_wei, offer_id, market_address, network_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [id, offer.plot_id, owner, offer.buyer_address, offer.price_wei, offer.id, market, MARKET_CHAIN_ID, at, at + OFFER_HOLD_SECONDS],
-    )
-    await connection.execute("UPDATE island_offers SET status = 'accepted', updated_at = ? WHERE id = ?", [at, offer.id])
-    await connection.commit()
-    return { accepted: { offer: Number(offer.id), orderId: `0x${id}`, expiresAt: at + OFFER_HOLD_SECONDS } }
-  } catch (error) {
-    await connection.rollback().catch(() => {})
-    throw error
-  } finally {
-    connection.release()
-  }
-}
-
 // --- Buying ---
 
 /**
- * Opens (or hands back) the purchase a buyer pays: for a listed island (`plot`), held for them 15
- * minutes, or for their accepted offer (`offer`). Returns what the contract call needs.
- * @param {Object} body `{ buyer, plot }` or `{ buyer, offer }`
+ * Opens (or hands back) the purchase a buyer pays for a listed island (`plot`), held for them 15
+ * minutes. Returns what the contract call needs.
+ * @param {Object} body `{ buyer, plot }`
  */
 export async function quoteIslandTrade(db, body) {
   const buyer = normalizeAddress(body?.buyer)
@@ -435,13 +351,6 @@ export async function quoteIslandTrade(db, body) {
   const market = await readMarketAddress(db)
   if (!market) throw new LayoutError('Island trading is not set up yet', 503)
   const at = now()
-
-  if (body?.offer !== undefined && body?.offer !== null) {
-    const [[trade]] = await db.execute('SELECT * FROM island_trades WHERE offer_id = ? AND buyer_address = ? AND tx_hash IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1', [Number(body.offer), buyer, at])
-    if (!trade) throw new LayoutError('That offer isn’t waiting for your payment (it may have lapsed)', 409)
-    return tradeView(trade)
-  }
-
   const plot = findPlot(body?.plot)
   if (!plot) throw new LayoutError('That island does not exist')
   const connection = await db.getConnection()
@@ -585,17 +494,19 @@ async function notifyTransfer(db, { plotId, from, to }) {
 }
 
 /**
- * Moves an island to its new owner, furnished: its listing ends, open offers on it close (the one a
- * sale paid is done), legendary finds come off its layout (they stay the seller's), and the move is
- * kept in its history. Inside the caller's transaction when `db` is a connection.
+ * Moves an island to its new owner, furnished: its listing ends, the offer a sale paid is done,
+ * legendary finds come off its layout (they stay the seller's), and the move is kept in its
+ * history. Escrowed offers on it stay open: they were made for the island, so its new owner can
+ * take them. Inside the caller's transaction when `db` is a connection.
  */
-async function transferPlot(db, { plotId, from, to, kind, priceWei = null, priceUsd = null, txHash = null, offerId = null }) {
+export async function transferPlot(db, { plotId, from, to, kind, priceWei = null, priceUsd = null, txHash = null, offerId = null }) {
   const at = now()
   const [moved] = await db.execute('UPDATE island_plots SET owner_address = ?, acquired_at = ? WHERE plot_id = ? AND owner_address = ?', [to, at, plotId, from])
   if (!moved.affectedRows) throw new LayoutError('Only the island’s owner can do that', 403)
   await db.execute('DELETE FROM island_listings WHERE plot_id = ?', [plotId])
   if (offerId) await db.execute("UPDATE island_offers SET status = 'done', updated_at = ? WHERE id = ?", [at, offerId])
-  await db.execute("UPDATE island_offers SET status = 'closed', updated_at = ? WHERE plot_id = ? AND status IN ('open', 'accepted')", [at, plotId])
+  // Promises from before offers were escrowed close with the sale; escrowed ones stay
+  await db.execute("UPDATE island_offers SET status = 'closed', updated_at = ? WHERE plot_id = ? AND status IN ('open', 'accepted') AND chain_offer_id IS NULL", [at, plotId])
   const [[layout]] = await db.execute('SELECT objects FROM island_layouts WHERE plot_id = ?', [plotId])
   if (layout) {
     let objects = []
