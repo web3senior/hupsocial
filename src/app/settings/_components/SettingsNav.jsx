@@ -2,19 +2,20 @@
 
 import { useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { AtIcon, BroadcastIcon, CaretLeftIcon, CaretRightIcon, EnvelopeSimpleIcon, FadersHorizontalIcon, FadersIcon, GlobeIcon, KeyIcon, LockIcon, PaperPlaneTiltIcon, PlayCircleIcon, ProhibitIcon, QuestionIcon, UserCheckIcon, UserMinusIcon, WalletIcon } from '@phosphor-icons/react'
+import { AtIcon, BroadcastIcon, CaretLeftIcon, CaretRightIcon, DeviceRotateIcon, EnvelopeSimpleIcon, FadersHorizontalIcon, FadersIcon, GlobeIcon, KeyIcon, LockIcon, PaperPlaneTiltIcon, PlayCircleIcon, ProhibitIcon, QuestionIcon, UserCheckIcon, UserMinusIcon, WalletIcon } from '@phosphor-icons/react'
 import styles from './SettingsNav.module.scss'
 import InAppWallet from './InAppWallet'
 import SecurityVault from './SecurityVault'
 import LanguagePreference from './LanguagePreference'
 import PlaybackPreference from './PlaybackPreference'
+import OrientationPreference from './OrientationPreference'
 import StoragePreference from './StoragePreference'
 import EmailNotifications from './EmailNotifications'
 import EmailWallet from './EmailWallet'
 import PushNotificationManager from '@/components/ui/PushNotificationManager'
 
 // The tabs that render a real pane — everything else in navItems is a disabled placeholder
-const VALID_TABS = ['security', 'in-app-wallet', 'email-wallet', 'notification', 'email-notifications', 'language', 'playback', 'storage']
+const VALID_TABS = ['security', 'in-app-wallet', 'email-wallet', 'notification', 'email-notifications', 'language', 'playback', 'orientation', 'storage']
 
 export default function SettingsNav() {
   // Deep-linkable: other pages send users here with /settings?tab=security instead of
@@ -76,6 +77,12 @@ export default function SettingsNav() {
       label: 'Playback',
       desc: 'Choose whether videos start on their own.',
       icon: <PlayCircleIcon size={20} />,
+    },
+    {
+      id: 'orientation',
+      label: 'Orientation',
+      desc: 'Auto-rotate, or keep Hup in portrait or landscape.',
+      icon: <DeviceRotateIcon size={20} />,
     },
         {
       id: 'privacy',
@@ -168,6 +175,7 @@ export default function SettingsNav() {
         {activeTab === 'email-notifications' && <EmailNotifications />}
         {activeTab === 'language' && <LanguagePreference />}
         {activeTab === 'playback' && <PlaybackPreference />}
+        {activeTab === 'orientation' && <OrientationPreference />}
         {activeTab === 'storage' && <StoragePreference />}
 
         <div className={styles.subMenuList}>

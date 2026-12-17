@@ -24,6 +24,7 @@ import RadioHost from './radio/RadioHost'
 import PostOverlayHost from './PostOverlayHost'
 import { WalletConnectDialog } from './ConnectWallet'
 import OfflineBanner from './ui/OfflineBanner'
+import OrientationKeeper from './OrientationKeeper'
 import { Providers } from '@/app/providers'
 import { hidesBottomNav } from '@/lib/postRoute'
 import styles from './ClientLayout.module.scss'
@@ -61,6 +62,8 @@ export default function ClientLayout({ children }) {
       <NextToast />
       <TickerTooltip />
       <OfflineBanner />
+      {/* Holds the screen orientation the reader picked in Settings, where the device allows it */}
+      <OrientationKeeper />
 
       <WagmiContext>
         <Header />

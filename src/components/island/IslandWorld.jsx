@@ -20,12 +20,13 @@ import clsx from 'clsx'
 import { Canvas } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useConfig, useConnection, useSignMessage } from 'wagmi'
-import { ArrowFatUpIcon, BackpackIcon, CalendarDotsIcon, CameraRotateIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpIcon, ClockIcon, GearSixIcon, HammerIcon, ListIcon, MapTrifoldIcon, MoonIcon, PersonSimpleRunIcon, PersonSimpleWalkIcon, MagnifyingGlassMinusIcon, PawPrintIcon, QuestionIcon, StorefrontIcon, SunIcon, TShirtIcon, VoicemailIcon } from '@phosphor-icons/react'
+import { ArrowFatUpIcon, BackpackIcon, CalendarDotsIcon, CameraRotateIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpIcon, ClockIcon, CornersInIcon, DeviceRotateIcon, GearSixIcon, HammerIcon, ListIcon, MapTrifoldIcon, MoonIcon, PersonSimpleRunIcon, PersonSimpleWalkIcon, MagnifyingGlassMinusIcon, PawPrintIcon, QuestionIcon, StorefrontIcon, SunIcon, TShirtIcon, VoicemailIcon } from '@phosphor-icons/react'
 import { findPlot } from '@/config/islandPlots'
 import { TREASURE_KIT, findTreasure } from '@/config/islandDig'
 import { SHOWCASE_CHAIN_ID } from '@/config/islandShowcase'
 import { sameAddress } from '@/lib/address'
 import { openConnect } from '@/lib/connectDialog'
+import { canPlayLandscape, enterLandscapePlay, exitLandscapePlay } from '@/lib/orientation'
 import { buyIsland, confirmPendingIslandOrders, declined, islandError, saveLayout } from '@/lib/islandClient'
 import { footprintOf } from '@/lib/islandLayout'
 import NftDetailModal from '@/components/NftDetailModal'
@@ -199,6 +200,21 @@ export default function IslandWorld() {
   const [reset, setReset] = useState({ n: 0, to: null })
   // Island time: the visitor's own clock (auto), or held at day or night; remembered per browser
   const [timeSetting, setTimeSetting] = useState(readTimeSetting)
+  // Play in landscape: fullscreen turned sideways, offered only where the browser can do both
+  // (Android; iOS can't). The island only renders in the browser, so this can read it right away
+  const [landscapeAvailable] = useState(canPlayLandscape)
+  const [landscape, setLandscape] = useState(false)
+  useEffect(() => {
+    if (!landscapeAvailable) return
+    // The system back gesture can end fullscreen too, so follow the document, not the button
+    const follow = () => setLandscape(Boolean(document.fullscreenElement))
+    document.addEventListener('fullscreenchange', follow)
+    return () => {
+      document.removeEventListener('fullscreenchange', follow)
+      // Leaving the island drops fullscreen, and the app's own orientation choice comes back
+      exitLandscapePlay()
+    }
+  }, [landscapeAvailable])
   // Whether it's dark on the island now: the floating glass controls turn their ink white
   const [night, setNight] = useState(() => isNightHour(islandHour(readTimeSetting())))
   // The camera trailing you on a string as you walk; remembered per browser
@@ -759,6 +775,22 @@ export default function IslandWorld() {
                   <button type="button" className={styles.menu__row} onClick={toggleAutoCamera} aria-pressed={autoCamera}>
                     <CameraRotateIcon size={16} weight="bold" aria-hidden="true" />
                     {autoCamera ? 'Auto camera on' : 'Auto camera off'}
+                  </button>
+                )}
+                {landscapeAvailable && (
+                  <button
+                    type="button"
+                    className={styles.menu__row}
+                    onClick={() => {
+                      // Straight from the tap: fullscreen needs the user's gesture
+                      if (landscape) exitLandscapePlay()
+                      else enterLandscapePlay().then((ok) => !ok && toast('Your browser wouldn’t go fullscreen', 'error'))
+                      close()
+                    }}
+                    aria-pressed={landscape}
+                  >
+                    {landscape ? <CornersInIcon size={16} weight="bold" aria-hidden="true" /> : <DeviceRotateIcon size={16} weight="bold" aria-hidden="true" />}
+                    {landscape ? 'Exit landscape' : 'Play in landscape'}
                   </button>
                 )}
                 <button type="button" className={styles.menu__row} onClick={sound.toggle} aria-pressed={sound.on}>

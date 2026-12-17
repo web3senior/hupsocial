@@ -1,0 +1,125 @@
+// ■■■ Orientation Preference Pane ■■■
+.orientation {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 5);
+  color: var(--text);
+}
+
+.orientation__header {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(var(--spacing) * 3);
+}
+
+.orientation__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-12);
+  background: var(--surface-muted);
+  color: var(--text);
+}
+
+.orientation__title {
+  margin: 0;
+  font-size: var(--system-17-font-size);
+  font-weight: 600;
+}
+
+.orientation__subtitle {
+  margin: calc(var(--spacing) * 1) 0 0;
+  font-size: var(--system-14-font-size);
+  color: var(--text-muted);
+  line-height: var(--line-height-base);
+}
+
+.orientation__panel {
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-12);
+  overflow: hidden;
+}
+
+// Kept for screen readers; the pane's header already says it on screen
+.orientation__legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.orientation__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--spacing) * 4);
+  padding: calc(var(--spacing) * 4);
+  cursor: pointer;
+
+  & + & {
+    border-top: 1px solid var(--border);
+  }
+
+  &--active {
+    background: var(--surface-muted);
+  }
+}
+
+.orientation__copy {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 1);
+}
+
+.orientation__label {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 2);
+  font-size: var(--system-15-font-size);
+  font-weight: 500;
+}
+
+.orientation__glyph {
+  flex-shrink: 0;
+  color: var(--text-muted);
+
+  &--landscape {
+    rotate: 90deg;
+  }
+}
+
+.orientation__hint {
+  font-size: var(--system-13-font-size);
+  color: var(--text-muted);
+  line-height: var(--line-height-base);
+}
+
+.orientation__radio {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--text);
+  cursor: pointer;
+}
+
+.orientation__note {
+  margin: 0;
+  padding: calc(var(--spacing) * 3) calc(var(--spacing) * 4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-12);
+  background: var(--surface-muted);
+  font-size: var(--system-13-font-size);
+  color: var(--text-muted);
+  line-height: var(--line-height-base);
+}
