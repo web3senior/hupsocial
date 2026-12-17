@@ -13,10 +13,11 @@
 import { useState } from 'react'
 import clsx from 'clsx'
 import { formatEther } from 'viem'
-import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, MinusIcon, MusicNotesIcon, PaintBrushIcon, PlusIcon, StorefrontIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
-import { ISLAND_SOUND_MAX_MB, PLOT_NAME_MAX, PLOT_TIERS, MAX_PLOT_OBJECTS, findPlot } from '@/config/islandPlots'
+import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, MinusIcon, MusicNotesIcon, PaintBrushIcon, PlusIcon, StorefrontIcon, TelevisionSimpleIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
+import { ISLAND_SOUND_MAX_MB, PLOT_NAME_MAX, PLOT_TIERS, findPlot } from '@/config/islandPlots'
+import { MAX_ISLAND_LEVEL, islandLevel, levelStars, nextIslandLevel } from '@/config/islandLevels'
 import { STARTER_KIT } from '@/config/islandDecor'
-import { MAX_SHOWCASE, SHOWCASE_CHAIN_ID, SHOWCASE_FRAME, isShowcase, showcaseImageUrl, showcaseKey } from '@/config/islandShowcase'
+import { SHOWCASE_CHAIN_ID, SHOWCASE_FRAME, isShowcase, showcaseImageUrl, showcaseKey } from '@/config/islandShowcase'
 import { useWalletNfts } from '@/hooks/useWalletNfts'
 import { Spinner } from '@/components/Loading'
 import Profile from '@/components/Profile'
@@ -41,55 +42,125 @@ const percent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionD
  * @param {string|null} props.busy what's in progress, shown on the button
  * @param {() => void} [props.onOwner] opens the owner's card; the owner stays a link to their profile
  *   for a middle-click or a new tab
+ * @param {() => void} [props.onTv] opens the island's TV (watch it, or for its owner, the remote or
+ *   a TV to buy)
  */
-export function PlotPanel({ plotId, held, mine, wallet, busy, onBuy, onConnect, onDecorate, onMarket, onOwner }) {
+export function PlotPanel({ plotId, held, mine, wallet, busy, onBuy, onConnect, onDecorate, onMarket, onOwner, onTv }) {
   const plot = findPlot(plotId)
   const tier = PLOT_TIERS[plot.tier]
-  // One small pill: the island's name (and owner), with a little Decorate or Buy button
+  const level = held ? islandLevel(held.level).level : 0
+  // A small card: the island's name, number, level and owner on top, its buttons under them
   return (
     <section className={styles.panel} aria-label={`Island ${plotId}`} title={held ? tier.name : `${tier.name}: ${tier.blurb}`}>
-      <span className={styles.panel__name}>{held?.name || `Island #${plotId}`}</span>
-      {held && !mine && (
-        <Profile
-          creator={held.owner}
-          variant="compact"
-          size={14}
-          fingerprint={false}
-          minimal
-          badgeSize="xs"
-          linkBox={Boolean(onOwner)}
-          onNavigate={(event) => {
-            // A plain tap opens the card; a modified click still opens the profile in a new tab
-            if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
-            event.preventDefault()
-            onOwner()
-          }}
-        />
-      )}
-      {mine && (
-        <button type="button" className={styles.panel__action} onClick={onDecorate}>
-          <PaintBrushIcon size={12} weight="bold" aria-hidden="true" />
-          Decorate
-        </button>
-      )}
-      {held && onMarket && (
-        <button type="button" className={styles.panel__action} onClick={onMarket} title={mine ? 'Sell this island' : held.forSale ? 'Buy this island' : 'Offer to buy this island'}>
-          <StorefrontIcon size={12} weight="bold" aria-hidden="true" />
-          {mine ? (held.forSale ? `For sale · ${lyxFormat.format(Number(formatEther(BigInt(held.forSale))))} LYX` : 'Sell') : held.forSale ? `${lyxFormat.format(Number(formatEther(BigInt(held.forSale))))} LYX` : 'Make offer'}
-        </button>
-      )}
-      {!held && <PayWith compact className={styles.panel__coin} />}
-      {!held &&
-        (wallet ? (
-          <button type="button" className={styles.panel__action} onClick={onBuy} disabled={Boolean(busy)}>
-            {busy ? <><Spinner size={12} label={busy} /> {shortStep(busy)}</> : `Buy ${usd.format(tier.priceUsd)}`}
+      <div className={styles.panel__info}>
+        <span className={styles.panel__title}>
+          <span className={styles.panel__name}>{held?.name || `Island #${plotId}`}</span>
+          <span className={styles.panel__sub}>{held?.name ? `Island #${plotId} · ${tier.name}` : held ? `${tier.name} · Owned` : `${tier.name} · For sale`}</span>
+        </span>
+        {held && (
+          <span className={styles.panel__level} title={`Level ${level} of ${MAX_ISLAND_LEVEL}`} aria-label={`Level ${level} of ${MAX_ISLAND_LEVEL}`}>
+            <span className={styles.panel__stars} aria-hidden="true">
+              {Array.from({ length: MAX_ISLAND_LEVEL }, (_, i) => (
+                <span key={i} className={clsx(styles.panel__star, i < level && styles['panel__star--lit'])}>★</span>
+              ))}
+            </span>
+            Lv {level}
+          </span>
+        )}
+      </div>
+      <div className={styles.panel__actions}>
+        {held && !mine && (
+          <Profile
+            creator={held.owner}
+            variant="compact"
+            size={14}
+            fingerprint={false}
+            minimal
+            badgeSize="xs"
+            linkBox={Boolean(onOwner)}
+            onNavigate={(event) => {
+              // A plain tap opens the card; a modified click still opens the profile in a new tab
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
+              event.preventDefault()
+              onOwner()
+            }}
+          />
+        )}
+        {mine && (
+          <button type="button" className={styles.panel__action} onClick={onDecorate}>
+            <PaintBrushIcon size={12} weight="bold" aria-hidden="true" />
+            Decorate
           </button>
-        ) : (
-          <button type="button" className={styles.panel__action} onClick={onConnect}>
-            Buy {usd.format(tier.priceUsd)}
+        )}
+        {held && onTv && (held.tv || mine) && (
+          <button type="button" className={styles.panel__action} onClick={onTv} title={held.tv ? 'Watch this island’s TV' : 'Put a TV on your island'}>
+            <TelevisionSimpleIcon size={12} weight="bold" aria-hidden="true" />
+            {held.tv ? 'TV' : 'Add TV'}
           </button>
-        ))}
+        )}
+        {held && onMarket && (
+          <button type="button" className={styles.panel__action} onClick={onMarket} title={mine ? 'Sell this island' : held.forSale ? 'Buy this island' : 'Offer to buy this island'}>
+            <StorefrontIcon size={12} weight="bold" aria-hidden="true" />
+            {mine ? (held.forSale ? `For sale · ${lyxFormat.format(Number(formatEther(BigInt(held.forSale))))} LYX` : 'Sell') : held.forSale ? `${lyxFormat.format(Number(formatEther(BigInt(held.forSale))))} LYX` : 'Make offer'}
+          </button>
+        )}
+        {!held && <PayWith compact className={styles.panel__coin} />}
+        {!held &&
+          (wallet ? (
+            <button type="button" className={styles.panel__action} onClick={onBuy} disabled={Boolean(busy)}>
+              {busy ? <><Spinner size={12} label={busy} /> {shortStep(busy)}</> : `Buy ${usd.format(tier.priceUsd)}`}
+            </button>
+          ) : (
+            <button type="button" className={styles.panel__action} onClick={onConnect}>
+              Buy {usd.format(tier.priceUsd)}
+            </button>
+          ))}
+      </div>
     </section>
+  )
+}
+
+/**
+ * The island's level and the next one to buy: what it adds and what it costs. Paid like any island
+ * purchase; the level stays with the island if it's ever sold or given away.
+ */
+function LevelCard({ level, upgrading, disabled, onUpgrade }) {
+  const next = nextIslandLevel(level)
+  return (
+    <div className={styles.level}>
+      <div className={styles.level__head}>
+        <span className={styles.editor__label}>Island level</span>
+        <span className={styles.level__stars} aria-label={`Level ${level}`}>
+          {levelStars(level)}
+          <span className={styles.level__dim}>{'★'.repeat(5 - level)}</span>
+        </span>
+      </div>
+      {next ? (
+        <>
+          <p className={styles.level__next}>
+            <strong>
+              Level {next.level}: {next.name}.
+            </strong>{' '}
+            {next.blurb} Room for {next.objects} objects and {next.frames} NFTs.
+          </p>
+          <div className={styles.level__buy}>
+            <PayWith compact className={styles.panel__coin} />
+            <button type="button" className={styles.editor__primary} onClick={onUpgrade} disabled={disabled || Boolean(upgrading)}>
+              {upgrading ? (
+                <>
+                  <Spinner size={14} label={upgrading} /> {shortStep(upgrading)}
+                </>
+              ) : (
+                `Upgrade ${usd.format(next.priceUsd)}`
+              )}
+            </button>
+          </div>
+          <small className={styles.level__note}>The level stays with the island if you ever sell it.</small>
+        </>
+      ) : (
+        <p className={styles.level__next}>Top level: everything is unlocked.</p>
+      )}
+    </div>
   )
 }
 
@@ -153,17 +224,17 @@ function IslandSoundField({ sound, wallet, onChange }) {
 
 /**
  * The NFTs your wallet holds on LUKSO, each a tap away from standing in a frame on this island: one
- * frame per NFT, MAX_SHOWCASE frames an island. Saving checks you hold them.
+ * frame per NFT, as many frames as the island's level allows (`frames`). Saving checks you hold them.
  */
-function ShowcaseShelf({ wallet, objects, full, onAdd }) {
+function ShowcaseShelf({ wallet, objects, full, frames, onAdd }) {
   const { nfts, isLoading } = useWalletNfts(wallet)
   const held = nfts.filter((nft) => nft.chainId === SHOWCASE_CHAIN_ID)
   const framed = new Set(objects.filter(isShowcase).map((object) => showcaseKey(object.nft)))
-  const capped = framed.size >= MAX_SHOWCASE
+  const capped = framed.size >= frames
   return (
     <div className={styles.editor__shelf}>
       <span className={styles.editor__label}>
-        Your NFTs · {framed.size}/{MAX_SHOWCASE} on show
+        Your NFTs · {framed.size}/{frames} on show
       </span>
       {isLoading ? (
         <p className={styles.editor__hint}>
@@ -207,10 +278,14 @@ function ShowcaseShelf({ wallet, objects, full, onAdd }) {
  * @param {Array<{ id: string, name: string, emoji: string, left: number }>} props.treasures legendary finds you hold, with copies free to place
  * @param {string|undefined} props.wallet the owner's wallet, whose NFTs can stand in frames
  * @param {(item: string, extra?: object) => void} props.onAdd adds an object (`extra` carries a frame's `nft`)
+ * @param {number} [props.level] the island's level (config/islandLevels.js), which sets how much it holds
+ * @param {string|null} [props.upgrading] the step of an upgrade being paid for, or null
+ * @param {() => void} [props.onUpgrade] buys the island's next level
  */
-export function PlotEditorPanel({ draft, treasures = [], wallet, busy, onAdd, onChange, onSave, onCancel }) {
+export function PlotEditorPanel({ draft, treasures = [], wallet, busy, level = 1, upgrading = null, onUpgrade, onAdd, onChange, onSave, onCancel }) {
   const selected = draft.selected !== null ? draft.objects[draft.selected] : null
-  const full = draft.objects.length >= MAX_PLOT_OBJECTS
+  const limits = islandLevel(level)
+  const full = draft.objects.length >= limits.objects
   const update = (patch) =>
     onChange((current) => {
       const objects = current.objects.slice()
@@ -238,6 +313,8 @@ export function PlotEditorPanel({ draft, treasures = [], wallet, busy, onAdd, on
       </label>
 
       <IslandSoundField sound={draft.sound} wallet={wallet} onChange={(sound) => onChange((current) => ({ ...current, sound }))} />
+
+      <LevelCard level={limits.level} upgrading={upgrading} disabled={Boolean(busy)} onUpgrade={onUpgrade} />
 
       {selected ? (
         <div className={styles.editor__tools} role="group" aria-label="Selected object">
@@ -284,7 +361,7 @@ export function PlotEditorPanel({ draft, treasures = [], wallet, busy, onAdd, on
         </div>
       )}
 
-      {wallet && <ShowcaseShelf wallet={wallet} objects={draft.objects} full={full} onAdd={onAdd} />}
+      {wallet && <ShowcaseShelf wallet={wallet} objects={draft.objects} full={full} frames={limits.frames} onAdd={onAdd} />}
 
       <div className={styles.editor__shelf}>
         <span className={styles.editor__label}>Starter kit · free</span>
@@ -302,7 +379,7 @@ export function PlotEditorPanel({ draft, treasures = [], wallet, busy, onAdd, on
 
 
       <div className={styles.editor__actions}>
-        <span className={clsx(styles.editor__meta, full && styles['editor__meta--full'])}>{draft.objects.length}/{MAX_PLOT_OBJECTS} objects</span>
+        <span className={clsx(styles.editor__meta, full && styles['editor__meta--full'])}>{draft.objects.length}/{limits.objects} objects</span>
         <button type="button" className={styles.editor__secondary} onClick={onCancel} disabled={Boolean(busy)}>Cancel</button>
         <button type="button" className={styles.editor__primary} onClick={onSave} disabled={Boolean(busy)}>
           {busy ? <><Spinner size={14} label={busy} /> {busy}</> : 'Save'}

@@ -11,10 +11,11 @@
  */
 
 import { keccak256, stringToBytes } from 'viem'
-import { MAX_PLOT_OBJECTS, PLOT_NAME_MAX, PLOT_RADIUS } from '@/config/islandPlots'
+import { PLOT_NAME_MAX, PLOT_RADIUS } from '@/config/islandPlots'
+import { islandLevel } from '@/config/islandLevels'
 import { findStarter } from '@/config/islandDecor'
 import { findTreasure } from '@/config/islandDig'
-import { MAX_SHOWCASE, findShowcase, isShowcase, normalizeShowcaseNft, showcaseKey } from '@/config/islandShowcase'
+import { findShowcase, isShowcase, normalizeShowcaseNft, showcaseKey } from '@/config/islandShowcase'
 
 /** How long a signed layout stays good to save, in seconds. */
 export const LAYOUT_SIGNATURE_TTL = 10 * 60
@@ -34,12 +35,16 @@ export const footprintOf = (item) => findStarter(item)?.footprint ?? findTreasur
 /**
  * Checks and tidies a layout: starter kit objects, legendary finds and NFT frames (whether the
  * owner holds enough of those finds, and each framed NFT, is checked where it's saved), each inside
- * the buildable area. A frame keeps its `nft`; nothing else carries one.
+ * the buildable area. A frame keeps its `nft`; nothing else carries one. How many objects and
+ * frames fit depends on the island's level (config/islandLevels.js).
+ * @param {object[]} objects
+ * @param {{ level?: number }} [options] the island's level, 1 when not given
  * @returns {Array<{ item: string, x: number, z: number, rotation: number, scale: number, nft?: { collection: string, tokenId: string } }>}
  */
-export function normalizeLayout(objects) {
+export function normalizeLayout(objects, { level = 1 } = {}) {
   if (!Array.isArray(objects)) throw new LayoutError('A layout is a list of objects')
-  if (objects.length > MAX_PLOT_OBJECTS) throw new LayoutError(`An island holds at most ${MAX_PLOT_OBJECTS} objects`)
+  const limits = islandLevel(level)
+  if (objects.length > limits.objects) throw new LayoutError(`An island at level ${limits.level} holds at most ${limits.objects} objects`)
   const framed = new Set()
   return objects.map((object, index) => {
     const item = String(object?.item ?? '')
@@ -57,7 +62,7 @@ export function normalizeLayout(objects) {
     if (!nft) throw new LayoutError(`Frame ${index + 1} needs an NFT to show`)
     if (framed.has(showcaseKey(nft))) throw new LayoutError('Each NFT can stand in one frame per island')
     framed.add(showcaseKey(nft))
-    if (framed.size > MAX_SHOWCASE) throw new LayoutError(`An island shows at most ${MAX_SHOWCASE} NFTs`)
+    if (framed.size > limits.frames) throw new LayoutError(`An island at level ${limits.level} shows at most ${limits.frames} NFTs`)
     return { item, x, z, rotation, scale, nft }
   })
 }

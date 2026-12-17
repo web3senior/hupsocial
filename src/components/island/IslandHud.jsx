@@ -28,6 +28,7 @@ import { openConnect } from '@/lib/connectDialog'
 import { declined, islandError } from '@/lib/islandClient'
 import { DAILY_DIG_CAP, DIG_PERIOD_HOURS, FINDS, FREE_DIGS, GOLDEN_PIECES, SHOVELS, nextDigPeriodAt } from '@/config/islandDig'
 import { HUNGRY_AT, NEEDS_MAX, THIRSTY_AT } from '@/config/islandNeeds'
+import { FISH, cmFormat } from '@/config/islandFish'
 import CoinIcon from './CoinIcon'
 import PearlIcon from './PearlIcon'
 import ShovelTierIcon from './ShovelTierIcon'
@@ -94,12 +95,13 @@ function NeedCard({ kind, value, low, note }) {
  *   myPlots: Array<{ id: number }>, plotNames: Map<number, string>,
  *   onTravel: (plotId: number|null) => void, onFindIsland: () => void,
  *   onTreasure: (tab: string) => void, onBoard: (tab?: string) => void,
+ *   fishing: Object, onFishing: (tab?: string) => void,
  *   mapRef: React.RefObject<HTMLButtonElement|null>, onMap: () => void,
  *   menu: React.ReactNode, settings: React.ReactNode, buttons: React.ReactNode, dock: React.ReactNode,
  * }} props `menu` is the app menu button, `settings` the page's settings button, `buttons` the
  *   page's own (who's here), `dock` its dock.
  */
-export default function IslandHud({ digging, address, name, picture, view, place, myPlots, plotNames, onTravel, onFindIsland, onTreasure, onBoard, mapRef, onMap, menu, settings, buttons, dock }) {
+export default function IslandHud({ digging, fishing, address, name, picture, view, place, myPlots, plotNames, onTravel, onFindIsland, onTreasure, onBoard, onFishing, mapRef, onMap, menu, settings, buttons, dock }) {
   const { me, season, board, signedIn, signIn } = digging
   // A clock for "more digs in 5h 12m", ticking every half minute
   const [clock, setClock] = useState(0)
@@ -147,6 +149,15 @@ export default function IslandHud({ digging, address, name, picture, view, place
     drawer.current?.close()
     onBoard(tab)
   }
+  const goFishing = (tab) => {
+    drawer.current?.close()
+    onFishing(tab)
+  }
+  // Fishing: casts you can still make (free and bait, never past today's cap), and a fishing season
+  const angler = fishing?.me ?? null
+  const castsLeft = angler ? Math.min(angler.free + angler.bait, Math.max(0, angler.cap - angler.castsToday)) : null
+  const fishSeason = fishing?.season ?? null
+  const showFishSeason = fishSeason && (fishSeason.active || (fishSeason.winner && !fishSeason.paid))
   const lowNeeds = ready && (me.water < THIRSTY_AT || me.food < HUNGRY_AT)
 
   const startSignIn = () => signIn().catch((error) => !declined(error) && toast(islandError(error), 'error'))
@@ -172,6 +183,22 @@ export default function IslandHud({ digging, address, name, picture, view, place
             ) : (
               GOLDEN_PIECES.map((piece) => <span key={piece.id} className={clsx(styles.res__piece, season.pieces.includes(piece.id) && styles['res__piece--found'])} title={piece.name} />)
             )}
+          </span>
+        </HudCard>
+      )}
+
+      {/* A fishing season: its prize, and your longest fish so far */}
+      {showFishSeason && (
+        <HudCard as="button" className={clsx(styles.res, styles['res--jackpot'])} onClick={() => goFishing('board')} title={fishSeason.winner ? 'The fishing season is over: see who won' : 'Fishing season: the longest fish wins'}>
+          <span className={styles.res__icon} aria-hidden="true">
+            🏆
+          </span>
+          <span className={styles.res__label}>Fishing</span>
+          <span className={styles.res__value}>{lyx.format(fishSeason.prizeLyx)} LYX</span>
+          <span className={styles.res__pieces}>
+            <span className={styles['res__pieces-note']}>
+              {fishSeason.winner ? 'Won!' : fishSeason.mine ? `Best ${FISH[fishSeason.mine.fish]?.emoji ?? ''} ${cmFormat.format(fishSeason.mine.cm)}` : 'Longest fish wins'}
+            </span>
           </span>
         </HudCard>
       )}
@@ -234,6 +261,13 @@ export default function IslandHud({ digging, address, name, picture, view, place
                 <PlusIcon size={12} weight="bold" aria-hidden="true" />
               </button>
             )}
+          </HudCard>
+          <HudCard as="button" className={styles.res} onClick={() => goFishing('album')} title="Fishing: casts left, your album, creel and rods">
+            <span className={styles.res__icon} aria-hidden="true">
+              🎣
+            </span>
+            <span className={styles.res__label}>Casts</span>
+            <span className={styles.res__value}>{castsLeft ?? '–'}</span>
           </HudCard>
           <HudCard as="button" className={clsx(styles.res, styles['res--bag'])} onClick={() => go('finds')} title="Your finds">
             <span className={styles.res__bag}>

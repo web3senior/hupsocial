@@ -1,0 +1,363 @@
+// An island's TV (IslandSheet places and animates it)
+$accent: #4f7cff;
+$live: #e5484d;
+
+.tv {
+  width: min(560px, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  flex-direction: column;
+  gap: 0.8rem;
+  padding: 1rem;
+  overflow-y: auto;
+  color: var(--text);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--global-border-radius);
+  box-shadow: var(--shadow-md);
+
+  &[open] {
+    display: flex;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  &__heading {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 1rem;
+  }
+
+  &__close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    color: var(--text-muted);
+    background: none;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+
+    @media (hover: hover) {
+      &:hover {
+        color: var(--text);
+        background-color: var(--hover);
+      }
+    }
+  }
+
+  &__screen {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    background: #000;
+    border-radius: 12px;
+
+    &--empty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      padding: 1rem;
+      color: rgb(255 255 255 / 70%);
+      font-size: 0.88rem;
+      text-align: center;
+      background: linear-gradient(160deg, #1c2233, #0d1018);
+    }
+  }
+
+  &__player {
+    position: absolute;
+    inset: 0;
+
+    iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+  }
+
+  &__fail {
+    position: absolute;
+    inset: auto 0 0;
+    margin: 0;
+    padding: 0.6rem 0.8rem;
+    color: #fff;
+    font-size: 0.8rem;
+    background: rgb(0 0 0 / 75%);
+  }
+
+  &__now {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+  }
+
+  &__live {
+    padding: 0.1rem 0.45rem;
+    color: #fff;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    background: $live;
+    border-radius: 999px;
+
+    &--paused {
+      color: var(--text);
+      background: var(--hover);
+    }
+  }
+
+  &__title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 0.92rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  &__time {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__hint {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.82rem;
+    line-height: 1.45;
+  }
+
+  &__warn {
+    margin: 0;
+    padding: 0.6rem 0.75rem;
+    font-size: 0.82rem;
+    background: color-mix(in srgb, $live 12%, transparent);
+    border-radius: 10px;
+  }
+
+  &__buy,
+  &__locked {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.7rem;
+    padding: 0.5rem 0;
+    text-align: center;
+
+    p {
+      margin: 0;
+      font-size: 0.9rem;
+      line-height: 1.5;
+    }
+  }
+
+  &__buy-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+  }
+
+  &__primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    padding: 0.6rem 1rem;
+    color: #fff;
+    font: inherit;
+    font-size: 0.88rem;
+    font-weight: 700;
+    white-space: nowrap;
+    background: $accent;
+    border: 0;
+    border-radius: 999px;
+    cursor: pointer;
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.55;
+    }
+  }
+
+  &__secondary {
+    padding: 0.6rem 1rem;
+    color: var(--text);
+    font: inherit;
+    font-size: 0.88rem;
+    font-weight: 600;
+    background: var(--hover);
+    border: 0;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  &__remote {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+  }
+
+  &__key {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    color: var(--text);
+    background: var(--hover);
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.45;
+    }
+
+    &--main {
+      width: 48px;
+      height: 48px;
+      color: #fff;
+      background: $accent;
+    }
+  }
+
+  &__add {
+    display: flex;
+    gap: 0.5rem;
+  }
+
+  &__input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.6rem 0.8rem;
+    color: var(--text);
+    font: inherit;
+    font-size: 0.88rem;
+    background: var(--hover);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+
+    &:focus-visible {
+      outline: 2px solid $accent;
+      outline-offset: 1px;
+    }
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__item {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    background: var(--hover);
+    border-radius: 10px;
+
+    &--on {
+      box-shadow: inset 0 0 0 2px $accent;
+    }
+  }
+
+  &__item-play {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 0.55rem;
+    min-width: 0;
+    padding: 0.5rem 0.6rem;
+    color: var(--text);
+    font: inherit;
+    font-size: 0.85rem;
+    text-align: left;
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+
+  &__item-n {
+    width: 1.2rem;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+
+  &__item-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  &__item-length {
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__item-remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    color: var(--text-muted);
+    background: none;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+
+    @media (hover: hover) {
+      &:hover {
+        color: $live;
+      }
+    }
+  }
+
+  &__report {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 0.35rem;
+    padding: 0.3rem 0.5rem;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.8rem;
+    background: none;
+    border: 0;
+    cursor: pointer;
+
+    @media (hover: hover) {
+      &:hover {
+        color: var(--text);
+      }
+    }
+  }
+}

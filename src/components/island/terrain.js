@@ -604,7 +604,101 @@ export function deckAt(x, z, { decks = DECKS } = {}) {
     const { distance, t } = alongSegment(x, z, deck.start, deck.end)
     if (distance < deck.width / 2) return deckHeight(deck, t)
   }
+  // Upgraded islands' docks, only on today's decks (dig spots of past periods never knew them)
+  if (decks === DECKS) {
+    for (const dock of openDocks) {
+      const { distance, t } = alongSegment(x, z, dock.start, dock.end)
+      if (distance < dock.width / 2) return deckHeight(dock, t)
+    }
+  }
   return null
+}
+
+// --- Island levels: where each mini island's perks stand (config/islandLevels.js) ---
+
+/** The docks of islands at the level that builds one, walkable while they're here. */
+const openDocks = []
+
+/**
+ * Opens the docks of the islands given (their ids) and closes the rest: called with the world's
+ * islands at the dock's level whenever they load. The browser's alone; the server never opens one.
+ */
+export function setOpenDocks(plotIds) {
+  const wanted = [...new Set(plotIds)].map((id) => plotPerks(id)?.dock).filter(Boolean)
+  openDocks.splice(0, openDocks.length, ...wanted)
+}
+
+/** The open dock under (x, z) and how far along it (0 at the beach, 1 at its end), or null. */
+export function dockAt(x, z) {
+  for (const dock of openDocks) {
+    const { distance, t } = alongSegment(x, z, dock.start, dock.end)
+    if (distance < dock.width / 2 + 0.3) return { dock, t }
+  }
+  return null
+}
+
+const DOCK = { length: 9, width: 2.2, deck: 0.62, inland: 2.2 }
+const PERKS = new Map()
+
+/**
+ * Where an island's perks stand, in world metres: `fireflies` over its grass (a middle and a reach), `flag` on
+ * its beach off to one side of its sign, and `dock` from its beach straight out to sea (a deck like
+ * the pier's), on a side clear of its bridges, its sign and the other islands; `tv` where a TV
+ * stands on its beach if its owner buys one, and the way its screen faces. Worked out once per
+ * island, the same for everyone.
+ * @returns {{ fireflies: { x: number, z: number, radius: number }, flag: { x: number, z: number }, dock: object|null, sign: number, tv: { x: number, z: number, facing: number } }|null}
+ */
+export function plotPerks(plotId) {
+  const mini = MINIS.find((entry) => entry.id === Number(plotId))
+  if (!mini) return null
+  if (PERKS.has(mini.id)) return PERKS.get(mini.id)
+  const at = (angle, r) => ({ x: mini.x + Math.cos(angle) * r, z: mini.z + Math.sin(angle) * r })
+  // The sign's bearing from the middle (Plots.jsx stands it SIGN_RADIUS out, turned by SIGN_TURN)
+  const facing = Math.atan2(-mini.x, -mini.z) + 0.6
+  const sign = Math.atan2(Math.cos(facing), Math.sin(facing))
+  const landings = landingsOf(mini)
+  const clear = (angle, gap) => landings.every((landing) => angleGap(angle, landing) > gap)
+
+  // The dock: the broad beach first, then bearings either side of it
+  let dock = null
+  const fan = fanOf(mini).angle
+  for (let k = 0; k < 25 && !dock; k++) {
+    const angle = fan + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.26
+    if (!clear(angle, 0.75) || angleGap(angle, sign) < 0.55) continue
+    const shore = miniShore(mini, angle)
+    const start = at(angle, shore - DOCK.inland)
+    const end = at(angle, shore + DOCK.length - DOCK.inland)
+    // Out over open water, clear of every bridge and deck, and of the other islands
+    let open = true
+    for (let i = 1; i <= 6 && open; i++) {
+      const p = at(angle, shore + i * ((DOCK.length - DOCK.inland) / 6) + 0.5)
+      if (heightAt(p.x, p.z) > -0.15) open = false
+      if (DECKS.some((deck) => alongSegment(p.x, p.z, deck.start, deck.end).distance < deck.width / 2 + 2.5)) open = false
+    }
+    if (open && MINIS.every((other) => other.id === mini.id || Math.hypot(other.x - end.x, other.z - end.z) > MINI_RADIUS + 4)) {
+      dock = { start, end, width: DOCK.width, deck: DOCK.deck, angle }
+    }
+  }
+
+  // Fireflies: a swarm over the island's grass, within its sand
+  const fireflies = { x: mini.x, z: mini.z, radius: Math.max(2, coreShore(mini, sign) - 1.6) }
+
+  // The flag: on the beach a little round from the sign, whichever side is clear
+  const flagAngle = [sign - 0.5, sign + 0.5, sign - 0.9, sign + 0.9].find((angle) => clear(angle, 0.45) && (!dock || angleGap(angle, dock.angle) > 0.4)) ?? sign - 0.5
+  const flag = at(flagAngle, coreShore(mini, flagAngle) - 1.4)
+
+  // The TV (if its owner buys one): on the beach the other side of the sign from the flag, clear of
+  // the bridges and the dock, its screen turned in over the island. Picked last, so nothing else moves
+  const tvAngle =
+    [0.55, -0.55, 0.95, -0.95, 1.35, -1.35, 1.75, -1.75]
+      .map((step) => sign + step)
+      .find((angle) => clear(angle, 0.45) && angleGap(angle, flagAngle) > 0.4 && (!dock || angleGap(angle, dock.angle) > 0.45)) ?? sign + 0.55
+  const tvAt = at(tvAngle, coreShore(mini, tvAngle) - 1.8)
+  const tv = { ...tvAt, facing: Math.atan2(mini.x - tvAt.x, mini.z - tvAt.z) }
+
+  const perks = { fireflies, flag, dock, sign, tv }
+  PERKS.set(mini.id, perks)
+  return perks
 }
 
 /** The decks before the club came: the bridges out to the plots and the rock, the pier, Skull Cove's. */
@@ -697,6 +791,34 @@ const onVolcano = (bearing, out) => {
 export const FALLS = { ...onVolcano(0.61, 28), scale: 2 }
 /** How far from the pool's middle the waterfall and its cliff reach. */
 export const FALLS_REACH = 6.5 * FALLS.scale
+
+// The pool's radius in the waterfall's own (unscaled) frame, as Waterfall draws it
+const FALLS_POOL_RADIUS = 3.4
+let fallsPool = null
+/**
+ * The waterfall pool's water level (world y): just over the highest ground under the pool, deep
+ * enough for fish. Waterfall stands its water here; fishing floats its bobber on it.
+ */
+export function fallsPoolY() {
+  if (fallsPool !== null) return fallsPool
+  const ground = heightAt(FALLS.x, FALLS.z)
+  let highest = -Infinity
+  for (let k = 0; k < 24; k++) {
+    const angle = (k / 24) * Math.PI * 2
+    for (const r of [0, 1.2, FALLS_POOL_RADIUS + 0.2]) {
+      const x = Math.cos(angle) * r
+      const z = Math.sin(angle) * r
+      const wx = FALLS.x + (x * Math.cos(FALLS.facing) + z * Math.sin(FALLS.facing)) * FALLS.scale
+      const wz = FALLS.z + (-x * Math.sin(FALLS.facing) + z * Math.cos(FALLS.facing)) * FALLS.scale
+      highest = Math.max(highest, (heightAt(wx, wz) - ground) / FALLS.scale)
+    }
+  }
+  fallsPool = ground + (highest + 0.36) * FALLS.scale
+  return fallsPool
+}
+
+/** The swamp beside the seal rock: its middle, its half widths (m) and its water's height. */
+export const SWAMP = { x: 6, z: 72, rx: 7.5, rz: 4.5, surface: 0.035 }
 
 /**
  * Where the waterfall stood on the meadow before it moved against the volcano. The seeded props

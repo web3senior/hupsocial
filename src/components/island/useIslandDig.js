@@ -18,14 +18,14 @@ const HISTORY_URL = '/api/v1/islands/dig?log=1'
 const REFRESH_MS = 8000
 
 /** The connected wallet's chat sign-in token, kept in step with sign-ins and sign-outs. */
-const useChatToken = (address) =>
+export const useChatToken = (address) =>
   useSyncExternalStore(
     subscribeChatToken,
     () => (address ? readChatToken(address) : null),
     () => null,
   )
 
-const getJson = async ([url, token]) => {
+export const getJson = async ([url, token]) => {
   const response = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store' })
   const result = await response.json()
   if (!result.success) throw new Error(result.error || 'Could not load that')

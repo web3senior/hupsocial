@@ -1,0 +1,600 @@
+// Fishing on screen: the Fish button, the line out, the catch, and the Tackle box
+
+$ink: #1b1b24;
+$sea: #1f6f9b;
+$sea-deep: #164f73;
+$bite: #e2483d;
+
+// --- The Fish button: over the other bottom-middle buttons (dig, drink, boat) ---
+
+.fish {
+  position: absolute;
+  z-index: 2;
+  bottom: 9rem;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.7rem 1.1rem;
+  border: 0;
+  border-radius: 999px;
+  background: $sea;
+  box-shadow: 0 8px 24px rgb(20 60 90 / 35%);
+  color: #f2fbff;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+  transform: translateX(-50%);
+  user-select: none;
+
+  @media (any-pointer: coarse), (max-width: 767px) {
+    bottom: calc(max(0.5rem, env(safe-area-inset-bottom)) + 160px);
+    left: auto;
+    right: max(0.5rem, env(safe-area-inset-right));
+    transform: none;
+  }
+
+  &__count {
+    min-width: 1.4rem;
+    padding: 0.05rem 0.4rem;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 22%);
+    font-size: 0.78rem;
+    text-align: center;
+  }
+
+  &__key {
+    padding: 0.05rem 0.35rem;
+    border-radius: 0.3rem;
+    background: rgb(255 255 255 / 18%);
+    font: inherit;
+    font-size: 0.7rem;
+
+    @media (any-pointer: coarse) {
+      display: none;
+    }
+  }
+}
+
+// --- The line out: waiting, then the Reel button while the bobber is down ---
+
+.line {
+  position: absolute;
+  z-index: 3;
+  bottom: 9rem;
+  left: 50%;
+  transform: translateX(-50%);
+
+  @media (any-pointer: coarse), (max-width: 767px) {
+    bottom: calc(max(0.5rem, env(safe-area-inset-bottom)) + 150px);
+  }
+
+  &__wait {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.7rem 1.1rem;
+    border-radius: 999px;
+    background: rgb(15 30 45 / 75%);
+    color: #fff;
+    font-weight: 700;
+  }
+
+  &__reel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.15rem;
+    min-width: 15rem;
+    padding: 0.85rem 1.4rem;
+    overflow: hidden;
+    border: 0;
+    border-radius: 1.2rem;
+    background: rgb(15 30 45 / 80%);
+    color: #fff;
+    font: inherit;
+    cursor: pointer;
+    user-select: none;
+    touch-action: manipulation;
+
+    small {
+      opacity: 0.75;
+      font-size: 0.72rem;
+    }
+
+    &--bite {
+      background: $bite;
+      box-shadow: 0 0 0 4px rgb(255 255 255 / 85%), 0 12px 32px rgb(226 72 61 / 55%);
+      animation: fish-bite 0.25s ease-in-out infinite alternate;
+    }
+
+    &:disabled {
+      cursor: default;
+    }
+  }
+
+  &__reel-text {
+    font-size: 1.15rem;
+    font-weight: 900;
+  }
+
+  // How long the bite has left
+  &__bar {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 5px;
+    background: #fff;
+    transform: scaleX(var(--left, 1));
+    transform-origin: left;
+  }
+}
+
+@keyframes fish-bite {
+  from {
+    transform: scale(1);
+  }
+
+  to {
+    transform: scale(1.06);
+  }
+}
+
+// --- The catch, shown for a few seconds ---
+
+.catch {
+  position: absolute;
+  z-index: 3;
+  top: 22%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 15rem;
+  padding: 1rem 1.4rem 1.1rem;
+  border-radius: 1.3rem;
+  background: rgb(255 255 255 / 95%);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 25%);
+  color: $ink;
+  text-align: center;
+  transform: translateX(-50%);
+  cursor: pointer;
+
+  strong {
+    font-size: 1.15rem;
+  }
+
+  &--rare {
+    box-shadow: 0 0 0 3px #3a6fd8, 0 16px 40px rgb(58 111 216 / 35%);
+  }
+
+  &--legendary {
+    background: linear-gradient(135deg, #fff6d6, #ffe08a);
+    box-shadow: 0 0 0 3px #d39a1c, 0 16px 48px rgb(211 154 28 / 55%);
+  }
+
+  &__emoji {
+    font-size: 2.6rem;
+    line-height: 1;
+  }
+
+  &__size {
+    color: $sea-deep;
+    font-size: 1.4rem;
+    font-weight: 900;
+  }
+
+  &__tags {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.3rem;
+
+    span {
+      padding: 0.15rem 0.55rem;
+      border-radius: 999px;
+      background: rgb(31 111 155 / 12%);
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+  }
+
+  &__rarity {
+    text-transform: uppercase;
+  }
+
+  &__note {
+    color: #5b6470;
+    font-size: 0.82rem;
+  }
+}
+
+// --- The Tackle box ---
+
+.box {
+  flex-direction: column;
+  gap: 0.75rem;
+  width: min(27rem, calc(100vw - 2rem));
+  max-height: min(42rem, calc(100dvh - 2rem));
+  padding: 1.1rem 1.2rem 1.3rem;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 1.3rem;
+  background: var(--surface, #fff);
+  color: var(--text, $ink);
+
+  &[open] {
+    display: flex;
+  }
+
+  &__top {
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    h2 {
+      margin: 0;
+      font-size: 1.15rem;
+    }
+  }
+
+  &__close {
+    display: grid;
+    width: 2rem;
+    height: 2rem;
+    place-items: center;
+    border: 0;
+    border-radius: 999px;
+    background: rgb(127 127 127 / 12%);
+    color: inherit;
+    cursor: pointer;
+  }
+
+  &__counts {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.5rem;
+
+    div {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.1rem;
+      padding: 0.6rem 0.3rem;
+      border-radius: 0.9rem;
+      background: rgb(31 111 155 / 10%);
+      text-align: center;
+    }
+
+    strong {
+      font-size: 1.25rem;
+
+      small {
+        color: var(--text-muted);
+        font-size: 0.75rem;
+      }
+    }
+
+    span {
+      color: var(--text-muted);
+      font-size: 0.72rem;
+    }
+  }
+
+  &__tabs {
+    display: flex;
+    gap: 0.35rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  &__tab {
+    flex-shrink: 0;
+    padding: 0.4rem 0.8rem;
+    border: 0;
+    border-radius: 999px;
+    background: rgb(127 127 127 / 10%);
+    color: inherit;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+
+    &--on {
+      background: $sea;
+      color: #fff;
+    }
+  }
+
+  &__body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  &__title {
+    margin: 0.25rem 0 0;
+    font-size: 0.95rem;
+  }
+
+  &__hint {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    line-height: 1.45;
+  }
+
+  &__empty {
+    margin: 0.5rem 0;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    text-align: center;
+  }
+
+  &__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    min-height: 2.1rem;
+    padding: 0.35rem 0.85rem;
+    border: 0;
+    border-radius: 999px;
+    background: rgb(127 127 127 / 12%);
+    color: inherit;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &--primary {
+      background: $sea;
+      color: #fff;
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
+
+  &__pay {
+    margin-top: 0.25rem;
+  }
+}
+
+// The album: every fish as a tile, the ones you haven't caught yet faded
+.album {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  &__fish {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.1rem;
+    min-width: 0;
+    padding: 0.7rem 0.4rem 0.6rem;
+    border-radius: 0.9rem;
+    background: rgb(127 127 127 / 7%);
+    text-align: center;
+
+    &--unknown {
+      opacity: 0.55;
+    }
+  }
+
+  &__emoji {
+    margin-bottom: 0.2rem;
+    font-size: 1.9rem;
+    line-height: 1;
+  }
+
+  &__name {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 0.82rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__rarity {
+    color: var(--rarity);
+    font-size: 0.68rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+
+  &__stat {
+    color: var(--text-muted);
+    font-size: 0.7rem;
+    line-height: 1.3;
+  }
+}
+
+// The creel: each kind of fish you hold
+.creel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  &__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    padding: 0.5rem 0.65rem;
+    border-radius: 0.8rem;
+    background: rgb(127 127 127 / 7%);
+  }
+
+  &__name {
+    font-size: 0.88rem;
+    font-weight: 700;
+
+    small {
+      color: var(--text-muted);
+    }
+  }
+
+  &__actions {
+    display: flex;
+    gap: 0.35rem;
+  }
+}
+
+// Rods: yours, the next one to buy, and the rest
+.rods {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  &__rod {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 0.15rem 0.6rem;
+    padding: 0.55rem 0.7rem;
+    border-radius: 0.8rem;
+    background: rgb(127 127 127 / 7%);
+
+    small {
+      grid-column: 1;
+      color: var(--text-muted);
+      font-size: 0.74rem;
+    }
+
+    > :last-child:not(small) {
+      grid-row: 1 / span 2;
+      grid-column: 2;
+    }
+
+    &--mine {
+      box-shadow: inset 0 0 0 2px $sea;
+    }
+  }
+
+  &__name {
+    font-size: 0.9rem;
+    font-weight: 700;
+  }
+
+  &__have {
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    font-weight: 700;
+  }
+}
+
+// Bait packs, paid like dig packs
+.packs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.5rem;
+
+  &__pack {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.8rem 0.5rem;
+    border: 0;
+    border-radius: 0.9rem;
+    background: rgb(31 111 155 / 10%);
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+  }
+
+  &__name {
+    font-size: 0.9rem;
+    font-weight: 800;
+  }
+
+  &__price {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    color: $sea-deep;
+    font-weight: 800;
+  }
+}
+
+// The fishing season, over the all-time board
+.season {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-radius: 1rem;
+  background: linear-gradient(135deg, rgb(255 224 102 / 22%), rgb(31 111 155 / 10%));
+
+  &__mine {
+    margin: 0;
+    font-size: 0.82rem;
+    font-weight: 700;
+  }
+}
+
+// A board of catches
+.board {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  &__row {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.4rem 0.55rem;
+    border-radius: 0.7rem;
+    background: rgb(127 127 127 / 6%);
+
+    &--me {
+      box-shadow: inset 0 0 0 2px $sea;
+    }
+  }
+
+  &__place {
+    min-width: 1.5rem;
+    font-weight: 800;
+    text-align: center;
+  }
+
+  &__fish {
+    margin-left: auto;
+    font-size: 0.85rem;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+}

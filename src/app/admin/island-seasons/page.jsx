@@ -17,12 +17,14 @@ import Pagination from '@/components/ui/Pagination'
 import SegmentedControl from '@/components/ui/SegmentedControl'
 import { digHaul, digPaid, digPlace, digShovel, roundLabel } from '@/components/island/digLog'
 import { COIN_GLYPH, DIG_PERIOD_HOURS, PEARL_GLYPH, SHOVELS } from '@/config/islandDig'
+import { FISH, RODS, cmFormat } from '@/config/islandFish'
 import { PLOT_TIERS } from '@/config/islandPlots'
 import { ADMIN_PASS_HEADER, encodeAdminPass } from '@/lib/adminPass'
 import useAdminPass from '../_components/useAdminPass'
 import AdsCard from './_components/AdsCard'
 import LocalsCard from './_components/LocalsCard'
 import ThemesCard from './_components/ThemesCard'
+import TvsCard from './_components/TvsCard'
 import styles from './page.module.scss'
 
 const ADMIN_WALLET = process.env.NEXT_PUBLIC_ADMIN_WALLET_ADDRESS?.toLowerCase()
@@ -65,7 +67,7 @@ export default function IslandSeasonsAdminPage() {
   const { data: seasons, mutate } = useSWR(isAdmin && adminPass.unlocked ? ADMIN_KEY : null, adminPass.adminFetch)
   const [form, setForm] = useState(() => {
     const start = new Date()
-    return { name: 'Season 1', jackpotLyx: '300', potShare: '20', startsAt: localInput(start), endsAt: localInput(new Date(start.getTime() + 28 * 86400000)) }
+    return { name: 'Season 1', kind: 'jackpot', jackpotLyx: '300', potShare: '20', startsAt: localInput(start), endsAt: localInput(new Date(start.getTime() + 28 * 86400000)) }
   })
   const [busy, setBusy] = useState(null)
   // The season being edited, or null when the form starts a new one
@@ -122,7 +124,7 @@ export default function IslandSeasonsAdminPage() {
 
   const submit = async (event) => {
     event.preventDefault()
-    const values = { name: form.name, jackpotLyx: Number(form.jackpotLyx), potShare: Number(form.potShare), startsAt: new Date(form.startsAt).getTime(), endsAt: new Date(form.endsAt).getTime() }
+    const values = { name: form.name, kind: form.kind, jackpotLyx: Number(form.jackpotLyx), potShare: Number(form.potShare), startsAt: new Date(form.startsAt).getTime(), endsAt: new Date(form.endsAt).getTime() }
     if (editing) {
       await post({ action: 'update', id: editing, ...values }, `${form.name} updated`)
       setEditing(null)
@@ -133,7 +135,7 @@ export default function IslandSeasonsAdminPage() {
 
   const startEditing = (season) => {
     setEditing(season.id)
-    setForm({ name: season.name, jackpotLyx: String(season.baseLyx ?? season.jackpotLyx), potShare: String(Math.round((season.potShare ?? 0.2) * 100)), startsAt: localInput(new Date(season.startsAt)), endsAt: localInput(new Date(season.endsAt)) })
+    setForm({ name: season.name, kind: season.kind ?? 'jackpot', jackpotLyx: String(season.baseLyx ?? season.jackpotLyx), potShare: String(Math.round((season.potShare ?? 0.2) * 100)), startsAt: localInput(new Date(season.startsAt)), endsAt: localInput(new Date(season.endsAt)) })
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -169,7 +171,8 @@ export default function IslandSeasonsAdminPage() {
         <form className={styles.admin__card} onSubmit={submit}>
           <h2 className={styles.admin__heading}>{editing ? `Edit ${form.name}` : 'Start a season'}</h2>
           <p className={styles.admin__lead}>
-            A LYX jackpot chest is hidden on a random mini island. Any dig can turn up a golden jackpot piece (8%), at most one per player a UTC day, so nobody finishes the map in under four days. Free digs and spots refresh every 12 hours, and each player digs at most 20 spots a day. The pot starts at the jackpot below and grows by the share you set of every dig pack and shovel sold during the season. The first with all four pieces to dig the chest wins; you pay them from this wallet below.
+            <strong>Fishing season:</strong> the longest single fish caught between its start and end wins the prize, settled automatically when it ends (ties go to the first caught); golden pieces don&apos;t drop while it runs, and the pot grows with bait packs too.{' '}
+            <strong>Jackpot season:</strong> a LYX jackpot chest is hidden on a random mini island. Any dig can turn up a golden jackpot piece (8%), at most one per player a UTC day, so nobody finishes the map in under four days. Free digs and spots refresh every 12 hours, and each player digs at most 20 spots a day. The pot starts at the jackpot below and grows by the share you set of every dig pack and shovel sold during the season. The first with all four pieces to dig the chest wins; you pay them from this wallet below.
           </p>
           <div className={styles.admin__grid}>
             <label className={styles.admin__field}>
@@ -177,11 +180,18 @@ export default function IslandSeasonsAdminPage() {
               <input className={styles.admin__input} {...field('name')} required maxLength={64} />
             </label>
             <label className={styles.admin__field}>
-              <span>Jackpot (LYX)</span>
+              <span>Kind</span>
+              <select className={styles.admin__input} {...field('kind')} disabled={Boolean(editing)}>
+                <option value="jackpot">Jackpot: four golden pieces, then the chest</option>
+                <option value="fishing">Fishing: the longest fish wins</option>
+              </select>
+            </label>
+            <label className={styles.admin__field}>
+              <span>{form.kind === 'fishing' ? 'Prize (LYX)' : 'Jackpot (LYX)'}</span>
               <input className={styles.admin__input} {...field('jackpotLyx')} inputMode="decimal" required />
             </label>
             <label className={styles.admin__field}>
-              <span>Share of shovel and dig sales added to the pot (%)</span>
+              <span>Share of shovel, dig and bait sales added to the pot (%)</span>
               <input className={styles.admin__input} {...field('potShare')} inputMode="decimal" />
             </label>
             <label className={styles.admin__field}>
@@ -220,6 +230,7 @@ export default function IslandSeasonsAdminPage() {
         <MarketCard adminPass={adminPass} config={config} address={address} chain={chain} />
         <ThemesCard adminPass={adminPass} />
         <AdsCard adminPass={adminPass} config={config} chain={chain} />
+        <TvsCard adminPass={adminPass} />
 
         <section className={styles.admin__card}>
           <h2 className={styles.admin__heading}>Seasons</h2>
@@ -247,7 +258,7 @@ export default function IslandSeasonsAdminPage() {
                       <tr key={season.id}>
                         <td>
                           <strong>{season.name}</strong>
-                          <span className={styles.admin__muted}> chest on island #{season.chestPlot}</span>
+                          <span className={styles.admin__muted}>{season.kind === 'fishing' ? ' 🎣 fishing: longest fish wins' : ` chest on island #${season.chestPlot}`}</span>
                         </td>
                         <td>
                           {lyx.format(season.jackpotLyx)} LYX
@@ -263,8 +274,17 @@ export default function IslandSeasonsAdminPage() {
                           {dateTime.format(season.startsAt)} → {dateTime.format(season.endsAt)}
                         </td>
                         <td>
-                          {season.hunters}
-                          <span className={styles.admin__muted}> · {season.complete} with all 4</span>
+                          {season.kind === 'fishing' ? (
+                            <>
+                              {season.anglers} anglers
+                              {season.leader && <span className={styles.admin__muted}> · longest {cmFormat.format(season.leader.cm)} ({FISH[season.leader.fish]?.name ?? season.leader.fish})</span>}
+                            </>
+                          ) : (
+                            <>
+                              {season.hunters}
+                              <span className={styles.admin__muted}> · {season.complete} with all 4</span>
+                            </>
+                          )}
                         </td>
                         <td>{season.winner ? <Profile creator={season.winner} variant="compact" size={18} fingerprint={false} minimal badgeSize="xs" /> : <span className={styles.admin__muted}>{running ? 'Not found yet' : 'Unclaimed'}</span>}</td>
                         <td className={styles.admin__actions}>
@@ -321,7 +341,7 @@ export default function IslandSeasonsAdminPage() {
           <section className={styles.admin__card}>
             <div className={styles.admin__actions} style={{ justifyContent: 'space-between' }}>
               <h2 className={styles.admin__heading}>Proof{proof ? `: ${proof.name}` : ''}</h2>
-              {proof && (
+              {proof && !proof.catches && (
                 <button type="button" className={styles.admin__secondary} onClick={() => downloadProof(proof)}>
                   Download CSV
                 </button>
@@ -329,6 +349,8 @@ export default function IslandSeasonsAdminPage() {
             </div>
             {!proof ? (
               <ContentSpinner />
+            ) : proof.catches ? (
+              <FishingProof proof={proof} />
             ) : (
               <>
                 <p className={styles.admin__lead}>
@@ -1137,6 +1159,50 @@ function OwnersCard({ adminPass }) {
         </>
       )}
     </section>
+  )
+}
+
+/** A fishing season's proof: each angler's longest catch while it ran, longest first, and the winning one. */
+function FishingProof({ proof }) {
+  if (!proof.catches.length) return <p className={styles.admin__lead}>Nobody has caught a fish this season yet.</p>
+  return (
+    <>
+      <p className={styles.admin__lead}>
+        Each angler&apos;s longest fish caught while the season ran, as the server recorded it. The longest wins (the first caught, on a tie).
+        {proof.winner && proof.wonAt && ` It was caught ${dateTime.format(proof.wonAt)}.`}
+      </p>
+      <div className={styles['admin__table-wrap']}>
+        <table className={styles.admin__table}>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Angler</th>
+              <th>Fish</th>
+              <th>Caught</th>
+              <th>Where · rod · cast</th>
+            </tr>
+          </thead>
+          <tbody>
+            {proof.catches.map((entry, i) => (
+              <tr key={entry.id}>
+                <td>{i + 1}</td>
+                <td>
+                  <Profile creator={entry.wallet} variant="compact" size={18} fingerprint={false} minimal badgeSize="xs" />
+                  {entry.id === proof.wonCatchId && <strong> 🏆 winner</strong>}
+                </td>
+                <td>
+                  {FISH[entry.fish]?.name ?? entry.fish} · <strong>{cmFormat.format(entry.cm)}</strong>
+                </td>
+                <td className={styles.admin__muted}>{dateTime.format(entry.at)}</td>
+                <td className={styles.admin__muted}>
+                  {entry.spot} · {RODS[entry.rod]?.name ?? entry.rod} · {entry.paidWith}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   )
 }
 

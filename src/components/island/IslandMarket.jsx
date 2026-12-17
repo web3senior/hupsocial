@@ -39,6 +39,7 @@ import { declined, islandError, payIslandTrade, signMarketAction } from '@/lib/i
 import { EMPTY_RECIPIENT, rememberRecipient } from '@/lib/recipientSearch'
 import IslandHistory, { HISTORY_KEY, historyFetcher } from './IslandHistory'
 import IslandPriceChart, { TierSwatch } from './IslandPriceChart'
+import { levelStars } from '@/config/islandLevels'
 import styles from './IslandMarket.module.scss'
 
 const TABS = [
@@ -306,7 +307,8 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
               {visitButton(listing.plot)}
             </div>
             <span className={styles.market__muted}>
-              <TierSwatch tier={listing.tier} /> {listing.tierName} · {listing.objects ? `${listing.objects} decorations` : 'not decorated'}
+              <TierSwatch tier={listing.tier} /> {listing.tierName}
+              {listing.level > 1 && <span className={styles.island__level}> · {levelStars(listing.level)}</span>} · {listing.objects ? `${listing.objects} decorations` : 'not decorated'}
             </span>
             <span className={styles.market__owner}>
               <Profile creator={listing.seller} variant="compact" size={14} fingerprint={false} minimal badgeSize="xs" />
@@ -364,7 +366,8 @@ export default function IslandMarket({ open, focus, address, config, chainId, my
                     {visitButton(island.plot)}
                   </div>
                   <span className={styles.market__muted}>
-                    <TierSwatch tier={island.tier} /> {island.tierName} · {island.objects ? `${island.objects} decorations` : 'not decorated'}
+                    <TierSwatch tier={island.tier} /> {island.tierName}
+                    {island.level > 1 && <span className={styles.island__level}> · {levelStars(island.level)}</span>} · {island.objects ? `${island.objects} decorations` : 'not decorated'}
                   </span>
                   <span className={styles.market__owner}>
                     <Profile creator={island.owner} variant="compact" size={14} fingerprint={false} minimal badgeSize="xs" />

@@ -13,7 +13,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { FALLS, STREAM, STREAM_WIDTH, bankHeightAt, heightAt } from './terrain'
+import { FALLS, STREAM, STREAM_WIDTH, bankHeightAt, fallsPoolY, heightAt } from './terrain'
 import { PALETTE, gradientMap, outline, toon } from './toon'
 import { SEA_UNIFORMS } from './daylight'
 import PondLife from './PondLife'
@@ -372,7 +372,8 @@ export default function Waterfall() {
     }
     // The bed lies just over the highest ground, and the water deep enough over it for fish
     const bedY = highest + 0.03
-    const poolY = highest + 0.36
+    // The water's level, as terrain keeps it for everyone (fishing floats its bobber there)
+    const poolY = (fallsPoolY() - ground) / S
     // Low stones round the edge, uneven in size, standing a little over the water
     const rimSpots = Array.from({ length: RIM_ROCKS }, (_, i) => {
       const angle = (i / RIM_ROCKS) * Math.PI * 2 + Math.sin(i * 2.3) * 0.06

@@ -7,38 +7,155 @@
  * owner has placed on it. `PlotWatch` tells the page which plot the walker stands on.
  */
 
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { PLOT_RADIUS } from '@/config/islandPlots'
 import { footprintOf } from '@/lib/islandLayout'
+import { hasPerk } from '@/config/islandLevels'
+import { DEFAULT_PFP, useProfile } from '@/hooks/useProfile'
+import { resolveStorageImageUrl } from '@/lib/storageHelper'
 import DecorObject from './DecorObject'
+import IslandPerks from './IslandPerks'
+import IslandTv from './IslandTv'
 import { GrassTufts } from './Scenery'
 import { PALETTE, outline, toon } from './toon'
 import { PLOTS, heightAt, islandProps, plotAt } from './terrain'
 
-/** A sign's text, drawn once to a canvas. */
-const signTexture = (lines) => {
-  const canvas = document.createElement('canvas')
-  canvas.width = 512
-  canvas.height = 256
-  const g = canvas.getContext('2d')
-  g.fillStyle = '#fff6e6'
+// --- The sign ---
+
+const SIGN_CANVAS = { width: 1000, height: 352 }
+const SIGN_INK = '#4a2f1f'
+const SIGN_WOOD = '#9a6a3c'
+const SIGN_GOLD = '#e0a526'
+
+/** A five-pointed star centred on (x, y). */
+const drawStar = (g, x, y, r, fill, stroke) => {
   g.beginPath()
-  g.roundRect(8, 8, 496, 240, 36)
+  for (let i = 0; i < 10; i++) {
+    const reach = i % 2 ? r * 0.46 : r
+    const angle = -Math.PI / 2 + (i * Math.PI) / 5
+    g.lineTo(x + Math.cos(angle) * reach, y + Math.sin(angle) * reach)
+  }
+  g.closePath()
+  g.fillStyle = fill
+  g.fill()
+  g.lineJoin = 'round'
+  g.lineWidth = 5
+  g.strokeStyle = stroke
+  g.stroke()
+}
+
+/** The owner's picture in a ring, cropped to fill it; their initial when there's no picture. */
+const drawPicture = (g, picture, initial, { x, y, r, ring }) => {
+  g.save()
+  g.beginPath()
+  g.arc(x, y, r, 0, Math.PI * 2)
+  g.closePath()
+  g.fillStyle = '#f1dfc2'
+  g.fill()
+  g.clip()
+  if (picture) {
+    const side = Math.min(picture.naturalWidth, picture.naturalHeight)
+    g.drawImage(picture, (picture.naturalWidth - side) / 2, (picture.naturalHeight - side) / 2, side, side, x - r, y - r, r * 2, r * 2)
+  } else {
+    g.fillStyle = SIGN_WOOD
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.font = `800 ${Math.round(r * 1.05)}px system-ui, sans-serif`
+    g.fillText(initial, x, y + r * 0.06)
+  }
+  g.restore()
+  g.beginPath()
+  g.arc(x, y, r, 0, Math.PI * 2)
+  g.lineWidth = 10
+  g.strokeStyle = ring
+  g.stroke()
+}
+
+/** The island's level as a big round badge: "LEVEL" over its number. */
+const drawLevel = (g, level, golden, { x, y, r }) => {
+  g.beginPath()
+  g.arc(x, y, r, 0, Math.PI * 2)
+  const fill = g.createLinearGradient(x, y - r, x, y + r)
+  fill.addColorStop(0, golden ? '#ffd95a' : '#ffcf5c')
+  fill.addColorStop(1, golden ? '#e0a526' : '#e9a23b')
+  g.fillStyle = fill
   g.fill()
   g.lineWidth = 10
-  g.strokeStyle = '#9a6a3c'
+  g.strokeStyle = '#a8701c'
+  g.stroke()
+  g.beginPath()
+  g.arc(x, y, r - 16, 0, Math.PI * 2)
+  g.lineWidth = 4
+  g.strokeStyle = 'rgba(255,255,255,0.55)'
+  g.stroke()
+  g.fillStyle = '#5a3a12'
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.font = '800 30px system-ui, sans-serif'
+  g.fillText('LEVEL', x, y - r * 0.48)
+  g.font = `900 ${Math.round(r * 1.15)}px system-ui, sans-serif`
+  g.fillText(String(level), x, y + r * 0.16)
+}
+
+/**
+ * A sign's face, drawn to a canvas: for an owned island the owner's picture, the island's name and
+ * number, five stars filled up to its level and the level in a big badge; for one on sale, its
+ * number and "For sale".
+ */
+const signTexture = ({ title, sub, owned, level, golden, picture }) => {
+  const { width, height } = SIGN_CANVAS
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const g = canvas.getContext('2d')
+  // The panel, with a thin inner rule
+  g.fillStyle = '#fff6e6'
+  g.beginPath()
+  g.roundRect(6, 6, width - 12, height - 12, 40)
+  g.fill()
+  g.lineWidth = 10
+  g.strokeStyle = golden ? SIGN_GOLD : SIGN_WOOD
+  g.stroke()
+  g.lineWidth = 3
+  g.strokeStyle = golden ? 'rgba(224,165,38,0.45)' : 'rgba(154,106,60,0.3)'
+  g.beginPath()
+  g.roundRect(24, 24, width - 48, height - 48, 26)
   g.stroke()
   g.textAlign = 'center'
   g.textBaseline = 'middle'
-  g.fillStyle = '#4a2f1f'
-  g.font = '700 74px system-ui, sans-serif'
-  g.fillText(lines[0], 256, lines[1] ? 96 : 128, 460)
-  if (lines[1]) {
-    g.fillStyle = '#9a6a3c'
-    g.font = '600 52px system-ui, sans-serif'
-    g.fillText(lines[1], 256, 180, 460)
+  if (!owned) {
+    g.fillStyle = SIGN_INK
+    g.font = '800 104px system-ui, sans-serif'
+    g.fillText(title, width / 2, 136, width - 90)
+    // A green tag for the sale
+    g.font = '700 50px system-ui, sans-serif'
+    const tag = g.measureText(sub).width + 64
+    g.fillStyle = '#3fa86a'
+    g.beginPath()
+    g.roundRect(width / 2 - tag / 2, 210, tag, 74, 37)
+    g.fill()
+    g.fillStyle = '#ffffff'
+    g.fillText(sub, width / 2, 249)
+  } else {
+    const ring = golden ? SIGN_GOLD : SIGN_WOOD
+    drawPicture(g, picture, (title.trim()[0] ?? '#').toUpperCase(), { x: 168, y: height / 2, r: 118, ring })
+    drawLevel(g, level, golden, { x: width - 150, y: height / 2, r: 112 })
+    // Between the picture and the badge
+    const middle = (310 + width - 285) / 2
+    const room = width - 285 - 310
+    g.fillStyle = SIGN_INK
+    g.font = '800 78px system-ui, sans-serif'
+    g.fillText(title, middle, 104, room)
+    g.fillStyle = SIGN_WOOD
+    g.font = '600 44px system-ui, sans-serif'
+    g.fillText(sub, middle, 174, room)
+    // Five stars, filled up to the level
+    for (let i = 0; i < 5; i++) {
+      const filled = i < level
+      drawStar(g, middle + (i - 2) * 72, 258, 29, filled ? (golden ? '#ffcc33' : '#f2b632') : '#efe2cb', filled ? '#a8701c' : '#d8c4a2')
+    }
   }
   const map = new THREE.CanvasTexture(canvas)
   map.colorSpace = THREE.SRGBColorSpace
@@ -46,18 +163,59 @@ const signTexture = (lines) => {
   return map
 }
 
-// The post stops just inside the board's bottom edge: it's thicker than the board, so any higher it
-// pokes through both faces over the text
-const signShapes = { post: new THREE.CylinderGeometry(0.08, 0.08, 1.2, 8), board: new THREE.BoxGeometry(1.6, 0.8, 0.08) }
+/** A picture loaded for drawing on a canvas (same-origin through our image proxy), or null. */
+function usePicture(url) {
+  const [loaded, setLoaded] = useState(null)
+  useEffect(() => {
+    if (!url) return undefined
+    let live = true
+    const image = new Image()
+    image.crossOrigin = 'anonymous'
+    image.decoding = 'async'
+    image.onload = () => live && setLoaded({ url, image })
+    image.src = url
+    return () => {
+      live = false
+    }
+  }, [url])
+  return loaded?.url === url ? loaded.image : null
+}
+
+/** The owner's profile picture as a small still, or null for none (or the default one). */
+function useOwnerPicture(owner) {
+  const { profile } = useProfile(owner ?? null)
+  const source = profile?.profileImage && profile.profileImage !== DEFAULT_PFP ? profile.profileImage : null
+  // The profile's own copy when it's already ours (the one every avatar shows, so cached); anything
+  // else through our proxy, since a canvas only draws a picture from another site if it allows it
+  return usePicture(source ? (source.startsWith('/') ? source : resolveStorageImageUrl(source, { width: 384 })) : null)
+}
+
+// A wide board on two posts under a top rail. The posts stop just inside the board's bottom edge,
+// below its face, so they never poke through over the picture or the text
+const SIGN = { width: 3.1, height: 1.12, centre: 2.02 }
+const signShapes = {
+  post: new THREE.CylinderGeometry(0.09, 0.11, 1.52, 8),
+  board: new THREE.BoxGeometry(SIGN.width, SIGN.height, 0.08),
+  rail: new THREE.BoxGeometry(SIGN.width + 0.2, 0.12, 0.18),
+  face: new THREE.PlaneGeometry(SIGN.width - 0.1, SIGN.height - 0.08),
+}
 
 /** Where the sign stands: on the grass top's edge, off to one side of the bridge from the main island. */
 const SIGN_RADIUS = 7
 const SIGN_TURN = 0.6
 
-/** An island's sign; an owned island's opens its owner's card when tapped (`onPick`). */
-function Sign({ lines, lift, onPick = null }) {
-  const text = lines.join('|')
-  const map = useMemo(() => signTexture(text.split('|')), [text])
+/**
+ * One island's sign. Owned, it shows its owner's picture, name and level; tapped, it opens the
+ * owner's card (a drag to look around doesn't count).
+ */
+function Sign({ plotId, held, lift, onPick = null }) {
+  const owned = Boolean(held)
+  const level = owned ? Math.max(1, Number(held.level) || 1) : 0
+  const golden = owned && hasPerk(level, 'beacon')
+  const title = owned ? held.name || `Island #${plotId}` : `Island #${plotId}`
+  const sub = owned ? (held.name ? `Island #${plotId}` : 'Owned') : 'For sale'
+  const picture = useOwnerPicture(owned ? held.owner : null)
+  const map = useMemo(() => signTexture({ title, sub, owned, level, golden, picture }), [title, sub, owned, level, golden, picture])
   useEffect(() => () => map.dispose(), [map])
   const gl = useThree((state) => state.gl)
   const pointer = (cursor) => (event) => {
@@ -84,15 +242,21 @@ function Sign({ lines, lift, onPick = null }) {
       gl.domElement.style.cursor = ''
     }
   }, [tappable, gl])
+  const wood = golden ? SIGN_GOLD : PALETTE.wood
+  const trim = golden ? '#b8862f' : PALETTE.woodDark
+  const postTop = SIGN.centre - SIGN.height / 2 + 0.02
   return (
     <group position={[0, lift, SIGN_RADIUS]} {...handlers}>
-      <mesh geometry={signShapes.post} material={toon(PALETTE.woodDark)} position-y={0.6} castShadow />
-      <mesh geometry={signShapes.board} material={toon(PALETTE.wood)} position-y={1.55} castShadow />
-      <mesh geometry={signShapes.board} material={outline(PALETTE.wood)} position-y={1.55} />
+      {[-1, 1].map((side) => (
+        <mesh key={side} geometry={signShapes.post} material={toon(trim)} position={[side * (SIGN.width / 2 - 0.3), postTop - 0.76, 0]} castShadow />
+      ))}
+      <mesh geometry={signShapes.board} material={toon(wood)} position-y={SIGN.centre} castShadow />
+      <mesh geometry={signShapes.board} material={outline(wood)} position-y={SIGN.centre} />
+      <mesh geometry={signShapes.rail} material={toon(trim)} position-y={SIGN.centre + SIGN.height / 2 + 0.04} castShadow />
+      <mesh geometry={signShapes.rail} material={outline(trim)} position-y={SIGN.centre + SIGN.height / 2 + 0.04} />
       {[1, -1].map((side) => (
-        <mesh key={side} position={[0, 1.55, side * 0.045]} rotation-y={side < 0 ? Math.PI : 0}>
-          <planeGeometry args={[1.5, 0.74]} />
-          <meshBasicMaterial map={map} />
+        <mesh key={side} geometry={signShapes.face} position={[0, SIGN.centre, side * 0.045]} rotation-y={side < 0 ? Math.PI : 0}>
+          <meshBasicMaterial map={map} toneMapped={false} />
         </mesh>
       ))}
     </group>
@@ -212,7 +376,7 @@ function Speaker({ playing, paused, onToggle }) {
 }
 
 // The speaker stands beside the sign, on the side away from the bridge
-const SPEAKER_SIDE = 1.35
+const SPEAKER_SIDE = 2.1
 
 /**
  * @param {Map<number, { owner: string, name: string, objects: object[] }>} props.sold sold plots by id
@@ -223,8 +387,9 @@ const SPEAKER_SIDE = 1.35
  * @param {(plotId: number) => void} [props.onSpeaker] a tap on an island's speaker
  * @param {(plotId: number) => void} [props.onOwner] a tap on an owned island's sign
  * @param {(nft: { collection: string, tokenId: string }) => void} [props.onShowcase] a tap on an NFT frame
+ * @param {(plotId: number) => void} [props.onTv] a tap on an island's TV
  */
-export default function Plots({ sold, editing, sounds, playing = null, paused, onSpeaker, onOwner, onShowcase }) {
+export default function Plots({ sold, editing, sounds, playing = null, paused, onSpeaker, onOwner, onShowcase, onTv }) {
   // The grass inside each island, cleared from under (and just round) whatever its owner has placed
   const tufts = useMemo(
     () =>
@@ -243,11 +408,10 @@ export default function Plots({ sold, editing, sounds, playing = null, paused, o
         const held = sold.get(plot.id)
         const facing = Math.atan2(-plot.x, -plot.z) + SIGN_TURN
         const lift = heightAt(plot.x + Math.sin(facing) * SIGN_RADIUS, plot.z + Math.cos(facing) * SIGN_RADIUS) - plot.y
-        const lines = held ? [held.name || `Island #${plot.id}`, held.name ? `#${plot.id}` : 'Owned'] : [`Island #${plot.id}`, 'For sale']
         return (
           <group key={plot.id} position={[plot.x, plot.y, plot.z]}>
             <group rotation-y={facing}>
-              <Sign lines={lines} lift={lift} onPick={held && onOwner ? () => onOwner(plot.id) : null} />
+              <Sign plotId={plot.id} held={held} lift={lift} onPick={held && onOwner ? () => onOwner(plot.id) : null} />
               {sounds?.has(plot.id) && (
                 <group
                   position={[
@@ -260,6 +424,18 @@ export default function Plots({ sold, editing, sounds, playing = null, paused, o
                 </group>
               )}
             </group>
+            {held?.level > 1 && (
+              // Perks stand in world space: undo this group's move
+              <group position={[-plot.x, -plot.y, -plot.z]}>
+                <IslandPerks plotId={plot.id} level={held.level} />
+              </group>
+            )}
+            {held?.tv && (
+              // The island's TV, in world space too (lib/islandTv.js)
+              <group position={[-plot.x, -plot.y, -plot.z]}>
+                <IslandTv plotId={plot.id} screen={held.tv} onOpen={onTv ? () => onTv(plot.id) : null} />
+              </group>
+            )}
             {held &&
               editing !== plot.id &&
               held.objects.map((object, i) => <DecorObject key={i} object={{ ...object, y: heightAt(plot.x + object.x, plot.z + object.z) - plot.y }} onShowcase={onShowcase} />)}

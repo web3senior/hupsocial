@@ -17,8 +17,11 @@
 import { randomBytes } from 'node:crypto'
 import { isEvmAddress, normalizeAddress } from '@/lib/address'
 import { SHOVELS, SHOVEL_PACKS, findShovel, findTreasure } from '@/config/islandDig'
+import { BAIT_PACKS } from '@/config/islandFish'
 import { MAX_PLOTS_PER_ORDER, PLOTS, findPlot, plotPrice } from '@/config/islandPlots'
+import { islandLevel, nextIslandLevel } from '@/config/islandLevels'
 import { addSaleToJackpot, creditShovelLevel, creditShovels, diamondCount, shovelLevel, treasureCounts } from '@/lib/islandDig'
+import { creditBait } from '@/lib/islandFish'
 import { LAYOUT_SIGNATURE_TTL, LayoutError, islandLayoutMessage, normalizeLayout, normalizePlotName, normalizeSound } from '@/lib/islandLayout'
 import { assertShowcaseHeld, markShowcaseHeld } from '@/lib/islandShowcase'
 import { blockTime, coinPrice, isTxHash, paymentChain, readPayment } from '@/lib/onchainPayment'
@@ -28,6 +31,7 @@ import { readActiveTheme } from '@/lib/islandThemes'
 import { giftOf, grantWear, notifyGift, quoteWear } from '@/lib/islandWardrobe'
 import { DRINK_MINUTES, findDrink } from '@/config/islandClubBar'
 import { grantPet, grantPetFood, notifyPetGift, petTablesMissing, quotePet, quotePetFood } from '@/lib/islandPets'
+import { grantTv, quoteTv, readTvScreens, tvTablesMissing } from '@/lib/islandTv'
 
 const QUOTE_TTL_SECONDS = 15 * 60
 // A retry gets the buyer's own open quote back while it has at least this long to run
@@ -65,11 +69,16 @@ const treasury = () => {
  * Owners, names and layouts of every sold plot, the price of those listed on the island market
  * (`forSale`, LYX in wei) and the season or holiday running now (`theme`, lib/islandThemes.js, or
  * null): what the island shows everyone. Each NFT frame says whether its island's owner still holds
- * its NFT (`nft.held`, lib/islandShowcase.js).
+ * its NFT (`nft.held`, lib/islandShowcase.js). An island with a TV says what's on it (`tv`,
+ * lib/islandTv.js's readTvScreens; null without one).
  */
 export async function readIslandWorld(db) {
-  const [[plots], [layouts], [listings], theme] = await Promise.all([
-    db.execute('SELECT plot_id, owner_address, name FROM island_plots'),
+  const [[plots], [layouts], [listings], theme, screens] = await Promise.all([
+    db.execute('SELECT plot_id, owner_address, name, level FROM island_plots').catch((error) => {
+      // Before the levels' migration every island is level 1
+      if (error?.code !== 'ER_BAD_FIELD_ERROR') throw error
+      return db.execute('SELECT plot_id, owner_address, name, 1 AS level FROM island_plots')
+    }),
     db.execute('SELECT plot_id, objects, sound_url FROM island_layouts'),
     // Before the market's migration there's nothing listed, not a broken island
     db.execute('SELECT plot_id, seller_address, price_wei FROM island_listings').catch((error) => {
@@ -77,6 +86,7 @@ export async function readIslandWorld(db) {
       throw error
     }),
     readActiveTheme(db),
+    readTvScreens(db),
   ])
   const layoutOf = new Map(layouts.map((row) => [row.plot_id, row]))
   const listingOf = new Map(listings.map((row) => [row.plot_id, row]))
@@ -84,12 +94,21 @@ export async function readIslandWorld(db) {
     id: row.plot_id,
     owner: row.owner_address,
     name: row.name,
+    level: islandLevel(row.level).level,
     objects: layoutOf.has(row.plot_id) ? JSON.parse(layoutOf.get(row.plot_id).objects) : [],
     sound: layoutOf.get(row.plot_id)?.sound_url || null,
     forSale: listingOf.get(row.plot_id)?.seller_address === row.owner_address ? listingOf.get(row.plot_id).price_wei : null,
+    tv: screens.get(Number(row.plot_id)) ?? null,
   }))
   await markShowcaseHeld(world)
   return { theme, plots: world }
+}
+
+/** Island levels before deploy/migrations/20261217-island-levels.sql: a clear 503 instead of a crash. */
+const levelsMissing = (error) => {
+  if (error?.code !== 'ER_BAD_FIELD_ERROR' && !/Data truncated for column 'kind'/.test(error?.message ?? '')) return null
+  console.warn('[ISLAND_LEVELS_MISSING]: apply deploy/migrations/20261217-island-levels.sql')
+  return new LayoutError('Island upgrades are not set up on this deployment yet', 503)
 }
 
 /** A wallet's islands. */
@@ -159,10 +178,11 @@ async function openQuoteFor(db, buyer, ids, networkId) {
 }
 
 /**
- * Prices islands, a dig pack, a shovel upgrade, a billboard ad, wardrobe items, a pet or food for
- * one for a buyer and opens one order for them.
- * @param {Object} body `{ buyer, kind: 'plot'|'shovels'|'upgrade'|'ad'|'wear'|'drink'|'pet'|'petfood', items, chainId, giftTo?, giftNote?, name? }`:
- *   island numbers, one dig pack id (config/islandDig's SHOVEL_PACKS), one shovel id ('iron',
+ * Prices islands, a dig pack, a bait pack, a shovel upgrade, an island level or TV, a billboard ad,
+ * wardrobe items, a pet or food for one for a buyer and opens one order for them.
+ * @param {Object} body `{ buyer, kind: 'plot'|'shovels'|'bait'|'upgrade'|'level'|'tv'|'ad'|'wear'|'drink'|'pet'|'petfood', items, chainId, giftTo?, giftNote?, name? }`:
+ *   island numbers, one dig pack id (config/islandDig's SHOVEL_PACKS), one bait pack id
+ *   (config/islandFish's BAIT_PACKS), one shovel id ('iron',
  *   'golden', 'diamond'), one saved ad draft's id (lib/islandAds.js), wardrobe item ids (config/islandWardrobe.js) or
  *   one drink from the Hup Club's bar (config/islandClubBar.js), a pet (`[breed, sex]`, with `name`
  *   what it'll be called) or food for one (`[pet id, pack id]`, config/islandPets.js).
@@ -171,7 +191,7 @@ async function openQuoteFor(db, buyer, ids, networkId) {
 export async function quoteIslandOrder(db, body) {
   const buyer = normalizeAddress(body?.buyer)
   if (!isEvmAddress(buyer)) throw new LayoutError('A valid wallet address is required')
-  const kind = ['plot', 'shovels', 'upgrade', 'ad', 'wear', 'drink', 'pet', 'petfood'].includes(body?.kind) ? body.kind : null
+  const kind = ['plot', 'shovels', 'bait', 'upgrade', 'level', 'tv', 'ad', 'wear', 'drink', 'pet', 'petfood'].includes(body?.kind) ? body.kind : null
   if (!kind) throw new LayoutError('Choose something to buy')
   const to = treasury()
   let priceUsd
@@ -200,6 +220,21 @@ export async function quoteIslandOrder(db, body) {
     }
     priceUsd = shovel.priceUsd
     items = [shovel.id]
+  } else if (kind === 'level') {
+    // The next level for an island the buyer owns: items are [island, level]
+    const plot = findPlot(Array.isArray(body?.items) ? body.items[0] : null)
+    if (!plot) throw new LayoutError('Choose one of your islands to upgrade')
+    const [[held]] = await db.execute('SELECT owner_address, level FROM island_plots WHERE plot_id = ?', [plot.id]).catch((error) => {
+      throw levelsMissing(error) ?? error
+    })
+    if (!held || held.owner_address !== buyer) throw new LayoutError('Only the island’s owner can upgrade it', 403)
+    const next = nextIslandLevel(held.level)
+    if (!next) throw new LayoutError('This island is already at the top level', 409)
+    priceUsd = next.priceUsd
+    items = [String(plot.id), String(next.level)]
+  } else if (kind === 'tv') {
+    // A TV for an island the buyer owns: items are [island]
+    ;({ priceUsd, items } = await quoteTv(db, buyer, body?.items))
   } else if (kind === 'drink') {
     const drink = findDrink(Array.isArray(body?.items) ? body.items[0] : null)
     if (!drink) throw new LayoutError('Choose something from the bar')
@@ -208,6 +243,11 @@ export async function quoteIslandOrder(db, body) {
   } else if (kind === 'shovels') {
     const pack = SHOVEL_PACKS[Array.isArray(body?.items) ? body.items[0] : null]
     if (!pack) throw new LayoutError('Choose a shovel pack')
+    priceUsd = pack.priceUsd
+    items = [pack.id]
+  } else if (kind === 'bait') {
+    const pack = BAIT_PACKS[Array.isArray(body?.items) ? body.items[0] : null]
+    if (!pack) throw new LayoutError('Choose a bait pack')
     priceUsd = pack.priceUsd
     items = [pack.id]
   } else {
@@ -263,7 +303,9 @@ export async function quoteIslandOrder(db, body) {
       `INSERT INTO island_orders (id, kind, buyer_address, items, network_id, pay_to, amount_wei, price_usd, coin_usd_price, created_at, expires_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [id, kind, buyer, items.join(','), chain.id, to, amountWei.toString(), priceUsd, usdPrice, createdAt, expiresAt],
-    )
+    ).catch((error) => {
+      throw (kind === 'level' && levelsMissing(error)) || (kind === 'tv' && tvTablesMissing(error)) || error
+    })
   }
   return { orderId: id, to, chainId: chain.id, amountWei: amountWei.toString(), symbol: chain.nativeCurrency.symbol, priceUsd, expiresAt }
 }
@@ -334,9 +376,19 @@ export async function confirmIslandOrder(db, body) {
       const pack = SHOVEL_PACKS[items[0]]
       if (!pack) throw new LayoutError('That dig pack no longer exists. Contact Hup support for a refund.', 409)
       await creditShovels(connection, order.buyer_address, pack.digs)
+    } else if (order.kind === 'bait') {
+      const pack = BAIT_PACKS[items[0]]
+      if (!pack) throw new LayoutError('That bait pack no longer exists. Contact Hup support for a refund.', 409)
+      await creditBait(connection, order.buyer_address, pack.casts)
     } else if (order.kind === 'upgrade') {
       const shovel = findShovel(items[0]) ?? SHOVELS[0]
       await creditShovelLevel(connection, order.buyer_address, shovel.level)
+    } else if (order.kind === 'level') {
+      // An island's next level: the island's from now on, whoever holds it (it never goes down)
+      await connection.execute('UPDATE island_plots SET level = GREATEST(level, ?) WHERE plot_id = ?', [islandLevel(items[1]).level, Number(items[0])])
+    } else if (order.kind === 'tv') {
+      // A TV: the island's from now on, whoever holds it
+      await grantTv(connection, order, paidAt)
     } else if (order.kind === 'drink') {
       // A drink from the club's bar: its dance is theirs from now
       const drink = findDrink(items[0])
@@ -372,8 +424,8 @@ export async function confirmIslandOrder(db, body) {
   } finally {
     connection.release()
   }
-  // Dig packs and shovels feed the running season's jackpot
-  if (order.kind === 'shovels' || order.kind === 'upgrade') await addSaleToJackpot(db, Number(order.price_usd))
+  // Dig packs, bait packs, shovels and island levels feed the running season's prize
+  if (['shovels', 'bait', 'upgrade', 'level'].includes(order.kind)) await addSaleToJackpot(db, Number(order.price_usd))
   // A gift: its new owner hears who it's from
   if (order.kind === 'wear') await notifyGift(db, { ...order, tx_hash: txHash })
   if (order.kind === 'pet') await notifyPetGift(db, { ...order, tx_hash: txHash })
@@ -396,14 +448,14 @@ export async function saveIslandLayout(db, body, verifySignature) {
   if (!Number.isInteger(signedAt) || Math.abs(now() - signedAt) > LAYOUT_SIGNATURE_TTL) throw new LayoutError('That signature is too old, sign again')
   if (typeof body?.signature !== 'string' || !body.signature || body.signature.length > 16384) throw new LayoutError('A wallet signature is required')
 
-  const objects = normalizeLayout(body.objects)
+  // The island's level sets how much it holds, so its owner is read first
+  const [[holder]] = await db.execute('SELECT owner_address, level FROM island_plots WHERE plot_id = ?', [plot.id])
+  if (!holder || holder.owner_address !== address) throw new LayoutError('Only the island’s owner can decorate it', 403)
+  const objects = normalizeLayout(body.objects, { level: holder.level })
   const name = normalizePlotName(body.name)
   const sound = normalizeSound(body.sound)
   const message = islandLayoutMessage({ address, plot: plot.id, objects, name, sound, signedAt })
   if (!(await verifySignature(address, message, body.signature, { chainId: body.chainId }))) throw new LayoutError('That signature does not match this wallet', 401)
-
-  const [[holder]] = await db.execute('SELECT owner_address FROM island_plots WHERE plot_id = ?', [plot.id])
-  if (!holder || holder.owner_address !== address) throw new LayoutError('Only the island’s owner can decorate it', 403)
 
   // Legendary finds: no more placed, across all the owner's islands, than they've dug up
   const treasures = objects.filter((object) => findTreasure(object.item))

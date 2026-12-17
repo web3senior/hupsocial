@@ -21,15 +21,16 @@ import * as THREE from 'three'
 import { SEA_UNIFORMS } from './daylight'
 import { gradientMap, outline, toon } from './toon'
 import { visitorDistance, visitorPosition } from './visitor'
+import { SWAMP } from './terrain'
 
 // --- Where it is ---
 
-/** The swamp's middle in the world, and its half-widths along x and z. */
-export const SWAMP_CENTER = { x: 6, z: 72 }
-const SWAMP_RX = 7.5
-const SWAMP_RZ = 4.5
+/** The swamp's middle in the world, and its half-widths along x and z (terrain's SWAMP). */
+export const SWAMP_CENTER = { x: SWAMP.x, z: SWAMP.z }
+const SWAMP_RX = SWAMP.rx
+const SWAMP_RZ = SWAMP.rz
 // Just above the sea's surface, so the murk reads over the clear shallows
-const SURFACE = 0.035
+const SURFACE = SWAMP.surface
 
 // The mudbank the crocodile basks on (swamp-local), and the water it slides into
 const MUDBANK = { x: 3.0, z: -3.6, rx: 1.5, rz: 0.7, top: 0.14 }

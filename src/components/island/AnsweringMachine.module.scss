@@ -134,10 +134,9 @@
     border: 1px solid var(--border);
     border-radius: calc(var(--global-border-radius) * 0.75);
 
-    // Not heard yet: a pink edge
+    // Not heard yet: a pink border
     &--new {
       border-color: #d9487a;
-      box-shadow: inset 3px 0 0 #d9487a;
     }
   }
 

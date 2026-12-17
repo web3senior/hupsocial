@@ -55,9 +55,11 @@ import {
   digRoundEnd,
   weekKey,
 } from '@/config/islandDig'
+import { FISHING_SEASON } from '@/config/islandFish'
 import { PLOTS, PLOT_RADIUS, findPlot } from '@/config/islandPlots'
 import { heightAt } from '@/components/island/terrain'
 import { LayoutError } from '@/lib/islandLayout'
+import { fishingSeasonCatches, settleFishingSeasons } from '@/lib/islandFish'
 import { COCONUT, COCONUTS_PER_PERIOD, DIG_DRAIN, DRINK_WATER, HUNGRY_DIG_MS, NEEDS_MAX, WELL_FED_RARE, needsState } from '@/config/islandNeeds'
 import { coinPrice, paymentChain, readPayment } from '@/lib/onchainPayment'
 
@@ -160,6 +162,12 @@ async function currentSeason(db) {
 
 const seasonActive = (season) => Boolean(season && !season.winner && Number(season.ends_at) > now())
 
+/**
+ * Whether `season` is a golden-pieces jackpot season still running: the kind digging feeds. A
+ * fishing season (lib/islandFish.js) is won by the longest fish instead, so no pieces drop in it.
+ */
+const jackpotActive = (season) => seasonActive(season) && (season.kind ?? 'jackpot') !== FISHING_SEASON
+
 /** Where a season's jackpot chest lies: on its secret mini island, by the sand rim. */
 function jackpotSpot(plotId) {
   const plot = PLOTS[plotId - 1]
@@ -197,15 +205,18 @@ async function seasonProgress(db, seasonId) {
   return progress
 }
 
-/** A season as the browser sees it: the chest only for someone holding all four golden pieces. */
+/**
+ * A jackpot season as the browser sees it: the chest only for someone holding all four golden
+ * pieces. A fishing season is lib/islandFish's to show, so digging sees none.
+ */
 async function shapeSeason(db, season, wallet) {
-  if (!season) return null
+  if (!season || season.kind === FISHING_SEASON) return null
   let pieces = []
   if (wallet) {
     const [rows] = await db.execute('SELECT piece FROM island_season_pieces WHERE season_id = ? AND wallet_address = ?', [season.id, wallet])
     pieces = rows.map((row) => row.piece)
   }
-  const active = seasonActive(season)
+  const active = jackpotActive(season)
   return {
     id: season.id,
     name: season.name,
@@ -256,7 +267,7 @@ export async function readDigState(db, wallet) {
 async function checkSpot(db, wallet, spot, day) {
   if (spot === JACKPOT_SPOT) {
     const season = await currentSeason(db)
-    if (!seasonActive(season)) throw new LayoutError(season?.winner ? 'This season’s jackpot has been found!' : 'No jackpot is out right now', 409)
+    if (!jackpotActive(season)) throw new LayoutError(season?.winner ? 'This season’s jackpot has been found!' : 'No jackpot is out right now', 409)
     const [[held]] = await db.execute('SELECT COUNT(*) AS n FROM island_season_pieces WHERE season_id = ? AND wallet_address = ?', [season.id, wallet])
     if (Number(held.n) < GOLDEN_PIECES.length) throw new LayoutError('Find all four golden jackpot pieces first', 403)
     return { kind: 'jackpot', season }
@@ -343,7 +354,7 @@ export async function finishDig(db, wallet, spot) {
       // Checked again inside the transaction, so digs racing from two tabs can't pass the cap
       if ((await dugToday(connection, wallet, day)) >= DAILY_DIG_CAP) throw new LayoutError(CAP_MESSAGE, 429)
       // A golden jackpot piece: any dig can turn one up, at most one a player a day
-      if (seasonActive(season) && randomInt(10000) < GOLDEN_PIECE_CHANCE * 10000) {
+      if (jackpotActive(season) && randomInt(10000) < GOLDEN_PIECE_CHANCE * 10000) {
         const [held] = await connection.execute('SELECT piece, dig_day FROM island_season_pieces WHERE season_id = ? AND wallet_address = ?', [season.id, wallet])
         // One a calendar day, across all of its dig periods
         const today = held.filter((entry) => calendarDay(entry.dig_day ?? '') === calendarDay(day)).length
@@ -823,7 +834,14 @@ export async function resetDigger(db, address) {
 
 /** Every season, newest first, with its winner and payment (the admin page). */
 export async function listSeasons(db) {
+  await settleFishingSeasons(db, { force: true })
   const [rows] = await db.execute('SELECT * FROM island_seasons ORDER BY starts_at DESC, id DESC LIMIT 50')
+  // A fishing season's anglers and its longest fish so far
+  const fishing = new Map()
+  for (const row of rows.filter((entry) => entry.kind === FISHING_SEASON)) {
+    const catches = await fishingSeasonCatches(db, row)
+    fishing.set(row.id, { anglers: catches.length, leader: catches[0] ?? null })
+  }
   const [counts] = await db.execute(`SELECT season_id, COUNT(DISTINCT wallet_address) AS hunters,
       SUM(CASE WHEN n = 4 THEN 1 ELSE 0 END) AS complete
     FROM (SELECT season_id, wallet_address, COUNT(*) AS n FROM island_season_pieces GROUP BY season_id, wallet_address) t GROUP BY season_id`)
@@ -831,6 +849,7 @@ export async function listSeasons(db) {
   return rows.map((row) => ({
     id: row.id,
     name: row.name,
+    kind: row.kind ?? 'jackpot',
     jackpotLyx: Number(row.jackpot_lyx) + Number(row.pot_added_lyx || 0),
     baseLyx: Number(row.jackpot_lyx),
     potAddedLyx: Number(row.pot_added_lyx || 0),
@@ -844,12 +863,19 @@ export async function listSeasons(db) {
     running: !row.winner && Number(row.starts_at) <= now() && Number(row.ends_at) > now(),
     hunters: Number(bySeason.get(row.id)?.hunters) || 0,
     complete: Number(bySeason.get(row.id)?.complete) || 0,
+    anglers: fishing.get(row.id)?.anglers ?? 0,
+    leader: fishing.get(row.id)?.leader ?? null,
   }))
 }
 
-/** Starts a season: a jackpot in LYX, a window, and its chest hidden on a random mini island. */
+/**
+ * Starts a season: a prize in LYX and a window. `kind` 'jackpot' (the default) hides its chest on a
+ * random mini island for whoever collects all four golden pieces; 'fishing' goes to the longest
+ * single fish caught while it runs (lib/islandFish.js).
+ */
 export async function createSeason(db, body) {
   const name = String(body?.name ?? '').trim().slice(0, 64)
+  const kind = body?.kind === FISHING_SEASON ? FISHING_SEASON : 'jackpot'
   const jackpotLyx = Number(body?.jackpotLyx)
   const startsAt = Math.floor(Number(body?.startsAt) / 1000)
   const endsAt = Math.floor(Number(body?.endsAt) / 1000)
@@ -860,8 +886,9 @@ export async function createSeason(db, body) {
   if (!Number.isInteger(startsAt) || !Number.isInteger(endsAt) || endsAt <= startsAt) throw new LayoutError('The season must end after it starts')
   const [[overlap]] = await db.execute('SELECT id FROM island_seasons WHERE winner IS NULL AND starts_at < ? AND ends_at > ? LIMIT 1', [endsAt, startsAt])
   if (overlap) throw new LayoutError('Another unclaimed season runs then. End it first, or pick other dates.')
-  await db.execute('INSERT INTO island_seasons (name, jackpot_lyx, pot_share, starts_at, ends_at, chest_plot, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [
+  await db.execute('INSERT INTO island_seasons (name, kind, jackpot_lyx, pot_share, starts_at, ends_at, chest_plot, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [
     name,
+    kind,
     jackpotLyx,
     potShare,
     startsAt,
@@ -906,6 +933,20 @@ export async function endSeason(db, id) {
 export async function seasonProof(db, id) {
   const [[season]] = await db.execute('SELECT * FROM island_seasons WHERE id = ?', [id])
   if (!season) throw new LayoutError('That season does not exist', 404)
+  // A fishing season's proof is its catches: every angler's longest, and the one that won
+  if (season.kind === FISHING_SEASON) {
+    return {
+      id: season.id,
+      kind: FISHING_SEASON,
+      name: season.name,
+      jackpotLyx: Number(season.jackpot_lyx) + Number(season.pot_added_lyx || 0),
+      winner: season.winner,
+      wonAt: season.won_at ? Number(season.won_at) * 1000 : null,
+      wonCatchId: season.won_catch_id ? Number(season.won_catch_id) : null,
+      paidTx: season.paid_tx,
+      catches: await fishingSeasonCatches(db, season),
+    }
+  }
   const [rows] = await db.execute('SELECT wallet_address, piece, found_at, dig_day, spot, source FROM island_season_pieces WHERE season_id = ? ORDER BY found_at', [id])
   const hunters = new Map()
   for (const row of rows) {
@@ -950,10 +991,12 @@ export async function recordSeasonPayment(db, id, txHash) {
 
 /** Every season that has started, newest first, with its prize, winner and payment: the players' history. */
 export async function listPublicSeasons(db) {
+  await settleFishingSeasons(db)
   const [rows] = await db.execute('SELECT * FROM island_seasons WHERE starts_at <= ? ORDER BY starts_at DESC, id DESC LIMIT 50', [now()])
   return rows.map((row) => ({
     id: row.id,
     name: row.name,
+    kind: row.kind ?? 'jackpot',
     prizeLyx: Number(row.jackpot_lyx) + Number(row.pot_added_lyx || 0),
     startsAt: Number(row.starts_at) * 1000,
     endsAt: Number(row.ends_at) * 1000,

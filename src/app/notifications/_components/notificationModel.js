@@ -2,6 +2,9 @@ import {
   ArrowsCounterClockwiseIcon,
   AtIcon,
   BellIcon,
+  CalendarCheckIcon,
+  CalendarDotsIcon,
+  CalendarXIcon,
   ChartLineUpIcon,
   ChatCircleIcon,
   GiftIcon,
@@ -64,6 +67,10 @@ export const ACTION_META = {
   island_tip_received: { icon: HandCoinsIcon, tone: 'money', weight: 'fill', group: 'none', verb: 'tipped you on Hup Island' },
   // A Closet item someone bought you on Hup Island (lib/islandWardrobe.js's notifyGift)
   island_gift_received: { icon: GiftIcon, tone: 'money', weight: 'fill', group: 'none', verb: 'sent you a gift on Hup Island' },
+  // Island events (lib/islandEvents.js): an invite from its host, "starting soon", and called off
+  island_event_invite: { icon: CalendarDotsIcon, tone: 'follow', weight: 'fill', group: 'none', verb: 'invited you to an event on Hup Island' },
+  island_event_soon: { icon: CalendarCheckIcon, tone: 'neutral', weight: 'fill', group: 'none' },
+  island_event_cancelled: { icon: CalendarXIcon, tone: 'neutral', weight: 'fill', group: 'none', verb: 'called off an event on Hup Island' },
   nft_sold: { icon: StorefrontIcon, tone: 'money', weight: 'fill', group: 'none', verb: 'bought your NFT' },
   // Offers carry no verb on purpose: the indexer's own sentence names the asset and the bid
   // ("0x1234…5678 offered 5 MON for Burnt Pix #7"), and a verb would replace all of that with

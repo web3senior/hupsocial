@@ -20,7 +20,7 @@ import clsx from 'clsx'
 import { Canvas } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useConfig, useConnection, useSignMessage } from 'wagmi'
-import { ArrowFatUpIcon, BackpackIcon, CameraRotateIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpIcon, ClockIcon, GearSixIcon, HammerIcon, ListIcon, MapTrifoldIcon, MoonIcon, PersonSimpleRunIcon, PersonSimpleWalkIcon, MagnifyingGlassMinusIcon, PawPrintIcon, QuestionIcon, StorefrontIcon, SunIcon, TShirtIcon, VoicemailIcon } from '@phosphor-icons/react'
+import { ArrowFatUpIcon, BackpackIcon, CalendarDotsIcon, CameraRotateIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpIcon, ClockIcon, GearSixIcon, HammerIcon, ListIcon, MapTrifoldIcon, MoonIcon, PersonSimpleRunIcon, PersonSimpleWalkIcon, MagnifyingGlassMinusIcon, PawPrintIcon, QuestionIcon, StorefrontIcon, SunIcon, TShirtIcon, VoicemailIcon } from '@phosphor-icons/react'
 import { findPlot } from '@/config/islandPlots'
 import { TREASURE_KIT, findTreasure } from '@/config/islandDig'
 import { SHOWCASE_CHAIN_ID } from '@/config/islandShowcase'
@@ -64,11 +64,19 @@ import IslandMarket from './IslandMarket'
 import EmoteWheel from './EmoteWheel'
 import LookEditor from './LookEditor'
 import usePayChain from './usePayChain'
-import { PET_SHOP, PET_SHOP_COUNTER, footingAt } from './terrain'
+import { PET_SHOP, PET_SHOP_COUNTER, footingAt, setOpenDocks } from './terrain'
+import { hasPerk } from '@/config/islandLevels'
 import useIslandDig from './useIslandDig'
 import DigSpots, { DigWatch } from './DigSpots'
 import DigHud from './DigHud'
+import FishHud from './FishHud'
+import { FishLine, FishWatch } from './Fishing'
+import useIslandFish from './useIslandFish'
 import IslandHud from './IslandHud'
+import IslandEvents from './IslandEvents'
+import EventBeacons from './EventBeacons'
+import useIslandEvents from './useIslandEvents'
+import TvPanel from './TvPanel'
 import { MinimapWatch } from './IslandMinimap'
 import { NeedsWatch } from './IslandNeeds'
 import { OfficeButton, OfficeWatch, RealEstateOffice } from './RealEstateOffice'
@@ -162,6 +170,10 @@ export default function IslandWorld() {
   const digging = useIslandDig(address, signMessageAsync, chain?.id)
   const [digNear, setDigNear] = useState(null)
   const [atTrader, setAtTrader] = useState(false)
+  // Fishing: your rod, casts and catch, the spot you stand at on foot, and the line out (for the scene)
+  const fishing = useIslandFish(address, digging.signIn, { board: true })
+  const [fishFoot, setFishFoot] = useState(null)
+  const [fishCast, setFishCast] = useState(null)
   // Standing by drinkable water or under a palm ('water', 'palm' or null), for food and water
   const [needNear, setNeedNear] = useState(null)
   // Standing at the real estate office's counter
@@ -264,6 +276,10 @@ export default function IslandWorld() {
   }, [refreshWorld, refreshInventory])
 
   const sold = useMemo(() => new Map(world.plots.map((plot) => [plot.id, plot])), [world.plots])
+  // Islands at the dock's level: their docks can be walked on (and fished from)
+  useEffect(() => {
+    setOpenDocks(world.plots.filter((plot) => hasPerk(plot.level, 'dock')).map((plot) => plot.id))
+  }, [world.plots])
   const openOwner = useCallback(
     (plotId) => {
       const held = sold.get(plotId)
@@ -286,6 +302,43 @@ export default function IslandWorld() {
       toast(declined(error) ? 'You declined in the wallet' : islandError(error), 'error')
     } finally {
       setBusy(null)
+    }
+  }
+
+  // The next level for the island being decorated: paid, then the world reloads with its new perk
+  const [upgrading, setUpgrading] = useState(null)
+
+  // Island TVs: the one open (its island), and a TV being paid for
+  const [tvPlot, setTvPlot] = useState(null)
+  const [tvBuying, setTvBuying] = useState(null)
+  const buyTv = async (plotId) => {
+    if (!address) {
+      openConnect()
+      return false
+    }
+    try {
+      const result = await buyIsland({ config, address, walletChainId: chain?.id, chainId: payChain.id, kind: 'tv', items: [String(plotId)], onStep: setTvBuying })
+      if (!result) toast('Payment sent. Your TV will arrive shortly.', 'info')
+      else toast('Your TV is on the island! Paste a YouTube link to start it.', 'success')
+      await refreshWorld()
+      return Boolean(result)
+    } catch (error) {
+      if (!declined(error)) toast(islandError(error), 'error')
+      return false
+    } finally {
+      setTvBuying(null)
+    }
+  }
+  const upgradePlot = async (plotId) => {
+    try {
+      const result = await buyIsland({ config, address, walletChainId: chain?.id, chainId: payChain.id, kind: 'level', items: [String(plotId)], onStep: setUpgrading })
+      if (!result) toast('Payment sent. Your upgrade will land shortly.', 'info')
+      else toast(`Island #${plotId} leveled up!`, 'success')
+      await refreshWorld()
+    } catch (error) {
+      if (!declined(error)) toast(islandError(error), 'error')
+    } finally {
+      setUpgrading(null)
     }
   }
 
@@ -476,6 +529,10 @@ export default function IslandWorld() {
   const [lookOpen, setLookOpen] = useState(false)
   // DigHud's dialogs (How to play, Treasure, the leaderboard), opened from the HUD
   const digHud = useRef(null)
+  const fishHud = useRef(null)
+  // Island events: what's on and coming up, the list open (on an event, from a LIVE sign) or shut
+  const events = useIslandEvents(address, digging.signIn)
+  const [eventsOpen, setEventsOpen] = useState(null)
   const talkNeeds = !address ? 'connect' : presence.me && !presence.me.wallet ? 'name' : null
   const unlockTalk = () => {
     if (talkNeeds === 'connect') openConnect()
@@ -554,6 +611,15 @@ export default function IslandWorld() {
       .then(() => digHud.current?.open(tab))
       .catch((error) => !declined(error) && toast(islandError(error), 'error'))
   }
+  // The Tackle box on a tab, signing in first if need be
+  const openTackle = (tab) => {
+    if (!address) return openConnect()
+    if (digging.signedIn) return fishHud.current?.open(tab)
+    digging
+      .signIn()
+      .then(() => fishHud.current?.open(tab))
+      .catch((error) => !declined(error) && toast(islandError(error), 'error'))
+  }
   // Build: decorate the island you stand on if it's yours, else go to yours, else find one to buy
   const build = () => {
     if (!address) return openConnect()
@@ -607,7 +673,7 @@ export default function IslandWorld() {
         <Scenery />
         {/* The season or holiday the admin scheduled: its weather, snow, tint and set pieces */}
         <SeasonScene />
-        <Plots sold={sold} editing={draft?.plot ?? null} sounds={sounds} playing={sound.live && !hushed && earshot.level > 0 ? earshot.plot : null} paused={paused} onSpeaker={tapSpeaker} onOwner={mode === 'walk' && !draft ? openOwner : undefined} onShowcase={mode === 'walk' && !draft ? setShowcase : undefined} />
+        <Plots sold={sold} editing={draft?.plot ?? null} sounds={sounds} playing={sound.live && !hushed && earshot.level > 0 ? earshot.plot : null} paused={paused} onSpeaker={tapSpeaker} onTv={mode === 'walk' && !draft ? setTvPlot : undefined} onOwner={mode === 'walk' && !draft ? openOwner : undefined} onShowcase={mode === 'walk' && !draft ? setShowcase : undefined} />
         {draft && editingPlot && <PlotEditor plot={editingPlot} draft={draft} onChange={setDraft} dragRef={dragRef} />}
         <PlotWatch onPlot={onPlot} />
         <SoundWatch sounds={sounds} onSound={setEarshot} />
@@ -619,6 +685,8 @@ export default function IslandWorld() {
         <DigSpots spots={digging.spots} privateSpots={digging.me?.privateSpots} chest={digging.me?.chest} jackpot={digging.season?.chest} />
         <DigWatch spots={digging.spots} privateSpots={digging.me?.privateSpots} chest={digging.me?.chest} jackpot={digging.season?.chest} onNear={setDigNear} onTrader={setAtTrader} />
         <NeedsWatch onNear={setNeedNear} />
+        <FishWatch onNear={setFishFoot} />
+        <FishLine cast={fishCast} />
         <RealEstateOffice />
         <OfficeWatch onOffice={setAtOffice} />
         <PetShop onPuppy={mode === 'walk' && !draft ? (breed) => setPetShop({ breed }) : null} />
@@ -634,6 +702,7 @@ export default function IslandWorld() {
         <LoreWatch onNear={setAtLore} />
         <MushroomWatch onNear={setShroomNear} />
         <MinimapWatch mapRef={mapRef} />
+        <EventBeacons live={events.live} onPick={(id) => setEventsOpen({ focus: id })} />
       </Canvas>
 
       {/* The game HUD: you, your resources, the minimap, goals and the dock */}
@@ -650,6 +719,8 @@ export default function IslandWorld() {
         onFindIsland={() => setMarket({ focus: null })}
         onTreasure={openTreasure}
         onBoard={(tab) => digHud.current?.openBoard(tab)}
+        fishing={fishing}
+        onFishing={openTackle}
         mapRef={mapRef}
         onMap={switchView}
         menu={
@@ -724,6 +795,7 @@ export default function IslandWorld() {
             <HudDockItem icon={HammerIcon} label="Build" onClick={build} />
             <HudDockItem icon={TShirtIcon} label="Closet" onClick={() => setLookOpen('wardrobe')} />
             <HudDockItem icon={StorefrontIcon} label="Market" onClick={() => setMarket({ focus: null })} />
+            <HudDockItem icon={CalendarDotsIcon} label="Events" onClick={() => setEventsOpen({ focus: null })} pressed={Boolean(eventsOpen)} badge={events.live.length || undefined} />
             {address && <HudDockItem icon={PawPrintIcon} label="Pets" onClick={() => setMyPetsOpen(true)} pressed={myPetsOpen} />}
             {address && <HudDockItem icon={VoicemailIcon} label="Messages" onClick={() => setMachineOpen(true)} pressed={machineOpen} badge={presence.machineUnread} />}
             <HudDockItem icon={SwitchIcon} label={switchLabel} onClick={switchView} pressed={mode === 'map'} />
@@ -743,16 +815,27 @@ export default function IslandWorld() {
           onDecorate={() => startEditing(plotHere)}
           onMarket={() => setMarket({ focus: plotHere })}
           onOwner={() => openOwner(plotHere)}
+          onTv={() => setTvPlot(plotHere)}
         />
       )}
 
       {draft && (
-        <PlotEditorPanel draft={draft} treasures={treasures} wallet={address} busy={busy} onAdd={addObject} onChange={setDraft} onSave={savePlot} onCancel={stopEditing} />
+        <PlotEditorPanel
+          draft={draft}
+          treasures={treasures}
+          wallet={address}
+          busy={busy}
+          level={sold.get(draft.plot)?.level ?? 1}
+          upgrading={upgrading}
+          onUpgrade={() => upgradePlot(draft.plot)}
+          onAdd={addObject} onChange={setDraft} onSave={savePlot} onCancel={stopEditing} />
       )}
 
       {mode === 'walk' && <CoveHearts />}
       {mode === 'walk' && !draft && <ClubDeck where={clubWhere} me={presence.me?.id ?? null} signedIn={Boolean(presence.me?.wallet)} deck={presence.deck} />}
       <DigHud ref={digHud} digging={digging} near={digNear} atTrader={atTrader} needNear={needNear} active={mode === 'walk' && !draft} />
+      {/* Fishing: on foot at a spot, or anywhere in a rowboat (at sea), and not standing on a dig spot */}
+      <FishHud ref={fishHud} fishing={fishing} digging={digging} spot={boatState === 'land' || boatState === 'sea' ? 'sea' : fishFoot} active={mode === 'walk' && !draft && digNear === null} onCast={setFishCast} />
       {/* At the real estate office, unless there's a spot to dig right there */}
       {mode === 'walk' && !draft && atOffice && digNear === null && !market && <OfficeButton onOpen={() => setMarket({ focus: null })} />}
       {/* Row a boat from the pier, and get out (or jump in) again */}
@@ -853,6 +936,35 @@ export default function IslandWorld() {
 
       {/* The beach billboard's card, opened by tapping the billboard (AdBoard) */}
       <IslandAds />
+
+      {/* Island events (mounted while open, so each opening starts on the list) */}
+      {eventsOpen && (
+        <IslandEvents
+          open
+          focus={eventsOpen.focus}
+          address={address}
+          events={events}
+          myPlots={inventory.plots}
+          names={plotNames}
+          onGo={visitPlot}
+          onConnect={() => openConnect()}
+          onExited={() => setEventsOpen(null)}
+        />
+      )}
+
+      {/* An island's TV (mounted while open, so the player goes when it shuts) */}
+      {tvPlot !== null && (
+        <TvPanel
+          open
+          plot={tvPlot}
+          address={address}
+          owner={sameAddress(sold.get(tvPlot)?.owner, address)}
+          signIn={digging.signIn}
+          buying={tvBuying}
+          onBuy={() => buyTv(tvPlot)}
+          onExited={() => setTvPlot(null)}
+        />
+      )}
 
       <IslanderCard
         person={picked}

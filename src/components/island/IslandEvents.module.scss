@@ -1,0 +1,392 @@
+// Island events, from the HUD's dock (IslandSheet places and animates it)
+$accent: #7c5cff;
+$live: #e5484d;
+
+.events {
+  width: min(460px, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  flex-direction: column;
+  gap: 0.8rem;
+  padding: 1rem;
+  overflow-y: auto;
+  color: var(--text);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--global-border-radius);
+  box-shadow: var(--shadow-md);
+
+  &[open] {
+    display: flex;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  &__title {
+    font-size: 1rem;
+  }
+
+  &__close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    color: var(--text-muted);
+    background: none;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+
+    @media (hover: hover) {
+      &:hover {
+        color: var(--text);
+        background-color: var(--hover);
+      }
+    }
+  }
+
+  &__group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  &__label {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__hint {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.82rem;
+    line-height: 1.45;
+  }
+}
+
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  background: var(--hover);
+  border-radius: 999px;
+
+  &__tab {
+    flex: 1;
+    padding: 0.45rem 0.75rem;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    background: none;
+    border: 0;
+    border-radius: 999px;
+    cursor: pointer;
+
+    &--on {
+      color: var(--text);
+      background: var(--surface);
+      box-shadow: var(--shadow-sm, 0 1px 2px rgb(0 0 0 / 12%));
+    }
+  }
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.1rem 0.45rem;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+
+  &--gated {
+    color: $accent;
+    border-color: color-mix(in srgb, $accent 40%, transparent);
+  }
+
+  &--you {
+    color: #fff;
+    background: $accent;
+    border-color: $accent;
+  }
+}
+
+// One event: what, when, where, who can come, and what you can do
+.event {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  background: var(--hover);
+  border: 1px solid transparent;
+  border-radius: 14px;
+  transition: border-color 0.2s;
+
+  &--live {
+    border-color: color-mix(in srgb, $live 45%, transparent);
+  }
+
+  &--focused {
+    border-color: $accent;
+  }
+
+  &__top {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+  }
+
+  &__emoji {
+    font-size: 1.5rem;
+    line-height: 1;
+  }
+
+  &__text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+  }
+
+  &__title {
+    font-size: 0.95rem;
+    overflow-wrap: anywhere;
+  }
+
+  &__when {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+  }
+
+  &__live {
+    margin-right: 0.15rem;
+    padding: 0.05rem 0.4rem;
+    color: #fff;
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    background: $live;
+    border-radius: 999px;
+  }
+
+  &__about {
+    margin: 0;
+    font-size: 0.85rem;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
+  &__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem 0.6rem;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+  }
+
+  &__where,
+  &__going {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  &__host {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+  }
+
+  &__actions {
+    display: flex;
+    gap: 0.4rem;
+  }
+
+  &__go,
+  &__rsvp,
+  &__quiet {
+    display: inline-flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    padding: 0.5rem 0.75rem;
+    font: inherit;
+    font-size: 0.84rem;
+    font-weight: 700;
+    border: 0;
+    border-radius: 999px;
+    cursor: pointer;
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.6;
+    }
+  }
+
+  &__go {
+    color: #fff;
+    background: $accent;
+  }
+
+  &__rsvp {
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+
+    &--on {
+      color: #fff;
+      background: #2f9e5a;
+      border-color: #2f9e5a;
+    }
+  }
+
+  &__quiet {
+    color: var(--text-muted);
+    background: var(--surface);
+    border: 1px solid var(--border);
+
+    &--confirm {
+      color: #fff;
+      background: $live;
+      border-color: $live;
+    }
+  }
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.4rem 0.7rem;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.82rem;
+  background: var(--hover);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  cursor: pointer;
+
+  &--on {
+    color: $accent;
+    background: color-mix(in srgb, $accent 12%, transparent);
+    border-color: $accent;
+  }
+}
+
+// Hosting an event
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+
+  &__field {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.3rem;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  &__label {
+    padding: 0;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  &__input {
+    width: 100%;
+    padding: 0.55rem 0.7rem;
+    color: var(--text);
+    font: inherit;
+    font-size: 0.88rem;
+    background: var(--hover);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+
+    &:focus-visible {
+      outline: 2px solid $accent;
+      outline-offset: 1px;
+    }
+
+    &:disabled {
+      opacity: 0.55;
+    }
+  }
+
+  &__area {
+    resize: vertical;
+  }
+
+  &__row {
+    display: flex;
+    gap: 0.6rem;
+  }
+
+  &__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  &__check {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.85rem;
+  }
+
+  &__submit {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 0.7rem 1rem;
+    color: #fff;
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 700;
+    background: $accent;
+    border: 0;
+    border-radius: 999px;
+    cursor: pointer;
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.55;
+    }
+  }
+}

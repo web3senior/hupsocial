@@ -207,7 +207,7 @@ export async function readMarket(db, wallet) {
   const address = await readMarketAddress(db)
   const [[listings], [sales], [owned], [resales], contract, usd, transfers] = await Promise.all([
     db.execute(
-      `SELECT l.plot_id, l.seller_address, l.price_wei, l.created_at, p.name, ly.objects,
+      `SELECT l.plot_id, l.seller_address, l.price_wei, l.created_at, p.name, p.level, ly.objects,
          (SELECT COUNT(*) FROM island_trades t WHERE t.plot_id = l.plot_id AND t.tx_hash IS NULL AND t.expires_at > ?) AS held
        FROM island_listings l JOIN island_plots p ON p.plot_id = l.plot_id AND p.owner_address = l.seller_address
        LEFT JOIN island_layouts ly ON ly.plot_id = l.plot_id
@@ -215,7 +215,7 @@ export async function readMarket(db, wallet) {
       [at],
     ),
     db.execute(`SELECT plot_id, from_address, to_address, kind, price_wei, price_usd, network_id, created_at FROM island_plot_history ORDER BY created_at DESC, id DESC LIMIT ${SALES_SHOWN}`),
-    db.execute('SELECT p.plot_id, p.owner_address, p.name, p.acquired_at, ly.objects FROM island_plots p LEFT JOIN island_layouts ly ON ly.plot_id = p.plot_id ORDER BY p.plot_id'),
+    db.execute('SELECT p.plot_id, p.owner_address, p.name, p.level, p.acquired_at, ly.objects FROM island_plots p LEFT JOIN island_layouts ly ON ly.plot_id = p.plot_id ORDER BY p.plot_id'),
     db.execute("SELECT plot_id, price_wei, price_usd, created_at FROM island_plot_history WHERE kind = 'sale' ORDER BY created_at DESC, id DESC"),
     readMarketContract(address),
     lyxUsd(),
@@ -227,6 +227,7 @@ export async function readMarket(db, wallet) {
     listings: listings.map((row) => ({
       ...plotView(row.plot_id),
       name: row.name,
+      level: Number(row.level) || 1,
       seller: row.seller_address,
       priceWei: row.price_wei,
       objects: countObjects(row.objects),
@@ -237,6 +238,7 @@ export async function readMarket(db, wallet) {
     owners: owned.map((row) => ({
       ...plotView(row.plot_id),
       name: row.name,
+      level: Number(row.level) || 1,
       owner: row.owner_address,
       objects: countObjects(row.objects),
       since: row.acquired_at ? Number(row.acquired_at) : null,
