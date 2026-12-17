@@ -388,6 +388,11 @@
       // ISLAND_OFFERS_SIGNER_KEY); feeBps_ 500 = 5%, capped at 1000. LUKSO only. After deploying,
       // paste the address into that card.
       { id: "HupIslandOffers", group: "Hup Island", label: "HupIslandOffers · escrowed offers on islands in LYX (LUKSO; signer_ from the admin page)", file: "HupIslandOffers.json", signerArgs: ["owner_"], identifier: "island/HupIslandOffers.sol:HupIslandOffers" },
+      // NFT listings (ERC721 + LSP8), the sell side of the /nfts market; HupOffers below is its buy
+      // side, so a market chain needs both. Built by deploy-artifacts/build-trade.cjs. Args: Hup
+      // core, the chain's HupChatForwarder, admin. After deploying, fill `trade` in contracts.js
+      // and register it in cidex's scripts/add-huptrade-contracts.sql.
+      { id: "HupTrade", group: "Extensions", label: "HupTrade (NFT listings for /nfts — pair with HupOffers)", file: "HupTrade.json", verificationInput: "../contracts/v2/for-verification/hup-trade.json" },
       { id: "HupOffers", group: "Extensions", label: "HupOffers (escrowed offers / OTC)", file: "HupOffers.json" },
       { id: "HupSell", group: "Extensions", label: "HupSell (gated content sales, escrowed until the key is granted)", file: "HupSell.json" },
       { id: "HupFund", group: "Extensions", label: "HupFund (fundraising campaigns, escrowed — admin only)", file: "HupFund.json" },
@@ -617,6 +622,11 @@
       // credits msg.sender and nothing else, so there is no address to point it at but the admin.
       HupOffers: {
         42: ["0x20e229667Cec8A0e9D3C6Fb89693B2a44ec2C50e"], // admin
+        43114: ["0x20e229667Cec8A0e9D3C6Fb89693B2a44ec2C50e"], // admin; live at 0x7108…3781
+      },
+      // Hup core, the chain's HupChatForwarder, admin.
+      HupTrade: {
+        43114: ["0xD7Cc29e9DbE744dbA5978A47ffa886258410d1A2", "0x218D9A09134365B843777198ed211a7290bC8596", "0x20e229667Cec8A0e9D3C6Fb89693B2a44ec2C50e"], // Avalanche
       },
       // Hup core, the chain's HupChatForwarder, admin — the same triple the live LUKSO (0x1BbB…6B7)
       // and Celo (0xB7DE…C40) deployments read back onchain.

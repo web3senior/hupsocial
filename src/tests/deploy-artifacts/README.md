@@ -142,6 +142,21 @@ there quotes live pools through the router inside an eth_call, with nothing depl
 3. Trade a few dollars each way on each chain before announcing it. Until a router is set, the app
    routes everything through KyberSwap.
 
+## HupTrade
+
+NFT listings (ERC721 + LSP8), the sell side of `/nfts`. A chain shows in the market only once
+`chain<id>.trade` is set, and offers need HupOffers next to it, so a new market chain gets both.
+Built by `node build-trade.cjs <solc-0.8.36-module>`: solc 0.8.36, optimizer 200, no viaIR,
+cancun. The first nine deployments came from Remix (0.8.35, osaka); the source has not changed
+since, so this build only changes the compiler pin, to one every target chain runs.
+
+1. Pick **HupTrade** in `../deploy.html`. Arguments: Hup core, the chain's HupChatForwarder, admin
+   (prefilled on Avalanche). Verify from the page: it uses `for-verification/hup-trade.json`.
+2. Fill the address into `src/config/contracts.js` (`chain<id>.trade`).
+3. Register it in cidex's `scripts/add-huptrade-contracts.sql` (address + exact creation block), run
+   it and restart cidex so `runTradeSync` picks it up.
+4. Set the fee to match the other chains. It starts at zero.
+
 ## HupOffers
 
 Escrow-backed offers / OTC deals — the buy-side complement of HupTrade and HupEditions. Built with
