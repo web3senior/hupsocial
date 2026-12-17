@@ -504,6 +504,7 @@ export function poseIslander({ root, rig }, { phase, amount, swim, time, delta, 
     arm.rotation.x += turnBetween(arm.rotation.x, aim) * 0.35
     arm.rotation.z = THREE.MathUtils.damp(arm.rotation.z, side * raise * w, 14, delta)
   })
+  if (w > 0.001 && GRUMPY.has(act)) grumpy(rig, act, t, w)
   if (lie > 0.001) sunbathe(rig, time, lie)
   if (row > 0.001) {
     rowing(rig, pull, row)
@@ -536,6 +537,58 @@ function rowing({ legs, arms, pelvis, torso, head }, pull, row) {
 }
 
 const mix = (from, to, k) => from + (to - from) * k
+
+// The grumpy emotes' moves (islandSocial's EMOTES)
+const GRUMPY = new Set(['stomp', 'sob', 'boo', 'facepalm'])
+
+/**
+ * The grumpy emotes, blended in by `w` over whatever pose the frame had. Stomp (Angry): arms held
+ * stiff down at the sides, one foot stamping, head down and shaking. Sob (Cry): slumped forward,
+ * both hands to the face, shoulders shaking. Boo (Thumbs down): one arm held out in front, the
+ * head shaking no. Facepalm: one hand up to the forehead and the head dropping into it.
+ */
+function grumpy({ legs, arms, torso, head }, act, t, w) {
+  if (act === 'stomp') {
+    const stamp = Math.max(0, Math.sin(t * 9))
+    legs.forEach(({ side, thigh, knee }) => {
+      if (side !== 1) return
+      thigh.rotation.x = mix(thigh.rotation.x, -0.55 * stamp, w)
+      knee.rotation.x = mix(knee.rotation.x, 0.9 * stamp, w)
+    })
+    torso.rotation.x = mix(torso.rotation.x, 0.12, w)
+    head.rotation.x = mix(head.rotation.x, 0.22, w)
+    head.rotation.y = mix(head.rotation.y, Math.sin(t * 14) * 0.12, w)
+    arms.forEach(({ arm, elbow }, i) => {
+      const side = i ? 1 : -1
+      arm.rotation.x = mix(arm.rotation.x, 0.15, w)
+      arm.rotation.z = mix(arm.rotation.z, side * 0.28, w)
+      elbow.rotation.x = mix(elbow.rotation.x, -0.9, w)
+    })
+  } else if (act === 'sob') {
+    const shake = Math.sin(t * 16) * 0.035
+    torso.rotation.x = mix(torso.rotation.x, 0.3 + shake, w)
+    head.rotation.x = mix(head.rotation.x, 0.4, w)
+    arms.forEach(({ arm, elbow }, i) => {
+      const side = i ? 1 : -1
+      arm.rotation.x = mix(arm.rotation.x, -1.25 + shake, w)
+      arm.rotation.z = mix(arm.rotation.z, -side * 0.28, w)
+      elbow.rotation.x = mix(elbow.rotation.x, -2.1, w)
+    })
+  } else if (act === 'boo') {
+    head.rotation.y = mix(head.rotation.y, Math.sin(t * 9) * 0.35, w)
+    const [, right] = arms
+    right.arm.rotation.x = mix(right.arm.rotation.x, -1.35, w)
+    right.arm.rotation.z = mix(right.arm.rotation.z, 0.1, w)
+    right.elbow.rotation.x = mix(right.elbow.rotation.x, -0.15, w)
+  } else if (act === 'facepalm') {
+    head.rotation.x = mix(head.rotation.x, 0.38, w)
+    head.rotation.y = mix(head.rotation.y, Math.sin(t * 5) * 0.08, w)
+    const [, right] = arms
+    right.arm.rotation.x = mix(right.arm.rotation.x, -1.5, w)
+    right.arm.rotation.z = mix(right.arm.rotation.z, -0.35, w)
+    right.elbow.rotation.x = mix(right.elbow.rotation.x, -2.2, w)
+  }
+}
 // A rower leans forward to reach out (first) and back as the oars come in (second), radians
 const ROW_LEAN = [0.32, -0.22]
 // Where the hip pivot sits on the rowboat's middle seat, over the waterline

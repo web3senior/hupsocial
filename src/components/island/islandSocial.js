@@ -8,7 +8,8 @@
  * Emotes in picker order. `move` is the body animation Person plays, if any. `key` is the letter
  * that picks it on the keyboard (EmoteWheel): its first letter, or the next free one in its name
  * when another got there first (Hug's H is Heart's) or walking and digging use it (W, A, S, D
- * and E), so every one plays straight from walking: Wave is V, Dance N, Sunbathe B.
+ * and E, and F for fishing), so every one plays straight from walking: Wave is V, Dance N,
+ * Sunbathe B, and of the grumpy ones Angry G, Cry R, Thumbs down M and Facepalm P.
  */
 export const EMOTES = [
   { id: 'wave', emoji: '👋', label: 'Wave', move: 'wave', key: 'V' },
@@ -19,6 +20,11 @@ export const EMOTES = [
   { id: 'laugh', emoji: '😂', label: 'Laugh', move: 'hop', key: 'L' },
   { id: 'thumbs', emoji: '👍', label: 'Thumbs up', move: 'hop', key: 'T' },
   { id: 'sunbathe', emoji: '☀️', label: 'Sunbathe', move: 'lie', key: 'B' },
+  // The grumpy ones
+  { id: 'angry', emoji: '😠', label: 'Angry', move: 'stomp', key: 'G' },
+  { id: 'cry', emoji: '😢', label: 'Cry', move: 'sob', key: 'R' },
+  { id: 'thumbsdown', emoji: '👎', label: 'Thumbs down', move: 'boo', key: 'M' },
+  { id: 'facepalm', emoji: '🤦', label: 'Facepalm', move: 'facepalm', key: 'P' },
   // Not on the wheel: a kiss for the club's own, for someone with a drink from its bar running
   { id: 'kiss', emoji: '💋', label: 'Kiss', move: 'kiss', hidden: true },
 ]
@@ -26,7 +32,7 @@ export const EMOTES = [
 export const findEmote = (id) => EMOTES.find((emote) => emote.id === id) ?? null
 
 /** Seconds an emote plays. Sunbathing lasts a good while (walking off gets you up sooner). */
-export const emoteSeconds = (id) => (id === 'sunbathe' ? 120 : id === 'dance' ? 8 : id === 'hug' ? 3.5 : 2.6)
+export const emoteSeconds = (id) => (id === 'sunbathe' ? 120 : id === 'dance' ? 8 : id === 'hug' || id === 'cry' ? 3.5 : 2.6)
 
 /** The figures a player can choose to walk as (the server takes only these). */
 export const GENDERS = ['girl', 'boy']

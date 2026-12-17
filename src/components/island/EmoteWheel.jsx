@@ -18,7 +18,7 @@ import { EMOTES } from './islandSocial'
 import styles from './EmoteWheel.module.scss'
 
 // The middle of each wedge sits this far out from the centre, as a share of the wheel's radius
-const RING = 0.66
+const RING = 0.7
 // Last round the ring, after the emotes: going away (or coming back), and how you look
 const AWAY = { id: 'away', emoji: '💤', label: 'Away', key: 'Y' }
 const BACK = { id: 'away', emoji: '👋', label: 'I’m back', key: 'I' }

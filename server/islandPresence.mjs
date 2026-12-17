@@ -105,7 +105,7 @@ const MOVES_PER_SECOND = 14
 // The walkable world reaches 175 m from the middle; anything far past it is junk
 const FAR = 400
 // The emotes a walker can play (the client draws them); anything else is dropped
-const EMOTES = new Set(['wave', 'dance', 'cheer', 'hug', 'heart', 'laugh', 'thumbs', 'sunbathe'])
+const EMOTES = new Set(['wave', 'dance', 'cheer', 'hug', 'heart', 'laugh', 'thumbs', 'sunbathe', 'angry', 'cry', 'thumbsdown', 'facepalm'])
 // One kiss for the club's own every this often
 const KISS_GAP_MS = 8000
 const EMOTE_GAP_MS = 1200
