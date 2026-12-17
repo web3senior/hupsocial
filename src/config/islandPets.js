@@ -1,6 +1,6 @@
 /**
  * @file config/islandPets.js
- * @description Hup Island's pet shop: the dog breeds Penny sells, what they cost, the food that
+ * @description Hup Island's pet shop: the dog breeds (and the seal) Penny sells, what they cost, the food that
  * fills a pet's bowl (the credit its AI chats run on) and the limits every pet keeps. Shared by
  * the page (PetShop, PetCard, Pets), the site (lib/islandPets) and the presence server
  * (server/islandPets.mjs), so it is pure and imports nothing.
@@ -19,20 +19,36 @@
  *  - socks: the colour of its lower legs and paws, if not its light colour
  *  - fluff: a ruff round its neck (0 to 1); poms: a poodle's pompoms
  *  - eyes, collar
+ *  - kind: 'seal' for the one pet that isn't a dog (petFigure builds it a seal's body); dogs leave it out
  */
 
 // --- Breeds ---
 
-/** What each tier costs, in USD (the Closet's range: at most $10). */
+/**
+ * What each tier costs: in USD for the dogs (the Closet's range: at most $10), and a fixed LYX price
+ * (`priceLyx`, paid on LYX_CHAIN_ID) for Super Legendary, the seal's, of which only so many exist.
+ */
 export const PET_TIERS = {
   common: { name: 'Common', priceUsd: 5 },
   rare: { name: 'Rare', priceUsd: 8 },
   legendary: { name: 'Legendary', priceUsd: 10 },
+  super: { name: 'Super Legendary', priceUsd: null, priceLyx: 100, limited: true },
 }
 
-const breed = (id, name, tier, blurb, persona, names, look) => ({ id, name, tier, priceUsd: PET_TIERS[tier].priceUsd, blurb, persona, names, look })
+const breed = (id, name, tier, blurb, persona, names, look) => ({
+  id,
+  name,
+  tier,
+  priceUsd: PET_TIERS[tier].priceUsd,
+  priceLyx: PET_TIERS[tier].priceLyx ?? null,
+  limited: Boolean(PET_TIERS[tier].limited),
+  blurb,
+  persona,
+  names,
+  look,
+})
 
-/** Every dog breed in the shop, in the order the shop shows them. */
+/** Every breed in the shop, in the order the shop shows them: the dogs, then the seal. */
 export const PET_BREEDS = [
   breed('shiba', 'Shiba Inu', 'common', 'Bold, foxy and a little stubborn. Famous for zoomies.', 'bold, foxy and a little stubborn, with sudden zoomies and a proud curly tail', ['Mochi', 'Yuzu', 'Kenji', 'Hana', 'Doge'], {
     size: 0.82, coat: '#d9772e', dark: '#b8601f', light: '#f6ead8', ears: 'prick', tail: 'curl', collar: '#3f8fd1',
@@ -88,7 +104,22 @@ export const PET_BREEDS = [
   breed('greatdane', 'Great Dane', 'legendary', 'The tallest dog on the island, and the gentlest.', 'enormous but gentle, a bit clumsy, and convinced you are a lap dog', ['Titan', 'Duke', 'Zeus', 'Hugo', 'Atlas'], {
     size: 1.34, legs: 1.2, girth: 0.92, snout: 1.15, coat: '#c99d62', dark: '#a87d48', light: '#d8b47e', ears: 'flop', tail: 'whip', pattern: 'mask', mark: '#2a221e', collar: '#f4c95d',
   }),
+  // The seal is Super Legendary: a fixed LYX price, and only so many on the island ever (SEAL_SUPPLY_DEFAULT, the admin's to change)
+  breed('seal', 'Harbour Seal', 'super', 'A happy seal who galumphs along the sand, claps for fish and loves a splash.', 'a cheerful, slippery harbour seal who galumphs along on your belly, loves fish, splashing and sunbathing, and claps your flippers when you are happy', ['Splash', 'Pebble', 'Nori', 'Bubbles', 'Sushi'], {
+    kind: 'seal', size: 1, girth: 1.15, body: 1.25, coat: '#7c7f88', dark: '#5f636c', light: '#c4c0b6', eyes: '#1d1a1f', nose: '#2b2427', collar: '#3f8fd1',
+  }),
 ]
+
+/** How many seals there may ever be until the admin sets another number (island_settings 'pet_supply_seal'). */
+export const SEAL_SUPPLY_DEFAULT = 3
+/** The network a pet with a LYX price (`priceLyx`) is paid on: LUKSO. */
+export const LYX_CHAIN_ID = 42
+
+/** Whether a breed is the seal rather than a dog. */
+export const isSeal = (breed) => breed?.look?.kind === 'seal'
+
+/** A pet's kind in a word, for copy: 'dog' or 'seal'. */
+export const petKind = (breed) => (isSeal(breed) ? 'seal' : 'dog')
 
 /** One breed by id, or null. */
 export const findBreed = (id) => PET_BREEDS.find((one) => one.id === id) ?? null

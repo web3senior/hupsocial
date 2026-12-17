@@ -81,11 +81,11 @@ export default function MyPets({ open, list, signedIn, onOpenPet, onOut, onShop,
                 })}
               </ul>
               <p className={styles.pets__hint}>
-                Up to {PETS_OUT_MAX} dogs come out with you at once. The rest play on their home island, if you give them one on their card.
+                Up to {PETS_OUT_MAX} pets come out with you at once. The rest play on their home island, if you give them one on their card.
               </p>
             </>
           ) : (
-            <p className={styles.pets__hint}>{signedIn ? `No dogs yet. ${PET_SHOP_KEEPER}’s pet shop is up the beach from the pier: every breed is smart, learns your name and remembers you.` : 'Sign in on the island to adopt a dog of your own.'}</p>
+            <p className={styles.pets__hint}>{signedIn ? `No pets yet. ${PET_SHOP_KEEPER}’s pet shop is up the beach from the pier: every dog, and the seal, is smart, learns your name and remembers you.` : 'Sign in on the island to adopt a pet of your own.'}</p>
           )}
 
           <button

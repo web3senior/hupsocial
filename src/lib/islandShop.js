@@ -198,9 +198,13 @@ export async function quoteIslandOrder(db, body) {
   let items
   // A pet order's name for its pet
   let label = null
+  // A fixed price in the network's coin (the seal's LYX), in place of a dollar price
+  let priceCoin = null
   const gift = kind === 'wear' || kind === 'pet' ? giftOf(buyer, body) : null
   if (kind === 'pet') {
-    ;({ priceUsd, items, label } = quotePet(body?.items, body?.name))
+    ;({ priceUsd, items, label, priceLyx: priceCoin } = await quotePet(db, buyer, body?.items, body?.name, paymentChain(body?.chainId)).catch((error) => {
+      throw petTablesMissing(error) ?? error
+    }))
   } else if (kind === 'petfood') {
     ;({ priceUsd, items } = await quotePetFood(db, body?.items).catch((error) => {
       throw petTablesMissing(error) ?? error
@@ -270,7 +274,8 @@ export async function quoteIslandOrder(db, body) {
 
   const chain = paymentChain(body?.chainId)
   const usdPrice = await coinPrice(chain)
-  const amountWei = BigInt(Math.ceil((priceUsd / usdPrice) * 1e6)) * MICRO_COIN
+  if (priceCoin) priceUsd = Math.round(priceCoin * usdPrice * 100) / 100
+  const amountWei = priceCoin ? BigInt(priceCoin) * 10n ** 18n : BigInt(Math.ceil((priceUsd / usdPrice) * 1e6)) * MICRO_COIN
   const id = randomBytes(16).toString('hex')
   const createdAt = now()
   const expiresAt = createdAt + QUOTE_TTL_SECONDS

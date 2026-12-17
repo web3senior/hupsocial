@@ -11,9 +11,40 @@
 
 import { isEvmAddress } from '@/lib/address'
 import { LayoutError } from '@/lib/islandLayout'
-import { PET_FOOD_PACKS, PET_SEXES, PET_STARTER_USD, cleanPetName, findBreed } from '@/config/islandPets'
+import { LYX_CHAIN_ID, PET_FOOD_PACKS, PET_SEXES, PET_STARTER_USD, SEAL_SUPPLY_DEFAULT, cleanPetName, findBreed, isSeal } from '@/config/islandPets'
 
 const MICRO = 1_000_000
+const SEAL_SUPPLY_SETTING = 'pet_supply_seal'
+const now = () => Math.floor(Date.now() / 1000)
+
+// --- The seal's supply: only so many, the admin's number ---
+
+/** How many seals there may ever be: the admin's setting, or SEAL_SUPPLY_DEFAULT until one is saved. */
+export async function readSealSupply(db) {
+  const [[row]] = await db.execute('SELECT value FROM island_settings WHERE name = ?', [SEAL_SUPPLY_SETTING])
+  const supply = Number(row?.value)
+  return row && Number.isInteger(supply) && supply >= 0 ? supply : SEAL_SUPPLY_DEFAULT
+}
+
+/** Sets how many seals there may ever be (a whole number, 0 to 1000). Seals already owned stay owned. */
+export async function setSealSupply(db, value) {
+  const supply = Number(value)
+  if (!Number.isInteger(supply) || supply < 0 || supply > 1000) throw new LayoutError('The seal supply must be a whole number from 0 to 1000')
+  await db.execute('INSERT INTO island_settings (name, value, updated_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value), updated_at = VALUES(updated_at)', [SEAL_SUPPLY_SETTING, String(supply), now()])
+  return supply
+}
+
+/**
+ * The seals: how many there may be, how many are owned, how many open quotes hold one (leaving out
+ * `buyer`'s own, so asking again never blocks them), and how many are left.
+ */
+export async function sealStock(db, buyer = '') {
+  const supply = await readSealSupply(db)
+  const [[owned]] = await db.execute("SELECT COUNT(*) AS n FROM island_pets WHERE breed = 'seal'")
+  const [[held]] = await db.execute("SELECT COUNT(*) AS n FROM island_orders WHERE kind = 'pet' AND items LIKE 'seal,%' AND tx_hash IS NULL AND expires_at > ? AND buyer_address <> ?", [now(), buyer])
+  const taken = Number(owned.n) + Number(held.n)
+  return { supply, owned: Number(owned.n), held: Number(held.n), left: Math.max(0, supply - taken) }
+}
 
 /** A database without the pets' tables reads as "not set up yet", with the migration named. */
 export const petTablesMissing = (error) => {
@@ -25,15 +56,24 @@ export const petTablesMissing = (error) => {
 /**
  * Prices a pet: `items` is `[breed, sex]`, `name` what it'll be called (a breed's own name when
  * left empty).
- * @returns {{ priceUsd: number, items: string[], label: string }}
+ * The seal is paid in LYX on LUKSO at its fixed `priceLyx`, while there's one left: open quotes for it
+ * by other buyers count against the supply, as the diamond shovel's do.
+ * @returns {Promise<{ priceUsd: number, priceLyx: number|null, items: string[], label: string }>}
  */
-export function quotePet(items, name) {
+export async function quotePet(db, buyer, items, name, chain) {
   const [breedId, sex] = Array.isArray(items) ? items.map(String) : []
   const breed = findBreed(breedId)
-  if (!breed) throw new LayoutError('Choose a dog to adopt')
+  if (!breed) throw new LayoutError('Choose a pet to adopt')
   if (!PET_SEXES.includes(sex)) throw new LayoutError('Choose a girl or a boy')
   const label = cleanPetName(name) || breed.names[0]
-  return { priceUsd: breed.priceUsd, items: [breed.id, sex], label }
+  if (breed.priceLyx) {
+    if (chain?.id !== LYX_CHAIN_ID) throw new LayoutError(`The ${breed.name} is sold for LYX: choose LYX on LUKSO to pay`)
+    if (breed.limited) {
+      const stock = await sealStock(db, buyer)
+      if (stock.left <= 0) throw new LayoutError(`All ${stock.supply} ${breed.name}s are taken`, 409)
+    }
+  }
+  return { priceUsd: breed.priceUsd, priceLyx: breed.priceLyx ?? null, items: [breed.id, sex], label }
 }
 
 /**
@@ -44,14 +84,14 @@ export function quotePet(items, name) {
 export async function grantPet(connection, order, paidAt) {
   const [breedId, sex] = String(order.items).split(',')
   const breed = findBreed(breedId)
-  if (!breed) throw new LayoutError('That dog is no longer in the shop. Contact Hup support for a refund.', 409)
+  if (!breed) throw new LayoutError('That pet is no longer in the shop. Contact Hup support for a refund.', 409)
   const gift = isEvmAddress(order.gift_to || '')
   const owner = gift ? order.gift_to : order.buyer_address
   const name = cleanPetName(order.label) || breed.names[0]
   await connection.execute(
-    `INSERT INTO island_pets (owner_address, breed, name, sex, credit_micro, order_id, gifted_by, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [owner, breed.id, name, PET_SEXES.includes(sex) ? sex : 'boy', Math.round(PET_STARTER_USD * MICRO), order.id, gift ? order.buyer_address : null, paidAt],
+    `INSERT INTO island_pets (owner_address, species, breed, name, sex, credit_micro, order_id, gifted_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [owner, isSeal(breed) ? 'seal' : 'dog', breed.id, name, PET_SEXES.includes(sex) ? sex : 'boy', Math.round(PET_STARTER_USD * MICRO), order.id, gift ? order.buyer_address : null, paidAt],
   )
 }
 

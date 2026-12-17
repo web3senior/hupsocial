@@ -12,6 +12,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
 import clsx from 'clsx'
+import useSWR from 'swr'
 import { useConfig, useConnection } from 'wagmi'
 import { DiceFiveIcon, GiftIcon, XIcon } from '@phosphor-icons/react'
 import { Spinner } from '@/components/Loading'
@@ -21,7 +22,7 @@ import { openConnect } from '@/lib/connectDialog'
 import { buyIsland, declined, islandError, shortStep } from '@/lib/islandClient'
 import { EMPTY_RECIPIENT, rememberRecipient } from '@/lib/recipientSearch'
 import { sameAddress } from '@/lib/address'
-import { PET_BREEDS, PET_NAME_MAX, PET_SEXES, PET_TIERS, PETS_OUT_MAX, cleanPetName, findBreed } from '@/config/islandPets'
+import { LYX_CHAIN_ID, PET_BREEDS, PET_NAME_MAX, PET_SEXES, PET_TIERS, PETS_OUT_MAX, cleanPetName, findBreed } from '@/config/islandPets'
 import IslandSheet from './IslandSheet'
 import PayWith from './PayWith'
 import { PetBody, posePet } from './Pets'
@@ -83,6 +84,8 @@ const rollName = (breed, not = '') => {
   return pool[Math.floor(Math.random() * pool.length)]
 }
 
+const lyxFormat = new Intl.NumberFormat('en')
+
 /**
  * @param {{ open: boolean, breedId?: string|null, owned: number, onAdopted: (name: string) => void, onExited: () => void }} props
  * `breedId` opens it on that breed (a puppy tapped in the pen); `owned` is how many dogs you have.
@@ -102,6 +105,12 @@ export default function PetShopPanel({ open, breedId = null, owned = 0, onAdopte
   const [note, setNote] = useState('')
   // The purchase's step while it runs, or null
   const [step, setStep] = useState(null)
+  // How many Super Legendary seals are left (the quote refuses one when none are)
+  const { data: stock, mutate: refreshStock } = useSWR(open ? '/api/v1/islands/pet-stock' : null, (url) => fetch(url).then((response) => response.json()).then((result) => result.data))
+  const left = breed.limited ? stock?.seal?.left : null
+  const soldOut = breed.limited && left === 0
+  // A LYX price is fixed: paid on LUKSO whatever coin the shop is set to
+  const priceOf = (one) => (one.priceLyx ? `${lyxFormat.format(one.priceLyx)} LYX` : price(one.priceUsd))
 
   useEffect(() => {
     if (open) dialogRef.current?.open()
@@ -114,7 +123,7 @@ export default function PetShopPanel({ open, breedId = null, owned = 0, onAdopte
   }
   const finalName = cleanPetName(name) || suggestion
   const isSelf = giving && Boolean(recipient.address) && sameAddress(address, recipient.address)
-  const ready = !step && (!giving || (Boolean(recipient.address) && !isSelf))
+  const ready = !step && !soldOut && (!giving || (Boolean(recipient.address) && !isSelf))
   const close = () => !step && dialogRef.current?.close()
 
   const adopt = async (event) => {
@@ -127,7 +136,7 @@ export default function PetShopPanel({ open, breedId = null, owned = 0, onAdopte
         config,
         address,
         walletChainId: chain?.id,
-        chainId: payChain.id,
+        chainId: breed.priceLyx ? LYX_CHAIN_ID : payChain.id,
         kind: 'pet',
         items: [breed.id, sex],
         name: finalName,
@@ -148,6 +157,7 @@ export default function PetShopPanel({ open, breedId = null, owned = 0, onAdopte
       toast(declined(error) ? 'You declined in the wallet' : islandError(error), 'error')
       setStep(null)
     }
+    if (breed.limited) refreshStock()
   }
 
   return (
@@ -169,7 +179,7 @@ export default function PetShopPanel({ open, breedId = null, owned = 0, onAdopte
             </span>
             <div className={styles.shop__who}>
               <strong className={styles.shop__name}>{PET_SHOP_KEEPER}’s Pets</strong>
-              <span className={styles.shop__sub}>A dog of your own. Smart, playful, and it remembers you.</span>
+              <span className={styles.shop__sub}>A pet of your own. Smart, playful, and it remembers you.</span>
             </div>
             <button type="button" className={styles.shop__close} onClick={close} aria-label="Close" disabled={Boolean(step)}>
               <XIcon size={16} weight="bold" />
@@ -183,14 +193,19 @@ export default function PetShopPanel({ open, breedId = null, owned = 0, onAdopte
               <strong>{breed.name}</strong>
               <span className={clsx(styles.shop__tier, styles[`shop__tier--${breed.tier}`])}>{PET_TIERS[breed.tier].name}</span>
             </span>
-            <span className={styles.shop__price}>{price(breed.priceUsd)}</span>
+            <span className={styles.shop__price}>{priceOf(breed)}</span>
           </div>
+          {breed.limited && left !== null && left !== undefined && (
+            <p className={clsx(styles.shop__stock, soldOut && styles['shop__stock--out'])}>
+              {soldOut ? `All ${stock.seal.supply} are taken` : `Only ${stock.seal.supply} on the island · ${left} left`}
+            </p>
+          )}
           <p className={styles.shop__blurb}>{breed.blurb}</p>
 
           {tiers.map((tier) => (
-            <section key={tier.id} className={styles.shop__group} aria-label={`${tier.name} dogs`}>
+            <section key={tier.id} className={styles.shop__group} aria-label={`${tier.name} pets`}>
               <h3 className={styles.shop__title}>
-                {tier.name} · {price(tier.priceUsd)}
+                {tier.name} · {tier.priceLyx ? `${lyxFormat.format(tier.priceLyx)} LYX` : price(tier.priceUsd)}
               </h3>
               <div className={styles.shop__breeds}>
                 {tier.breeds.map((one) => (
@@ -239,7 +254,7 @@ export default function PetShopPanel({ open, breedId = null, owned = 0, onAdopte
             </>
           )}
 
-          <PayWith className={styles.shop__coin} />
+          {breed.priceLyx ? <p className={styles.shop__hint}>Paid in LYX on LUKSO.</p> : <PayWith className={styles.shop__coin} />}
           <button type="submit" className={styles.shop__adopt} disabled={address ? !ready : false}>
             {!address ? (
               'Connect wallet'
@@ -249,12 +264,12 @@ export default function PetShopPanel({ open, breedId = null, owned = 0, onAdopte
                 <span>{shortStep(step)}</span>
               </>
             ) : (
-              `${giving ? 'Send' : 'Adopt'} ${finalName} · ${price(breed.priceUsd)}`
+              soldOut ? 'Sold out' : `${giving ? 'Send' : 'Adopt'} ${finalName} · ${priceOf(breed)}`
             )}
           </button>
           <p className={styles.shop__hint}>
-            {giving ? 'They’ll own the dog from the moment it’s paid, and hear it’s from you. ' : 'Yours to keep. '}
-            Every dog comes with a starter bowl of food. Their chats run on AI paid from it, and anyone can top it up from the dog’s card. Up to {PETS_OUT_MAX} dogs can follow you at once; give the others a home on one of your islands.
+            {giving ? 'They’ll own the pet from the moment it’s paid, and hear it’s from you. ' : 'Yours to keep. '}
+            Every pet comes with a starter bowl of food. Their chats run on AI paid from it, and anyone can top it up from the pet’s card. Up to {PETS_OUT_MAX} pets can follow you at once; give the others a home on one of your islands.
             {owned > 0 && ` You have ${owned} already.`}
           </p>
         </form>

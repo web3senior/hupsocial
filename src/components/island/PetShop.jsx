@@ -16,7 +16,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { PawPrintIcon } from '@phosphor-icons/react'
-import { PET_BREEDS, findBreed } from '@/config/islandPets'
+import { PET_BREEDS, isSeal, findBreed } from '@/config/islandPets'
 import { Model, PetBody, posePet } from './Pets'
 import { kennelModel, petParts } from './petFigure'
 import { PET_SHOP, PET_SHOP_COUNTER, PET_SHOP_REACH, PET_SHOP_SPOTS, heightAt } from './terrain'
@@ -83,15 +83,20 @@ function useSign() {
   return texture
 }
 
-/** Today's three puppies in the pen: different breeds each UTC day, the same for everyone. */
+/**
+ * The pen's three: the seal always in the middle, and two dog breeds either side that change each
+ * UTC day, the same for everyone.
+ */
 const pensBreeds = () => {
   const day = Math.floor(Date.now() / 86_400_000)
+  const dogs = PET_BREEDS.filter((breed) => !isSeal(breed))
   const picks = []
-  for (let i = 0; picks.length < 3 && i < PET_BREEDS.length * 2; i++) {
-    const breed = PET_BREEDS[(day * 7 + i * 5) % PET_BREEDS.length]
+  for (let i = 0; picks.length < 2 && i < dogs.length * 2; i++) {
+    const breed = dogs[(day * 7 + i * 5) % dogs.length]
     if (!picks.includes(breed)) picks.push(breed)
   }
-  return picks
+  const seal = PET_BREEDS.find(isSeal)
+  return seal ? [picks[0], seal, picks[1]] : picks
 }
 
 /** One puppy in the pen, playing on its own: sitting, lying, rolling over and wagging, in turn. */

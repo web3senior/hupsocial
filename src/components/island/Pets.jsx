@@ -3,7 +3,7 @@
 /**
  * @file components/island/Pets.jsx
  * @description People's own pets on the island, as their brains in the presence server
- * (server/islandPets.mjs) have them, for everyone alike. Each is its breed's dog (petFigure),
+ * (server/islandPets.mjs) have them, for everyone alike. Each is its breed's dog, or the seal (petFigure),
  * gliding toward each position the server sends, its legs keeping pace at a walk, a trot or a
  * gallop, sitting, lying, napping under a 💤, sniffing, begging, rolling over and the rest.
  * It turns its head to whoever it's paying attention to, wags as happily as it feels and runs after
@@ -80,7 +80,7 @@ function Ball({ petRef, ball }) {
  * `hipsY` and `neckY` are its breed's (petFigure's petDims).
  */
 function poseDog(rig, { act, speed, joy, time, delta, s, lookYaw }) {
-  const { hips, head, tail, legs, carry, hipsY, neckY } = rig
+  const { hips, head, tail, legs, carry, hipsY, neckY, seal } = rig
   const ease = (key, on, rate = 6) => {
     s[key] = damp(s[key] ?? 0, on ? 1 : 0, rate, delta)
     return s[key]
@@ -106,6 +106,11 @@ function poseDog(rig, { act, speed, joy, time, delta, s, lookYaw }) {
   const legs01 = (hipsY - 0.04) / 0.4
   hips.position.y = hipsY - (0.2 * Math.max(sit, beg) + 0.24 * lie * (1 - Math.max(sit, beg))) * legs01 + bounce
   hips.rotation.x = -0.55 * sit - 1.05 * beg + 0.22 * dig + Math.sin(s.phase * 2) * 0.06 * gallop
+  if (seal) {
+    // A seal galumphs: its body humps up and down along its length as it hauls itself forward
+    hips.rotation.x += Math.sin(s.phase) * 0.16 * moving
+    hips.position.y += Math.max(0, Math.sin(s.phase)) * 0.05 * moving
+  }
   // Rolling over onto its back and back again, legs waving
   hips.rotation.z = roll * Math.PI * 0.5 * (1 - Math.cos(time * 2.4))
   // Breathing, slower asleep
@@ -117,7 +122,8 @@ function poseDog(rig, { act, speed, joy, time, delta, s, lookYaw }) {
   legs.forEach(({ group, front, side }, i) => {
     const pair = front ? 0 : Math.PI
     const offset = gallop > 0.5 ? (front ? 0 : Math.PI * 0.6) + (side > 0 ? 0.25 : 0) : (side > 0 ? Math.PI : 0) + pair
-    let angle = Math.sin(s.phase + offset) * swing
+    // A seal's front flippers push together, in time with its humps
+    let angle = seal ? (Math.sin(s.phase) * 0.6 - 0.2) * moving : Math.sin(s.phase + offset) * swing
     // Sitting: front legs straight down (against the body's tip), hind legs folded forward
     angle += front ? 0.55 * sit : -1.0 * sit
     // Begging: front paws held up and forward, hind legs folded under
@@ -199,7 +205,7 @@ export function PetBody({ breed, rig, onPick = null }) {
 export function posePet(rig, dims, state) {
   const { hips, head, tail, carry, legs } = rig
   if (!hips || !head || !tail || !legs?.length) return
-  poseDog({ hips, head, tail, carry, carrying: state.carrying, hipsY: dims.hipsY, neckY: dims.neck[1], legs: dims.legRoots.map((leg, i) => ({ ...leg, group: legs[i] })) }, state)
+  poseDog({ hips, head, tail, carry, carrying: state.carrying, hipsY: dims.hipsY, neckY: dims.neck[1], seal: Boolean(dims.seal), legs: dims.legRoots.map((leg, i) => ({ ...leg, group: legs[i] })) }, state)
 }
 
 /** One pet: its breed's dog, posed each frame from what the server last said it's doing. */

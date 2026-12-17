@@ -21,7 +21,7 @@ import { toast } from '@/components/NextToast'
 import { DEFAULT_PFP, useProfile } from '@/hooks/useProfile'
 import { profilePath } from '@/lib/username'
 import { buyIsland, declined, islandError, shortStep } from '@/lib/islandClient'
-import { PET_FOOD_PACKS, PET_NAME_MAX, PET_VISITOR_TREATS, findBreed, petFondness } from '@/config/islandPets'
+import { PET_FOOD_PACKS, PET_NAME_MAX, PET_VISITOR_TREATS, findBreed, isSeal, petFondness } from '@/config/islandPets'
 import UPlogo from '@/../public/up.png'
 import IslandSheet from './IslandSheet'
 import PayWith from './PayWith'
@@ -205,7 +205,7 @@ export default function PetCard({ open, info, act, you, mine, plots, signedIn, o
   const empty = bowl ? bowl.chatsLeft <= 0 : false
   const sentence = you ? together(you, pronoun) : null
   const mode = you?.mode ?? mine?.mode ?? null
-  const doing = here ? (DOING[act] ?? 'Around the island') : 'Not on the island right now'
+  const doing = here ? (act === 'bark' && isSeal(breed) ? 'Arf arf!' : (DOING[act] ?? 'Around the island')) : 'Not on the island right now'
 
   return (
     <IslandSheet ref={dialogRef} lightDismiss={!step} className={styles.pet} aria-label={info.n} onCancel={(event) => step && event.preventDefault()} onExited={onExited}>

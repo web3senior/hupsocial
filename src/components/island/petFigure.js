@@ -4,7 +4,8 @@
  * `look` (config/islandPets.js): one dog's skeleton stretched for longer or shorter legs and
  * bodies, with each breed's coat and markings, ears, tail, snout and fluff. Each breed's parts are
  * built once and shared by every dog of that breed; Pets (posePet) and the shop's puppies pose them.
- * And the kennel the pet shop has on show.
+ * The seal (look.kind 'seal') is built on the same rig: a long low body, its front flippers as its
+ * two legs and its tail flippers as its tail, so it poses with the dogs. And the kennel the pet shop has on show.
  *
  * The frame: +z ahead, y up, metres, before the breed's `size` scales the whole dog.
  */
@@ -18,6 +19,7 @@ import { limb, model, piece } from './modelPieces'
  * 1, body 1, girth 1): what posePet and the rig need.
  */
 export function petDims(look) {
+  if (look.kind === 'seal') return sealDims(look)
   const legs = look.legs ?? 1
   const body = look.body ?? 1
   const girth = look.girth ?? 1
@@ -38,6 +40,26 @@ export function petDims(look) {
     tailRoot: [0, 0.07 * girth, -0.1],
     // How high its name tag and speech bubbles float, before its size
     top: 0.75 + legLength + 0.15 * girth,
+  }
+}
+
+/** A seal's measurements: lying on its belly, front flippers out to the sides, no hind legs. */
+function sealDims(look) {
+  const girth = look.girth ?? 1
+  const toShoulders = 0.48 * (look.body ?? 1)
+  const legLength = 0.1
+  return {
+    hipsY: 0.17 * girth,
+    toShoulders,
+    legLength,
+    legRoots: [
+      { side: -1, front: true, at: [-0.17 * girth, -0.08, toShoulders - 0.06] },
+      { side: 1, front: true, at: [0.17 * girth, -0.08, toShoulders - 0.06] },
+    ],
+    neck: [0, 0.12 * girth, toShoulders + 0.12],
+    tailRoot: [0, -0.03, -0.12],
+    top: 0.75 + 0.15 * girth,
+    seal: true,
   }
 }
 
@@ -70,6 +92,11 @@ const SPOTS = [
 /** A breed's moving parts (body, head, tail, leg, ball), built on first use. */
 export function petParts(breed) {
   if (built.has(breed.id)) return built.get(breed.id)
+  if (breed.look.kind === 'seal') {
+    const parts = sealParts(breed.look)
+    built.set(breed.id, parts)
+    return parts
+  }
   const look = breed.look
   const dims = petDims(look)
   const girth = look.girth ?? 1
@@ -203,6 +230,65 @@ export function petParts(breed) {
   const parts = { body, head, tail, leg, ball, dims }
   built.set(breed.id, parts)
   return parts
+}
+
+/**
+ * A seal's parts on the dogs' rig: a long, smooth body tapering to the back, a pale belly and soft
+ * mottles; a round head with big dark eyes, a whiskered muzzle and no ears; its front flippers as
+ * its legs, and its tail flippers fanned behind as its tail. The same ball to carry.
+ */
+function sealParts(look) {
+  const dims = sealDims(look)
+  const g = look.girth ?? 1
+  const T = dims.toShoulders
+  const { coat } = look
+  const dark = look.dark ?? coat
+  const light = look.light ?? coat
+  const eyes = look.eyes ?? '#1d1a1f'
+  const nose = look.nose ?? '#2b2427'
+  const collar = look.collar ?? '#3f8fd1'
+
+  const body = model(
+    [
+      piece('ball', coat, [0, 0, T * 0.42], [0.2 * g, 0.16 * g, 0.5]),
+      piece('ball', coat, [0, 0.015, T - 0.02], [0.19 * g, 0.175 * g, 0.2]),
+    ],
+    [
+      piece('ball', light, [0, -0.075 * g, T * 0.45], [0.17 * g, 0.085 * g, 0.44]),
+      piece('ring', collar, [0, 0.08 * g, T + 0.06], [0.12 * g, 0.16, 0.12 * g], [1.1, 0, 0]),
+      piece('ball', '#f4c95d', [0, 0.0, T + 0.18], [0.022, 0.022, 0.01]),
+      // Soft mottles along the back
+      ...[-1, 1].flatMap((side) => [0.05, 0.3, 0.55].map((along, k) => piece('ball', dark, [side * (0.09 + (k % 2) * 0.03), 0.13 * g, T * along], [0.03, 0.01, 0.045]))),
+    ],
+  )
+
+  const head = model(
+    [piece('ball', coat, [0, 0.05, 0.04], [0.13, 0.12, 0.13])],
+    [
+      piece('ball', light, [0, 0, 0.14], [0.08, 0.06, 0.07]),
+      piece('ball', nose, [0, 0.03, 0.205], [0.028, 0.02, 0.015]),
+      ...[-1, 1].flatMap((side) => [
+        piece('ball', eyes, [side * 0.06, 0.08, 0.11], [0.026, 0.03, 0.018]),
+        piece('ball', '#ffffff', [side * 0.054, 0.092, 0.124], [0.007, 0.007, 0.004]),
+        // Whisker spots on the muzzle
+        ...[0, 1, 2].map((k) => piece('ball', dark, [side * (0.03 + k * 0.016), 0.005 - k * 0.006, 0.19 - k * 0.008], [0.006, 0.006, 0.004])),
+      ]),
+      piece('ball', '#ef7f93', [0, -0.03, 0.16], [0.022, 0.008, 0.03], [0.35, 0, 0]),
+    ],
+  )
+
+  // Tail flippers: the body tapering back to a fan of two flippers
+  const tail = model(
+    [piece('ball', coat, [0, 0, -0.1], [0.11 * g, 0.08 * g, 0.18])],
+    [...[-1, 1].map((side) => piece('ball', dark, [side * 0.06, -0.02, -0.3], [0.075, 0.02, 0.1], [0, side * 0.45, 0]))],
+  )
+
+  // A front flipper, reaching down and forward from the shoulder
+  const leg = model([limb(coat, [0, 0, 0], [0, -0.06, 0.04], 0.04)], [piece('ball', dark, [0, -0.08, 0.09], [0.05, 0.018, 0.1])])
+
+  const ball = model([piece('ball', '#d7ef4a', [0, 0, 0], 0.055)], [piece('ring', '#ffffff', [0, 0, 0], [0.056, 0.4, 0.056], [0, 0, Math.PI / 2])])
+
+  return { body, head, tail, leg, ball, dims }
 }
 
 /** The ink its outline is drawn in: a dark shade of its own coat. */

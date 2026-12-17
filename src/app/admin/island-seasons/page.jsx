@@ -23,6 +23,7 @@ import { ADMIN_PASS_HEADER, encodeAdminPass } from '@/lib/adminPass'
 import useAdminPass from '../_components/useAdminPass'
 import AdsCard from './_components/AdsCard'
 import LocalsCard from './_components/LocalsCard'
+import PetsCard from './_components/PetsCard'
 import ThemesCard from './_components/ThemesCard'
 import TvsCard from './_components/TvsCard'
 import styles from './page.module.scss'
@@ -228,6 +229,7 @@ export default function IslandSeasonsAdminPage() {
         <OwnersCard adminPass={adminPass} />
         <LocalsCard adminPass={adminPass} />
         <MarketCard adminPass={adminPass} config={config} address={address} chain={chain} />
+        <PetsCard adminPass={adminPass} />
         <ThemesCard adminPass={adminPass} />
         <AdsCard adminPass={adminPass} config={config} chain={chain} />
         <TvsCard adminPass={adminPass} />
