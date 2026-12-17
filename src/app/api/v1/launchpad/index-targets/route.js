@@ -4,10 +4,13 @@
  * (cidex `launchpad-trades.js`): it reads each pool's Swap logs from the chain's PoolManager and
  * posts the transactions to /api/v1/launchpad/trades, which verifies and stores them. A chain still
  * waiting for its launch is listed too, so a launch Hup was never told about is still indexed once
- * the coin exists there. Public data only.
+ * the coin exists there. `factory` and `chains` are for the launch indexer (cidex
+ * `launchpad-launches.js`), which walks the factory's launches on every chain to list the ones Hup
+ * was never told about. Public data only.
  */
 
-import { LAUNCH_CHAINS, launchChainById } from '@/config/launchpadChains'
+import { LAUNCH_CHAIN_KEYS, LAUNCH_CHAINS, launchChainById } from '@/config/launchpadChains'
+import { configuredFactory } from '@/lib/launchpad/market'
 import { launchpadDb as pool } from '@/lib/launchpad/schema'
 import { deserializeParams, pairOf, poolId } from '@/lib/launchpad/protocol'
 import { fail, ok } from '@/lib/launchpad/respond'
@@ -42,7 +45,8 @@ export async function GET() {
         },
       ]
     })
-    return ok({ targets })
+    const chains = LAUNCH_CHAIN_KEYS.map((key) => ({ chainId: LAUNCH_CHAINS[key].chain.id, chainKey: key, rpc: LAUNCH_CHAINS[key].rpc }))
+    return ok({ targets, factory: configuredFactory(), chains })
   } catch (error) {
     return fail(error)
   }

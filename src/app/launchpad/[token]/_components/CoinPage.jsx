@@ -14,7 +14,8 @@ import { useChartTrades, useLaunch, useTransfers } from '@/hooks/launchpad/useLa
 import { useNow } from '@/hooks/launchpad/useNow'
 import { useBalances, useMarkets, usePairPrices } from '@/hooks/launchpad/useMarkets'
 import { formatTokenUsd } from '@/components/launchpad/LaunchCard'
-import { postJson, useSendTx } from '@/hooks/launchpad/useSendTx'
+import { useSendTx } from '@/hooks/launchpad/useSendTx'
+import { recordLaunch } from '@/lib/launchpad/recordLaunch'
 import { formatAmount, formatBps, formatEth, formatPairPrice, timeAgo } from '@/lib/launchpad/format'
 import { graduationOf } from '@/lib/launchpad/graduation'
 import { configuredFactory } from '@/lib/launchpad/market'
@@ -164,7 +165,7 @@ function MarketCard({ chainKey, launch, market, balance, account, onLaunched }) 
       value: 0n,
     }).catch(() => null)
     if (!receipt) return
-    await postJson('/api/v1/launchpad', { token: launch.token, creator: launch.creator, params: launch.params }).catch(() => {})
+    await recordLaunch({ token: launch.token, creator: launch.creator, params: launch.params }).catch((error) => console.error('[launch] record failed:', error.message))
     onLaunched()
   }
 

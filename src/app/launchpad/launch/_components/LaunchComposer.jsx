@@ -23,6 +23,7 @@ import { useDebounced } from '@/hooks/launchpad/useDebounced'
 import { fetchData } from '@/hooks/launchpad/useLaunches'
 import { usePairPrices } from '@/hooks/launchpad/useMarkets'
 import { postJson, useSendTx } from '@/hooks/launchpad/useSendTx'
+import { recordLaunch } from '@/lib/launchpad/recordLaunch'
 import { formatAmount, formatBps, formatPair, formatPairPrice, shortAddress } from '@/lib/launchpad/format'
 import { publicClient } from '@/lib/launchpad/market'
 import { coinVaults } from '@/lib/launchpad/feeDestination'
@@ -411,7 +412,7 @@ function Composer() {
       }).catch(() => null)
     }
 
-    await postJson('/api/v1/launchpad', {
+    await recordLaunch({
       token,
       creator: address,
       params: serializeParams(params),

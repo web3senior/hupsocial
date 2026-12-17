@@ -35,6 +35,7 @@ import tipperAbi from '@/abis/HupTipper.json'
 import { fromEvmNativeUnits, toEvmNativeUnits } from '@/config/contracts'
 import { lukso } from 'wagmi/chains'
 import { grantAgentController, hupCallPayload, readAgentController, rotateAgentController, signRelayCall, upExecuteAbi } from './lsp6'
+import { recordLaunch } from './launchpad/recordLaunch'
 import { createAgentKey, forgetAgentKey, parseAgentKey, readAgentKey, saveAgentKey } from './agentKeys'
 
 // The connected wallet — a Universal Profile agent's key is stored under its owner
@@ -663,7 +664,7 @@ export const launchFromAgent = async ({ agent, proposal }) => {
     }),
   )
   const record = () =>
-    postLaunchpad('/api/v1/launchpad', { token, creator: wallet.address, params: launch.params, description: launch.description, imageUrl: launch.imageUrl ?? undefined })
+    recordLaunch({ token, creator: wallet.address, params: launch.params, description: launch.description, imageUrl: launch.imageUrl ?? undefined })
   const remaining = keys.filter((key, index) => !live[index])
   if (remaining.length === 0) {
     // Launched by an earlier approval whose outcome could not be read: make sure Hup lists it
