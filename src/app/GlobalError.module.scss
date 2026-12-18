@@ -1,0 +1,38 @@
+// global-error.jsx replaces the root layout, so none of the app's global styles are loaded here.
+.global-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+
+  min-height: 100dvh;
+  margin: 0;
+  padding: 1.5rem;
+
+  font-family: system-ui, sans-serif;
+  text-align: center;
+  color: #1a1a1a;
+  background: #fff;
+
+  @media (prefers-color-scheme: dark) {
+    color: #f2f2f2;
+    background: #000;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 1.25rem;
+  }
+
+  &__button {
+    padding: 0.625rem 1.25rem;
+    font: inherit;
+    font-weight: 600;
+    color: inherit;
+    background: transparent;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+}

@@ -36,6 +36,8 @@ previously established joins. Do not seed all `users` rows: this table also cont
 
 Build each update in a new release directory with the production environment linked. Only switch `current` after the build succeeds. Restart `hupsocial` and repeat health checks. Retain the previous release; rollback means restoring its symlink target and restarting the service. Switching releases restarts the single process and can cause a brief interruption.
 
+Name each release folder `<yyyymmdd>-<git short hash>` (for example `20261218-03d0e2a7`). The folder name is the build's deployment id (`src/config/deployment.mjs`). It turns on Next's version-skew protection: a tab opened before the deploy reloads on its next navigation instead of failing on chunks the new release no longer has. Open tabs also compare it with `/api/version` to offer a reload. A folder named any other way builds without an id and loses both, unless `NEXT_DEPLOYMENT_ID` is set for the build and for the service. Two releases of the same commit need different names, so give a rebuilt one a new date or set `NEXT_DEPLOYMENT_ID`.
+
 Changing `NEXT_PUBLIC_*` values requires rebuilding. Shared runtime secret changes require a service restart. Use versioned secure backups for environment changes so a release rollback can restore compatible configuration.
 
 ### User blocks migration

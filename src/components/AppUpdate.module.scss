@@ -1,0 +1,66 @@
+.app-update {
+  position: fixed;
+  // Same spot as OfflineBanner: the version check needs the network, so the two never show
+  // together. Centred with auto margins, not a transform, because Rise animates transform.
+  bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+  left: 0;
+  right: 0;
+  // Below NextToast (9999), like OfflineBanner
+  z-index: 9998;
+
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+
+  width: fit-content;
+  max-width: calc(100vw - 2rem);
+  margin-inline: auto;
+  padding: 0.375rem 0.375rem 0.375rem 1rem;
+
+  background: var(--surface, #fff);
+  color: var(--text, #1a1a1a);
+  font-size: 0.875rem;
+  font-weight: 600;
+
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.05));
+  border-radius: 999px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08), 0 2px 8px rgba(0, 0, 0, 0.06);
+
+  @media (min-width: 900px) {
+    bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  &__text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__reload,
+  &__dismiss {
+    flex-shrink: 0;
+    font: inherit;
+    border: 0;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  &__reload {
+    padding: 0.375rem 0.875rem;
+    color: var(--background, #fff);
+    background: var(--text, #1a1a1a);
+  }
+
+  &__dismiss {
+    width: 1.75rem;
+    height: 1.75rem;
+    font-size: 1.125rem;
+    line-height: 1;
+    color: var(--text-muted, #666);
+    background: transparent;
+
+    &:hover {
+      background: var(--hover, rgba(0, 0, 0, 0.05));
+    }
+  }
+}

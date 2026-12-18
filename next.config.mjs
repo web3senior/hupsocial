@@ -1,4 +1,5 @@
 import { CHAT_EMBED_ORIGINS } from './src/config/chatEmbed.mjs'
+import { getDeploymentId } from './src/config/deployment.mjs'
 
 /**
  * Frame policy for mini apps.
@@ -61,6 +62,11 @@ const CHAT_EMBED_CONTENT_SECURITY_POLICY = [
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Version-skew protection. Each release deletes the last one's chunks and Server Action ids, so
+  // a tab opened before a deploy would 404 on the next chunk it lazy-loads. With an id set, Next
+  // notices the mismatch on that tab's next navigation or Server Action and reloads the page
+  // instead. Unset in local dev (see src/config/deployment.mjs).
+  deploymentId: getDeploymentId(),
   experimental: {
     // A navigation, prefetch or Server Action that hits a dead network no longer throws to
     // error.jsx — Next keeps it pending and replays it once connectivity returns, so the route

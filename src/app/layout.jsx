@@ -1,8 +1,10 @@
 import { Geist_Mono } from 'next/font/google'
 import { GoogleAnalytics, GoogleTagManager } from '@next/third-parties/google'
 import { GA_ID, GTM_ID } from '@/config/analytics'
+import { getDeploymentId } from '@/config/deployment.mjs'
 import ClientLayout from '../components/ClientLayout'
 import ServiceWorkerRegistry from '../components/ServiceWorkerRegistry'
+import AppUpdate from '../components/AppUpdate'
 import InternalLinkRouter from '../components/InternalLinkRouter'
 import ExternalLinkGuard from '../components/ExternalLinkGuard'
 import ReferralCapture from '../components/ReferralCapture'
@@ -11,6 +13,9 @@ import './../styles/Global.scss'
 
 // Tag Manager and Analytics load after hydration, on the live site only
 const ANALYTICS = process.env.NODE_ENV === 'production'
+
+// The release this page was built from, for AppUpdate to compare with the live one
+const BUILD_ID = getDeploymentId() ?? null
 
 const geistMono = Geist_Mono({
   variable: '--font-geist-mono',
@@ -123,6 +128,7 @@ export default function RootLayout({ children }) {
       {ANALYTICS && <GoogleTagManager gtmId={GTM_ID} />}
       <body>
         <ServiceWorkerRegistry />
+        <AppUpdate buildId={BUILD_ID} />
         <InternalLinkRouter />
         <ExternalLinkGuard />
         <ReferralCapture />
