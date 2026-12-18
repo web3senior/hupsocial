@@ -905,8 +905,8 @@ const Profile = ({ addr, provisional = false }) => {
           </div>
         )}
 
-        {/* A premium perk: the year of onchain activity shows only on a Premium profile */}
-        {profile.premium?.premium && <ActivityHeatmap address={addr} />}
+        {/* A year of onchain activity, on every profile: at a glance, whether an account is real and active */}
+        <ActivityHeatmap address={addr} />
       </section>
     </>
   )
