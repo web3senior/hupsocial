@@ -196,6 +196,20 @@
     }
   }
 
+  // The premium mark on the picture's corner, as the Who to follow card wears it, cut out of
+  // the ring by a collar of the page colour
+  &__badge {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    z-index: 1;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background-color: var(--background);
+    box-shadow: 0 0 0 2px var(--background);
+  }
+
   &__avatar {
     width: 52px;
     height: 52px;

@@ -6,6 +6,7 @@ import { useSidebarStore } from '@/stores/useSidebarStore'
 import { openConnect } from '@/lib/connectDialog'
 import { toast } from '@/components/NextToast'
 import Avatar from '@/components/ui/Avatar'
+import PremiumBadge from '@/components/ui/PremiumBadge'
 import styles from './ComposePrompt.module.scss'
 
 // Threads-style prompt at the top of the feed card. A tap opens the real composer, which
@@ -28,7 +29,10 @@ export default function ComposePrompt() {
     <div className={styles.prompt}>
       {/* 38px, the same picture size Post hands its Profile byline, so the prompt and the
           posts under it share one avatar column */}
-      <Avatar className={styles.prompt__avatar} src={isConnected ? profile?.profileImage : null} size={38} />
+      <span className={styles.prompt__picture}>
+        <Avatar className={styles.prompt__avatar} src={isConnected ? profile?.profileImage : null} size={38} />
+        {isConnected && <PremiumBadge premium={profile?.premium} className={styles.prompt__badge} />}
+      </span>
       <button type="button" className={styles.prompt__field} onClick={handleCompose}>
         What&apos;s new?
       </button>

@@ -13,6 +13,7 @@ import { usePostStore } from '@/stores/usePostStore'
 import { getStatuses } from '@/lib/api'
 import { isEvmAddress, sameAddress, shortAddress } from '@/lib/address'
 import Avatar from '@/components/ui/Avatar'
+import PremiumBadge from '@/components/ui/PremiumBadge'
 import DialogSheet from '@/components/ui/DialogSheet'
 import StatusEditorSheet, { describeStatus } from '@/components/status/StatusEditorSheet'
 import styles from './StatusStrip.module.scss'
@@ -78,7 +79,12 @@ const isSeen = (status, seen) => Number(seen[status.wallet_address.toLowerCase()
     Profile that changed its picture onchain, so the row only stands in until the read lands. */
 const StatusAvatar = ({ status }) => {
   const { profile } = useProfile(status.wallet_address, profileFallbackFromRow(status))
-  return <Avatar className={styles.strip__avatar} src={profile?.profileImage ?? status.profile_image} size={52} decorations={profile?.decorations} />
+  return (
+    <>
+      <Avatar className={styles.strip__avatar} src={profile?.profileImage ?? status.profile_image} size={52} decorations={profile?.decorations} />
+      <PremiumBadge premium={profile?.premium} className={styles.strip__badge} />
+    </>
+  )
 }
 
 /**
@@ -188,6 +194,7 @@ export default function StatusStrip() {
             </span>
             <span className={clsx(styles.strip__ring, !ownHasStatus && styles['strip__ring--idle'])} style={{ '--status-left': ownHasStatus ? remainingShare(ownStatus, now) : 0 }}>
               <Avatar className={styles.strip__avatar} src={viewer ? profile?.profileImage : null} size={52} decorations={profile?.decorations} />
+              {viewer && <PremiumBadge premium={profile?.premium} className={styles.strip__badge} />}
             </span>
             <span className={styles.strip__name}>You</span>
           </button>
