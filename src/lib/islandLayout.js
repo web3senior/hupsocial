@@ -32,6 +32,16 @@ export class LayoutError extends Error {
 /** An object's radius on the ground: starter kit, legendary find or NFT frame; undefined if none. */
 export const footprintOf = (item) => findStarter(item)?.footprint ?? findTreasure(item)?.footprint ?? findShowcase(item)?.footprint
 
+/** How far from the plot's centre an object may stand, given its size, with a little to spare. */
+export const reachFor = (object) => Math.max(0, PLOT_RADIUS - (footprintOf(object.item) ?? 1) * (object.scale ?? 1) * 0.6 - 0.05)
+
+/** The object pulled in towards the centre just far enough that all of it stands on the grass. */
+export const keepOnPlot = (object) => {
+  const reach = reachFor(object)
+  const distance = Math.hypot(object.x, object.z)
+  return distance > reach ? { ...object, x: (object.x / distance) * reach, z: (object.z / distance) * reach } : object
+}
+
 /**
  * Checks and tidies a layout: starter kit objects, legendary finds and NFT frames (whether the
  * owner holds enough of those finds, and each framed NFT, is checked where it's saved), each inside

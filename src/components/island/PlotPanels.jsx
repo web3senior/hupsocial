@@ -27,6 +27,7 @@ import { handleBrokenImage } from '@/lib/utils'
 import { uploadFileToIPFS } from '@/lib/ipfs'
 import { normalizeIpfsUri } from '@/lib/storageHelper'
 import { shortStep } from '@/lib/islandClient'
+import { keepOnPlot } from '@/lib/islandLayout'
 import PayWith from './PayWith'
 import styles from './PlotPanels.module.scss'
 
@@ -294,7 +295,8 @@ export function PlotEditorPanel({ draft, treasures = [], wallet, busy, level = 1
   const update = (patch) =>
     onChange((current) => {
       const objects = current.objects.slice()
-      objects[current.selected] = { ...objects[current.selected], ...patch(objects[current.selected]) }
+      // Growing something near the rim pulls it in, so all of it stays on the grass
+      objects[current.selected] = keepOnPlot({ ...objects[current.selected], ...patch(objects[current.selected]) })
       return { ...current, objects }
     })
   const select = (index) => onChange((current) => ({ ...current, selected: current.selected === index ? null : index }))

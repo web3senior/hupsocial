@@ -10,15 +10,11 @@
 
 import { useRef } from 'react'
 import { PLOT_RADIUS } from '@/config/islandPlots'
-import { footprintOf } from '@/lib/islandLayout'
+import { reachFor } from '@/lib/islandLayout'
 import DecorObject from './DecorObject'
 import { heightAt } from './terrain'
 
-/** How far from the plot's centre an object may stand, given its size. */
-export const reachFor = (object) => {
-  const footprint = footprintOf(object.item) ?? 1
-  return Math.max(0, PLOT_RADIUS - footprint * (object.scale ?? 1) * 0.6 - 0.05)
-}
+export { reachFor }
 
 /**
  * @param {{ x: number, y: number, z: number, id: number }} props.plot

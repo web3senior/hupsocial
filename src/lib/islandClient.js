@@ -18,7 +18,7 @@
 
 import { getAccount, sendTransaction, signMessage, switchChain, waitForTransactionReceipt, writeContract } from 'wagmi/actions'
 import { normalizeAddress, sameAddress } from '@/lib/address'
-import { islandLayoutMessage, normalizePlotName, normalizeSound } from '@/lib/islandLayout'
+import { islandLayoutMessage, keepOnPlot, normalizePlotName, normalizeSound } from '@/lib/islandLayout'
 import { islandMarketMessage } from '@/lib/islandMarketMessage'
 import { describeWalletError, isUnauthorizedAccount } from '@/lib/walletErrors'
 
@@ -190,7 +190,8 @@ export async function saveLayout({ config, address, chainId, plot, objects, name
   const signedAt = Math.floor(Date.now() / 1000)
   const cleanName = normalizePlotName(name)
   // The server normalises the same way; signing the tidy list keeps the digest identical
-  const tidy = objects.map(({ item, x, z, rotation = 0, scale = 1, nft }) => ({
+  // Anything left poking past the rim (an older draft) is nudged back onto the grass first
+  const tidy = objects.map(keepOnPlot).map(({ item, x, z, rotation = 0, scale = 1, nft }) => ({
     item,
     x: Math.round(x * 1000) / 1000,
     z: Math.round(z * 1000) / 1000,
