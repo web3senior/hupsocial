@@ -61,6 +61,7 @@ import ProfileMenu from './ProfileMenu'
 import FollowListDialog from './FollowListDialog'
 import ProfileLinks from './ProfileLinks'
 import PremiumNudge from './PremiumNudge'
+import ActivityHeatmap from './ActivityHeatmap'
 import BirthdayConfetti from '@/components/ui/BirthdayConfetti'
 import { CakeIcon, MapPinIcon, SparkleIcon } from '@phosphor-icons/react'
 import DecorationsSheet from '@/components/decorations/DecorationsSheet'
@@ -903,6 +904,9 @@ const Profile = ({ addr, provisional = false }) => {
             )}
           </div>
         )}
+
+        {/* A premium perk: the year of onchain activity shows only on a Premium profile */}
+        {profile.premium?.premium && <ActivityHeatmap address={addr} />}
       </section>
     </>
   )
