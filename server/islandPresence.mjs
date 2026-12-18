@@ -542,6 +542,10 @@ async function handle(client, message) {
   if (message.t === 'tab') {
     if (!client.id || typeof message.visible !== 'boolean' || message.visible === client.visible) return
     client.visible = message.visible
+    // A tab sent to the back stops drawing mid-stride: whoever it moved has stopped, or they'd walk
+    // on the spot for everyone and their pets would keep hurrying after them
+    const walker = people.get(client.id)
+    if (!message.visible && walker?.m) people.set(client.id, { ...walker, m: false })
     if (people.has(client.id)) dirty = true
     return
   }

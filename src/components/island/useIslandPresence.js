@@ -550,6 +550,13 @@ export default function useIslandPresence(address, signMessageAsync, chainId) {
     const report = () => {
       window.clearTimeout(grace)
       grace = null
+      // A hidden tab's world stops drawing mid-stride, so the walker never says it stopped: say it
+      // here, or you'd walk on the spot for everyone and your pets would keep hurrying after you
+      if (document.visibilityState !== 'visible' && last.current.pose?.m) {
+        last.current.pose = { ...last.current.pose, m: false }
+        const ws = socket.current
+        if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'move', ...last.current.pose }))
+      }
       const front = inFront()
       if (front === frontRef.current) return
       frontRef.current = front
