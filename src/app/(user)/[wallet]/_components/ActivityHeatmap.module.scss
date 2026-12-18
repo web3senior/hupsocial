@@ -37,8 +37,9 @@
     font-variant-numeric: tabular-nums;
   }
 
+  // In the busiest network's colour: --text-1 is white in the light theme, so it can't be used here
   &__streak {
-    color: var(--text-1);
+    color: var(--cell-color);
     font-weight: 600;
   }
 
