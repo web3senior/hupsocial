@@ -4,7 +4,7 @@
  * @file components/island/IslandEvents.jsx
  * @description Island events, from the HUD's dock or a LIVE sign over an island (EventBeacons):
  * what's on now and coming up, each in the viewer's own time zone, with who can come, how many
- * are going, a walk there and "I'm going"; and, for island owners, hosting one: the island, the
+ * are going and who, a walk there and "I'm going"; and, for island owners, hosting one: the island, the
  * kind, a title, when and for how long, and who can come (anyone, invited wallets, or holders of
  * a token on LUKSO, Base or Ethereum). Data from useIslandEvents.
  */
@@ -75,6 +75,50 @@ function AccessBadge({ event }) {
   )
 }
 
+/** Faces shown on a card before "See all" */
+const FACES = 6
+
+/**
+ * Who's going besides the host: a row of overlapping faces (each opens that profile) and, behind
+ * "See all", every guest by name. The list names the earliest guests; past them it says how many more.
+ */
+function Guests({ event, hosting }) {
+  const [open, setOpen] = useState(false)
+  const guests = event.guests ?? []
+  if (!guests.length) return null
+  // `going` counts the host too
+  const total = Math.max(guests.length, event.going - 1)
+  const unnamed = total - guests.length
+  return (
+    <div className={styles.guests}>
+      <div className={styles.guests__row}>
+        <ul className={styles.guests__faces} aria-label="Guests">
+          {guests.slice(0, FACES).map((wallet) => (
+            <li key={wallet} className={styles.guests__face}>
+              <Profile creator={wallet} variant="imageOnly" size={24} fingerprint={false} imageCard />
+            </li>
+          ))}
+        </ul>
+        <button type="button" className={styles.guests__toggle} onClick={() => setOpen((shown) => !shown)} aria-expanded={open}>
+          {open ? 'Hide' : `${count.format(total)} ${total === 1 ? 'guest' : 'guests'}${hosting ? ' coming' : ''} · See all`}
+        </button>
+      </div>
+      {open && (
+        <>
+          <ul className={styles.guests__list}>
+            {guests.map((wallet) => (
+              <li key={wallet}>
+                <Profile creator={wallet} variant="compact" size={22} fingerprint={false} minimal badgeSize="xs" />
+              </li>
+            ))}
+          </ul>
+          {unnamed > 0 && <p className={styles.events__hint}>and {count.format(unnamed)} more</p>}
+        </>
+      )}
+    </div>
+  )
+}
+
 function EventCard({ event, nowSec, address, focused, busy, confirming, onGo, onRsvp, onCancel }) {
   const kind = findEventKind(event.kind)
   const live = event.startsAt <= nowSec
@@ -121,6 +165,7 @@ function EventCard({ event, nowSec, address, focused, busy, confirming, onGo, on
         <span>Hosted by</span>
         <Profile creator={event.host} variant="compact" size={16} fingerprint={false} minimal badgeSize="xs" />
       </div>
+      <Guests event={event} hosting={hosting} />
       <div className={styles.event__actions}>
         <button type="button" className={styles.event__go} onClick={() => onGo(event.plot)}>
           {live ? 'Join now' : 'Go there'}

@@ -37,6 +37,8 @@ const now = () => Math.floor(Date.now() / 1000)
 // An event may start a moment ago: "now" picked in a form is already past by the time it's saved
 const START_GRACE_SECONDS = 5 * 60
 const LIST_LIMIT = 60
+// The guests each listed event names (earliest first), on top of how many are going
+const GUESTS_SHOWN = 30
 const BALANCE_ABI = ['function balanceOf(address owner) view returns (uint256)']
 // A holder check this recent is trusted, so a list of events doesn't read the chain for each
 const GATE_TTL_MS = 5 * 60_000
@@ -165,7 +167,8 @@ async function remindSoon(db) {
 // --- Reads ---
 
 /**
- * Events that haven't ended, soonest first, with how many are going. With a viewer, each says
+ * Events that haven't ended, soonest first, with how many are going and the first of their guests
+ * (`guests`, wallets, the host left out). With a viewer, each says
  * whether they're going (`youGoing`) and whether they're invited (`invited`).
  * @param {string|null} viewer the signed-in wallet, if any
  */
@@ -183,6 +186,16 @@ export async function listEvents(db, viewer) {
     [at],
   )
   const events = rows.map(shape)
+  // Who's going, besides the host (the card names the host on its own line)
+  if (events.length) {
+    const [rsvps] = await db.query('SELECT event_id, wallet_address FROM island_event_rsvps WHERE event_id IN (?) ORDER BY created_at, wallet_address', [events.map((event) => event.id)])
+    const byEvent = new Map(events.map((event) => [event.id, event]))
+    for (const event of events) event.guests = []
+    for (const row of rsvps) {
+      const event = byEvent.get(Number(row.event_id))
+      if (event && row.wallet_address !== event.host && event.guests.length < GUESTS_SHOWN) event.guests.push(row.wallet_address)
+    }
+  }
   const who = normalizeAddress(viewer)
   if (isEvmAddress(who) && events.length) {
     const ids = events.map((event) => event.id)

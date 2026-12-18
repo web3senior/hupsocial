@@ -136,6 +136,69 @@ $live: #e5484d;
   }
 }
 
+// Who's going: overlapping faces, then every guest by name behind "See all"
+.guests {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+
+  &__row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  &__faces {
+    display: flex;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__face {
+    display: flex;
+    border: 2px solid var(--hover);
+    border-radius: 50%;
+
+    & + & {
+      margin-left: -8px;
+    }
+  }
+
+  &__toggle {
+    padding: 0.15rem 0;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    white-space: nowrap;
+    background: none;
+    border: 0;
+    cursor: pointer;
+
+    @media (hover: hover) {
+      &:hover {
+        color: var(--text);
+      }
+    }
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    max-height: 220px;
+    margin: 0;
+    padding: 0.5rem 0.6rem;
+    overflow-y: auto;
+    list-style: none;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+}
+
 // One event: what, when, where, who can come, and what you can do
 .event {
   display: flex;
