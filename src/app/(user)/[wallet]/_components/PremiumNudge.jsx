@@ -2,7 +2,6 @@
 
 import { useCallback, useState } from 'react'
 import Link from 'next/link'
-import { XIcon } from '@phosphor-icons/react'
 import { usePremium } from '@/hooks/usePremium'
 import { profilePath } from '@/lib/username'
 import { shortAddress } from '@/lib/address'
@@ -55,33 +54,48 @@ export default function PremiumNudge({ address, profile }) {
   const spotlightHandle = spotlight?.username ? `@${spotlight.username}` : spotlight?.name || null
 
   return (
-    <div className={styles.nudge} role="status">
-      <button type="button" className={styles.nudge__close} onClick={dismiss} aria-label="Dismiss">
-        <XIcon size={18} />
-      </button>
+    <section className={styles.nudge} aria-labelledby="premium-nudge-title">
+      <img
+        className={styles.nudge__banner}
+        src="/premium.webp"
+        alt=""
+        width={1344}
+        height={756}
+        loading="lazy"
+        decoding="async"
+        aria-hidden="true"
+      />
 
-      <strong className={styles.nudge__title}>
-        {`${handle}, you aren’t Premium yet`}
-        <img className={styles.nudge__mark} src={blueCheckMark.src || blueCheckMark} alt="" width={20} height={20} aria-hidden="true" />
-      </strong>
+      <div className={styles.nudge__content}>
+        <h2 id="premium-nudge-title" className={styles.nudge__title}>
+          {`${handle}, get your blue checkmark`}
+          <img className={styles.nudge__mark} src={blueCheckMark.src || blueCheckMark} alt="" width={20} height={20} aria-hidden="true" />
+        </h2>
 
-      <p className={styles.nudge__body}>
-        {'Get Premium '}
-        {spotlightHandle && (
-          <>
-            {'like '}
-            <Link href={profilePath(spotlight.address, spotlight.username)} className={styles.nudge__spotlight}>
-              {spotlightHandle}
-            </Link>
-            {' '}
-          </>
-        )}
-        to stand out with the mark and your own profile colour.
-      </p>
+        <p className={styles.nudge__body}>
+          {'Stand out with the mark beside your name, your own profile colour, longer video and going live'}
+          {spotlightHandle ? (
+            <>
+              {' — like '}
+              <Link href={profilePath(spotlight.address, spotlight.username)} className={styles.nudge__spotlight}>
+                {spotlightHandle}
+              </Link>
+              {'.'}
+            </>
+          ) : (
+            '.'
+          )}
+        </p>
 
-      <Link href="/premium" className={styles.nudge__cta}>
-        Get Premium
-      </Link>
-    </div>
+        <div className={styles.nudge__actions}>
+          <Link href="/premium" className={styles.nudge__cta}>
+            Get Premium
+          </Link>
+          <button type="button" className={styles.nudge__dismiss} onClick={dismiss}>
+            Not now
+          </button>
+        </div>
+      </div>
+    </section>
   )
 }

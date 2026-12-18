@@ -14,6 +14,7 @@ import EmptyState from '@/components/ui/EmptyState'
 import { toast } from '@/components/NextToast'
 import PremiumCheckoutDialog, { resumePremiumOrders } from './PremiumCheckoutDialog'
 import PremiumStatus from './PremiumStatus'
+import blueCheckMark from '@/../public/icons/blue-checkmark.svg'
 import styles from './PremiumPlans.module.scss'
 
 export default function PremiumPlans() {
@@ -61,14 +62,26 @@ export default function PremiumPlans() {
   return (
     <div className={styles.premium} style={networkColorStyle(chainInfo)}>
       <header className={styles.premium__hero}>
-        <span className={styles.premium__mark} aria-hidden="true">
-          <SealCheckIcon size={28} weight="fill" />
-        </span>
-        <h1 className={styles.premium__title}>Hup Premium</h1>
-        <p className={styles.premium__lede}>
-          The mark beside your name, your own accent colour, and room to post the things the free tier has to cut short. Pay with the coin
-          of any network Hup runs on, from the wallet you already use.
-        </p>
+        <img
+          className={styles.premium__banner}
+          src="/premium.webp"
+          alt=""
+          width={1344}
+          height={756}
+          fetchPriority="high"
+          decoding="async"
+          aria-hidden="true"
+        />
+        <div className={styles.premium__intro}>
+          <h1 className={styles.premium__title}>
+            Hup Premium
+            <img className={styles.premium__mark} src={blueCheckMark.src || blueCheckMark} alt="" width={24} height={24} aria-hidden="true" />
+          </h1>
+          <p className={styles.premium__lede}>
+            Get the blue checkmark, theme your profile in your own colour, post longer video and go live. Pay with the coin of any network Hup
+            runs on, from the wallet you already use.
+          </p>
+        </div>
       </header>
 
       {isPremium && (
