@@ -1,27 +1,85 @@
-.counterWrapper {
-  display: inline-flex;
-  position: relative;
-  overflow: hidden;
-  height: 20px;         /* Match text line height precisely */
-  min-width: 14px;      /* Prevent layout jumps when count shifts */
-  align-items: center;
-  justify-content: center;
+.like {
+  &:focus-visible {
+    outline: 2px solid var(--foreground);
+    outline-offset: 2px;
+  }
+
+  &__heart {
+    overflow: visible;
+    pointer-events: none;
+
+    // Phosphor draws the heart as a path after the decorative burst.
+    > path {
+      transform-origin: center;
+
+      @media (prefers-reduced-motion: no-preference) {
+        transition: transform 180ms ease-out;
+      }
+    }
+
+    &--pop > path {
+      animation: heartbeat 420ms ease-out;
+    }
+  }
+
+  &__burst > path {
+    // Each heart stays hidden during its delay and after its flight.
+    opacity: 0;
+    transform-origin: 0 0;
+    animation: floatHeart 560ms cubic-bezier(0.2, 0.6, 0.4, 1);
+
+    &:first-child {
+      --flight: translate(-176px, -244px) rotate(-24deg);
+    }
+
+    &:nth-child(2) {
+      --flight: translate(152px, -258px) rotate(22deg) scale(0.8);
+      fill: color-mix(in srgb, var(--liked-color, #ff007a) 55%, white);
+      animation-delay: 55ms;
+    }
+
+    &:last-child {
+      --flight: translate(-22px, -346px) rotate(-8deg) scale(0.9);
+      animation-delay: 110ms;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    &:active .like__heart > path {
+      transform: scale(0.82);
+      transition-duration: 80ms;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &[data-action='like']:active {
+      transform: none;
+    }
+
+    [data-counter] > span {
+      animation: none;
+    }
+  }
 }
 
-.counterNumber {
-  display: inline-block;
-  font-size: 14px;
-  line-height: 20px;
-  animation: slideUpFade 0.2s ease-out forwards;
+@keyframes heartbeat {
+  0% { transform: scale(0.8); }
+  32% { transform: translateY(-12%) scale(1.18); }
+  62% { transform: translateY(3%) scale(1.04, 0.92); }
+  80% { transform: translateY(-2%) scale(1.03); }
+  100% { transform: scale(1); }
 }
 
-@keyframes slideUpFade {
-  from {
-    transform: translateY(8px);
+@keyframes floatHeart {
+  0% {
+    transform: translate(50%, 50%) translate(0, -70px) rotate(0deg) scale(0.45);
     opacity: 0;
   }
-  to {
-    transform: translateY(0);
-    opacity: 1;
+
+  24%, 52% { opacity: 1; }
+
+  100% {
+    transform: translate(50%, 50%) var(--flight);
+    opacity: 0;
   }
 }

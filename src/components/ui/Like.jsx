@@ -2,7 +2,7 @@
 
 import Tooltip from './Tooltip'
 
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { HeartIcon } from '@phosphor-icons/react'
 import useSWR from 'swr'
@@ -32,6 +32,9 @@ import { toast } from '@/components/NextToast'
 import { getPostById } from '@/lib/api'
 import { shortTxError } from '@/lib/utils'
 import Counter from './Counter'
+import styles from './Like.module.scss'
+
+const MINI_HEART = 'M0 36C-8 30 -42 8 -42 -13C-42 -37 -14 -44 0 -25C14 -44 42 -37 42 -13C42 8 8 30 0 36Z'
 
 /**
  * Like Interaction Component
@@ -125,6 +128,12 @@ export const Like = ({ post, onUpdate }) => {
   }, [likedPostIdsMap, actor, post.network_id])
 
   const isQueued = currentNetworkQueue.includes(post.id)
+  const [isBursting, setIsBursting] = useState(false)
+
+  // Only a local action should celebrate. Hydration and receipt updates can also fill the heart.
+  const playHeartFeedback = (liked) => {
+    setIsBursting(liked && window.matchMedia('(prefers-reduced-motion: no-preference)').matches)
+  }
 
   // Web3 Hooks
   const { data: hash, isPending: isWalletPending, mutateAsync: writeContractAsync } = useWriteContract()
@@ -243,6 +252,7 @@ export const Like = ({ post, onUpdate }) => {
     const previousData = interactionState
     const nextCount = liked ? previousData.likeCount + 1 : Math.max(0, previousData.likeCount - 1)
     mutate({ isLiked: liked, likeCount: nextCount, isProcessing: true }, { revalidate: false })
+    playHeartFeedback(liked)
     const pending = toast(liked ? 'Liking…' : 'Removing like…', 'loading')
 
     try {
@@ -293,6 +303,7 @@ export const Like = ({ post, onUpdate }) => {
     // The optimistic flip is the pending feedback — no loader swap, so the icon and
     // counter never jump while the action settles
     mutate({ isLiked: liked, likeCount: nextCount, isProcessing: true }, { revalidate: false })
+    playHeartFeedback(liked)
     // The relay round trip takes a few seconds, so the tap says it is in flight
     const pending = toast(liked ? 'Liking…' : 'Removing like…', 'loading')
 
@@ -400,8 +411,10 @@ export const Like = ({ post, onUpdate }) => {
       sendHeart(false)
     } else if (isQueued) {
       removeFromBatch(actor, post.network_id, post.id)
+      playHeartFeedback(false)
     } else if (localStorage.getItem(localStorageBatchLikeKey) !== 'false') {
       addToBatch(actor, post.network_id, post.id)
+      playHeartFeedback(true)
     } else {
       sendHeart(true)
     }
@@ -426,13 +439,28 @@ export const Like = ({ post, onUpdate }) => {
           data-liked={isLiked ? 'true' : undefined}
           data-queued={!isLiked && isQueued ? 'true' : undefined}
           disabled={isLoading}
-          className={clsx('like-button', isLoading && 'processing', isQueued && 'queued')}
+          className={clsx(styles.like, 'like-button', isLoading && 'processing', isQueued && 'queued')}
           onClick={handleLikeInteraction}
           aria-label={isLiked ? 'Unlike post' : isQueued ? 'Remove from batch queue' : 'Add to batch'}
         >
           {/* The optimistic heart is the pending feedback — no loader swap, so the
               icon and counter never jump while the tx settles */}
-          <HeartIcon width={18} height={18} color={heartColor} weight={heartWeight} />
+          <HeartIcon
+            width={18}
+            height={18}
+            color={heartColor}
+            weight={heartWeight}
+            className={clsx(styles.like__heart, isBursting && styles['like__heart--pop'])}
+            aria-hidden="true"
+          >
+            {isBursting && (
+              <g className={styles.like__burst}>
+                <path d={MINI_HEART} />
+                <path d={MINI_HEART} />
+                <path d={MINI_HEART} onAnimationEnd={() => setIsBursting(false)} />
+              </g>
+            )}
+          </HeartIcon>
 
           {displayedLikeCount > 0 && <Counter value={displayedLikeCount} />}
         </button>
