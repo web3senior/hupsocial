@@ -2,6 +2,25 @@
 // the light and dark themes. Each one carries its own contrast — a darker outline on the pale
 // wings, a glow under the bright strokes.
 
+.glints__spark {
+  transform-box: fill-box;
+  transform-origin: center;
+  scale: 1;
+  animation: sparkle 2.4s ease-in-out var(--spark-delay) infinite alternate;
+}
+
+@keyframes sparkle {
+  from {
+    scale: 0.72;
+    opacity: 0.68;
+  }
+
+  to {
+    scale: 1;
+    opacity: 1;
+  }
+}
+
 .neonRing {
   &__stopStart {
     stop-color: #22d3ee;
@@ -29,7 +48,7 @@
 
 .lightning {
   &__bolt {
-    opacity: 0;
+    opacity: 0.6;
     animation: lightning-strike 3.2s linear infinite;
 
     &--2 {
@@ -53,9 +72,9 @@
   }
 
   &__glow {
-    stroke: #38bdf8;
+    stroke: #1c9bf3;
     stroke-width: 6;
-    opacity: 0.45;
+    opacity: 0.77;
   }
 
   &__core {
@@ -66,12 +85,12 @@
 
 .rain {
   &__stopTail {
-    stop-color: #38bdf8;
-    stop-opacity: 0;
+    stop-color: #2183fe;
+    stop-opacity: 0.35;
   }
 
   &__stopHead {
-    stop-color: #bae6fd;
+    stop-color: #6aeaff;
     stop-opacity: 0.9;
   }
 
@@ -81,21 +100,21 @@
 
     &--distant {
       .rain__trail {
-        stroke-width: 0.65;
+        stroke-width: 1;
       }
     }
   }
 
   &__trail {
     fill: none;
-    stroke-width: 1.15;
+    stroke-width: 1.85;
     stroke-linecap: round;
   }
 
   &__splash {
     fill: none;
-    stroke: #7dd3fc;
-    stroke-width: 0.7;
+    stroke: #52d6ff;
+    stroke-width: 1.5;
     transform-box: fill-box;
     transform-origin: center;
     opacity: 0;
@@ -151,18 +170,17 @@
 
 .clouds {
   &__stopLight {
-    stop-color: #f0f9ff;
-    stop-opacity: 0.75;
+    stop-color: #fffce9;
   }
 
   &__stopMiddle {
-    stop-color: #bdd8f1;
-    stop-opacity: 0.35;
+    stop-color: #a4d8ff;
+    stop-opacity: 0.9;
   }
 
   &__stopShade {
-    stop-color: #7299c2;
-    stop-opacity: 0.35;
+    stop-color: #907de1;
+    stop-opacity: 0.85;
   }
 
   &__drift {
@@ -197,12 +215,12 @@
   }
 
   .clouds__stopShade {
-    stop-color: #dbefff;
-    stop-opacity: 0.5;
+    stop-color: #6bc6ff;
+    stop-opacity: 0.84;
   }
 
   .clouds__body {
-    stroke: #f0f9ff;
+    stroke: #78adea;
     stroke-opacity: 0.85;
   }
 
@@ -294,16 +312,15 @@
 
   &__star {
     fill: #fff2b5;
-    stroke: #fbbf24;
-    stroke-width: 0.4;
+    stroke: #efa11d;
+    stroke-width: 1;
   }
 
   &__bubble {
-    fill: #7dd3fc;
-    fill-opacity: 0.14;
-    stroke: #a5def7;
-    stroke-opacity: 0.8;
-    stroke-width: 0.8;
+    fill: #75c4ff;
+    fill-opacity: 0.35;
+    stroke: #478cf2;
+    stroke-width: 1.2;
   }
 
   &__bubbleShine,
@@ -322,10 +339,9 @@
   }
 
   &__heart {
-    fill: #fb7185;
-    fill-opacity: 0.85;
-    stroke: #fecdd3;
-    stroke-width: 0.6;
+    fill: #ff6d97;
+    stroke: #bb2152;
+    stroke-width: 1;
   }
 }
 
@@ -333,7 +349,7 @@
   0%,
   100% {
     transform: translate(-2px, 4px) rotate(-6deg);
-    opacity: 0.45;
+    opacity: 0.78;
   }
 
   50% {
@@ -345,8 +361,8 @@
 @keyframes star-twinkle {
   0%,
   100% {
-    transform: scale(0.65);
-    opacity: 0.3;
+    transform: scale(0.77);
+    opacity: 0.68;
   }
 
   50% {
@@ -895,126 +911,38 @@
 }
 
 .solar {
-  &__jupiter {
-    fill: #e8c39e;
-    stroke: #a87751;
-    stroke-width: 0.7;
-  }
-
-  &__bands {
-    fill: none;
-    stroke: #bb805a;
-    stroke-width: 1.2;
-  }
-
-  &__spot {
-    fill: #be6745;
-  }
-
-  &__neptune {
-    fill: #4f6bf5;
-    stroke: #93c5fd;
-    stroke-width: 0.8;
-  }
-
-  &__cloudBand {
-    fill: none;
-    stroke: #bfdbfe;
-    stroke-width: 0.8;
-  }
-
-  &__sunGlow {
-    fill: #fbbf24;
-    opacity: 0.2;
-  }
-
-  &__sun {
-    fill: #fcd34d;
-    stroke: #f59e0b;
-    stroke-width: 1;
-  }
-
-  &__track,
-  &__outerTrack {
-    fill: none;
-    stroke: #818cf8;
-    stroke-width: 0.9;
-    opacity: 0.5;
-  }
-
-  &__outerTrack {
-    stroke-dasharray: 1 5;
-    opacity: 0.3;
-  }
-
   &__orbit {
     transform-box: view-box;
     transform-origin: 72px 72px;
-    animation: solar-orbit 26s linear infinite;
+    transform: rotate(0deg);
+    animation: solar-orbit 54s linear infinite;
 
-    &--saturn {
-      animation-duration: 38s;
-      animation-delay: -5s;
+    &--crowned {
+      animation: solar-rock 6s ease-in-out infinite alternate;
     }
-
-    &--mars {
-      animation-duration: 19s;
-      animation-delay: -3s;
-    }
-
-    &--sun {
-      animation-duration: 48s;
-    }
-
-    &--jupiter {
-      animation-duration: 34s;
-      animation-delay: -12s;
-    }
-
-    &--neptune {
-      animation-duration: 44s;
-      animation-delay: -17s;
-    }
-  }
-
-  &__earth {
-    fill: #38bdf8;
-    stroke: #bae6fd;
-    stroke-width: 1;
-  }
-
-  &__land {
-    fill: #4ade80;
   }
 
   &__moon {
-    fill: #cbd5e1;
-    stroke: #64748b;
-    stroke-width: 0.4;
+    transform-origin: 0 0;
+    transform: rotate(0deg);
+    animation: solar-orbit 7s linear infinite;
   }
 
-  &__saturn {
-    fill: #fcd9a0;
-    stroke: #c0945d;
-    stroke-width: 0.7;
+  &__flare {
+    transform-box: fill-box;
+    transform-origin: center;
+    scale: 1;
+    animation: solar-pulse 2.1s ease-in-out infinite alternate;
   }
+}
 
-  &__rings {
-    fill: none;
-    stroke: #c4a1e8;
-    stroke-width: 2;
-  }
+@keyframes solar-pulse {
+  to { scale: 1.09; opacity: 0.8; }
+}
 
-  &__mars {
-    fill: #fb923c;
-    stroke: #fed7aa;
-    stroke-width: 0.6;
-  }
-
-  &__crater {
-    fill: #c2410c;
-    opacity: 0.6;
-  }
+@keyframes solar-rock {
+  from { transform: rotate(-4deg); }
+  to { transform: rotate(4deg); }
 }
 
 @keyframes ghost-float {
@@ -1035,7 +963,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ghost__body,
-  .solar__orbit {
+  .solar__orbit,
+  .solar__flare,
+  .solar__moon,
+  .glints__spark {
     animation: none;
   }
 
@@ -1109,7 +1040,6 @@
     animation: none;
   }
 
-  // A strike is the whole piece, so the still version shows every bolt at once
   .lightning__bolt {
     animation: none;
     opacity: 1;
@@ -1211,18 +1141,13 @@
 
 @keyframes lightning-strike {
   0%,
-  10%,
+  35%,
   100% {
-    opacity: 0;
+    opacity: 0.6;
   }
 
-  2%,
-  6% {
+  12% {
     opacity: 1;
-  }
-
-  4% {
-    opacity: 0.2;
   }
 }
 
@@ -1326,8 +1251,7 @@
   &__cyberBase { fill: none; stroke: #22d3ee; stroke-width: 2; stroke-dasharray: 23 9; opacity: 0.65; }
   &__scanner { fill: none; stroke: #c084fc; stroke-width: 3; stroke-dasharray: 30 341; transform-origin: 72px 72px; animation: solar-orbit 8s linear infinite; }
   &__circuit { fill: none; stroke: #22d3ee; stroke-width: 1.5; }
-  &__tentacles { fill: none; stroke: #c084fc; stroke-width: 1.8; stroke-linecap: round; }
-  &__jelly { fill: #a5b4fc; fill-opacity: 0.55; stroke: #a78bfa; stroke-width: 1; }
+  &__tentacles { fill: none; stroke: #b278fa; stroke-width: 2.5; stroke-linecap: round; }
   &__dragonBody { fill: none; stroke: #0d9488; stroke-width: 9; stroke-linecap: round; }
   &__dragonSpines { fill: #fcd34d; stroke: #b45309; stroke-width: 0.5; }
   &__dragonWing { fill: #5eead4; fill-opacity: 0.65; stroke: #0f766e; stroke-width: 1; }
@@ -1361,10 +1285,14 @@
   &__catEar { fill: #7c6ba7; stroke: #4c3c70; stroke-width: 1; stroke-linejoin: round; }
   &__catFur { fill: none; stroke: #f5d0fe; stroke-width: 1.2; stroke-linecap: round; }
   &__node { fill: #a5f3fc; stroke: #0891b2; stroke-width: 0.7; }
-  &__auroraFlow { transform-origin: 72px 72px; animation: aurora-flow 5s ease-in-out infinite alternate; }
+  &__auroraFlow {
+    transform-origin: 72px 72px;
+    transform: rotate(0deg);
+    animation: aurora-flow 5s ease-in-out infinite alternate;
+  }
   &__jellyRibs { fill: none; stroke: #e9d5ff; stroke-width: 0.7; opacity: 0.6; }
   &__jellySpot { fill: #f5d0fe; opacity: 0.85; }
-  &__jelly { fill: #a5b4fc; fill-opacity: 0.65; stroke: #7c3aed; stroke-width: 0.8; }
+  &__jelly { fill-opacity: 0.9; stroke: #7c3aed; stroke-width: 1.3; }
   &__tentacles { animation: jelly-sway 3s ease-in-out infinite alternate; transform-origin: 119px 95px; }
   &__dragonBelly { fill: none; stroke: #99f6e4; stroke-width: 3; stroke-linecap: round; }
   &__dragonVeins { fill: none; stroke: #0f766e; stroke-width: 0.8; }
@@ -1373,7 +1301,7 @@
 }
 
 @keyframes aurora-flow {
-  from { transform: rotate(-4deg) scale(0.98); opacity: 0.65; }
+  from { transform: rotate(-4deg) scale(0.98); opacity: 0.84; }
   to { transform: rotate(4deg) scale(1.02); opacity: 1; }
 }
 
@@ -1587,14 +1515,6 @@
   .topHat__body,
   .goldenDragon__orbit {
     animation: none;
-  }
-
-  .solar__orbit--jupiter {
-    transform: rotate(125deg);
-  }
-
-  .solar__orbit--neptune {
-    transform: rotate(60deg);
   }
 }
 

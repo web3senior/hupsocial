@@ -32,6 +32,7 @@ const DecorationFrame = ({ decorations, size, fill = false, className, children 
   const catalog = useDecorationCatalog()
   const layers = layersFor(catalog, decorations, size)
   if (!layers.length) return children
+  const crowned = layers.some(({ slot }) => slot === 'crown')
 
   /* Sized to the avatar rather than shrunk to the picture: a consumer that sizes its <img> in
      percent (`width: 100%` of its slot) needs a definite box to resolve against, or the picture
@@ -48,7 +49,7 @@ const DecorationFrame = ({ decorations, size, fill = false, className, children 
         const Art = DECORATION_ART[id]
         return (
           <span key={slot} className={clsx(styles.frame__layer, styles[`frame__layer--${slot}`])}>
-            <Art />
+            <Art crowned={crowned} />
           </span>
         )
       })}
