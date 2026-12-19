@@ -14,7 +14,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import clsx from 'clsx'
-import { CAVE, CLUB, FALLS, OFFICE, PET_SHOP, PIER, SKULL_COVE, STREAM_WIDTH, TRADER, deckAt, heightAt, miniGround, onTrail, streamDistance } from './terrain'
+import { CAVE, CLUB, FALLS, OFFICE, PATHS, PATH_WIDTH, PET_SHOP, PIER, SKULL_COVE, STREAM, STREAM_WIDTH, TRADER, deckAt, heightAt, miniGround, volcanoRadius } from './terrain'
 import styles from './IslandMinimap.module.scss'
 
 // The image covers the world from -EXTENT to +EXTENT on both axes, out to the pirates' island, a pixel per two metres
@@ -23,16 +23,15 @@ const PIXELS = 285
 const POOL_RADIUS = 4.25 * FALLS.scale
 
 const COLORS = {
-  deep: [22, 88, 136],
-  sea: [38, 126, 178],
-  shallow: [88, 186, 212],
+  deep: [22, 109, 154],
+  sea: [32, 158, 187],
+  shallow: [86, 211, 221],
   sand: [238, 218, 160],
   dune: [246, 204, 112],
-  path: [222, 192, 136],
-  grass: [122, 188, 100],
-  forest: [78, 146, 82],
-  rock: [138, 122, 110],
-  peak: [94, 82, 78],
+  grass: [145, 190, 74],
+  forest: [73, 139, 58],
+  rock: [161, 98, 65],
+  peak: [255, 139, 46],
   deck: [164, 116, 72],
 }
 
@@ -41,15 +40,16 @@ function colorAt(x, z) {
   if (deckAt(x, z) !== null) return COLORS.deck
   const height = heightAt(x, z)
   if (height < 0) return height < -3.5 ? COLORS.deep : height < -1 ? COLORS.sea : COLORS.shallow
-  if (streamDistance(x, z) < STREAM_WIDTH / 2 || Math.hypot(x - FALLS.x, z - FALLS.z) < POOL_RADIUS) return COLORS.shallow
+  if (Math.hypot(x - FALLS.x, z - FALLS.z) < POOL_RADIUS) return COLORS.shallow
   // The mini islands: a lawn ringed by golden beach
   const isle = miniGround(x, z)
   if (isle.inland > 0) return isle.turf > 0 ? COLORS.grass : COLORS.dune
   if (height < 0.6) return COLORS.sand
-  if (onTrail(x, z)) return COLORS.path
+  const radius = volcanoRadius(x, z)
+  if (radius < 0.26) return COLORS.peak
+  if (radius < 0.52) return COLORS.rock
   if (height < 4) return COLORS.grass
-  if (height < 12) return COLORS.forest
-  return height < 24 ? COLORS.rock : COLORS.peak
+  return COLORS.forest
 }
 
 // Drawn once per page load and kept: the terrain never changes while you're here
@@ -75,6 +75,21 @@ function paintIsland() {
     }
   }
   context.putImageData(image, 0, 0)
+  // Stroke the actual curves. Sampling only the pixel centres can break a
+  // diagonal trail into dots at this resolution.
+  context.translate(PIXELS / 2, PIXELS / 2)
+  context.scale(1 / step, 1 / step)
+  context.lineJoin = context.lineCap = 'round'
+  const stroke = (points, width, color) => {
+    context.beginPath()
+    context.strokeStyle = color
+    context.lineWidth = width
+    context.moveTo(points[0].x, points[0].z)
+    for (const point of points) context.lineTo(point.x, point.z)
+    context.stroke()
+  }
+  for (const path of PATHS) stroke(path, PATH_WIDTH, '#ffe1a0')
+  stroke(STREAM, STREAM_WIDTH, '#6cdefa')
   painted = canvas.toDataURL('image/png')
   return painted
 }

@@ -44,6 +44,28 @@ $accent: #d9487a;
     }
   }
 
+  &__extent {
+    @include hud-glass;
+    @include hud-pressable;
+
+    display: inline-flex;
+    min-height: 2.75rem;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0 0.85rem;
+    border-radius: $hud-radius;
+    font: inherit;
+    font-weight: 700;
+
+    @media #{$hud-compact} {
+      flex-direction: column;
+      gap: 0.15rem;
+      width: 4.65rem;
+      padding: 0.4rem 0;
+      font-size: 0.72rem;
+    }
+  }
+
   &__help {
     position: absolute;
     right: 0;

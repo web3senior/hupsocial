@@ -8,13 +8,12 @@
 
 import * as THREE from 'three'
 import { createPropBuilders } from './propBuilders'
-import { gradientMap, outline } from './toon'
+import { PALETTE, gradientMap, outline } from './toon'
 
 /** Globe units to island metres: a sunbather's towel comes out about 2 m long. */
 export const GLOBE_SCALE = 9
 
-/** The island's beach as a globe biome palette, for the builders that tint by biome. */
-const PALETTE = { accent: '#ff9cc2', foliage: '#7fd06c', foliageDark: '#4ea859', ground: '#a4dd7c', shore: '#ecca8c', trunk: '#b98a5a' }
+const biome = { ...PALETTE, ground: PALETTE.grass }
 
 const toonCache = new Map()
 const toon = (color, { map = null, side = THREE.FrontSide, flat = false, emissive = null, vertexColors = false } = {}) => {
@@ -83,7 +82,7 @@ const seededRange = (text) => {
 export function buildGlobeProp(type, { variant = 0, umbrella = false, seed = 1 } = {}) {
   const rng = seededRange(`island:${type}:${seed}`)
   const animators = []
-  const builders = createPropBuilders({ mesh, toon, glow, palette: PALETTE, random: () => rng, animators, pointLights: [], night: false })
+  const builders = createPropBuilders({ mesh, toon, glow, palette: biome, random: () => rng, animators, pointLights: [], night: false })
   const build = builders[type]
   if (!build) return null
   const object = build({ type, variant, umbrella, rotation: 0, scale: 1 })
@@ -91,9 +90,12 @@ export function buildGlobeProp(type, { variant = 0, umbrella = false, seed = 1 }
   return { object, animators }
 }
 
-/** Frees a built prop's geometry (materials are shared and stay cached). */
+/** Islander rigs own their skeleton and outfit, but share the body template. */
 export function disposeGlobeProp(object) {
-  object.traverse((node) => {
-    if (node.isMesh) node.geometry.dispose()
-  })
+  if (object.userData.disposeIslander) {
+    object.userData.disposeIslander()
+    return
+  }
+  if (object.isMesh) object.geometry.dispose()
+  for (const child of object.children) disposeGlobeProp(child)
 }

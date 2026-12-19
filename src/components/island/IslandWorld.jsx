@@ -20,7 +20,7 @@ import clsx from 'clsx'
 import { Canvas } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useConfig, useConnection, useSignMessage } from 'wagmi'
-import { ArrowFatUpIcon, BackpackIcon, CalendarDotsIcon, CameraRotateIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpIcon, ClockIcon, CornersInIcon, DeviceRotateIcon, GearSixIcon, HammerIcon, ListIcon, MapTrifoldIcon, MoonIcon, PersonSimpleRunIcon, PersonSimpleWalkIcon, MagnifyingGlassMinusIcon, PawPrintIcon, QuestionIcon, StorefrontIcon, SunIcon, TShirtIcon, VoicemailIcon } from '@phosphor-icons/react'
+import { ArrowFatUpIcon, BackpackIcon, CalendarDotsIcon, CameraRotateIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpIcon, ClockIcon, CornersInIcon, DeviceRotateIcon, GearSixIcon, GlobeHemisphereWestIcon, HammerIcon, IslandIcon, ListIcon, MapTrifoldIcon, MoonIcon, PersonSimpleRunIcon, PersonSimpleWalkIcon, MagnifyingGlassMinusIcon, PawPrintIcon, QuestionIcon, StorefrontIcon, SunIcon, TShirtIcon, VoicemailIcon } from '@phosphor-icons/react'
 import { findPlot } from '@/config/islandPlots'
 import { TREASURE_KIT, findTreasure } from '@/config/islandDig'
 import { SHOWCASE_CHAIN_ID } from '@/config/islandShowcase'
@@ -197,6 +197,7 @@ export default function IslandWorld() {
   const champion = digging.board?.champion ?? null
   const name = address ? profile?.username || profile?.name || 'You' : 'You'
   const [mode, setMode] = useState('walk')
+  const [overview, setOverview] = useState(false)
   const [reset, setReset] = useState({ n: 0, to: null })
   // Island time: the visitor's own clock (auto), or held at day or night; remembered per browser
   const [timeSetting, setTimeSetting] = useState(readTimeSetting)
@@ -676,6 +677,7 @@ export default function IslandWorld() {
       return
     }
     setDraft(null)
+    setOverview(false)
     setMode(mode === 'map' ? 'walk' : 'map')
   }
 
@@ -683,7 +685,7 @@ export default function IslandWorld() {
     <div className={clsx(styles.world, night && styles['world--night'])}>
       <Canvas
         className={styles.world__canvas}
-        shadows={{ type: THREE.PCFSoftShadowMap }}
+        shadows={{ type: THREE.PCFShadowMap }}
         dpr={[1, 1.5]}
         camera={{ position: [72, 165, 190], fov: 62, near: 0.1, far: 2600 }}
         frameloop={visible ? 'always' : 'never'}
@@ -693,14 +695,14 @@ export default function IslandWorld() {
         <DayNight mode={mode} setting={timeSetting} />
         {/* The lamps', campfires' and crystals' light: a fixed few, on the ones nearest the camera */}
         <GlowLights />
-        <Scenery />
+        <Scenery spots={digging.spots} chest={digging.me?.chest} jackpot={digging.season?.chest} />
         {/* The season or holiday the admin scheduled: its weather, snow, tint and set pieces */}
         <SeasonScene />
         <Plots sold={sold} editing={draft?.plot ?? null} sounds={sounds} playing={sound.live && !hushed && earshot.level > 0 ? earshot.plot : null} paused={paused} onSpeaker={tapSpeaker} onTv={mode === 'walk' && !draft ? setTvPlot : undefined} onOwner={mode === 'walk' && !draft ? openOwner : undefined} onShowcase={mode === 'walk' && !draft ? setShowcase : undefined} />
         {draft && editingPlot && <PlotEditor plot={editingPlot} draft={draft} onChange={setDraft} dragRef={dragRef} />}
         <PlotWatch onPlot={onPlot} />
         <SoundWatch sounds={sounds} onSound={setEarshot} />
-        <Walker mode={mode} reset={reset} inputRef={inputRef} peopleRef={presence.peopleRef} localsRef={presence.localsRef} active={visible && !draft} name={name} seed={mySeed} gender={myGender} style={presence.style} adult={presence.adult} away={presence.away} crown={Boolean(champion) && sameAddress(champion, address)} onMove={presence.move} focus={editingPlot} dragRef={dragRef} coverRef={editCoverRef} start={startPlot} onTravel={walkHere} emote={myShow?.emote ?? null} says={myShow?.says ?? null} effect={myShow?.effect ?? null} drink={myShow?.drink ?? null} onPick={mode === 'walk' && !draft ? () => setWheel(true) : null} hidden={!meKnown} onZoomed={setZoomed} autoCamera={autoCamera} tired={Boolean(digging.me?.thirsty)} onBoat={setBoatState} />
+        <Walker mode={mode} overview={overview} reset={reset} inputRef={inputRef} peopleRef={presence.peopleRef} localsRef={presence.localsRef} active={visible && !draft} name={name} seed={mySeed} gender={myGender} style={presence.style} adult={presence.adult} away={presence.away} crown={Boolean(champion) && sameAddress(champion, address)} onMove={presence.move} focus={editingPlot} dragRef={dragRef} coverRef={editCoverRef} start={startPlot} onTravel={walkHere} emote={myShow?.emote ?? null} says={myShow?.says ?? null} effect={myShow?.effect ?? null} drink={myShow?.drink ?? null} onPick={mode === 'walk' && !draft ? () => setWheel(true) : null} hidden={!meKnown} onZoomed={setZoomed} autoCamera={autoCamera} tired={Boolean(digging.me?.thirsty)} onBoat={setBoatState} />
         <People roster={presence.roster} peopleRef={presence.peopleRef} adult={presence.adult} champion={champion} shows={presence.shows} muted={muted} onPick={mode === 'walk' && !draft ? pickPerson : null} />
         <Pets pets={presence.pets} petsRef={presence.petsRef} peopleRef={presence.peopleRef} me={presence.me} shows={presence.shows} muted={muted} mode={mode} onPick={mode === 'walk' && !draft ? pickPet : null} />
         <Locals ids={presence.locals} localsRef={presence.localsRef} shows={presence.shows} muted={muted} onPick={mode === 'walk' && !draft ? pickLocal : null} />
@@ -746,6 +748,12 @@ export default function IslandWorld() {
         onFishing={openTackle}
         mapRef={mapRef}
         onMap={switchView}
+        mapControl={
+          <button type="button" className={styles.world__extent} onClick={() => setOverview((wide) => !wide)}>
+            {overview ? <IslandIcon size={20} weight="duotone" aria-hidden="true" /> : <GlobeHemisphereWestIcon size={20} weight="duotone" aria-hidden="true" />}
+            {overview ? 'Main island' : 'All islands'}
+          </button>
+        }
         menu={
           // The app header and sidebar rail stay off the island, so the menu (the sidebar as a drawer) opens here
           <HudIconButton label="Menu" onClick={openMobileMenu} data-mobile-menu-trigger>

@@ -21,7 +21,7 @@ import { resolveIPFSImageUrl } from '@/lib/storageHelper'
 import { useIslandAdsStore } from '@/stores/useIslandAdsStore'
 import { SKY_UNIFORMS } from './daylight'
 import { AD_BOARD, adBoardAt, heightAt } from './terrain'
-import { PALETTE, toon } from './toon'
+import { SIGN_DEPTH, PALETTE, toon } from './toon'
 
 const BASE = heightAt(AD_BOARD.x, AD_BOARD.z)
 /** How far the ground under a point `across` the board sits above (or below) the ground at its middle. */
@@ -424,10 +424,10 @@ export default function AdBoard() {
               <meshBasicMaterial map={fringeTexture} transparent alphaTest={0.4} side={THREE.DoubleSide} color="#d9c39a" />
             </mesh>
             <mesh geometry={face} position={[0, FRAME_Y, side * (FRAME.back / 2 + 0.005)]} rotation-y={turn}>
-              <meshBasicMaterial map={texture} toneMapped={false} />
+              <meshBasicMaterial {...SIGN_DEPTH} map={texture} toneMapped={false} />
             </mesh>
             <mesh geometry={signFace} position={[0, SIGN.y, side * (SIGN.d / 2 + 0.003)]} rotation-y={turn}>
-              <meshBasicMaterial map={signTexture} color="#e8dccb" />
+              <meshBasicMaterial {...SIGN_DEPTH} map={signTexture} color="#e8dccb" />
             </mesh>
             <mesh geometry={wires[side === 1 ? 1 : 0]} material={toon(WIRE)} />
           </group>

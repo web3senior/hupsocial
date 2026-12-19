@@ -486,7 +486,7 @@ export function volcanoRadius(x, z) {
 }
 
 /** How high the volcano stands over the island round it, at its crater rim. */
-const VOLCANO_HEIGHT = 28
+const VOLCANO_HEIGHT = 20
 
 function volcanoRise(x, z) {
   const radius = volcanoRadius(x, z)

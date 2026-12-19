@@ -50,7 +50,7 @@ const FIGURES = [
 ]
 
 const NAMES = {
-  waves: 'Waves', ponytail: 'Ponytail', bob: 'Bob', bun: 'Bun', quiff: 'Quiff', buzz: 'Buzz', curls: 'Curls', tied: 'Tied back',
+  waves: 'Waves', ponytail: 'Ponytail', sidePony: 'Side ponytail', bob: 'Bob', bun: 'Bun', quiff: 'Quiff', buzz: 'Buzz', curls: 'Curls', tied: 'Tied back',
   crop: 'Crop top', tee: 'Tee', swimsuit: 'Swimsuit', cutout: 'Cut-out suit', bikini: 'Bikini', tank: 'Tank', shirtless: 'Shirtless',
   denim: 'Denim', shorts: 'Shorts', board: 'Boardshorts', chino: 'Chinos', nude: 'Nude',
 }

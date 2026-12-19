@@ -20,7 +20,7 @@ import { PET_BREEDS, isSeal, findBreed } from '@/config/islandPets'
 import { Model, PetBody, posePet } from './Pets'
 import { kennelModel, petParts } from './petFigure'
 import { PET_SHOP, PET_SHOP_COUNTER, PET_SHOP_REACH, PET_SHOP_SPOTS, heightAt } from './terrain'
-import { PALETTE, outline, toon } from './toon'
+import { SIGN_DEPTH, PALETTE, outline, toon } from './toon'
 import { Person } from './Walker'
 import styles from './PetShop.module.scss'
 
@@ -234,7 +234,7 @@ export function PetShop({ onPuppy = null }) {
       {/* Its sign, at the front under the roof */}
       <Part geometry={s.box} color={PALETTE.woodDark} position={[0, 2.95, 0.02]} scale={[2.9, 0.62, 0.1]} />
       <mesh geometry={s.plane} position={[0, 2.95, 0.08]} scale={[2.75, 0.52, 1]}>
-        <meshBasicMaterial map={sign} toneMapped={false} />
+        <meshBasicMaterial {...SIGN_DEPTH} map={sign} toneMapped={false} />
       </mesh>
       {/* Penny, behind the counter */}
       <group ref={turn} position={[penny.x, 0.18, penny.z]}>

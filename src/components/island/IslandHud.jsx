@@ -14,7 +14,7 @@
  *   bottom     the dock
  * Each card opens what it's about: the Treasure dialog's tabs, the leaderboard or How to play
  * (DigHud's). While you decorate an island only the top right stays, clear of the editor, with the
- * menu and settings moved over to it; in Map view the minimap steps aside.
+ * menu and settings moved over to it. In Map view a scale control replaces the minimap.
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -96,12 +96,12 @@ function NeedCard({ kind, value, low, note }) {
  *   onTravel: (plotId: number|null) => void, onFindIsland: () => void,
  *   onTreasure: (tab: string) => void, onBoard: (tab?: string) => void,
  *   fishing: Object, onFishing: (tab?: string) => void,
- *   mapRef: React.RefObject<HTMLButtonElement|null>, onMap: () => void,
+ *   mapRef: React.RefObject<HTMLButtonElement|null>, onMap: () => void, mapControl: React.ReactNode,
  *   menu: React.ReactNode, settings: React.ReactNode, buttons: React.ReactNode, dock: React.ReactNode,
  * }} props `menu` is the app menu button, `settings` the page's settings button, `buttons` the
  *   page's own (who's here), `dock` its dock.
  */
-export default function IslandHud({ digging, fishing, address, name, picture, view, place, myPlots, plotNames, onTravel, onFindIsland, onTreasure, onBoard, onFishing, mapRef, onMap, menu, settings, buttons, dock }) {
+export default function IslandHud({ digging, fishing, address, name, picture, view, place, myPlots, plotNames, onTravel, onFindIsland, onTreasure, onBoard, onFishing, mapRef, onMap, mapControl, menu, settings, buttons, dock }) {
   const { me, season, board, signedIn, signIn } = digging
   // A clock for "more digs in 5h 12m", ticking every half minute
   const [clock, setClock] = useState(0)
@@ -414,7 +414,7 @@ export default function IslandHud({ digging, fishing, address, name, picture, vi
       {/* Top right: the minimap and the page's buttons */}
       <div className={styles.hud__right}>
         {view === 'walk' && <IslandMinimap mapRef={mapRef} spots={digging.spots} privateSpots={me?.privateSpots} chest={me?.chest} jackpot={season?.chest} onOpen={onMap} />}
-        <div className={styles.hud__buttons}>
+        <div className={clsx(styles.hud__buttons, view === 'map' && styles['hud__buttons--map'])}>
           {buttons}
           {/* While building the left column steps aside, so settings and the menu wait here */}
           {editing && (
@@ -424,6 +424,7 @@ export default function IslandHud({ digging, fishing, address, name, picture, vi
             </>
           )}
         </div>
+        {view === 'map' && mapControl}
       </div>
 
       {view !== 'edit' && <div className={styles.hud__dock}>{dock}</div>}

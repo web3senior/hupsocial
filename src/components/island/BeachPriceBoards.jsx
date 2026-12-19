@@ -6,7 +6,7 @@ import { CASHTAGS } from '@/config/cashtags'
 import { useCashtags } from '@/hooks/useCashtags'
 import { changeFor, priceLabel, signedPercentLabel } from '@/lib/cashtagFormat'
 import { SPAWN, heightAt } from './terrain'
-import { PALETTE, toon } from './toon'
+import { SIGN_DEPTH, PALETTE, toon } from './toon'
 
 const assets = [
   { symbol: 'BTC', logo: '/networks/bitcoin.svg' },
@@ -157,7 +157,7 @@ export default function BeachPriceBoards() {
       <mesh geometry={cap} material={toon(PALETTE.woodDark)} position-y={boardHeight + 1.64} castShadow />
       {[-1, 1].map((side) => (
         <mesh key={side} geometry={panel} position={[0, boardHeight, side * 0.112]} rotation-y={side === 1 ? 0 : Math.PI}>
-          <meshBasicMaterial map={texture} toneMapped={false} />
+          <meshBasicMaterial {...SIGN_DEPTH} map={texture} toneMapped={false} />
         </mesh>
       ))}
     </group>

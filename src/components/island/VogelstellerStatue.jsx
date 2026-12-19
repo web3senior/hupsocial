@@ -11,7 +11,7 @@
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { STATUE, heightAt } from './terrain'
-import { gradientMap, outline, toon } from './toon'
+import { SIGN_DEPTH, gradientMap, outline, toon } from './toon'
 import { buildVogelsteller, disposeVogelsteller } from './vogelstellerFigure'
 
 /** Half again life size: he stands a head and a half over the islanders. */
@@ -86,7 +86,7 @@ export default function VogelstellerStatue() {
         <mesh geometry={built.lip} material={outline(STONE_LIGHT)} />
       </group>
       <mesh geometry={built.band} position-y={BASE.rise * 0.52}>
-        <meshToonMaterial map={built.name} gradientMap={gradientMap()} transparent depthWrite={false} />
+        <meshToonMaterial {...SIGN_DEPTH} map={built.name} gradientMap={gradientMap()} transparent depthWrite={false} />
       </mesh>
       <group position-y={top} scale={FIGURE_SCALE}>
         {built.figure.parts.map((part, i) => (

@@ -1,13 +1,21 @@
 /**
  * @file components/island/toon.js
- * @description The Hup Globes look, for Hup Island: cel shading in a few soft bands (the same
- * gradient the retired Hup Globes used), and an ink outline round every solid thing, drawn as an inverted
- * hull pushed out in view space so the line keeps one width on screen near or far. The outline
+ * @description Hup Island's soft cel shading and ink outlines. An inverted hull expands in view
+ * space, capped in world units so small models stay legible on the map. The outline
  * works on plain and instanced meshes, and fades into the haze with the rest of the scene.
  */
 
 import * as THREE from 'three'
 import { SEASON_UNIFORMS } from './season'
+
+// Lettering sits only a few millimetres off the wood. At walking distance
+// both layers can quantize to the same depth, especially at an angle.
+// Bias just the printed face, keeping occlusion by nearer objects intact.
+export const SIGN_DEPTH = {
+  polygonOffset: true,
+  polygonOffsetFactor: -1,
+  polygonOffsetUnits: -4,
+}
 
 // --- Cel shading ---
 
@@ -15,7 +23,9 @@ let gradient = null
 /** Linear filtering between a few steps: cel shading with soft edges between the bands. */
 export const gradientMap = () => {
   if (!gradient) {
-    gradient = new THREE.DataTexture(new Uint8Array([150, 200, 240, 255]), 4, 1, THREE.RedFormat)
+    // Keep a cool ambient side and let the last band catch the warm direct light.
+    const bands = new Uint8Array([12, 21, 33, 54, 117, 153, 212, 255])
+    gradient = new THREE.DataTexture(bands, bands.length, 1, THREE.RedFormat)
     gradient.minFilter = THREE.LinearFilter
     gradient.magFilter = THREE.LinearFilter
     gradient.generateMipmaps = false
@@ -59,8 +69,9 @@ export function toon(color, { side = THREE.FrontSide, vertexColors = false, emis
       gradientMap: gradientMap(),
       emissive: emissive || '#000000',
       emissiveIntensity: emissive ? 0.7 : 0,
-      flatShading: flat,
     })
+    // MeshToonMaterial doesn't accept flatShading. Faceted props use face normals.
+    if (flat) material.defines = { ...material.defines, FLAT_SHADED: '' }
     toonCache.set(key, snow ? withSnow(material) : material)
   }
   return toonCache.get(key)
@@ -69,9 +80,9 @@ export function toon(color, { side = THREE.FrontSide, vertexColors = false, emis
 // --- Outlines ---
 
 /** Outline width as a share of view distance (Hup Globes used 0.0018 on a 540px globe). */
-const OUTLINE_WIDTH = 0.0024
-const OUTLINE_DARKEN = 0.58
-const OUTLINE_INK = new THREE.Color('#7a5a66')
+const OUTLINE_WIDTH = 0.0016
+const OUTLINE_DARKEN = 0.42
+const OUTLINE_INK = new THREE.Color('#533d48')
 
 const OUTLINE_VERTEX = /* glsl */ `
   uniform float uWidth;
@@ -85,7 +96,7 @@ const OUTLINE_VERTEX = /* glsl */ `
     #endif
     vec4 mvPosition = modelViewMatrix * local;
     vec3 viewNormal = normalize(mat3(modelViewMatrix) * n);
-    mvPosition.xyz += viewNormal * uWidth * -mvPosition.z;
+    mvPosition.xyz += viewNormal * min(0.055, uWidth * -mvPosition.z);
     gl_Position = projectionMatrix * mvPosition;
     #include <fog_vertex>
   }
@@ -103,14 +114,14 @@ const OUTLINE_FRAGMENT = /* glsl */ `
 
 const outlineCache = new Map()
 /** The ink outline for a body colour: the colour darkened and warmed toward the shared ink. */
-export function outline(color) {
+export function outline(color, width = OUTLINE_WIDTH) {
   const ink = new THREE.Color(color).multiplyScalar(OUTLINE_DARKEN).lerp(OUTLINE_INK, 0.25)
-  const key = ink.getHexString()
+  const key = `${ink.getHexString()}|${width}`
   if (!outlineCache.has(key)) {
     outlineCache.set(
       key,
       new THREE.ShaderMaterial({
-        uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uColor: { value: ink }, uWidth: { value: OUTLINE_WIDTH } }]),
+        uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uColor: { value: ink }, uWidth: { value: width } }]),
         vertexShader: OUTLINE_VERTEX,
         fragmentShader: OUTLINE_FRAGMENT,
         side: THREE.BackSide,
@@ -129,16 +140,16 @@ export const PALETTE = {
   grass: '#a4dd7c',
   meadow: '#7fd06c',
   hill: '#5fb85f',
-  foliage: '#7fd06c',
-  foliageDark: '#4ea859',
-  trunk: '#b98a5a',
-  trunkDark: '#9a6f45',
-  wood: '#c9935c',
-  woodDark: '#9a6a3c',
+  foliage: '#92cf49',
+  foliageDark: '#3e9144',
+  trunk: '#ad6237',
+  trunkDark: '#8a492c',
+  wood: '#d89759',
+  woodDark: '#8b4e31',
   water: '#62d2f2',
   deep: '#2aa3d8',
   foam: '#ffffff',
-  rock: '#c4b8cc',
+  rock: '#b9a296',
   accent: '#ff9cc2',
   coral: '#ff7b6b',
   sky: '#a8dcff',

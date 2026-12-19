@@ -7,14 +7,17 @@
  * masthead, cannons run out both sides and a treasure chest on deck. It sails one slow loop,
  * easing to a stop every so often as if to take a long look. Its crew get on with ship's work:
  * two deckhands pace the deck and stop at the rail to stare at the island, one swabs the deck,
- * one keeps watch from the crow's nest. The captain, with tricorn, beard, hook and peg leg,
+ * one keeps watch from the crow's nest. The captain, with tricorn, beard, hook and wooden greave,
  * stands on the quarterdeck. He sweeps his spyglass across the island, points out something that
  * caught his eye, then raises the glass again. Come close to the ship and he turns the glass on
  * you, and its lens catches the sun. A tease of raids to come: nobody can board or fight it yet.
  */
 
-import { useEffect, useMemo, useRef } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useEffect, useImperativeHandle, useMemo, useRef } from 'react'
+import { createPortal, useFrame } from '@react-three/fiber'
+import { buildIslander, islanderLook, styleText } from './islanderFigure'
+import { advanceStride } from './islanderGait'
+import { poseIslander } from './islanderMotion'
 import * as THREE from 'three'
 import { Hull, Sheet, Solid, boatShapes } from './Boats'
 import { gradientMap, toon } from './toon'
@@ -217,164 +220,91 @@ function Bit({ geometry, color, material, position = [0, 0, 0], rotation = [0, 0
 
 // --- The pirates ---
 
-/** A figure's proportions, in its own units: about one tall, standing on y = 0 and facing +z. */
-const HIP = 0.36
-const SHOULDER = 0.38
-const NECK = 0.47
-
 const CAPTAIN = {
-  size: 1.15,
-  skin: '#f2c29b',
-  coat: '#3d8fd9',
-  shirt: '#fff6ea',
-  trim: GOLD,
-  skirt: true,
-  trousers: '#232027',
-  boots: '#1b1b24',
-  buckles: true,
-  beard: '#b0602e',
-  beardSize: 'big',
-  hat: 'tricorn',
-  hatColor: '#1b1b24',
-  squint: true,
-  peg: true,
-  hook: true,
-  glass: true,
+  skin: '#f2c29b', coat: '#3d8fd9', trousers: '#232027', boots: '#1b1b24',
+  beard: '#b0602e', hat: 'tricorn', hatColor: '#1b1b24', glass: true,
 }
 
 export const CREW = {
-  bosun: { skin: '#d9a07a', coat: '#e94e5b', shirt: '#e94e5b', trousers: '#e8dcc0', boots: '#3a2a20', beard: '#3a2a20', beardSize: 'big', hat: 'bandana', bandana: '#2f3a4f', patch: true },
-  gunner: { skin: '#8d5a3b', coat: '#5a3420', shirt: '#fff6ea', trousers: '#2f3a4f', boots: '#1b1b24', hat: 'bandana', bandana: '#e94e5b', earring: true },
-  swabber: { skin: '#ffe0c7', coat: '#fff6ea', shirt: '#fff6ea', stripes: '#e94e5b', trousers: '#4f7ad1', boots: '#3a2a20', beard: '#c98b4a', beardSize: 'small', hat: 'bandana', bandana: '#ffc46b', earring: true },
-  lookout: { size: 0.85, skin: '#e8b48e', coat: '#2f3a4f', shirt: '#fff6ea', trousers: '#232027', boots: '#1b1b24', beard: '#1f1a1c', beardSize: 'small', hat: 'bandana', bandana: '#ff9cc2' },
+  bosun: { skin: '#d9a07a', coat: '#e94e5b', trousers: '#e8dcc0', boots: '#3a2a20', beard: '#3a2a20', bandana: '#2f3a4f', patch: true },
+  gunner: { skin: '#8d5a3b', coat: '#5a3420', trousers: '#2f3a4f', boots: '#1b1b24', bandana: '#e94e5b', earring: true },
+  swabber: { skin: '#ffe0c7', coat: '#fff6ea', trousers: '#4f7ad1', boots: '#3a2a20', beard: '#c98b4a', bandana: '#ffc46b', earring: true },
+  lookout: { skin: '#e8b48e', coat: '#2f3a4f', trousers: '#232027', boots: '#1b1b24', beard: '#1f1a1c', bandana: '#ff9cc2' },
 }
 
-/** A sailor's stripes round the belly: [height, half-width, half-depth]. */
-const STRIPES = [
-  [0.12, 0.223, 0.195],
-  [0.26, 0.237, 0.208],
-  [0.38, 0.193, 0.169],
-]
-
-/**
- * One pirate, toon built. `rig` (a ref) is filled with the joints to animate: root, torso, head,
- * legL / legR (hips), armL / armR (shoulders) and, for the captain, glass and glint. The figure's
- * left is +x. Anything passed as children is carried in the root (a mop, say).
- */
-export function Pirate({ look, rig, children }) {
+/** The ship and cove use different scenery units. Only carried props use
+ * those units. The crew wear the same metre-scale rig as every islander. */
+export function Pirate({ look, rig, children, worldScale = SIZE }) {
   const s = pirateShapes()
-  const box = boatShapes().box
-  const hold = (key) => (node) => {
-    rig.current[key] = node
-  }
+  const figure = useMemo(() => {
+    const uniform = islanderLook('crew', 'boy', styleText({
+      hair: 'buzz', top: 'tank', bottom: 'chino',
+      hat: look.bandana ? 'bandana' : null,
+      face: look.patch ? 'eyePatch' : null,
+    }))
+    return buildIslander({
+      ...uniform,
+      skin: look.skin,
+      beard: Boolean(look.beard),
+      hairColor: look.beard ?? '#302220',
+      earrings: Boolean(look.earring),
+      hatColor: look.bandana ?? look.hatColor,
+      topColor: BONE,
+      bottom: 'leggings',
+      bottomColor: look.trousers,
+      wear: {
+        ...uniform.wear,
+        jacket: { colors: { body: look.coat, sleeve: look.coat, trim: look.glass ? GOLD : look.bandana ?? look.boots } },
+        shoes: { id: 'trailBoots', colors: { hide: look.boots, strap: IRON, trim: look.glass ? GOLD : WOOD } },
+      },
+    })
+  }, [look])
+  const { head, arms, legs, torso } = figure.rig
+  const root = useRef(null)
+  const glass = useRef(null)
+  const glint = useRef(null)
+  useImperativeHandle(rig, () => ({
+    root: root.current, figure, head, torso, stride: { phase: 0, amount: 0 },
+    armL: arms[1].arm, armR: arms[0].arm, legL: legs[1].thigh, legR: legs[0].thigh,
+    glass: glass.current, glint: glint.current,
+  }), [figure, head, torso, arms, legs])
+  useEffect(() => () => figure.dispose(), [figure])
+
   return (
-    <group ref={hold('root')} scale={look.size ?? 1}>
-      {[1, -1].map((side) => (
-        <group key={side} ref={hold(side > 0 ? 'legL' : 'legR')} position={[0.09 * side, HIP, 0]}>
-          {look.peg && side < 0 ? (
-            <>
-              <Solid geometry={s.rod} color={look.trousers} position={[0, -0.08, 0]} scale={[0.08, 0.16, 0.08]} />
-              <Solid geometry={s.taper} color={WOOD} position={[0, -0.26, 0]} rotation={[Math.PI, 0, 0]} scale={[0.035, 0.2, 0.035]} />
-            </>
-          ) : (
-            <>
-              <Solid geometry={s.rod} color={look.trousers} position={[0, -0.13, 0]} scale={[0.08, 0.26, 0.08]} />
-              <Solid geometry={box} color={look.boots} position={[0, -0.305, 0.03]} scale={[0.13, 0.11, 0.21]} />
-              {look.buckles && <Bit geometry={box} color={GOLD} position={[0, -0.29, 0.14]} scale={[0.05, 0.04, 0.02]} />}
-            </>
-          )}
-        </group>
-      ))}
-
-      <group ref={hold('torso')} position-y={HIP}>
-        <Solid geometry={s.ball} color={look.coat} position={[0, 0.22, 0]} scale={[0.24, 0.27, 0.21]} />
-        {look.shirt !== look.coat && <Solid geometry={s.ball} color={look.shirt} position={[0, 0.27, 0.155]} scale={[0.13, 0.2, 0.08]} />}
-        {look.stripes &&
-          STRIPES.map(([y, width, depth]) => (
-            <Bit key={y} geometry={s.ring} color={look.stripes} position={[0, y, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[width, depth, 0.22]} />
-          ))}
-        {look.trim && [1, -1].map((side) => <Bit key={side} geometry={box} color={look.trim} position={[0.13 * side, 0.24, 0.165]} scale={[0.03, 0.34, 0.03]} />)}
-        {look.skirt && <Solid geometry={s.taper} color={look.coat} position={[0, -0.03, 0]} scale={[0.24, 0.18, 0.21]} />}
-        <Solid geometry={s.rod} color="#2a2026" position={[0, 0.08, 0]} scale={[0.215, 0.07, 0.19]} />
-        <Bit geometry={box} color={GOLD} position={[0, 0.08, 0.19]} scale={[0.1, 0.08, 0.03]} />
-        <Bit geometry={box} color="#2a2026" position={[0, 0.08, 0.19]} scale={[0.05, 0.04, 0.035]} />
-
-        {[1, -1].map((side) => (
-          <group key={side} ref={hold(side > 0 ? 'armL' : 'armR')} position={[0.21 * side, SHOULDER, 0]}>
-            <Solid geometry={s.rod} color={look.coat} position={[0, -0.13, 0]} scale={[0.06, 0.26, 0.06]} />
-            {look.trim && <Bit geometry={s.rod} color={look.trim} position={[0, -0.245, 0]} scale={[0.066, 0.04, 0.066]} />}
-            {look.hook && side < 0 ? (
-              <>
-                <Bit geometry={s.rod} color="#c4c8d0" position={[0, -0.29, 0]} scale={[0.022, 0.06, 0.022]} />
-                <Solid geometry={s.hook} color="#c4c8d0" position={[0, -0.36, 0]} rotation={[0, Math.PI / 2, 0]} scale={0.055} />
-              </>
-            ) : (
-              <Solid geometry={s.ball} color={look.skin} position={[0, -0.3, 0]} scale={0.055} />
-            )}
-          </group>
-        ))}
-
-        <group ref={hold('head')} position-y={NECK}>
-          <Solid geometry={s.ball} color={look.skin} position={[0, 0.15, 0]} scale={0.17} />
-          {[1, -1].map((side) => <Bit key={side} geometry={s.ball} color={look.skin} position={[0.165 * side, 0.15, 0]} scale={0.04} />)}
-          <Solid geometry={s.ball} color={look.skin} position={[0, 0.13, 0.17]} scale={0.042} />
-
-          {/* Eyes: a happy squint, two dots, or one dot and a patch */}
-          {[1, -1].map((side) =>
-            look.patch && side < 0 ? (
-              <Bit key={side} geometry={s.ball} color="#1b1b24" position={[-0.065, 0.19, 0.15]} scale={[0.05, 0.045, 0.02]} />
-            ) : (
-              <Bit key={side} geometry={s.ball} color="#1b1b24" position={[0.065 * side, 0.19, 0.152]} scale={look.squint ? [0.03, 0.012, 0.012] : [0.022, 0.026, 0.012]} />
-            ),
-          )}
-          {look.patch && (
-            <group position={[0, 0.2, 0]} rotation-z={0.4}>
-              <Bit geometry={s.ring} color="#1b1b24" rotation={[Math.PI / 2, 0, 0]} scale={0.172} />
-            </group>
-          )}
-
-          {look.beardSize === 'big' && (
-            <>
-              <Solid geometry={s.ball} color={look.beard} position={[0, 0.03, 0.07]} scale={[0.2, 0.17, 0.15]} />
-              {[1, -1].map((side) => (
-                <Bit key={side} geometry={s.ball} color={look.beard} position={[0.05 * side, 0.1, 0.18]} rotation={[0, 0, -0.35 * side]} scale={[0.06, 0.022, 0.028]} />
-              ))}
-              <Bit geometry={s.ball} color="#ff8fa8" position={[0, 0.065, 0.215]} scale={[0.035, 0.02, 0.01]} />
-            </>
-          )}
-          {look.beardSize === 'small' && <Solid geometry={s.ball} color={look.beard} position={[0, 0.06, 0.04]} scale={[0.165, 0.1, 0.13]} />}
-
-          {look.hat === 'tricorn' && (
-            <group rotation-x={-0.12}>
-              <Bit geometry={s.tricorn} color={GOLD} position={[0, 0.29, 0]} scale={[0.285, 0.03, 0.285]} />
-              <Solid geometry={s.tricorn} color={look.hatColor} position={[0, 0.3, 0]} scale={[0.27, 0.045, 0.27]} />
-              <Solid geometry={s.dome} color={look.hatColor} position={[0, 0.31, 0]} scale={[0.16, 0.15, 0.16]} />
-              <Bit geometry={s.ball} color={BONE} position={[0, 0.37, 0.15]} scale={[0.035, 0.035, 0.012]} />
-            </group>
-          )}
-          {look.hat === 'bandana' && (
-            <group position={[0, 0.15, 0]} rotation-x={-0.2}>
-              <Solid geometry={s.dome} color={look.bandana} position={[0, 0.02, 0]} scale={[0.178, 0.15, 0.178]} />
-              <Bit geometry={s.ball} color={look.bandana} position={[0, 0.05, -0.18]} scale={0.04} />
-              {[1, -1].map((side) => (
-                <Bit key={side} geometry={box} color={look.bandana} position={[0.025 * side, -0.02, -0.185]} rotation={[0, 0, 0.3 * side]} scale={[0.03, 0.09, 0.015]} />
-              ))}
-            </group>
-          )}
-          {look.earring && <Bit geometry={s.ring} color={GOLD} position={[0.17, 0.1, 0]} rotation={[0, Math.PI / 2, 0]} scale={0.025} />}
-
-          {/* The captain's spyglass, held to his left eye */}
-          {look.glass && (
-            <group ref={hold('glass')} position={[0.065, 0.19, 0.16]}>
-              <Solid geometry={s.rod} color="#d9a64a" position={[0, 0, 0.12]} rotation={[Math.PI / 2, 0, 0]} scale={[0.03, 0.24, 0.03]} />
-              <Solid geometry={s.rod} color="#b8843a" position={[0, 0, 0.31]} rotation={[Math.PI / 2, 0, 0]} scale={[0.042, 0.16, 0.042]} />
-              <Bit geometry={s.rod} color={GOLD} position={[0, 0, 0.235]} rotation={[Math.PI / 2, 0, 0]} scale={[0.046, 0.025, 0.046]} />
-              <Bit geometry={s.ball} color="#cfefff" position={[0, 0, 0.39]} scale={[0.034, 0.034, 0.01]} />
-              <sprite ref={hold('glint')} material={glintMaterial()} position={[0, 0, 0.42]} scale={1.45} visible={false} />
-            </group>
-          )}
-        </group>
+    <group ref={root}>
+      <group scale={1 / worldScale}>
+        <primitive object={figure.root} />
       </group>
+      {look.hat === 'tricorn' && createPortal(
+        <group position-y={0.064} rotation-x={-0.12} dispose={null}>
+          <Bit geometry={s.tricorn} color={GOLD} scale={[0.205, 0.02, 0.205]} />
+          <Solid geometry={s.tricorn} color={look.hatColor} position={[0, 0.009, 0]} scale={[0.197, 0.028, 0.197]} />
+          <Solid geometry={s.dome} color={look.hatColor} position={[0, 0.014, 0]} scale={[0.11, 0.08, 0.11]} />
+          <Bit geometry={s.ball} color={BONE} position={[0, 0.046, 0.1]} scale={[0.02, 0.02, 0.007]} />
+        </group>, head,
+      )}
+      {look.glass && createPortal(
+        <group ref={glass} position={[0.036, 0.008, 0.105]} dispose={null}>
+          <Solid geometry={s.rod} color="#d9a64a" position={[0, 0, 0.12]} rotation={[Math.PI / 2, 0, 0]} scale={[0.03, 0.24, 0.03]} />
+          <Solid geometry={s.rod} color="#b8843a" position={[0, 0, 0.31]} rotation={[Math.PI / 2, 0, 0]} scale={[0.042, 0.16, 0.042]} />
+          <Bit geometry={s.rod} color={GOLD} position={[0, 0, 0.235]} rotation={[Math.PI / 2, 0, 0]} scale={[0.046, 0.025, 0.046]} />
+          <Bit geometry={s.ball} color="#cfefff" position={[0, 0, 0.39]} scale={[0.034, 0.034, 0.01]} />
+          <sprite ref={glint} material={glintMaterial()} position={[0, 0, 0.42]} scale={1.45} visible={false} />
+        </group>, head,
+      )}
+      {look.glass && createPortal(
+        <group dispose={null}>
+          <Solid geometry={s.rod} color={IRON} position={[0, -0.075, 0]} scale={[0.069, 0.205, 0.069]} />
+          <Bit geometry={s.rod} color={GOLD} position={[0, -0.167, 0]} scale={[0.072, 0.02, 0.072]} />
+          <Solid geometry={s.hook} color="#c4c8d0" position={[0, -0.229, 0]} rotation={[0, Math.PI / 2, 0]} scale={0.055} />
+        </group>, arms[0].hand,
+      )}
+      {look.glass && createPortal(
+        <group dispose={null}>
+          <Solid geometry={s.rod} color={WOOD} position={[0, -0.19, -0.011]} scale={[0.076, 0.22, 0.091]} />
+          <Bit geometry={s.rod} color={GOLD} position={[0, -0.09, -0.011]} scale={[0.079, 0.02, 0.094]} />
+        </group>, legs[0].knee,
+      )}
       {children}
     </group>
   )
@@ -385,12 +315,11 @@ export function Pirate({ look, rig, children }) {
 const CAPTAIN_CYCLE = 18
 /** Arm poses, [x, z] rotations of each shoulder (left is +x, so a positive z swings it out). */
 const CAPTAIN_POSES = {
-  glass: { armL: [-2.35, -0.45], armR: [0.05, -0.5] },
+  glass: { armL: [-1.24, -0.6], armR: [0.05, -0.5] },
   point: { armL: [0.05, 0.5], armR: [-1.45, 0.15] },
   rest: { armL: [0.05, 0.5], armR: [0.05, -0.5] },
 }
-// Where his eye is above the quarterdeck, in ship units
-const CAPTAIN_EYE = (HIP + NECK + 0.19) * CAPTAIN.size
+/** What he watches when nobody's near: the middle of the island, a little above the ground. */
 const ISLAND_HEART = new THREE.Vector3(0, 4, 0)
 
 /**
@@ -425,12 +354,14 @@ function Captain() {
     if (!near && mode === 'glass') yaw += Math.sin(t * 0.35) * 0.45
     s.facing += turnBetween(s.facing, yaw) * Math.min(1, dt * (near ? 3 : 1.4))
     r.root.rotation.y = s.facing
-    const pitch = clamp(Math.atan2(aim.y - (QUARTER + CAPTAIN_EYE), Math.hypot(dx, dz)), -0.5, 0.7)
+    const eyeHeight = r.figure.root.scale.y * (r.figure.rig.pelvis.position.y + r.torso.position.y + r.head.position.y)
+    const pitch = clamp(Math.atan2(aim.y - (QUARTER + eyeHeight / SIZE), Math.hypot(dx, dz)), -0.5, 0.7)
     ease(r.head.rotation, 'x', mode === 'rest' ? 0 : -pitch, dt * 3)
 
     const pose = CAPTAIN_POSES[mode]
     ease(r.armL.rotation, 'x', pose.armL[0], dt * 4)
     ease(r.armL.rotation, 'z', pose.armL[1], dt * 4)
+    ease(r.figure.rig.arms[1].elbow.rotation, 'x', mode === 'glass' ? -1.62 : -0.2, dt * 4)
     ease(r.armR.rotation, 'x', pose.armR[0], dt * 4)
     ease(r.armR.rotation, 'z', pose.armR[1], dt * 4)
     r.torso.rotation.z = Math.sin(t * 1.1) * 0.03
@@ -463,17 +394,17 @@ function Deckhand({ look, x, from, to, seed }) {
   const rig = useRef({})
   const state = useRef(null)
 
-  useFrame((_, delta) => {
+  useFrame(({ clock }, delta) => {
     const r = rig.current
     if (!r.root) return
     const dt = Math.min(delta, 0.1)
     if (!state.current) {
       const random = seeded(seed)
       const dir = random() < 0.5 ? 1 : -1
-      state.current = { random, dir, z: from + random() * (to - from), wait: random() * 3, facing: dir > 0 ? 0 : Math.PI, step: 0, stride: 0 }
+      state.current = { random, dir, z: from + random() * (to - from), wait: random() * 3, facing: dir > 0 ? 0 : Math.PI }
     }
     const s = state.current
-    let moving = false
+    const previousZ = s.z
     if (s.wait > 0) {
       s.wait -= dt
       s.facing += turnBetween(s.facing, ISLAND_SIDE) * Math.min(1, dt * 2.5)
@@ -482,7 +413,6 @@ function Deckhand({ look, x, from, to, seed }) {
       s.facing += turn * Math.min(1, dt * 4)
       // Turn first, then walk
       if (Math.abs(turn) < 0.35) {
-        moving = true
         s.z += s.dir * WALK * dt
         if (s.z > to || s.z < from) {
           s.z = clamp(s.z, from, to)
@@ -491,17 +421,10 @@ function Deckhand({ look, x, from, to, seed }) {
         }
       }
     }
-    s.stride += ((moving ? 1 : 0) - s.stride) * Math.min(1, dt * 6)
-    if (moving) s.step += dt * 8
-    const swing = Math.sin(s.step) * s.stride
-
     r.root.position.set(x, DECK, s.z)
     r.root.rotation.y = s.facing
-    r.torso.position.y = HIP + Math.abs(Math.cos(s.step)) * 0.025 * s.stride
-    r.legL.rotation.x = swing * 0.55
-    r.legR.rotation.x = -swing * 0.55
-    r.armL.rotation.set(-swing * 0.45, 0, 0.1)
-    r.armR.rotation.set(swing * 0.45, 0, -0.1)
+    advanceStride(r.stride, Math.abs(s.z - previousZ) * SIZE, dt, false)
+    poseIslander(r.figure, { ...r.stride, time: clock.elapsedTime, delta: dt })
   })
 
   return <Pirate look={look} rig={rig} />
@@ -559,10 +482,11 @@ function Lookout() {
 
 /** The Jolly Roger at the masthead, rippling as it streams aft. */
 function Flag() {
-  const geometry = useMemo(() => new THREE.PlaneGeometry(1, 0.62, 10, 2), [])
-  useEffect(() => () => geometry.dispose(), [geometry])
+  const flag = useRef(null)
 
   useFrame(({ clock }) => {
+    const geometry = flag.current
+    if (!geometry) return
     const t = clock.elapsedTime
     const position = geometry.attributes.position
     for (let i = 0; i < position.count; i++) {
@@ -576,7 +500,9 @@ function Flag() {
 
   return (
     <group position={[0, 8.05, MAIN_Z]} rotation-y={Math.PI / 2}>
-      <mesh geometry={geometry} material={rogerMaterials().flag} position-x={0.65} scale={1.3} castShadow />
+      <mesh material={rogerMaterials().flag} position-x={0.65} scale={1.3} castShadow>
+        <planeGeometry ref={flag} args={[1, 0.62, 10, 2]} />
+      </mesh>
     </group>
   )
 }

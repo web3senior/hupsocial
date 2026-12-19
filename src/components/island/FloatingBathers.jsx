@@ -11,7 +11,8 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { buildIslander, islanderLook } from './islanderFigure'
-import { HIP, poseIslander } from './Walker'
+import { HIP } from './Walker'
+import { poseIslander } from './islanderMotion'
 
 // Where each one floats: the middle of her loop, how far it reaches each way (metres), and where
 // on it she starts

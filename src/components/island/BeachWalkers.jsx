@@ -5,8 +5,8 @@
  * @description Beach-goers wandering Hup Island: nine men and women, each roaming the dry land
  * round a home spot of their own (the island's regulars, who talk and remember people, are Locals).
  * One walks to a random point, stands there a while, then picks the next; they turn before they set
- * off, never step into the sea or up the volcano, and stride only while they move (the figure's
- * `userData.pace`). They're solid: they stop for you and for each other and go another way rather
+ * off, never step into the sea or up the volcano, and stride by the distance they actually move.
+ * They're solid: they stop for you and for each other and go another way rather
  * than walk through anyone, and you bump into them (crowd.js, Walker). Everything comes from a fixed
  * seed, so every visitor sees the same people setting out from the same places. Walkers far from the
  * camera are neither drawn nor animated.
@@ -123,10 +123,10 @@ function Wanderer({ type, variant, seed, home }) {
       state.current = { x: home.x, z: home.z, facing: random() * Math.PI * 2, target: null, wait: random() * 5, random }
     }
     const s = state.current
-    const pace = built.object.userData.pace
+    const previousX = s.x
+    const previousZ = s.z
     if (s.wait > 0) {
       s.wait -= dt
-      if (pace) pace.amount = 0
     } else {
       s.target ??= nextTarget(s)
       const dx = s.target.x - s.x
@@ -135,7 +135,6 @@ function Wanderer({ type, variant, seed, home }) {
         // Arrived: stand a while before the next stroll
         s.target = null
         s.wait = 2 + s.random() * 7
-        if (pace) pace.amount = 0
       } else {
         const turn = turnBetween(s.facing, Math.atan2(dx, dz))
         s.facing += turn * Math.min(1, dt * 3.5)
@@ -152,20 +151,19 @@ function Wanderer({ type, variant, seed, home }) {
           // Someone in the way: stop, give way a moment, then go somewhere else
           s.target = null
           s.wait = GIVE_WAY
-          if (pace) pace.amount = 0
         } else {
           s.x = nx
           s.z = nz
         }
-        if (pace) pace.amount = along > 0.25 ? 1 : 0.35
       }
     }
+    const distance = Math.hypot(s.x - previousX, s.z - previousZ)
     const near = camera.position.distanceToSquared(g.position) < FAR * FAR
     g.visible = near
     g.position.set(s.x, dryGround(s.x, s.z) ?? g.position.y, s.z)
     g.rotation.y = s.facing
     Object.assign(spot.target, { x: s.x, y: g.position.y, z: s.z })
-    if (near) for (const animate of built.animators) animate(clock.elapsedTime, delta)
+    if (near) for (const animate of built.animators) animate(clock.elapsedTime, dt, distance)
   })
 
   if (!built) return null

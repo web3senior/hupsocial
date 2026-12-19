@@ -72,6 +72,7 @@ export const WARDROBE = [
   // Christmas hats, free to everyone: worn straight away, never bought (`free`)
   { id: 'santaHat', slot: 'hat', name: 'Santa hat', rarity: 'common', priceUsd: 0, free: true, colors: { hat: '#e23a3a', trim: '#ffffff' }, look: { hat: 'santa', hatColor: '#e23a3a' } },
   { id: 'elfHat', slot: 'hat', name: 'Elf hat', rarity: 'common', priceUsd: 0, free: true, colors: { hat: '#2f9e5a', trim: '#e23a3a' }, look: { hat: 'elf', hatColor: '#2f9e5a' } },
+  { id: 'trailHat', slot: 'hat', name: 'Western hat', rarity: 'common', priceUsd: 0, free: true, colors: { felt: '#c6844a', band: '#462c28', piping: '#f5bc73' } },
   { id: 'sunhat', slot: 'hat', name: 'Straw sun hat', rarity: 'common', priceUsd: 2, colors: { straw: '#f1d38a', band: '#e94e5b' }, look: { hat: 'sunhat', hatColor: '#e94e5b' } },
   { id: 'cap', slot: 'hat', name: 'Cap', rarity: 'common', priceUsd: 1, colors: { hat: '#e94e5b' }, look: { hat: 'cap', hatColor: '#e94e5b' } },
   { id: 'capBack', slot: 'hat', name: 'Backwards cap', rarity: 'common', priceUsd: 1, colors: { hat: '#2f3a4f' }, look: { hat: 'capBack', hatColor: '#2f3a4f' } },
@@ -109,6 +110,7 @@ export const WARDROBE = [
   // Sneakers: in place of the island's flip-flops. `upper` is the quarter, `toe` the toe box,
   // `overlay` the toe band, heel counter and high-top shaft, `collar` the padded collar and pull tab,
   // `stripe` the sweep down each side, `sole` the midsole, `outsole` the tread under it
+  { id: 'trailBoots', slot: 'shoes', name: 'Western boots', rarity: 'common', priceUsd: 0, free: true, colors: { hide: '#8e4e30', trim: '#d89751', strap: '#482f2b' } },
   { id: 'hiTop', slot: 'shoes', name: 'High-tops', rarity: 'common', priceUsd: 3, colors: { upper: '#ffffff', overlay: '#e23a3a', collar: '#1f1d24', toe: '#ffffff', stripe: '#1f1d24', lace: '#ffffff', sole: '#ffffff', outsole: '#e23a3a' }, high: true },
   { id: 'runner', slot: 'shoes', name: 'Runners', rarity: 'rare', priceUsd: 5, colors: { upper: '#2fe0a8', overlay: '#232733', collar: '#232733', toe: '#2fe0a8', stripe: '#ffffff', lace: '#ffffff', sole: '#ffffff', outsole: '#232733' } },
   { id: 'goldKicks', slot: 'shoes', name: 'Gold kicks', rarity: 'legendary', priceUsd: 10, colors: { upper: '#f4c95d', overlay: '#d9a93a', collar: '#fff6d8', toe: '#f4c95d', stripe: '#ffffff', lace: '#fff6d8', sole: '#fff6d8', outsole: '#c99a2e' }, high: true, glow: '#5a3a08' },

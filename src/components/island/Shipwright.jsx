@@ -14,9 +14,9 @@ import * as THREE from 'three'
 import { SailboatIcon } from '@phosphor-icons/react'
 import { buildIslander, islanderLook } from './islanderFigure'
 import { buildBoat, RIM } from './boatModel'
-import { poseIslander } from './Walker'
+import { poseIslander } from './islanderMotion'
 import { BOATYARD, BOATYARD_REACH, heightAt } from './terrain'
-import { outline, PALETTE, toon } from './toon'
+import { SIGN_DEPTH, outline, PALETTE, toon } from './toon'
 import styles from './Rowboat.module.scss'
 
 // --- Settings ---
@@ -74,7 +74,7 @@ const signFace = () => {
   context.fillText('Sam’s Boats', 128, 50)
   const map = new THREE.CanvasTexture(canvas)
   map.colorSpace = THREE.SRGBColorSpace
-  signMaterial = new THREE.MeshToonMaterial({ map, side: THREE.DoubleSide })
+  signMaterial = new THREE.MeshToonMaterial({ ...SIGN_DEPTH, map, side: THREE.DoubleSide })
   return signMaterial
 }
 

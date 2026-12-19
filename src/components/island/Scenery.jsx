@@ -2,11 +2,11 @@
 
 /**
  * @file components/island/Scenery.jsx
- * @description Everything that stays put on Hup Island, drawn in the Hup Globes look: toon
- * shading in soft bands, an ink outline round every solid thing, the globes' pastel beach palette,
+ * @description Everything that stays put on Hup Island, drawn with toon
+ * shading in soft bands, selective ink outlines, warm foliage and golden sand,
  * and the globes' sea (flat turquoise deepening to blue, a white lap of foam at the shore and
  * bands of wave lines rolling in). Props: ringed palms with arching fronds, round trees, striped
- * umbrellas and towels, straw huts, rocks, glowing magic mushrooms (MagicMushrooms), the waterfall (Waterfall), Fabian Vogelsteller's statue (VogelstellerStatue), starfish, beach
+ * umbrellas and towels, cottages, rocks, glowing magic mushrooms (MagicMushrooms), the waterfall (Waterfall), Fabian Vogelsteller's statue (VogelstellerStatue), starfish, beach
  * balls, the mini islands' lawns and beaches with their grass tufts and surf rocks, wooden bridges out to the plots, the lighthouse rock and the club's island (with a round landing where two cross), a pier, the lighthouse, the pirates' island (PirateIsland), the Hup Club (HupClub), and "hup.social" written in the sand where visitors arrive. Repeated props are
  * instanced, outlines included, so the island draws in a handful of calls.
  */
@@ -16,7 +16,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { loadIslandFont } from './islandFont'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { BRIDGES, CLUB_BRIDGE, COVE_DOCK, COVE_PATCH, CREEK_DEPTH, CROSSINGS, PATH_WIDTH, PIER, SPAWN, creekCut, deckHeight, heightAt, islandProps, miniGround, pathDistance, volcanoRadius } from './terrain'
+import { BRIDGES, CLUB_BRIDGE, COVE_DOCK, COVE_PATCH, CREEK_DEPTH, CROSSINGS, PIER, SPAWN, creekCut, deckHeight, heightAt, islandProps, miniGround, volcanoRadius } from './terrain'
 import { PALETTE, gradientMap, landColor, outline, toon } from './toon'
 import { GlobeProp } from './DecorObject'
 import Boats from './Boats'
@@ -27,6 +27,8 @@ import Gulls from './Gulls'
 import SeaLife from './SeaLife'
 import BeachPriceBoards from './BeachPriceBoards'
 import { makePalmFrond } from './palmFrond'
+import { cottage, daisy, lighthouseTrim, outcrop, tint } from './sceneryModels'
+import { disposeModel } from './modelPieces'
 import MagicMushrooms from './MagicMushrooms'
 import BananaGrove from './BananaGrove'
 import BeachWalkers from './BeachWalkers'
@@ -37,6 +39,7 @@ import Volcano from './Volcano'
 import VogelstellerStatue from './VogelstellerStatue'
 import LighthouseBeam from './LighthouseBeam'
 import { lawnTexture } from './lawnTexture'
+import { HILLSIDE, clearDigSites, groundCover, onGreenSlope, surfaceTexture } from './islandSurface'
 import { SEA_UNIFORMS, SKY_UNIFORMS, SUN_DIRECTION, tickClock } from './daylight'
 import { SEASON_UNIFORMS } from './season'
 import AdBoard from './AdBoard'
@@ -48,7 +51,7 @@ import FloatingBathers from './FloatingBathers'
 function Solid({ geometry, color, position, rotation, cast = true, line = true, snow = false }) {
   return (
     <group position={position} rotation={rotation}>
-      <mesh geometry={geometry} material={toon(color, { snow })} castShadow={cast} receiveShadow />
+      <mesh geometry={geometry} material={toon(color, { snow, vertexColors: geometry.hasAttribute('color') })} castShadow={cast} receiveShadow />
       {line && <mesh geometry={geometry} material={outline(color)} />}
     </group>
   )
@@ -74,7 +77,7 @@ function Instances({ geometry, color, matrices, cast = true, line = true, receiv
   if (!matrices.length) return null
   return (
     <>
-      <instancedMesh ref={body} args={[geometry, toon(color, { snow }), matrices.length]} castShadow={cast} receiveShadow={receive} />
+      <instancedMesh ref={body} args={[geometry, toon(color, { snow, vertexColors: geometry.hasAttribute('color') }), matrices.length]} castShadow={cast} receiveShadow={receive} />
       {line && <instancedMesh ref={hull} args={[geometry, outline(color), matrices.length]} />}
     </>
   )
@@ -109,20 +112,13 @@ const striped = (geometry, colors, segments) => {
 
 // --- Land ---
 
-const craterRock = new THREE.Color('#413733')
-const crateredGlow = new THREE.Color('#e0662a')
-const summitRock = new THREE.Color('#9c5f3c')
-const forestGreen = new THREE.Color('#467d4b')
-const dirt = new THREE.Color('#c9a26a')
+const forestGreen = new THREE.Color('#569039')
 const creekBed = new THREE.Color('#b8a274')
 // The mini islands' golden beaches: deeper toward the water, sun-bright up by the lawn
 const duneRim = new THREE.Color('#f2bd5c')
 const duneTop = new THREE.Color('#fcdc84')
 /** How far either side of a mini island's lawn edge the painter tells the shader about, in metres. */
 const TURF_SPAN = 4
-
-/** Whether a point is near enough the dirt paths (which all run on the volcano's south side) to look. */
-const nearPaths = (x, z) => x > -26 && x < 20 && z > -18 && z < 56
 
 const SWASH_VERTEX = /* glsl */ `
   #include <project_vertex>
@@ -226,6 +222,7 @@ const SWASH_FRAGMENT = /* glsl */ `
     vec3 petal = pick > 0.98 ? vec3(1.0, 0.45, 0.55) : pick > 0.955 ? vec3(1.0, 0.82, 0.25) : vec3(1.0, 0.98, 0.94);
     diffuseColor.rgb = mix(diffuseColor.rgb, petal, bloom * isleTurf);
   }
+  ${HILLSIDE}
   // Snow, while a season lays it (season.js): over everything above the wet sand, in soft drifts
   // that close up as it deepens, a little bluer in the hollows of the drift noise
   if (uSnow > 0.001) {
@@ -251,17 +248,18 @@ let land = null
 const landMaterial = () => {
   if (!land) {
     land = new THREE.MeshToonMaterial({ color: '#ffffff', vertexColors: true, gradientMap: gradientMap() })
+    const surface = surfaceTexture()
     land.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, { uTime: SEA_UNIFORMS.uTime, uShallow: SEA_UNIFORMS.uShallow, uFoam: SEA_UNIFORMS.uFoam, uLawn: { value: lawnTexture() }, uSnow: SEASON_UNIFORMS.uSnow })
-      shader.vertexShader = shader.vertexShader.replace('void main() {', 'attribute vec2 aIsle;\nvarying vec2 vIsle;\nvarying vec3 vLandWorld;\nvoid main() {').replace('#include <project_vertex>', SWASH_VERTEX)
+      Object.assign(shader.uniforms, { uTime: SEA_UNIFORMS.uTime, uShallow: SEA_UNIFORMS.uShallow, uFoam: SEA_UNIFORMS.uFoam, uLawn: { value: lawnTexture() }, uSurface: { value: surface }, uSnow: SEASON_UNIFORMS.uSnow })
+      shader.vertexShader = shader.vertexShader.replace('void main() {', 'attribute vec3 aIsle;\nvarying vec3 vIsle;\nvarying vec3 vLandWorld;\nvoid main() {').replace('#include <project_vertex>', SWASH_VERTEX)
       shader.fragmentShader = shader.fragmentShader
         .replace(
           'void main() {',
-          `uniform float uTime;\nvarying vec2 vIsle;\nuniform vec3 uShallow;\nuniform vec3 uFoam;\nuniform sampler2D uLawn;\nuniform float uSnow;\n#define LAWN_TILE ${LAWN_TILE}\n#define LAWN_GREEN ${LAWN_GREEN}\nvarying vec3 vLandWorld;\n${NOISE_GLSL}\nvoid main() {`,
+          `uniform float uTime;\nvarying vec3 vIsle;\nuniform sampler2D uSurface;\nuniform vec3 uShallow;\nuniform vec3 uFoam;\nuniform sampler2D uLawn;\nuniform float uSnow;\n#define LAWN_TILE ${LAWN_TILE}\n#define LAWN_GREEN ${LAWN_GREEN}\nvarying vec3 vLandWorld;\n${NOISE_GLSL}\nvoid main() {`,
         )
         .replace('#include <color_fragment>', SWASH_FRAGMENT)
     }
-    land.customProgramCacheKey = () => 'hup-land-swash-lawn-isles-snow'
+    land.customProgramCacheKey = () => 'hup-land-hillside'
   }
   return land
 }
@@ -274,8 +272,8 @@ function Land({ x = 0, z = 0, size = TILE, segments = 300 }) {
     plane.translate(x, 0, z)
     const position = plane.attributes.position
     const colors = new Float32Array(position.count * 3)
-    // Per vertex, for the shader: how much is a mini island's ground, and how far inside its lawn's edge
-    const isles = new Float32Array(position.count * 2)
+    // Mini island coverage, distance inside the lawn and fractional volcano radius.
+    const isles = new Float32Array(position.count * 3)
     const color = new THREE.Color()
     const sand = new THREE.Color()
     for (let i = 0; i < position.count; i++) {
@@ -287,29 +285,19 @@ function Land({ x = 0, z = 0, size = TILE, segments = 300 }) {
       if (isle.inland > -1.5) {
         const ground = THREE.MathUtils.smoothstep(isle.inland, -1.5, 0.6)
         color.lerp(sand.copy(duneRim).lerp(duneTop, THREE.MathUtils.smoothstep(isle.inland, 0.5, 3)), ground)
-        isles[i * 2] = ground
+        isles[i * 3] = ground
       }
-      isles[i * 2 + 1] = THREE.MathUtils.clamp(isle.turf, -TURF_SPAN, TURF_SPAN)
+      isles[i * 3 + 1] = THREE.MathUtils.clamp(isle.turf, -TURF_SPAN, TURF_SPAN)
       const radius = volcanoRadius(position.getX(i), position.getZ(i))
-      if (radius < 1) {
-        // Green slopes, a bare brown cone above them, dark rock in the crater and lava's glow on its floor
-        color.lerp(forestGreen, 1 - THREE.MathUtils.smoothstep(radius, 0.65, 1))
-        color.lerp(summitRock, 1 - THREE.MathUtils.smoothstep(radius, 0.46, 0.6))
-        color.lerp(craterRock, 1 - THREE.MathUtils.smoothstep(radius, 0.18, 0.26))
-        color.lerp(crateredGlow, 1 - THREE.MathUtils.smoothstep(radius, 0.1, 0.17))
-      }
-      // The dirt paths, soft at their edges
-      if (nearPaths(position.getX(i), position.getZ(i))) {
-        const away = pathDistance(position.getX(i), position.getZ(i))
-        color.lerp(dirt, 1 - THREE.MathUtils.smoothstep(away, PATH_WIDTH / 2 - 0.4, PATH_WIDTH / 2 + 0.5))
-      }
+      isles[i * 3 + 2] = radius
+      if (radius < 1) color.lerp(forestGreen, 1 - THREE.MathUtils.smoothstep(radius, 0.65, 1))
       // The creek's sandy bed, seen through its water
       const cut = creekCut(position.getX(i), position.getZ(i))
       if (cut > 0) color.lerp(creekBed, Math.min(1, (cut / CREEK_DEPTH) * 1.4))
       color.toArray(colors, i * 3)
     }
     plane.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-    plane.setAttribute('aIsle', new THREE.BufferAttribute(isles, 2))
+    plane.setAttribute('aIsle', new THREE.BufferAttribute(isles, 3))
     plane.computeVertexNormals()
     return plane
   }, [x, z, size, segments])
@@ -396,10 +384,11 @@ const WATER_FRAGMENT = /* glsl */ `
     vec2 p = vWorld.xz;
     float slow = valueNoise(p * 0.35 + vec2(uTime * 0.05, -uTime * 0.04));
     float fine = valueNoise(p * 1.3 - uTime * 0.12);
-    vec3 color = mix(uShallow, uDeep, smoothstep(0.3, 4.5, d));
+    vec3 color = mix(uShallow * vec3(0.71, 1.18, 0.96), uDeep * vec3(0.8, 1.26, 0.94), smoothstep(0.3, 4.5, d));
+    color *= 0.96 + 0.08 * slow;
     // Clear shallows: near the shore the water thins, so the sea floor and its life (SeaLife) show
     // through; a few metres down it closes up into the open sea's solid blue
-    float body = mix(0.35, 1.0, smoothstep(0.5, 5.0, d));
+    float body = mix(0.44, 1.0, smoothstep(0.25, 3.8, d));
     // A lap of foam at the shore that breathes in and out, its edge broken up
     float edge = max(fwidth(d), 0.06);
     float lap = 0.10 + 0.04 * sin(uTime * 0.75 + p.x * 0.16 + p.y * 0.13);
@@ -590,7 +579,7 @@ export function Palms({ palms }) {
     <>
       <Instances geometry={geometry.ring} color={PALETTE.trunk} matrices={parts.light} />
       <Instances geometry={geometry.ring2} color={PALETTE.trunkDark} matrices={parts.dark} />
-      <Instances geometry={geometry.frond} color={PALETTE.foliage} matrices={parts.fronds} receive={false} snow />
+      <Instances geometry={geometry.frond} color="#ffffff" matrices={parts.fronds} receive={false} line={false} snow />
       <Instances geometry={geometry.nut} color="#8a5a33" matrices={parts.nuts} line={false} />
     </>
   )
@@ -685,18 +674,22 @@ export function GrassTufts({ tufts }) {
   return <instancedMesh ref={mesh} args={[geometry, grassMaterial(), tufts.length]} receiveShadow />
 }
 
-/** Forked inland trees with low spreading boughs and a lighter upper crown. */
+/** Round, dappled crowns with darker leaves under the branches. */
 function Trees({ trees }) {
-  const geometry = useMemo(() => ({ trunk: new THREE.CylinderGeometry(0.22, 0.32, 2, 8), puff: new THREE.SphereGeometry(1, 16, 12), puff2: new THREE.SphereGeometry(1, 16, 12) }), [])
+  const geometry = useMemo(() => ({
+    trunk: new THREE.CylinderGeometry(0.21, 0.38, 2.45, 8),
+    crown: outcrop('#0c6039', '#99e344', 3, 0.06),
+    bough: outcrop('#11462d', '#76b634', 2, 0.07),
+  }), [])
   const parts = useMemo(() => {
     const trunk = []
     const light = []
     const dark = []
     trees.forEach((t) => {
-      trunk.push(compose(t.x, t.y + 1 * t.size, t.z, { scale: t.size }))
+      trunk.push(compose(t.x, t.y + 0.91 * t.size, t.z, { scale: t.size }))
       for (let i = 0; i < 3; i++) {
         const turn = t.turn + i * Math.PI * 2 / 3
-        const reach = (0.85 + 0.16 * Math.cos(turn)) * t.size
+        const reach = (0.63 + 0.12 * Math.cos(turn)) * t.size
         const dx = Math.sin(turn) * reach
         const dz = Math.cos(turn) * reach
         const branchHeight = (1.86 + i * 0.18) * t.size
@@ -704,23 +697,38 @@ function Trees({ trees }) {
           turn, tiltX: 0.64, sx: t.size * 0.52, sy: t.size * 0.77, sz: t.size * 0.52,
         }))
         dark.push(compose(t.x + dx, t.y + branchHeight + 0.8 * t.size, t.z + dz, {
-          turn, sx: 1.14 * t.size, sy: 0.86 * t.size, sz: t.size,
+          turn, sx: 1.22 * t.size, sy: 1.03 * t.size, sz: 1.22 * t.size,
         }))
       }
-      light.push(compose(t.x, t.y + 3.42 * t.size, t.z, { turn: t.turn, sx: 1.33 * t.size, sy: 1.1 * t.size, sz: 1.19 * t.size }))
+      light.push(compose(t.x, t.y + 3.47 * t.size, t.z, { turn: t.turn, sx: 1.92 * t.size, sy: 1.76 * t.size, sz: 1.88 * t.size }))
     })
     return { trunk, light, dark }
   }, [trees])
   return (
     <>
       <Instances geometry={geometry.trunk} color={PALETTE.trunk} matrices={parts.trunk} />
-      <Instances geometry={geometry.puff} color={PALETTE.meadow} matrices={parts.light} receive={false} snow />
-      <Instances geometry={geometry.puff2} color={PALETTE.foliageDark} matrices={parts.dark} receive={false} snow />
+      <Instances geometry={geometry.crown} color="#ffffff" matrices={parts.light} receive={false} line={false} snow />
+      <Instances geometry={geometry.bough} color="#ffffff" matrices={parts.dark} receive={false} line={false} snow />
     </>
   )
 }
 
-const UMBRELLA_COLORS = ['#ff7b8b', '#ffb347', '#5fc8ff', '#a98bff', '#5fd39a']
+function Meadow({ cover }) {
+  const bush = useMemo(() => outcrop('#14452c', '#9dcd35', 1, 0.19), [])
+  const bloom = useMemo(() => daisy(), [])
+  const plants = useMemo(() => ({
+    bushes: cover.shrubs.map(({ x, y, z, size, turn }) => compose(x, y + size * 0.25, z, { turn, scale: size, sy: size * 0.72 })),
+    blooms: cover.flowers.map(({ x, y, z, size, turn }) => compose(x, y, z, { turn, scale: size, tiltX: Math.sin(turn) * 0.35 })),
+  }), [cover])
+  return (
+    <>
+      <Instances geometry={bush} color="#ffffff" matrices={plants.bushes} line={false} snow />
+      <Instances geometry={bloom} color="#ffffff" matrices={plants.blooms} line={false} cast={false} snow />
+    </>
+  )
+}
+
+const UMBRELLA_COLORS = ['#ff5962', '#ffab2e', '#38bded', '#a17df9', '#31c18a']
 
 /** Whether a sunbather's towel lies clear of where the club island's bridge comes ashore (the one that didn't is left out). */
 const clearOfClubBridge = ({ x, z }) => {
@@ -734,7 +742,15 @@ const clearOfClubBridge = ({ x, z }) => {
 /** A striped beach umbrella with a striped towel beside it. */
 function Umbrella({ spot, color }) {
   const shapes = useMemo(() => {
-    const canopy = striped(new THREE.ConeGeometry(1.8, 0.75, 16, 1, true), ['#ffffff', color], 8)
+    const cloth = new THREE.ConeGeometry(1.8, 0.75, 48, 5, true)
+    const points = cloth.attributes.position
+    for (let i = 0; i < points.count; i++) {
+      const r = Math.hypot(points.getX(i), points.getZ(i)) / 1.8
+      const angle = Math.atan2(points.getZ(i), points.getX(i))
+      const pleat = (1 - Math.cos(8 * angle)) * 0.5
+      points.setY(i, 0.375 - r * r * 0.75 + pleat * r * (0.08 - 0.25 * r ** 8))
+    }
+    const canopy = striped(cloth, ['#fff8df', color], 8)
     const box = new THREE.BoxGeometry(1.9, 0.05, 0.95, 6, 1, 1)
     const towel = box.toNonIndexed()
     box.dispose()
@@ -743,7 +759,7 @@ function Umbrella({ spot, color }) {
     const paint = new THREE.Color()
     for (let i = 0; i < position.count; i += 3) {
       const x = (position.getX(i) + position.getX(i + 1) + position.getX(i + 2)) / 3
-      paint.set(Math.floor((x + 0.95) / 0.32) % 2 ? '#ffffff' : color)
+      paint.set(Math.abs(x) > 0.4 && Math.abs(x) < 0.64 ? '#fff8df' : color)
       for (let k = 0; k < 3; k++) paint.toArray(data, (i + k) * 3)
     }
     towel.setAttribute('color', new THREE.BufferAttribute(data, 3))
@@ -764,9 +780,9 @@ function Umbrella({ spot, color }) {
 }
 
 function Rocks({ rocks }) {
-  const geometry = useMemo(() => new THREE.SphereGeometry(0.9, 10, 8), [])
+  const geometry = useMemo(() => outcrop('#564454', '#e1c4a0'), [])
   const matrices = useMemo(() => rocks.map((r) => compose(r.x, r.y + 0.15, r.z, { turn: r.turn, sx: r.size * 1.3, sy: r.size * 0.7, sz: r.size })), [rocks])
-  return <Instances geometry={geometry} color={PALETTE.rock} matrices={matrices} snow />
+  return <Instances geometry={geometry} color="#ffffff" matrices={matrices} line={false} snow />
 }
 
 /** Little coral starfish on the wet sand. */
@@ -781,64 +797,85 @@ function Starfish({ spots }) {
     }
     const star = new THREE.ExtrudeGeometry(shape, { depth: 0.08, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.05, bevelSegments: 2 })
     star.rotateX(-Math.PI / 2)
-    return star
+    const positions = star.attributes.position
+    const shades = new Float32Array(positions.count * 3)
+    const paint = new THREE.Color()
+    for (let i = 0; i < positions.count; i++) {
+      const r = Math.hypot(positions.getX(i), positions.getZ(i))
+      positions.setY(i, positions.getY(i) * (1.5 - r * 2))
+      paint.set(r > 0.3 ? '#ffb63d' : '#f55032').toArray(shades, i * 3)
+    }
+    star.computeVertexNormals()
+    return star.setAttribute('color', new THREE.BufferAttribute(shades, 3))
   }, [])
   const matrices = useMemo(() => spots.map((s) => compose(s.x, Math.max(s.y, 0.04) + 0.02, s.z, { turn: s.turn, scale: s.size })), [spots])
-  return <Instances geometry={geometry} color={PALETTE.coral} matrices={matrices} />
+  return <Instances geometry={geometry} color="#ffffff" matrices={matrices} line={false} />
 }
 
 function Balls({ spots }) {
-  const geometry = useMemo(() => striped(new THREE.SphereGeometry(0.42, 18, 12), ['#ffffff', '#ff6b8b', '#ffd166', '#5fc8ff'], 6), [])
-  useEffect(() => () => geometry.dispose(), [geometry])
-  return spots.map((s, i) => (
-    <group key={i} position={[s.x, s.y + 0.42, s.z]} rotation={[0.4, s.turn, 0.2]}>
-      <mesh geometry={geometry} material={toon('#ffffff', { vertexColors: true })} castShadow />
-      <mesh geometry={geometry} material={outline('#ff6b8b')} />
-    </group>
-  ))
+  const geometry = useMemo(() => striped(new THREE.SphereGeometry(0.42, 32, 16), ['#fff8df', '#ff5661', '#fff8df', '#ffbc20', '#fff8df', '#27beed', '#fff8df', '#2fc194'], 8), [])
+  const matrices = useMemo(() => spots.map((s) => compose(s.x, s.y + 0.42, s.z, { turn: s.turn, tiltX: 0.55 })), [spots])
+  return <Instances geometry={geometry} color="#ffffff" matrices={matrices} line={false} />
 }
 
-function Hut({ hut }) {
+function Hut({ hut, red }) {
   const facing = Math.atan2(-hut.x, -hut.z)
-  const geometry = useMemo(() => ({ walls: new THREE.BoxGeometry(4, 2.6, 3.4), roof: new THREE.ConeGeometry(3.6, 2, 4), door: new THREE.BoxGeometry(1, 1.9, 0.08), sill: new THREE.BoxGeometry(4.3, 0.3, 3.7) }), [])
-  useEffect(() => () => Object.values(geometry).forEach((g) => g.dispose()), [geometry])
+  const built = useMemo(() => cottage(red), [red])
+  const panes = useRef(null)
+  useFrame(() => {
+    panes.current.emissiveIntensity = SKY_UNIFORMS.uNight.value
+  })
+  useEffect(() => () => {
+    disposeModel(built)
+    built.windows.dispose()
+  }, [built])
   return (
     <group position={[hut.x, hut.y, hut.z]} rotation-y={facing}>
-      <Solid geometry={geometry.sill} color={PALETTE.woodDark} position={[0, 0.15, 0]} />
-      <Solid geometry={geometry.walls} color="#f3d9ae" position={[0, 1.6, 0]} />
-      <Solid geometry={geometry.roof} color="#eab25c" position={[0, 3.9, 0]} rotation={[0, Math.PI / 4, 0]} snow />
-      <Solid geometry={geometry.door} color={PALETTE.woodDark} position={[0, 1.25, 1.71]} line={false} />
+      <Solid geometry={built.body} color="#ffffff" line={false} snow />
+      <mesh geometry={built.hull} material={outline('#a56439')} />
+      <mesh geometry={built.windows}>
+        <meshToonMaterial ref={panes} color="#41616c" emissive="#ffb747" gradientMap={gradientMap()} />
+      </mesh>
     </group>
   )
 }
 
-/** A wooden deck from `start` to `end`: planks on posts, with rails. */
+const BOARDS = ['#d59251', '#e4ac68', '#db9754', '#ce854a', '#e0a15b']
+
+/** Pier and cove dock, including their piles, brass post caps and rope collars, in one mesh. */
 function Deck({ deck }) {
   const dx = deck.end.x - deck.start.x
   const dz = deck.end.z - deck.start.z
   const length = Math.hypot(dx, dz)
   const angle = Math.atan2(dx, dz)
-  const posts = Math.max(2, Math.round(length / 4))
-  const geometry = useMemo(
-    () => ({ deck: new THREE.BoxGeometry(deck.width, 0.24, length), post: new THREE.CylinderGeometry(0.14, 0.14, deck.deck + 2.5, 8), rail: new THREE.BoxGeometry(0.12, 0.12, length), stub: new THREE.CylinderGeometry(0.07, 0.07, 0.9, 6) }),
-    [deck.width, deck.deck, length],
-  )
-  useEffect(() => () => Object.values(geometry).forEach((g) => g.dispose()), [geometry])
+  const geometry = useMemo(() => {
+    const parts = []
+    const count = Math.ceil(length / PLANK)
+    const gap = length / count
+    for (let i = 0; i < count; i++) {
+      const z = -length / 2 + (i + 0.5) * gap
+      parts.push(tint(new THREE.BoxGeometry(deck.width, 0.24, gap - 0.023).translate(0, deck.deck - 0.12, z), BOARDS[i % BOARDS.length]))
+    }
+    const posts = Math.max(2, Math.round(length / 4))
+    for (const side of [-1, 1]) {
+      const x = side * (deck.width / 2 - 0.1)
+      for (let i = 0; i <= posts; i++) {
+        const z = -length / 2 + (i / posts) * length
+        const base = deck.deck + 1
+        parts.push(
+          tint(new THREE.CylinderGeometry(0.13, 0.16, base + 2.5, 8).translate(x, (base - 2.5) / 2, z), PALETTE.woodDark),
+          tint(new THREE.CylinderGeometry(0.15, 0.15, 0.07, 8).translate(x, base, z), '#efb15b'),
+          tint(new THREE.CylinderGeometry(0.145, 0.145, 0.12, 8).translate(x, base - 0.22, z), '#e4bb83'),
+        )
+      }
+      parts.push(tint(new THREE.BoxGeometry(0.12, 0.12, length).translate(x, deck.deck + 0.9, 0), '#ad6534'))
+    }
+    return mergeGeometries(parts)
+  }, [deck, length])
+  useEffect(() => () => geometry.dispose(), [geometry])
   return (
     <group position={[(deck.start.x + deck.end.x) / 2, 0, (deck.start.z + deck.end.z) / 2]} rotation-y={angle}>
-      <Solid geometry={geometry.deck} color={PALETTE.wood} position={[0, deck.deck - 0.12, 0]} />
-      {Array.from({ length: posts + 1 }, (_, i) => {
-        const z = -length / 2 + (i / posts) * length
-        return [-1, 1].map((side) => (
-          <group key={`${i}${side}`} position={[side * (deck.width / 2 - 0.1), 0, z]}>
-            <Solid geometry={geometry.post} color={PALETTE.woodDark} position={[0, (deck.deck - 2.5) / 2, 0]} line={false} />
-            <mesh geometry={geometry.stub} material={toon(PALETTE.woodDark)} position-y={deck.deck + 0.45} />
-          </group>
-        ))
-      })}
-      {[-1, 1].map((side) => (
-        <Solid key={side} geometry={geometry.rail} color={PALETTE.woodDark} position={[side * (deck.width / 2 - 0.1), deck.deck + 0.9, 0]} />
-      ))}
+      <Solid geometry={geometry} color="#ffffff" line={false} />
     </group>
   )
 }
@@ -906,7 +943,8 @@ function ArchBridge({ deck }) {
       const step = length / count
       if ([-1, 1].every((across) => [-1, 1].every((along) => covered((across * deck.width) / 2, z + (along * step) / 2, 0.02)))) continue
       const slope = Math.atan2(at(z + step / 2) - at(z - step / 2), step)
-      planks.push(new THREE.BoxGeometry(deck.width, 0.1, step - 0.05).rotateX(-slope).translate(0, at(z) - 0.05, z))
+      const board = new THREE.BoxGeometry(deck.width, 0.1, step - 0.035).rotateX(-slope).translate(0, at(z) - 0.05, z)
+      planks.push(tint(board, BOARDS[i % BOARDS.length]))
     }
     // Timber: the side beams and the rails follow the arch in short straight runs
     const timber = []
@@ -935,7 +973,8 @@ function ArchBridge({ deck }) {
         if (covered(x, z, -0.35)) continue
         if (end) {
           timber.push(post(x, z, -FOOTING, at(z) + RAIL[0] + 0.25, 0.26))
-          timber.push(post(x, z, at(z) + RAIL[0] + 0.25, at(z) + RAIL[0] + 0.33, 0.34))
+          planks.push(tint(post(x, z, at(z) + RAIL[0] + 0.25, at(z) + RAIL[0] + 0.33, 0.34), '#f9ba57'))
+          planks.push(tint(post(x, z, at(z) + 0.65, at(z) + 0.8, 0.29), '#d9ac72'))
         } else timber.push(post(x, z, at(z) - 0.3, at(z) + RAIL[0] + 0.08, 0.13))
       }
     }
@@ -946,7 +985,7 @@ function ArchBridge({ deck }) {
   useEffect(() => () => Object.values(geometry).forEach((g) => g.dispose()), [geometry])
   return (
     <group position={[(deck.start.x + deck.end.x) / 2, 0, (deck.start.z + deck.end.z) / 2]} rotation-y={angle}>
-      <Solid geometry={geometry.planks} color={PALETTE.wood} />
+      <Solid geometry={geometry.planks} color="#ffffff" line={false} />
       <Solid geometry={geometry.timber} color={PALETTE.woodDark} />
     </group>
   )
@@ -1017,6 +1056,8 @@ function CrossingLanding({ crossing }) {
 }
 
 function Lighthouse({ at }) {
+  const trim = useMemo(() => lighthouseTrim(), [])
+  useEffect(() => () => disposeModel(trim), [trim])
   const geometry = useMemo(
     () => ({
       bands: [0, 1, 2, 3].map((band) => new THREE.CylinderGeometry(1.25 - band * 0.16, 1.4 - band * 0.16, 2.6, 20)),
@@ -1028,6 +1069,7 @@ function Lighthouse({ at }) {
   )
   return (
     <group position={[at.x, at.y, at.z]}>
+      <Solid geometry={trim.body} color="#ffffff" line={false} />
       <Solid geometry={geometry.base} color={PALETTE.rock} position={[0, 0.2, 0]} />
       {geometry.bands.map((band, i) => (
         <Solid key={i} geometry={band} color={i % 2 ? '#ff6b7a' : '#fffaf2'} position={[0, 1.8 + i * 2.6, 0]} />
@@ -1104,10 +1146,14 @@ function SandWriting({ text = 'hup.social' }) {
   )
 }
 
-export default function Scenery() {
+export default function Scenery({ spots, chest, jackpot }) {
   const props = useMemo(() => islandProps(), [])
+  const trees = useMemo(() => props.trees.filter(onGreenSlope), [props])
+  const meadow = useMemo(() => groundCover(trees), [trees])
+  const cover = useMemo(() => clearDigSites(meadow, [...spots, chest, jackpot].filter(Boolean)), [meadow, spots, chest, jackpot])
+  const rocks = useMemo(() => [...props.rocks, ...cover.stones], [props, cover])
   // The tufts out past every buildable circle; the ones inside are their island's (Plots)
-  const openTufts = useMemo(() => props.tufts.filter((tuft) => tuft.plot === null), [props])
+  const openTufts = useMemo(() => [...props.tufts.filter((tuft) => tuft.plot === null), ...cover.tufts], [props, cover])
   return (
     <>
       <Sky />
@@ -1123,13 +1169,14 @@ export default function Scenery() {
       <Palms palms={props.palms} />
       <Palms palms={props.covePalms} />
       <Palms palms={props.clubPalms} />
-      <Trees trees={props.trees} />
+      <Trees trees={trees} />
+      <Meadow cover={cover} />
       <BananaGrove />
       <BeachWalkers />
       <YogaClass />
       <HupClub />
       {props.umbrellas.map((spot, i) => <Umbrella key={i} spot={spot} color={UMBRELLA_COLORS[i % UMBRELLA_COLORS.length]} />)}
-      <Rocks rocks={props.rocks} />
+      <Rocks rocks={rocks} />
       <Rocks rocks={props.shoreRocks} />
       <GrassTufts tufts={openTufts} />
       <MagicMushrooms patches={props.mushrooms} />
@@ -1139,7 +1186,7 @@ export default function Scenery() {
       <VogelstellerStatue />
       <Starfish spots={props.starfish} />
       <Balls spots={props.balls} />
-      {props.huts.map((hut, i) => <Hut key={i} hut={hut} />)}
+      {props.huts.map((hut, i) => <Hut key={i} hut={hut} red={i % 2 === 0} />)}
       {[...BRIDGES, CLUB_BRIDGE].map((bridge, i) => (
         <ArchBridge key={i} deck={bridge} />
       ))}

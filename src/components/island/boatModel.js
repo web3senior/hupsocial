@@ -7,6 +7,7 @@
  */
 
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { markMaterial } from './islanderFigure'
 import { outline, toon } from './toon'
 
@@ -38,7 +39,17 @@ const boatShapes = () => {
   pennant.closePath()
   // The swan's neck: an S from the bow up to its head
   const neck = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0.28, 0.12), new THREE.Vector3(0, 0.55, 0.02), new THREE.Vector3(0, 0.78, -0.12), new THREE.Vector3(0, 0.9, 0)])
+  // Narrow floorboards and the brass pins holding the benches in place.
+  const floor = []
+  for (let i = -2; i <= 2; i++) {
+    floor.push(new THREE.BoxGeometry(0.114, 0.035, 1.65 - i * i * 0.095).translate(i * 0.124, 0.035, 0))
+  }
+  const pins = SEATS.flatMap((z) => [-1, 1].map((side) =>
+    new THREE.CylinderGeometry(0.023, 0.023, 0.012, 8).translate(side * (halfWidthAt(SEAT_Y, z) - 0.1), SEAT_Y + 0.021, z),
+  ))
   shapes = {
+    floor: mergeGeometries(floor),
+    pins: mergeGeometries(pins),
     hull: new THREE.SphereGeometry(1, 28, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
     rim: new THREE.TorusGeometry(1, 0.04, 6, 40),
     box: new THREE.BoxGeometry(1, 1, 1),
@@ -82,7 +93,7 @@ function buildOar(side, color) {
   const mirror = new THREE.Group()
   mirror.scale.set(side, 1, 1)
   mirror.add(place(part(s.shaft, color), [(OAR.outboard - OAR.inboard) / 2, 0, 0], [0, 0, 0], [length, 1, 1]))
-  mirror.add(place(part(s.box, color), [OAR.outboard + OAR.blade / 2 - 0.05, 0, 0], [0, 0, 0], [OAR.blade, 0.03, 0.16]))
+  mirror.add(place(part(s.ball, color), [OAR.outboard + OAR.blade / 2 - 0.05, 0, 0], [0, 0, 0], [OAR.blade * 0.56, 0.023, 0.093]))
   pivot.add(mirror)
   return pivot
 }
@@ -104,6 +115,7 @@ export function buildBoat(boat = null) {
   root.add(place(new THREE.Mesh(s.hull, toon(look.wood, { side: THREE.BackSide })), [0, RIM, 0], [0, 0, 0], [HALF.x * 0.97, HALF.y * 0.95, HALF.z * 0.97]))
   root.add(place(new THREE.Mesh(s.rim, toon(look.stripe)), [0, RIM - 0.07, 0], [Math.PI / 2, 0, 0], [HALF.x * 0.985, HALF.z * 0.995, 0.6]))
   root.add(place(part(s.rim, look.rim), [0, RIM, 0], [Math.PI / 2, 0, 0], [HALF.x, HALF.z, 1]))
+  root.add(part(s.floor, look.wood, { line: false }), part(s.pins, '#ffcf74', { line: false }))
   for (const z of SEATS) root.add(place(part(s.box, look.rim), [0, SEAT_Y, z], [0, 0, 0], [halfWidthAt(SEAT_Y, z) * 2 - 0.02, 0.04, 0.22]))
   for (const side of [-1, 1]) root.add(place(part(s.box, look.rim), [side * OARLOCK.x, (RIM + OARLOCK.y) / 2, OARLOCK.z], [0, 0, 0], [0.05, OARLOCK.y - RIM + 0.04, 0.05]))
   // A pennant on a pole at the bow, with a mark on both faces when it has one

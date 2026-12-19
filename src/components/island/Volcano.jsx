@@ -12,14 +12,15 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { CAVE, FALLS, PATHS, VOLCANO, heightAt } from './terrain'
+import { CAVE, FALLS, VOLCANO, heightAt } from './terrain'
+import { outcrop } from './sceneryModels'
 import { GlowSpot, Halo } from './GlowLights'
-import { outline, toon } from './toon'
+import { SIGN_DEPTH, outline, toon } from './toon'
 
 // --- Shapes and colours ---
 
 const ball = new THREE.SphereGeometry(1, 12, 9)
-const rock = new THREE.DodecahedronGeometry(1, 0)
+const rock = outcrop('#442c2b', '#d2a386')
 const disc = new THREE.CylinderGeometry(1, 1, 1, 28)
 const lavaPool = new THREE.CircleGeometry(3.2, 32).rotateX(-Math.PI / 2)
 const torchPole = new THREE.CylinderGeometry(0.06, 0.08, 1.5, 6)
@@ -34,7 +35,6 @@ const LAVA = '#ff6a1a'
 const LAVA_HOT = '#ffd23f'
 const CRUST = '#4a2a20'
 const SMOKE = '#d9d2cc'
-const CAVE_ROCK = '#7d6e66'
 const CAVE_DARK = '#1d1512'
 const GOLD = '#f5c542'
 const GOLD_DEEP = '#c9932a'
@@ -98,7 +98,23 @@ function Lava({ floor, rim }) {
 /** Smoke curling up out of the crater, each puff swelling and thinning as it rises. */
 function Smoke({ rim }) {
   const puffs = useRef([])
-  const materials = useMemo(() => Array.from({ length: 8 }, () => new THREE.MeshToonMaterial({ color: SMOKE, transparent: true, depthWrite: false })), [])
+  const materials = useMemo(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 64
+    const ctx = canvas.getContext('2d')
+    const haze = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
+    haze.addColorStop(0, '#fff')
+    haze.addColorStop(0.52, 'rgba(255,255,255,0.5)')
+    haze.addColorStop(1, 'rgba(255,255,255,0)')
+    ctx.fillStyle = haze
+    ctx.fillRect(0, 0, 64, 64)
+    const map = new THREE.CanvasTexture(canvas)
+    return Array.from({ length: 8 }, () => new THREE.SpriteMaterial({ map, color: SMOKE, transparent: true, depthWrite: false }))
+  }, [])
+  useLayoutEffect(() => () => {
+    materials[0].map.dispose()
+    materials.forEach((material) => material.dispose())
+  }, [materials])
   useFrame(({ clock }) => {
     const t = clock.elapsedTime
     puffs.current.forEach((puff, i) => {
@@ -106,14 +122,14 @@ function Smoke({ rim }) {
       const life = (t * 0.06 + i / puffs.current.length) % 1
       // Drifting off with the wind as it climbs
       puff.position.set(Math.sin(i * 2.1) * 0.8 + life * 4, rim - 2 + life * 14, Math.cos(i * 1.3) * 0.8 + life * 1.5)
-      puff.scale.setScalar(1.2 + life * 3.2)
-      materials[i].opacity = Math.sin(life * Math.PI) * 0.4
+      puff.scale.setScalar(3 + life * 8)
+      materials[i].opacity = Math.sin(life * Math.PI) * 0.19
     })
   })
   return (
     <group position={[VOLCANO.x, 0, VOLCANO.z]}>
       {materials.map((material, i) => (
-        <mesh key={i} ref={(node) => { puffs.current[i] = node }} geometry={ball} material={material} />
+        <sprite key={i} ref={(node) => { puffs.current[i] = node }} material={material} />
       ))}
     </group>
   )
@@ -172,7 +188,7 @@ function Cave() {
     () =>
       ARCH.map(([x, y, z, size], i) => {
         const at = caveWorld(x, z)
-        return { x, y: y + Math.max(0, heightAt(at.x, at.z) - ground) * 0.6, z, size, turn: i * 1.3 }
+        return { x, y: y + Math.max(0, heightAt(at.x, at.z) - ground) * 0.32, z, size, turn: i * 1.3 }
       }),
     [ground],
   )
@@ -186,12 +202,12 @@ function Cave() {
       {/* The dark of the cave, just behind the cover */}
       <mesh geometry={disc} material={toon(CAVE_DARK)} position={[0, 1.45, -0.35]} rotation-x={Math.PI / 2} scale={[1.55, 0.2, 1.6]} />
       {arch.map(({ x, y, z, size, turn }, i) => (
-        <Part key={i} geometry={rock} color={CAVE_ROCK} position={[x, y, z]} rotation={[turn * 0.3, turn, 0]} scale={size} />
+        <mesh key={i} geometry={rock} material={toon('#ffffff', { vertexColors: true, snow: true })} position={[x, y, z]} rotation-y={turn} scale={[size * 1.19, size * 1.32, size * 1.24]} castShadow receiveShadow />
       ))}
       {/* The golden cover: a round door with a raised rim, spokes, rivets and a locked plate */}
       <group position={[0, 1.45, 0.05]} rotation-x={Math.PI / 2}>
-        <Part geometry={disc} color={GOLD} scale={[1.35, 0.14, 1.35]} emissive="#b07a12" />
-        <Part geometry={disc} color={GOLD_DEEP} position={[0, 0.08, 0]} scale={[1.12, 0.04, 1.12]} line={false} />
+        <Part geometry={disc} color={GOLD} scale={[1.35, 0.14, 1.35]} emissive="#ffb332" />
+        <Part geometry={disc} color={GOLD_DEEP} position={[0, 0.08, 0]} scale={[1.12, 0.04, 1.12]} emissive="#ff8335" line={false} />
         {Array.from({ length: 8 }, (_, i) => {
           const angle = (i / 8) * Math.PI * 2
           return (
@@ -209,18 +225,20 @@ function Cave() {
       </group>
       {/* Warm light seeping round the cover's edge, and its glow on the air in front */}
       <mesh geometry={disc} material={caveGlowMaterial} position={[0, 1.45, -0.2]} rotation-x={Math.PI / 2} scale={[1.5, 0.05, 1.5]} />
-      <Halo position={[0, 1.45, 0.4]} color={GOLD} size={4.4} pulse />
+      <Halo position={[0, 1.45, 0.65]} color="#ff942d" size={7.8} pulse />
+      <Halo position={[0, 1.25, 0.7]} color="#fff4b6" size={3.6} />
       {/* Crates and a treasure chest piled by the mouth */}
-      <Crate position={[-3.3, 0.3, 1.7]} size={0.6} turn={0.3} />
-      <Crate position={[-3.0, 0.82, 1.6]} size={0.45} turn={-0.4} />
-      <Crate position={[-3.9, 0.25, 0.9]} size={0.5} turn={0.9} />
-      <Chest position={[3.4, 0, 1.9]} turn={-0.5} />
+      <Crate position={[-3.3, -0.3, 1.7]} size={0.7} turn={0.3} />
+      <Crate position={[-3.1, 0.31, 1.6]} size={0.53} turn={-0.4} />
+      <Crate position={[-3.9, -0.29, 0.9]} size={0.54} turn={0.9} />
+      <Chest position={[2.8, 0.19, 2.45]} turn={-0.5} />
       {/* A flat stone step before it */}
-      <Part geometry={disc} color="#9a8b80" position={[0, 0.02, 1.2]} scale={[1.6, 0.12, 0.9]} />
+      <Part geometry={disc} color="#9a8b80" position={[0, -0.34, 1.2]} scale={[1.68, 0.78, 0.96]} />
+      <Part geometry={disc} color="#b09883" position={[0, -0.62, 2.12]} scale={[1.38, 0.71, 0.73]} />
       {/* A torch either side */}
       {[-1, 1].map((side) => (
         <group key={side} position={[side * 2.5, 0, 1.1]}>
-          <Part geometry={torchPole} color="#6b4a2e" position={[0, 0.75, 0]} />
+          <Part geometry={torchPole} color="#6b4a2e" position={[0, 0.38, 0]} scale={[1, 1.5, 1]} />
           <Part geometry={flame} color="#ffb347" position={[0, 1.65, 0]} emissive="#ff8a3a" line={false} />
           <GlowSpot position={[0, 1.7, 0]} color="#ffb060" intensity={2.5} distance={5} halo={1.2} />
         </group>
@@ -280,7 +298,7 @@ const signTexture = (text) => {
 /** A wooden post with arrow boards, each turned toward where it points: `{ text, toward: {x, z} }`. */
 function Signpost({ at, boards }) {
   const ground = useMemo(() => heightAt(at.x, at.z), [at])
-  const faces = useMemo(() => boards.map(({ text }) => new THREE.MeshBasicMaterial({ map: signTexture(text) })), [boards])
+  const faces = useMemo(() => boards.map(({ text }) => new THREE.MeshBasicMaterial({ ...SIGN_DEPTH, map: signTexture(text) })), [boards])
   useLayoutEffect(
     () => () => {
       for (const face of faces) {

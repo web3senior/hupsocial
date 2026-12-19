@@ -19,6 +19,8 @@ import { COVE, coveAt, coveLocal, groundAt } from './terrain'
 import { VISITOR } from './crowd'
 import { hurt, tickDanger } from './coveDanger'
 import { CREW, Pirate } from './PirateShip'
+import { advanceStride } from './islanderGait'
+import { poseIslander } from './islanderMotion'
 import { coveGround } from './pirateIslandModel'
 import { outline, toon } from './toon'
 
@@ -57,7 +59,7 @@ const GUARDS = [
     from: [-19.4, 3.4],
     to: [-16.4, 0.3],
     face: 0,
-    look: { skin: '#c98d65', coat: '#2f3a4f', shirt: '#fff6ea', trousers: '#5a3420', boots: '#1b1b24', hat: 'tricorn', hatColor: '#3a2a20', beard: '#1f1a1c', beardSize: 'small', patch: true },
+    look: { skin: '#c98d65', coat: '#2f3a4f', trousers: '#5a3420', boots: '#1b1b24', hat: 'tricorn', hatColor: '#3a2a20', beard: '#1f1a1c', patch: true },
   },
 ]
 
@@ -202,13 +204,13 @@ function guardFrame(g, view, you, dt, time) {
   }
 
   // His figure: where he stands, his walk, his arms and the musket up or on his shoulder
+  const distance = Math.hypot(g.x - body.position.x, g.z - body.position.z)
+  advanceStride(rig.stride, distance, dt, false)
+  poseIslander(rig.figure, { ...rig.stride, time, delta: dt })
   body.position.set(g.x, g.y, g.z)
   body.rotation.y = g.facing
   const aiming = g.phase === 'aim' ? 1 : 0
   g.raise += (aiming - g.raise) * Math.min(1, dt * 8)
-  const stepping = g.phase === 'watch' && g.to ? Math.sin(time * 6) : 0
-  rig.legL.rotation.x = stepping * 0.5
-  rig.legR.rotation.x = -stepping * 0.5
   rig.armR.rotation.set(-0.3 - 1.25 * g.raise, 0, -0.1 + 0.2 * g.raise)
   rig.armL.rotation.set(-0.5 - 0.9 * g.raise, 0, 0.35 * g.raise)
   musket.position.set(-0.08 + 0.02 * g.raise, 0.38 + 0.35 * g.raise, 0.16 + 0.1 * g.raise)
@@ -260,7 +262,7 @@ function Guard({ guard, you }) {
   return (
     <>
       <group ref={body} position={[x, standAt(x, z), z]} rotation-y={guard.face} scale={SIZE}>
-        <Pirate look={guard.look} rig={rig}>
+        <Pirate look={guard.look} rig={rig} worldScale={SIZE}>
           <Musket musket={musket} />
         </Pirate>
       </group>

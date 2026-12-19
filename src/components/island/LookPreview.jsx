@@ -9,11 +9,11 @@
  * canvas, only while the panel is open.
  */
 
-import { useEffect, useMemo, useRef } from 'react'
-import { Canvas, useFrame } from '@react-three/fiber'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { buildIslander, islanderLook } from './islanderFigure'
-import { heroPose } from './islanderPose'
+import { framePreview, heroPose } from './islanderPose'
 
 // Turns a full circle every this many seconds, slowing to a third of that pace as it faces you
 const TURN_SECONDS = 12
@@ -203,8 +203,10 @@ function Pad() {
 
 function Turntable({ seed, gender, style, adult }) {
   const spin = useRef(null)
+  const camera = useThree(state => state.camera)
   const figure = useMemo(() => buildIslander(islanderLook(seed, gender, style, adult)), [seed, gender, style, adult])
   useEffect(() => () => figure.dispose(), [figure])
+  useLayoutEffect(() => framePreview(camera, figure.height), [camera, figure.height])
   useFrame(({ clock }) => {
     const time = clock.elapsedTime
     heroPose(figure.rig, time)
@@ -223,7 +225,7 @@ function Turntable({ seed, gender, style, adult }) {
 export default function LookPreview({ seed, gender, style, adult = false, className }) {
   return (
     <div className={className} aria-hidden="true">
-      <Canvas dpr={[1, 2]} camera={{ position: [0, 1.4, 5], fov: 29 }} gl={{ alpha: true, antialias: true }} onCreated={({ camera }) => camera.lookAt(0, 0.88, 0)}>
+      <Canvas dpr={[1, 2]} camera={{ fov: 29 }} gl={{ alpha: true, antialias: true }}>
         <ambientLight intensity={0.85} />
         <directionalLight position={[2.5, 4, 3]} intensity={1.5} />
         {/* A cool rim from behind, picking the figure out against the glow */}

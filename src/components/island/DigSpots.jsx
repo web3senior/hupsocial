@@ -14,9 +14,12 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { piece } from './modelPieces'
 import { DIG_REACH, TRADER, TRADER_REACH } from '@/config/islandDig'
 import { heightAt } from './terrain'
-import { PALETTE, outline, toon } from './toon'
+import { PALETTE, toon } from './toon'
 import { Person } from './Walker'
 
 function makeBeamGeometry() {
@@ -67,16 +70,20 @@ function makeDugGround() {
   return geometry
 }
 
+function makeCross(length, width) {
+  return mergeGeometries([-1, 1].map((side) => new RoundedBoxGeometry(length, 0.09, width, 1, 0.04).rotateY(side * Math.PI / 4)))
+}
+
 let shapes = null
 const digShapes = () => {
   shapes ??= {
-    bar: new THREE.BoxGeometry(1.5, 0.06, 0.24),
+    cross: makeCross(1.56, 0.3),
+    edge: makeCross(1.68, 0.42),
     sparkle: new THREE.OctahedronGeometry(0.14, 0),
     hole: makeDugGround(),
     clod: new THREE.IcosahedronGeometry(1, 0),
     beam: makeBeamGeometry(),
-    box: new THREE.BoxGeometry(1, 1, 1),
-    post: new THREE.CylinderGeometry(0.08, 0.08, 1, 8),
+    stall: traderStand(),
   }
   return shapes
 }
@@ -85,7 +92,7 @@ const glow = new THREE.MeshBasicMaterial({ color: '#fff3a6' })
 const beam = (color, opacity) => new THREE.MeshBasicMaterial({ color, vertexColors: true, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
 // Soft beams over waiting spots, so treasure can be spotted from across the island
 const BEAMS = { public: beam('#ffd84a', 0.13), private: beam('#ff9cc2', 0.18), chest: beam('#ff5c5c', 0.25), jackpot: beam('#ffe066', 0.4) }
-const XS = { public: '#e6b84a', private: '#ff7bab', chest: '#e0443a', jackpot: '#ffd84a' }
+const XS = { public: '#ffd645', private: '#ff7bab', chest: '#e0443a', jackpot: '#ffd84a' }
 
 /** A waiting spot: the X, a beam, and three sparkles circling and bobbing over it. */
 function Mark({ spot, kind = 'public' }) {
@@ -109,13 +116,9 @@ function Mark({ spot, kind = 'public' }) {
   return (
     <group scale={big}>
       <mesh geometry={s.beam} material={BEAMS[kind]} renderOrder={2} />
-      <group ref={cross}>
-        {[Math.PI / 4, -Math.PI / 4].map((turn) => (
-          <group key={turn} rotation-y={turn} position-y={0.03}>
-            <mesh geometry={s.bar} material={toon(XS[kind], { emissive: '#5a3a10' })} />
-            <mesh geometry={s.bar} material={outline(XS[kind])} />
-          </group>
-        ))}
+      <group ref={cross} quaternion={spot.tilt}>
+        <mesh geometry={s.edge} material={toon('#904521')} position-y={0.036} />
+        <mesh geometry={s.cross} material={toon(XS[kind], { emissive: '#aa6917' })} position-y={0.078} />
       </group>
       <group ref={sparkles}>
         {[0, 1, 2].map((i) => {
@@ -127,20 +130,20 @@ function Mark({ spot, kind = 'public' }) {
   )
 }
 
-/** Tilt the whole excavation onto the local surface before turning its footprint. */
+/** Follow the local surface, keeping the beam and sparkles vertical. */
+function surfaceTilt(x, z) {
+  const normal = new THREE.Vector3(
+    heightAt(x - 0.5, z) - heightAt(x + 0.5, z),
+    1,
+    heightAt(x, z - 0.5) - heightAt(x, z + 0.5),
+  ).normalize()
+  return new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal)
+}
+
 function Hole({ spot }) {
   const s = digShapes()
-  const { x, z } = spot
-  const tilt = useMemo(() => {
-    const normal = new THREE.Vector3(
-      heightAt(x - 0.5, z) - heightAt(x + 0.5, z),
-      1,
-      heightAt(x, z - 0.5) - heightAt(x, z + 0.5),
-    ).normalize()
-    return new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal)
-  }, [x, z])
   return (
-    <group quaternion={tilt}>
+    <group quaternion={spot.tilt}>
       <group rotation-y={spot.i * 1.3}>
         <mesh geometry={s.hole} material={toon('#ffffff', { vertexColors: true })} />
         <mesh geometry={s.clod} material={toon('#c69462')} position={[0.72, 0.09, 0.14]} scale={[0.34, 0.23, 0.24]} castShadow />
@@ -151,14 +154,37 @@ function Hole({ spot }) {
   )
 }
 
-/** A solid part with its outline, for the stall. */
-function Part({ geometry, color, position, rotation, scale }) {
-  return (
-    <group position={position} rotation={rotation} scale={scale}>
-      <mesh geometry={geometry} material={toon(color)} castShadow receiveShadow />
-      <mesh geometry={geometry} material={outline(color)} />
-    </group>
-  )
+/** A scalloped canvas awning, a planked counter, pearls and stacks of coins. */
+function traderStand() {
+  const brass = '#ffc04e'
+  const wood = PALETTE.woodDark
+  const parts = [
+    piece('box', wood, [0, 0.53, 0.9], [3, 1.16, 0.8]),
+    piece('box', '#6e3929', [0, 1.12, 0.9], [3.3, 0.13, 1]),
+    piece('box', '#d08046', [-0.87, 1.3, 0.87], [0.75, 0.26, 0.57]),
+    piece('box', wood, [0, 3.2, 1.25], [2, 0.57, 0.12]),
+  ]
+  for (let i = 0; i < 10; i++) {
+    parts.push(piece('box', i % 2 ? PALETTE.wood : '#e5a667', [i * 0.3 - 1.35, 0.58, 1.31], [0.28, 0.93, 0.07]))
+    parts.push(piece('ball', i % 3 ? '#ffecd9' : '#9fe5ee', [-1.12 + (i % 4) * 0.16, 1.46 + 0.04 * Math.sin(i), 0.69 + Math.floor(i / 4) * 0.17], 0.102))
+    parts.push(piece('rod', i % 2 ? brass : '#e78a19', [0.58 + Math.floor(i / 4) * 0.23, 1.21 + (i % 4) * 0.06, 0.84 + Math.sin(i * 0.7) * 0.09], [0.12, 0.055, 0.12]))
+  }
+  for (const side of [-1, 1]) {
+    for (const z of [-0.2, 1.25]) {
+      parts.push(piece('rod', wood, [side * 1.5, 1.4, z], [0.093, 2.92, 0.093]))
+      parts.push(piece('rod', brass, [side * 1.5, 2.36, z], [0.11, 0.1, 0.11]))
+    }
+    parts.push(piece('box', brass, [0, 3.2, 1.33], [0.11, 0.55, 0.055], [0, 0, side * Math.PI / 4]))
+    parts.push(piece('box', brass, [side * 0.59, 3.2, 1.33], [0.47, 0.04, 0.055]))
+    parts.push(piece('box', wood, [side * 0.75, 2.92, 1.23], [0.09, 0.69, 0.1]))
+  }
+  for (let i = 0; i < 6; i++) {
+    const color = i % 2 ? '#fff2ce' : '#ef5053'
+    const x = -1.375 + i * 0.55
+    parts.push(piece('box', color, [x, 2.9, 0.55], [0.55, 0.09, 1.9], [0.28, 0, 0]))
+    parts.push(piece('ball', color, [x, 2.59, 1.45], [0.28, 0.22, 0.063]))
+  }
+  return mergeGeometries(parts)
 }
 
 /** The trading post: a striped market stall by the pier, with its trader behind the counter. */
@@ -174,19 +200,7 @@ function TraderStall() {
   })
   return (
     <group position={[TRADER.x, y, TRADER.z]} rotation-y={TRADER.facing}>
-      {/* Counter, with a crate of shells and a little heap of gold on it */}
-      <Part geometry={s.box} color={PALETTE.wood} position={[0, 0.55, 0.9]} scale={[3, 1.1, 0.8]} />
-      <Part geometry={s.box} color={PALETTE.woodDark} position={[0, 1.13, 0.9]} scale={[3.2, 0.08, 0.95]} />
-      <Part geometry={s.box} color="#f3d9ae" position={[-0.9, 1.35, 0.9]} scale={[0.6, 0.35, 0.5]} />
-      <Part geometry={s.box} color="#ffd84a" position={[0.8, 1.27, 0.9]} scale={[0.5, 0.2, 0.4]} />
-      {/* Posts and a striped awning */}
-      {[[-1.5, -0.2], [1.5, -0.2], [-1.5, 1.25], [1.5, 1.25]].map(([x, z]) => (
-        <Part key={`${x}${z}`} geometry={s.post} color={PALETTE.woodDark} position={[x, 1.4, z]} scale={[1, 2.8, 1]} />
-      ))}
-      {[0, 1, 2, 3, 4, 5].map((i) => (
-        <Part key={i} geometry={s.box} color={i % 2 ? '#fff6ea' : '#ff7b9b'} position={[-1.375 + i * 0.55, 2.9, 0.55]} rotation={[0.28, 0, 0]} scale={[0.55, 0.08, 1.9]} />
-      ))}
-      <Part geometry={s.box} color="#4f3324" position={[0, 3.35, 1.25]} scale={[2, 0.5, 0.08]} />
+      <mesh geometry={s.stall} material={toon('#ffffff', { vertexColors: true, snow: true })} castShadow receiveShadow />
       <group ref={turn} position={[0, 0, 0.1]}>
         <Person name="Trader Pete" seed="trader" body={body} stride={stride} objectName="trader" />
       </group>
@@ -206,13 +220,13 @@ export default function DigSpots({ spots, privateSpots = [], chest = null, jackp
         ...privateSpots.map((spot) => ({ ...spot, kind: 'private' })),
         ...(chest ? [{ ...chest, kind: 'chest', dug: false }] : []),
         ...(jackpot ? [{ ...jackpot, kind: 'jackpot', dug: false }] : []),
-      ].map((spot) => ({ ...spot, y: heightAt(spot.x, spot.z) })),
+      ].map((spot) => ({ ...spot, y: heightAt(spot.x, spot.z), tilt: surfaceTilt(spot.x, spot.z) })),
     [spots, privateSpots, chest, jackpot],
   )
   return (
     <>
       {placed.map((spot) => (
-        <group key={`${spot.kind}${spot.i}`} position={[spot.x, spot.y, spot.z]} rotation-y={spot.dug ? 0 : spot.i * 1.3}>
+        <group key={`${spot.kind}${spot.i}`} position={[spot.x, spot.y, spot.z]}>
           {spot.dug ? <Hole spot={spot} /> : <Mark spot={spot} kind={spot.kind} />}
         </group>
       ))}

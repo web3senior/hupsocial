@@ -17,7 +17,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { HouseLineIcon } from '@phosphor-icons/react'
 import { heightAt, OFFICE } from './terrain'
-import { PALETTE, outline, toon } from './toon'
+import { SIGN_DEPTH, PALETTE, outline, toon } from './toon'
 import { Person } from './Walker'
 import styles from './RealEstateOffice.module.scss'
 
@@ -79,7 +79,7 @@ function SignFace({ map, position, scale }) {
   const s = officeShapes()
   return (
     <mesh geometry={s.plane} position={position} scale={scale}>
-      <meshBasicMaterial map={map} toneMapped={false} />
+      <meshBasicMaterial {...SIGN_DEPTH} map={map} toneMapped={false} />
     </mesh>
   )
 }

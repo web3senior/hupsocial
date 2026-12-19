@@ -23,7 +23,7 @@ import * as THREE from 'three'
 import { BookOpenTextIcon } from '@phosphor-icons/react'
 import { LORE_RUNES, LORE_TREASURE } from '@/config/islandLore'
 import { FALLS, LORE, LORE_SIGN, heightAt } from './terrain'
-import { PALETTE, outline, toon } from './toon'
+import { SIGN_DEPTH, PALETTE, outline, toon } from './toon'
 import { SKY_UNIFORMS } from './daylight'
 import styles from './HupLore.module.scss'
 
@@ -199,7 +199,7 @@ function TreasureSign({ face }) {
       ))}
       <Part geometry={s.box} color={PALETTE.wood} position={[0, 1.38, 0]} scale={[1.42, 0.86, 0.06]} />
       <mesh geometry={s.plane} position={[0, 1.38, 0.032]} scale={[1.34, 0.78, 1]}>
-        <meshBasicMaterial map={face} toneMapped={false} />
+        <meshBasicMaterial {...SIGN_DEPTH} map={face} toneMapped={false} />
       </mesh>
     </group>
   )

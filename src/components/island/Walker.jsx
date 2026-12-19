@@ -19,11 +19,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { mapView } from './mapView'
 import { PLOT_RADIUS } from '@/config/islandPlots'
 import { CLUB, CLUB_FLOOR, SOLID_LISTS, SPAWN, deckAt, footingAt, groundAt, heightAt } from './terrain'
 import { findDrink } from '@/config/islandClubBar'
 import { emoteSeconds, findEmote } from './islandSocial'
 import { buildIslander, islanderLook, parseStyle } from './islanderFigure'
+import { advanceStride, WALK_SPEED } from './islanderGait'
+import { poseIslander } from './islanderMotion'
 import { findWear } from '@/config/islandWardrobe'
 import { effectMotion, findMushroomEffect } from './mushroomWorld'
 import { EffectShow } from './MushroomEffect'
@@ -35,7 +38,6 @@ import { dance } from './clubDance'
 import { clubBeat } from './clubLive'
 
 const MOVEMENT = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space'])
-const WALK_SPEED = 4.2
 const RUN = 2.2
 const GRAVITY = 18
 const JUMP = 6.5
@@ -61,12 +63,6 @@ const MAX_PITCH = 1.15
 const AUTO_TURN_PAUSE_MS = 2000
 // Stepping down further than this is a fall (off a deck into the sea, say), not a step
 const DROP = 0.6
-// How far the legs turn (radians of stride) per metre covered: walking, the same tempo as everyone
-// else on the island (People's 9 a second at walking pace); running, longer strides rather than
-// frantic ones; swimming, a slow kick
-const STRIDE_WALK = 9 / WALK_SPEED
-const STRIDE_RUN = 1.45
-const STRIDE_SWIM = 2.2
 // How quickly the body and the camera settle onto the ground's height, so a bump or a deck's edge is
 // a step rather than a jolt, and how quickly the body turns to face the way it walks
 const SETTLE = 25
@@ -81,7 +77,6 @@ const ROW_DRIFT = 0.6
 const ROW_STROKE = [4, 5.5]
 // How often the Walker says whether it's by the boat or in one (IslandWorld's Row / Get out button), s
 const BOAT_CHECK = 0.2
-const MAP_VIEW = new THREE.Vector3(72, 165, 190)
 // A press on the map counts as a tap (go there) when it's this quick and moves no further, in ms and px
 const TAP_MS = 450
 const TAP_SLOP = 6
@@ -111,6 +106,7 @@ const HICCUP_HOP = 0.35
 
 // Name tags: small, just over the head, fading out between these distances from the camera
 const TAG_HEIGHT = 0.17
+const TAG_Y = 2.2
 const TAG_FADE = [18, 28]
 // The status dot on a name tag: here, or away
 const HERE = '#4ade80'
@@ -122,7 +118,7 @@ const AWAY = '#fbbf24'
  * distance, so a crowd far off isn't a wall of names. `y` is its height over the feet (a dog's
  * is lower).
  */
-export function NameTag({ name, away = false, y = 2.2 }) {
+export function NameTag({ name, away = false, y = TAG_Y }) {
   const sprite = useRef(null)
   const here = useMemo(() => new THREE.Vector3(), [])
   useFrame(({ camera }) => {
@@ -408,223 +404,9 @@ export function AwayBadge({ x = -0.42, y = 2.05 }) {
   )
 }
 
-// How far a leg swings either side of straight down, walking
-const STRIDE = 0.6
-// How far the body dips as the legs spread to change feet (lowest with both feet down)
-const DIP = 0.06
-
-/**
- * The foot's angle to the ground through a step (+ toe down), from where its leg is (`u`, -1
- * reaching forward to 1 trailing behind): flat underfoot, the heel peeling up behind as it pushes off,
- * the toe raised as it reaches forward to land heel first.
- */
-const footAngle = (u) => 0.6 * Math.max(0, u) ** 3 - 0.22 * Math.max(0, -u) ** 2
-
-/**
- * Moves a player's figure for one frame: the walk (legs swinging from the hip, the knee folding
- * through the swing and giving a little as the foot lands, the foot rolling heel to toe; the hips
- * rising over the standing leg and turning into each step, more so on her; the shoulders answering
- * and the head held steady, hair swinging), standing (weight settling on one leg then the other,
- * the other knee easy; a glance about, or a nod while away: `doze`, 0 to 1), the swim (flutter kick
- * on pointed toes, front crawl) and an emote's arms (`act` playing for `t` seconds, eased in by
- * `w`). Outside the component, so the figure React holds isn't changed in its body.
- */
-export function poseIslander({ root, rig }, { phase, amount, swim, time, delta, act, t, w, doze, lie = 0, row = 0, pull = 0 }) {
-  const { legs, arms, pelvis, torso, head, flow, woman } = rig
-  const dry = 1 - swim
-  const walking = amount * dry
-  const still = (1 - amount) * dry
-  const swing = Math.sin(phase) * amount
-  // Standing, the weight rests on one leg (+1 the right), shifting to the other now and then
-  const lean = Math.tanh(Math.sin(time * 0.15) * 3) * still
-  // The hip over the weighted leg rises (+ lifts the right side): walking, the standing leg's;
-  // standing, the one the weight rests on
-  const roll = -Math.cos(phase) * (woman ? 0.085 : 0.04) * walking + lean * (woman ? 0.075 : 0.03)
-  const yaw = swing * (woman ? 0.11 : 0.075) * dry
-  legs.forEach(({ side, thigh, knee, ankle }, i) => {
-    // This leg's own point in the stride: a half turn behind the other
-    const p = phase + i * Math.PI
-    const u = Math.sin(p)
-    // A flutter kick while swimming, a lazy one while treading water
-    const kick = Math.sin(amount > 0.05 ? phase * 2.6 + i * Math.PI : time * 3 + i * Math.PI) * (0.12 + 0.25 * amount)
-    // Standing, the leg the weight is off rests a touch forward, easy at the knee, heel up
-    const easy = Math.max(0, -side * lean)
-    const stride = u * STRIDE * amount - easy * 0.12
-    thigh.rotation.x = stride + (kick - stride) * swim
-    thigh.rotation.y = 0
-    // Walking, her feet come in toward one line
-    thigh.rotation.z = -roll * dry - side * (woman ? 0.035 : 0.012) * walking
-    // The knee folds most just after the foot leaves the ground, straightens to land, and gives a
-    // little as it takes the weight
-    const fold = Math.max(0, -Math.cos(p + 0.3))
-    const give = Math.cos(p) > 0 ? Math.max(0, -Math.sin(2 * p)) : 0
-    knee.rotation.x = ((fold * 0.85 + give * 0.18) * walking + easy * 0.32) * dry
-    // The foot keeps its angle to the ground through the step (pointed in the water)
-    const ground = footAngle(u) * amount + easy * 0.18 - stride - knee.rotation.x
-    ankle.rotation.x = THREE.MathUtils.clamp(ground * dry + (0.75 + kick * 0.3) * swim, -0.6, 1)
-  })
-  pelvis.rotation.set(0, yaw, roll * dry)
-  // The shoulders turn against the hips and stay about level
-  const torsoYaw = -swing * 0.13 * dry
-  const torsoRoll = -roll * 0.75 * dry
-  torso.rotation.set(0, torsoYaw, torsoRoll)
-  flow.rotation.set(0.06 + Math.cos(phase * 2) * 0.07 * amount + swim * 0.7, 0, swing * 0.05 * dry)
-  // The head stays facing ahead through all that; standing still they look about, and away the
-  // head drops and nods now and then instead
-  head.rotation.y = Math.sin(time * 0.37) * 0.28 * still * (1 - doze) - (yaw + torsoYaw)
-  // A kiss tips the head a little to one side
-  head.rotation.z = -(roll * dry + torsoRoll) + (act === 'kiss' ? 0.3 * w : 0)
-  head.rotation.x = (0.32 + Math.max(0, Math.sin(time * 0.9)) * 0.08) * still * doze
-  // Highest over a straight standing leg, dipping as the feet change; settled a touch onto one hip
-  root.position.y = -DIP * Math.sin(phase) ** 2 * walking - Math.abs(roll) * 0.09
-  root.rotation.y = 0
-  arms.forEach(({ arm, elbow }, i) => {
-    // Elbows bend a little more at a run, straighten for the crawl
-    elbow.rotation.x = THREE.MathUtils.damp(elbow.rotation.x, swim > 0.5 ? -0.1 : -0.2 - 0.35 * amount, 10, delta)
-    // An emote lifts the arms out to the side (i 0 is the left arm, 1 the right)
-    const side = i ? 1 : -1
-    const hug = act === 'hug' ? w : 0
-    // A hug: both forearms curl in toward the middle, round someone in front, squeezing gently
-    // (only while hugging: with no emote `t` is Infinity, and sin(Infinity) would poison the elbow)
-    elbow.rotation.z = hug ? -side * (1.25 + Math.sin(t * 5) * 0.08) * hug : 0
-    const reach = woman ? 0.42 : 0.5
-    let aim = i ? swing * reach : -swing * reach
-    if (swim > 0.5) {
-      // Front crawl: each arm wheels right round, half a turn behind the other; treading water,
-      // they paddle under the chest
-      aim = amount > 0.05 ? phase + i * Math.PI : -Math.PI * 0.55 + Math.sin(time * 3 + i * Math.PI) * 0.35
-    }
-    let raise = 0
-    if (act === 'wave' && i === 1) raise = 2.7 + Math.sin(t * 12) * 0.35
-    else if (act === 'cheer') raise = 2.6 + Math.sin(t * 10 + i) * 0.15
-    else if (act === 'dance') raise = 1.3 + Math.sin(t * 8 + i * Math.PI) * 0.9
-    // A hug holds both arms out in front, drawn a little in at the shoulders
-    else if (hug) raise = -0.3
-    aim *= 1 - (raise ? w : 0)
-    if (hug) aim += -1.35 * hug
-    arm.rotation.x += turnBetween(arm.rotation.x, aim) * 0.35
-    arm.rotation.z = THREE.MathUtils.damp(arm.rotation.z, side * raise * w, 14, delta)
-  })
-  if (w > 0.001 && GRUMPY.has(act)) grumpy(rig, act, t, w)
-  if (lie > 0.001) sunbathe(rig, time, lie)
-  if (row > 0.001) {
-    rowing(rig, pull, row)
-    root.position.y *= 1 - row
-  }
-}
-
-/**
- * Rowing, blended in by `row` (0 to 1): sat on the middle seat facing the stern, knees up and feet on
- * the boards, swinging through a stroke by `pull` (0 leaning forward with the arms out, 1 leaning
- * back with the oar handles in at the ribs).
- */
-function rowing({ legs, arms, pelvis, torso, head }, pull, row) {
-  legs.forEach(({ side, thigh, knee, ankle }) => {
-    thigh.rotation.x = mix(thigh.rotation.x, -1.85, row)
-    thigh.rotation.z = mix(thigh.rotation.z, side * 0.1, row)
-    knee.rotation.x = mix(knee.rotation.x, 1.6, row)
-    ankle.rotation.x = mix(ankle.rotation.x, 0.25, row)
-  })
-  pelvis.rotation.set(mix(pelvis.rotation.x, 0, row), mix(pelvis.rotation.y, 0, row), mix(pelvis.rotation.z, 0, row))
-  torso.rotation.set(mix(torso.rotation.x, ROW_LEAN[0] + (ROW_LEAN[1] - ROW_LEAN[0]) * pull, row), mix(torso.rotation.y, 0, row), mix(torso.rotation.z, 0, row))
-  head.rotation.set(mix(head.rotation.x, -0.5 * (ROW_LEAN[0] + (ROW_LEAN[1] - ROW_LEAN[0]) * pull), row), mix(head.rotation.y, 0, row), mix(head.rotation.z, 0, row))
-  arms.forEach(({ arm, elbow }, i) => {
-    const side = i ? 1 : -1
-    arm.rotation.x = mix(arm.rotation.x, -1.2 + 1.55 * pull, row)
-    arm.rotation.z = mix(arm.rotation.z, side * (0.18 + 0.12 * pull), row)
-    elbow.rotation.x = mix(elbow.rotation.x, -0.1 - 1.4 * pull, row)
-    elbow.rotation.z = mix(elbow.rotation.z, 0, row)
-  })
-}
-
-const mix = (from, to, k) => from + (to - from) * k
-
-// The grumpy emotes' moves (islandSocial's EMOTES)
-const GRUMPY = new Set(['stomp', 'sob', 'boo', 'facepalm'])
-
-/**
- * The grumpy emotes, blended in by `w` over whatever pose the frame had. Stomp (Angry): arms held
- * stiff down at the sides, one foot stamping, head down and shaking. Sob (Cry): slumped forward,
- * both hands to the face, shoulders shaking. Boo (Thumbs down): one arm held out in front, the
- * head shaking no. Facepalm: one hand up to the forehead and the head dropping into it.
- */
-function grumpy({ legs, arms, torso, head }, act, t, w) {
-  if (act === 'stomp') {
-    const stamp = Math.max(0, Math.sin(t * 9))
-    legs.forEach(({ side, thigh, knee }) => {
-      if (side !== 1) return
-      thigh.rotation.x = mix(thigh.rotation.x, -0.55 * stamp, w)
-      knee.rotation.x = mix(knee.rotation.x, 0.9 * stamp, w)
-    })
-    torso.rotation.x = mix(torso.rotation.x, 0.12, w)
-    head.rotation.x = mix(head.rotation.x, 0.22, w)
-    head.rotation.y = mix(head.rotation.y, Math.sin(t * 14) * 0.12, w)
-    arms.forEach(({ arm, elbow }, i) => {
-      const side = i ? 1 : -1
-      arm.rotation.x = mix(arm.rotation.x, 0.15, w)
-      arm.rotation.z = mix(arm.rotation.z, side * 0.28, w)
-      elbow.rotation.x = mix(elbow.rotation.x, -0.9, w)
-    })
-  } else if (act === 'sob') {
-    const shake = Math.sin(t * 16) * 0.035
-    torso.rotation.x = mix(torso.rotation.x, 0.3 + shake, w)
-    head.rotation.x = mix(head.rotation.x, 0.4, w)
-    arms.forEach(({ arm, elbow }, i) => {
-      const side = i ? 1 : -1
-      arm.rotation.x = mix(arm.rotation.x, -1.25 + shake, w)
-      arm.rotation.z = mix(arm.rotation.z, -side * 0.28, w)
-      elbow.rotation.x = mix(elbow.rotation.x, -2.1, w)
-    })
-  } else if (act === 'boo') {
-    head.rotation.y = mix(head.rotation.y, Math.sin(t * 9) * 0.35, w)
-    const [, right] = arms
-    right.arm.rotation.x = mix(right.arm.rotation.x, -1.35, w)
-    right.arm.rotation.z = mix(right.arm.rotation.z, 0.1, w)
-    right.elbow.rotation.x = mix(right.elbow.rotation.x, -0.15, w)
-  } else if (act === 'facepalm') {
-    head.rotation.x = mix(head.rotation.x, 0.38, w)
-    head.rotation.y = mix(head.rotation.y, Math.sin(t * 5) * 0.08, w)
-    const [, right] = arms
-    right.arm.rotation.x = mix(right.arm.rotation.x, -1.5, w)
-    right.arm.rotation.z = mix(right.arm.rotation.z, -0.35, w)
-    right.elbow.rotation.x = mix(right.elbow.rotation.x, -2.2, w)
-  }
-}
-// A rower leans forward to reach out (first) and back as the oars come in (second), radians
-const ROW_LEAN = [0.32, -0.22]
 // Where the hip pivot sits on the rowboat's middle seat, over the waterline
 const SEAT_PIVOT = 0.43
-// How far a sunbather's forearm folds back towards the head, along the ground (by arm side)
-const ELBOW_FOLD = 2.3
-
-/**
- * Sunbathing, blended in by `lie` (0 to 1) over whatever pose the frame had: on their back (Person
- * tips the figure flat), hands folded behind the head, one knee raised and swaying lazily side to
- * side, the other leg long with the toes pointed, the chin tipped up to the sun.
- */
-function sunbathe({ legs, arms, pelvis, torso, head, woman }, time, lie) {
-  const sway = Math.sin(time * 0.55)
-  legs.forEach(({ side, thigh, knee, ankle }) => {
-    const raised = side === 1
-    thigh.rotation.x = mix(thigh.rotation.x, raised ? -1.05 : -0.04, lie)
-    thigh.rotation.z = mix(thigh.rotation.z, raised ? -0.12 + sway * 0.22 : side * -0.06, lie)
-    knee.rotation.x = mix(knee.rotation.x, raised ? 1.85 : 0.08, lie)
-    ankle.rotation.x = mix(ankle.rotation.x, raised ? -0.55 : 0.85, lie)
-  })
-  // Hips rolled a touch towards the raised knee, the chest lifted
-  pelvis.rotation.set(0, mix(pelvis.rotation.y, 0, lie), mix(pelvis.rotation.z, (woman ? 0.12 : 0.06) + sway * 0.04, lie))
-  torso.rotation.set(mix(torso.rotation.x, -0.08, lie), mix(torso.rotation.y, 0, lie), mix(torso.rotation.z, -0.05, lie))
-  head.rotation.set(mix(head.rotation.x, -0.22, lie), mix(head.rotation.y, 0.15 + sway * 0.05, lie), mix(head.rotation.z, 0, lie))
-  arms.forEach(({ arm, elbow }, i) => {
-    const side = i ? 1 : -1
-    // Raised up past the head, and folded at the elbow flat along the ground (an elbow bent the
-    // usual way would bring the hands over the face), so the hands meet under the head
-    arm.rotation.x = mix(arm.rotation.x, 0.12, lie)
-    arm.rotation.z = mix(arm.rotation.z, side * 2.75, lie)
-    elbow.rotation.x = mix(elbow.rotation.x, -0.15, lie)
-    elbow.rotation.z = ELBOW_FOLD * side * lie
-  })
-}
+const mix = THREE.MathUtils.lerp
 
 /**
  * A player on the island (islanderFigure): an adult in casual beachwear, everything about them
@@ -667,7 +449,7 @@ export function Person({ name, seed = name, gender = null, style = null, adult =
   const bob = useMemo(() => (hash(seed) % 628) / 100, [seed])
   const emoteInfo = emote ? findEmote(emote.e) : null
   useFrame(({ clock }, delta) => {
-    const { phase, amount, swim = 0, row = 0, rowing: stroking = false } = stride.current
+    const { phase, amount, run = 0, swim = 0, row = 0, rowing: stroking = false } = stride.current
     const time = clock.elapsedTime + bob
     // The emote playing, eased in and out, and only on dry land
     const seconds = emoteInfo ? (emote.seconds ?? emoteSeconds(emoteInfo.id)) : 0
@@ -681,7 +463,8 @@ export function Person({ name, seed = name, gender = null, style = null, adult =
     const shroom = effectNow(effect)
     size.current = THREE.MathUtils.damp(size.current, effectMotion(shroom).scale, 4, delta)
     if (grow.current) grow.current.scale.setScalar(size.current)
-    if (overhead.current) overhead.current.position.y = (size.current - 1) * 2.1
+    // Keep the bottom of the tag clear of headwear as the character changes size.
+    if (overhead.current) overhead.current.position.y = size.current * figure.height + TAG_HEIGHT / 2 + 0.06 - TAG_Y
     // Dizzy rocks them round on their feet; hiccups hop them now and then
     const sway = (shroom?.sway ?? 0) * (1 - swim)
     const since = shroom ? (Date.now() - effect.at) / 1000 : 0
@@ -702,7 +485,7 @@ export function Person({ name, seed = name, gender = null, style = null, adult =
       }
     }
     doze.current = THREE.MathUtils.damp(doze.current, Math.max(away && !act ? 1 : 0, shroom?.doze ?? 0), 3, delta)
-    poseIslander(figure, { phase, amount, swim, time, delta, act, t, w: act === 'lie' ? 0 : w, doze: doze.current, lie: flat, row, pull: stroking ? strokeAt(phase).pull : 0.35 })
+    poseIslander(figure, { phase, amount, run, swim, time, delta, act, t, w: act === 'lie' ? 0 : w, doze: doze.current, lie: flat, row, pull: stroking ? strokeAt(phase).pull : 0.35 })
     // Dancing: the club's moves (hers sultry, his bouncy) on the club's beat, so everyone dancing
     // anywhere is in time with the music; walking off eases out of it. With a drink from the club's
     // bar running it's that drink's special dance, and on the club's floor they dance whenever they
@@ -766,6 +549,7 @@ export function Person({ name, seed = name, gender = null, style = null, adult =
 
 /**
  * @param {'walk'|'map'|'edit'} props.mode `edit` orbits the plot being decorated (`focus`)
+ * @param {boolean} [props.overview] frame the outer islands in map mode
  * @param {{ x: number, y: number, z: number } | null} [props.focus] the plot in edit mode
  * @param {{ current: { dragging: boolean } }} [props.dragRef] the editor holds the orbit still while dragging
  * @param {{ current: number }} [props.coverRef] in edit mode, the pixels of the canvas's bottom the editor panel covers; the view lifts the island above it
@@ -877,7 +661,7 @@ function knockStep(p, dt) {
   if (!footing) Object.assign(p, from)
 }
 
-export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = null, active, name, seed, gender = null, style = null, adult = false, away = false, crown = false, onMove, focus = null, dragRef = null, coverRef = null, start = null, onTravel = null, emote = null, says = null, effect = null, drink = null, onPick = null, hidden = false, onZoomed = null, autoCamera = true, tired = false, onBoat = null }) {
+export function Walker({ mode, overview = false, reset, inputRef, peopleRef = null, localsRef = null, active, name, seed, gender = null, style = null, adult = false, away = false, crown = false, onMove, focus = null, dragRef = null, coverRef = null, start = null, onTravel = null, emote = null, says = null, effect = null, drink = null, onPick = null, hidden = false, onZoomed = null, autoCamera = true, tired = false, onBoat = null }) {
   const { get, size } = useThree()
   const pose = useRef(null)
   if (pose.current == null) {
@@ -976,10 +760,8 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = nu
           t.y = focus.y
         })
       } else {
-        controls.target.set(0, 0, 0)
         controls.minDistance = 20
-        controls.maxDistance = 380
-        camera.position.copy(MAP_VIEW)
+        controls.maxDistance = 650
       }
       controls.maxPolarAngle = Math.PI * 0.46
       controls.update()
@@ -1150,11 +932,19 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = nu
 
   useEffect(() => {
     const { camera } = get()
-    camera.fov = mode === 'walk' ? 62 : 45
+    if (mode === 'map') {
+      const view = mapView(size.width / size.height, overview)
+      camera.position.set(...view.position)
+      orbit.current.target.set(...view.target)
+      orbit.current.update()
+      camera.fov = view.fov
+    } else {
+      camera.fov = mode === 'walk' ? 62 : 45
+    }
     camera.updateProjectionMatrix()
     if (mode === 'walk') follow(camera)
     placeBody()
-  }, [mode, reset, get, follow, placeBody, size])
+  }, [mode, overview, reset, get, follow, placeBody, size])
 
   const lastSent = useRef(0)
   useFrame(({ camera, clock, gl }, delta) => {
@@ -1168,7 +958,7 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = nu
     }
     s.swim = THREE.MathUtils.damp(s.swim ?? 0, Number(p.swim), 6, delta)
     if (mode !== 'walk') {
-      s.amount = Math.max(0, s.amount - delta * 4)
+      advanceStride(s, 0, delta, false)
       // Dragging an object in the editor shouldn't spin the camera too
       if (orbit.current) orbit.current.enabled = !dragRef?.current.dragging
       // The editor panel across a phone's bottom would hide half the island: shift the picture up by
@@ -1216,7 +1006,7 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = nu
       } else if (nearDock(p.x, p.z)) {
         const at = boardAt()
         Object.assign(p, { x: at.x, z: at.z, y: 0, view: 0, swim: false, facing: at.facing, yaw: at.facing + Math.PI, air: 0, rise: 0, boat: { speed: 0 } })
-        Object.assign(s, { row: 1, rowing: false, amount: 0 })
+        Object.assign(s, { row: 1, rowing: false, amount: 0, speed: 0, run: 0 })
       }
     }
     // A pirate's hit throws you back
@@ -1227,6 +1017,7 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = nu
     let side = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'))
     const length = Math.hypot(forward, side)
     let moving = false
+    let distance = 0
     if (p.boat) {
       // Rowing: W pulls ahead and S backs water, A and D turn her, and she carries her way when you stop
       const dt = Math.min(delta, 0.05)
@@ -1322,13 +1113,11 @@ export function Walker({ mode, reset, inputRef, peopleRef = null, localsRef = nu
       }
       // Off the edge of a deck or a rock: fall the rest of the way instead of snapping down
       if (before - p.y > DROP) p.air = before - p.y
-      p.facing += turnBetween(p.facing, Math.atan2(dx, dz)) * Math.min(1, delta * TURN)
-      // Short legs patter, long ones stride
-      s.phase += (step * (p.swim ? STRIDE_SWIM : run ? STRIDE_RUN : STRIDE_WALK)) / p.size
-      moving = true
+      p.facing += turnBetween(p.facing, Math.atan2(dx, dz)) * (1 - Math.exp(-TURN * delta))
+      distance = Math.hypot(p.x - from.x, p.z - from.z)
+      moving = distance > 0.0001
     }
-    // Easing into the stride and out of it, as the others do
-    s.amount = moving && !p.boat ? Math.min(1, s.amount + delta * 6) : Math.max(0, s.amount - delta * 4)
+    if (!p.boat) advanceStride(s, distance, Math.min(delta, 0.05), p.swim, p.size)
     // The body and camera follow the ground's height closely but not rigidly; a trip snaps
     p.view = p.view == null || Math.abs(p.y - p.view) > 2 ? p.y : THREE.MathUtils.damp(p.view, p.y, SETTLE, delta)
     if ((keys.has('Space') || inputRef.current.jump) && !p.swim && !p.boat && p.air <= 0 && p.rise <= 0) p.rise = JUMP * motion.jump

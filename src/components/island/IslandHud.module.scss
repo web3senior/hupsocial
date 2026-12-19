@@ -68,6 +68,11 @@ $edge: 0.75rem;
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 0.4rem;
+
+    // Keep the map control below the player row even while presence connects.
+    &--map {
+      min-height: 3.75rem;
+    }
   }
 
   // Bottom left on a computer (the app's chat button holds the bottom right, the talk bar the middle)

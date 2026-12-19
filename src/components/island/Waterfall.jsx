@@ -3,7 +3,7 @@
 /**
  * @file components/island/Waterfall.jsx
  * @description The waterfall against the volcano's foot (terrain FALLS), in the island's toon look: a cliff
- * of stacked round boulders with moss on their tops, water streaming off its lip in a sheet that
+ * of mossy stone columns, a winding spring streaming off its lip in a sheet that
  * bows out as it falls, white foam churning where it lands, and a stone-rimmed pool rippling out
  * from the splash, with lily pads, frogs and fish (PondLife). Built in its own frame: the pool's middle on the ground, +z toward where
  * visitors arrive. The pool sits on a level terrace cut into the volcano's foot (terrain), and
@@ -14,7 +14,8 @@ import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { FALLS, STREAM, STREAM_WIDTH, bankHeightAt, fallsPoolY, heightAt } from './terrain'
-import { PALETTE, gradientMap, outline, toon } from './toon'
+import { PALETTE, gradientMap, toon } from './toon'
+import { outcrop } from './sceneryModels'
 import { SEA_UNIFORMS } from './daylight'
 import PondLife from './PondLife'
 
@@ -22,42 +23,38 @@ import PondLife from './PondLife'
 
 const POOL_RADIUS = 3.4
 // Where the water leaves the lip, and where it meets the pool (z only; the pool sets its height)
-const LIP = { y: 5.25, z: -3.2 }
+const LIP = { y: 5.85, z: -3.08 }
 const SPLASH_Z = -1.7
-const SHEET_TOP_WIDTH = 1.4
-const SHEET_BOTTOM_WIDTH = 2.0
-// Warm brown-grey stone, like a riverbank's, and soft moss
-const STONE = '#b3a296'
-const MOSS_GREEN = '#6aa84f'
+const SHEET_TOP_WIDTH = 1.95
+const SHEET_BOTTOM_WIDTH = 2.45
+const STONE = '#f1ded3'
 
-// The cliff: [x, y, z, width, height, depth], boulders stacked so the face leans back as it rises,
-// with a gap between the two on top for the water to run through
+// Vertical rock faces, lower shelves and broken buttresses on either side of the spill.
 const CLIFF = [
-  [-2.2, 0.9, -3.6, 1.9, 1.6, 1.7],
-  [0, 0.8, -4.0, 2.1, 1.5, 1.8],
-  [2.3, 0.9, -3.5, 1.8, 1.7, 1.6],
-  [-1.6, 2.6, -3.9, 1.6, 1.4, 1.5],
-  [1.6, 2.7, -3.8, 1.5, 1.5, 1.5],
-  [0, 2.5, -4.4, 1.4, 1.3, 1.4],
-  [-1.2, 4.1, -4.2, 1.3, 1.2, 1.3],
-  [1.2, 4.2, -4.1, 1.25, 1.2, 1.25],
-  [0, 3.9, -4.8, 1.2, 1.2, 1.2],
-  [-0.95, 5.3, -4.4, 0.9, 0.7, 1.0],
-  [0.95, 5.35, -4.3, 0.9, 0.7, 1.0],
-  [-3.4, 0.5, -2.3, 1.1, 0.9, 1.0],
-  [3.5, 0.5, -2.2, 1.0, 0.8, 1.0],
-  [-3.0, 1.8, -3.0, 1.1, 1.0, 1.0],
-  [3.1, 2.0, -2.9, 1.0, 1.0, 1.0],
+  [-1.6, 2.28, -3.94, 1.42, 3.25, 1.44],
+  [1.65, 2.44, -3.95, 1.45, 3.22, 1.55],
+  [0, 2.35, -4.28, 1.65, 3.58, 1.19],
+  [-2.84, 1.64, -3.96, 1.24, 2.86, 1.49],
+  [2.78, 1.75, -4.15, 1.34, 3.08, 1.48],
+  [-3.26, 0.87, -2.54, 1.12, 1.76, 1.2],
+  [3.15, 0.86, -2.5, 1.06, 1.47, 1.0],
+  [-1.52, 1.63, -3.03, 0.78, 2.55, 0.83],
+  [1.63, 1.82, -3.06, 0.74, 2.36, 0.93],
+  [2.21, 2.12, -5.82, 1.83, 3.38, 1.58],
+  [1.9, 2.25, -6.78, 1.62, 3.45, 1.64],
 ]
-// Moss on the boulders' tops, soft round clumps: [x, y, z, width, depth]
+// Pockets of leafy moss spilling over the ledges.
 const MOSS = [
-  [-1.2, 5.05, -4.2, 1.0, 1.0],
-  [1.2, 5.15, -4.1, 0.95, 0.95],
-  [-3.0, 2.65, -3.0, 0.85, 0.8],
-  [3.1, 2.85, -2.9, 0.8, 0.8],
-  [-3.4, 1.25, -2.3, 0.8, 0.75],
-  [-1.6, 3.8, -3.9, 1.1, 1.0],
-  [1.6, 3.95, -3.8, 1.0, 1.0],
+  [-1.6, 6.09, -5.08, 0.68, 0.82],
+  [1.32, 6.08, -5.56, 0.62, 0.78],
+  [1.82, 6.28, -6.68, 0.87, 0.81],
+  [-1.43, 6.33, -6.05, 0.78, 0.83],
+  [-2.38, 5.16, -3.83, 1.45, 1.12],
+  [2.32, 5.37, -4.1, 1.15, 1.14],
+  [-3.22, 2.38, -2.59, 1.05, 0.83],
+  [3.2, 2.05, -2.62, 0.88, 0.98],
+  [-1.63, 3.93, -3.24, 0.75, 0.82],
+  [1.68, 3.91, -3.16, 0.7, 0.7],
 ]
 // Enough stones that their edges touch all the way round, so no water shows past the rim
 const RIM_ROCKS = 30
@@ -105,28 +102,32 @@ function waterMaterial(key, fragment, glow = 0.3) {
 const SHEET_FRAGMENT = /* glsl */ `
   vec2 uv = vWaterUv;
   float streak = fallNoise(vec2(uv.x * 11.0, uv.y * 2.2 - uTime * 3.2)) * 0.65 + fallNoise(vec2(uv.x * 23.0, uv.y * 4.0 - uTime * 4.6)) * 0.35;
-  float white = smoothstep(0.52, 0.7, streak) + smoothstep(0.75, 1.0, uv.y) * 0.6;
-  water = mix(uShallow * 1.08, uFoam, clamp(white, 0.0, 1.0));
-  alpha = (0.82 + 0.18 * white) * smoothstep(0.0, 0.14, uv.x) * smoothstep(1.0, 0.86, uv.x);
+  float ropes = fallNoise(vec2(uv.x * 36.0, uv.y * 0.45 - uTime * 0.55));
+  float white = smoothstep(0.48, 0.74, streak * 0.6 + ropes * 0.4) + smoothstep(0.66, 1.0, uv.y) * 0.78;
+  white += 0.65 * (1.0 - smoothstep(0.0, 0.14, uv.y));
+  water = mix(uShallow * vec3(0.65, 0.95, 1.1), uFoam, clamp(white, 0.0, 1.0));
+  alpha = (0.75 + 0.25 * min(white, 1.0)) * smoothstep(0.0, 0.09, uv.x) * (1.0 - smoothstep(0.91, 1.0, uv.x));
 `
 
 // The stream on top running to the lip (v toward the lip)
 const STREAM_FRAGMENT = /* glsl */ `
   vec2 uv = vWaterUv;
   float streak = fallNoise(vec2(uv.x * 8.0, uv.y * 3.0 - uTime * 1.6));
-  water = mix(uShallow, uFoam, smoothstep(0.62, 0.8, streak) * 0.8);
-  alpha = 0.9 * smoothstep(0.0, 0.18, uv.x) * smoothstep(1.0, 0.82, uv.x);
+  float sides = smoothstep(0.35, 0.5, abs(uv.x - 0.5)) * (0.25 + 0.7 * streak);
+  float ripples = fallNoise(vec2(uv.x * 23.0, uv.y * 5.0 - uTime * 2.4));
+  water = mix(uShallow * vec3(0.47, 0.87, 0.98), uFoam, clamp(smoothstep(0.55, 0.83, streak) * 0.68 + sides + smoothstep(0.87, 1.0, uv.y) + ripples * 0.23, 0.0, 1.0));
+  alpha = 0.95 * (1.0 - smoothstep(0.43, 0.5, abs(uv.x - 0.5)));
 `
 
 // The pool: deeper blue in the middle, rings running out from the splash, foam right under it
 const POOL_FRAGMENT = /* glsl */ `
   vec2 p = vWaterLocal.xz;
   vec2 splash = vec2(0.0, SPLASH_Z);
-  float d = distance(p, splash);
-  float rings = smoothstep(0.78, 0.95, 0.5 + 0.5 * sin(d * 6.5 - uTime * 4.0)) * (1.0 - smoothstep(0.4, 2.6, d));
+  float d = distance(p, splash) + 0.22 * fallNoise(p * 2.4 + uTime * 0.45);
+  float rings = smoothstep(0.82, 0.98, 0.5 + 0.5 * sin(d * 8.5 - uTime * 4.0)) * (1.0 - smoothstep(0.6, 3.2, d));
   float deep = 1.0 - smoothstep(0.0, POOL_RADIUS, length(p));
-  float froth = (1.0 - smoothstep(0.35, 0.9, d)) * (0.6 + 0.4 * fallNoise(p * 4.0 + uTime * 2.0));
-  water = mix(uShallow * vec3(0.8, 0.95, 0.9), uShallow * vec3(0.45, 0.68, 0.75), deep * 0.7);
+  float froth = (1.0 - smoothstep(0.55, 1.52, d)) * (0.6 + 0.4 * fallNoise(p * 4.0 + uTime * 2.0));
+  water = mix(uShallow * vec3(0.5, 1.1, 0.94), uShallow * vec3(0.19, 0.4, 0.72), deep);
   water = mix(water, uFoam, clamp(rings * 0.5 + froth, 0.0, 1.0));
   // See-through enough to watch the fish under it, milkier where it froths
   alpha = 0.66 + 0.3 * clamp(rings * 0.5 + froth, 0.0, 1.0);
@@ -134,40 +135,62 @@ const POOL_FRAGMENT = /* glsl */ `
 
 // --- Geometry ---
 
-/** The sheet: a strip from the lip to the pool, bowing out as it falls and widening toward the foot. */
+/** Bowed and fluted across its width, with a matching row of vertices at the lip. */
 function sheetGeometry(poolY) {
   const rows = 24
-  const positions = []
-  const uvs = []
-  const index = []
-  for (let r = 0; r <= rows; r++) {
-    const v = r / rows
-    const y = LIP.y - (LIP.y - poolY) * v
-    const z = LIP.z + (SPLASH_Z - LIP.z) * Math.sqrt(v)
-    const half = (SHEET_TOP_WIDTH + (SHEET_BOTTOM_WIDTH - SHEET_TOP_WIDTH) * v) / 2
-    for (const u of [0, 1]) {
-      positions.push((u - 0.5) * 2 * half, y, z)
-      uvs.push(u, v)
-    }
-    if (r < rows) {
-      const a = r * 2
-      index.push(a, a + 1, a + 3, a, a + 3, a + 2)
-    }
+  const columns = 16
+  const sheet = new THREE.PlaneGeometry(1, 1, columns, rows)
+  const { position, uv } = sheet.attributes
+  for (let i = 0; i < position.count; i++) {
+    const u = uv.getX(i)
+    const v = 1 - uv.getY(i)
+    const x = (u - 0.5) * THREE.MathUtils.lerp(SHEET_TOP_WIDTH, SHEET_BOTTOM_WIDTH, v)
+    const y = THREE.MathUtils.lerp(LIP.y, poolY, v)
+    const z = THREE.MathUtils.lerp(LIP.z, SPLASH_Z, Math.sqrt(v))
+    position.setXYZ(i, x, y, z + Math.sin(u * 30 + v) * 0.085 * Math.sqrt(v))
+    uv.setY(i, v)
   }
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
-  geometry.setIndex(index)
-  geometry.computeVertexNormals()
-  return geometry
+  sheet.computeVertexNormals()
+  return sheet
 }
 
-/** The stream on the cliff top: a flat strip running back from the lip between the top boulders. */
-function streamGeometry() {
-  const plane = new THREE.PlaneGeometry(0.9, 1.9)
-  plane.rotateX(-Math.PI / 2)
-  plane.translate(0, LIP.y - 0.03, LIP.z - 0.95)
-  return plane
+/** A winding spring and the mossy shelf under it. The upstream end tucks into the mountain. */
+function springGeometry() {
+  const course = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-1.22, 6.54, -8.16),
+    new THREE.Vector3(0.38, 6.22, -6.3),
+    new THREE.Vector3(-0.45, 6, -4.6),
+    new THREE.Vector3(0, LIP.y, LIP.z),
+  ])
+  const rows = 28
+  const stream = new THREE.PlaneGeometry(1, 1, 1, rows)
+  const shelf = new THREE.PlaneGeometry(1, 1, 7, rows)
+  const colors = []
+  const bank = [
+    [-3.28, -5.7, '#5c4b47'], [-2.72, -0.46, '#76634d'], [-1.82, 0.28, '#9cc637'], [-0.88, 0.01, '#528d38'],
+    [0.88, 0.01, '#528d38'], [1.82, 0.28, '#a3cc45'], [2.72, -0.46, '#76634d'], [3.28, -5.7, '#5c4b47'],
+  ]
+  for (let i = 0; i <= rows; i++) {
+    const v = i / rows
+    const { x, y, z } = course.getPoint(v)
+    const half = SHEET_TOP_WIDTH / 2 - 0.27 * Math.sin(v * Math.PI) - 0.13 * (1 - v)
+    for (let side = 0; side < 2; side++) {
+      stream.attributes.position.setXYZ(i * 2 + side, x + (side ? half : -half), y, z)
+      stream.attributes.uv.setXY(i * 2 + side, side, v)
+    }
+    bank.forEach(([offset, lift, tint], k) => {
+      const t = Math.abs(offset) / 3.28
+      const ripple = t * Math.sin(i * 0.65 + k) * 0.29
+      // Vary the width of the channel without lifting its bed through the water.
+      const bankY = Math.abs(offset) < 1 ? -0.12 : lift + ripple
+      const drop = Math.max(0, v - 0.87) * 16
+      shelf.attributes.position.setXYZ(i * 8 + k, x + offset * half + ripple, y + bankY - 0.055 - drop, z)
+      colors.push(...new THREE.Color(tint).toArray())
+    })
+  }
+  shelf.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+  for (const mesh of [shelf, stream]) mesh.computeVertexNormals()
+  return { shelf, stream }
 }
 
 /** The pool's surface, flat in its frame (local position xz is what the shader reads). */
@@ -191,26 +214,18 @@ function bedGeometry(bedY) {
 const matrixOf = ([x, y, z], [sx, sy, sz], turn = 0) =>
   new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn), new THREE.Vector3(sx, sy, sz))
 
-/** Instanced round shapes in one colour, with their ink outline. */
-function Boulders({ matrices, color, line = true }) {
-  const geometry = useMemo(() => new THREE.SphereGeometry(1, 14, 10), [])
+/** Shaded stone or moss, with the same mesh reused across a whole bank. */
+function Boulders({ matrices, color = '#ffffff', moss = false }) {
+  const geometry = useMemo(() => moss ? outcrop('#265834', '#b5db51', 2) : outcrop('#5e4949', '#dab391', 1), [moss])
   const body = useRef(null)
-  const hull = useRef(null)
   useLayoutEffect(() => {
-    for (const mesh of [body.current, hull.current]) {
-      if (!mesh) continue
-      matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix))
-      mesh.instanceMatrix.needsUpdate = true
-      mesh.computeBoundingSphere()
-    }
+    const mesh = body.current
+    matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix))
+    mesh.instanceMatrix.needsUpdate = true
+    mesh.computeBoundingSphere()
   }, [matrices])
   useLayoutEffect(() => () => geometry.dispose(), [geometry])
-  return (
-    <>
-      <instancedMesh ref={body} args={[geometry, toon(color), matrices.length]} castShadow receiveShadow />
-      {line && <instancedMesh ref={hull} args={[geometry, outline(color), matrices.length]} />}
-    </>
-  )
+  return <instancedMesh ref={body} args={[geometry, toon(color, { vertexColors: true, snow: true }), matrices.length]} castShadow receiveShadow />
 }
 
 /** White foam churning at the foot of the fall: puffs swelling and shrinking out of step. */
@@ -220,7 +235,7 @@ function Foam({ poolY }) {
     () =>
       Array.from({ length: FOAM }, (_, i) => {
         const angle = (i / FOAM) * Math.PI * 2
-        return { x: Math.cos(angle) * 0.45, z: SPLASH_Z + Math.sin(angle) * 0.3, size: 0.32 + (i % 3) * 0.08, phase: i * 1.7 }
+        return { x: Math.cos(angle) * 0.72, z: SPLASH_Z + Math.sin(angle) * 0.35, size: 0.37 + (i % 3) * 0.09, phase: i * 1.7 }
       }),
     [],
   )
@@ -253,7 +268,7 @@ const CREEK_FRAGMENT = /* glsl */ `
   water = mix(uShallow * vec3(0.92, 1.02, 1.0), uShallow * vec3(0.5, 0.74, 0.82), (1.0 - across) * 0.65);
   water = mix(water, uFoam, clamp(glint * 0.55 + bank * 0.8, 0.0, 1.0));
   // Clear enough to see the bed through, misting white at the banks, fading into them at the very edge
-  alpha = (0.62 + 0.3 * clamp(glint * 0.5 + bank, 0.0, 1.0)) * smoothstep(1.0, 0.94, across);
+  alpha = (0.62 + 0.3 * clamp(glint * 0.5 + bank, 0.0, 1.0)) * (1.0 - smoothstep(0.94, 1.0, across));
 `
 
 // The creek's ribbon reaches a little up its banks, so its edge tucks under the grass
@@ -381,25 +396,29 @@ export default function Waterfall() {
     // Low stones round the edge, uneven in size, standing a little over the water
     const rimSpots = Array.from({ length: RIM_ROCKS }, (_, i) => {
       const angle = (i / RIM_ROCKS) * Math.PI * 2 + Math.sin(i * 2.3) * 0.06
-      const size = 0.4 + ((i * 7) % 5) * 0.04
+      const size = 0.36 + ((i * 7) % 5) * 0.062
       return { x: Math.cos(angle) * (POOL_RADIUS + 0.12), y: poolY - 0.12 + size * 0.2, z: Math.sin(angle) * (POOL_RADIUS + 0.12), size, angle }
     })
-    const rim = rimSpots.map(({ x, y, z, size, angle }) => matrixOf([x, y, z], [size * 1.25, size * 0.8, size], angle))
+    const rim = rimSpots.map(({ x, y, z, size, angle }) => matrixOf([x, y, z], [size * 1.44, size * 0.77, size], -angle + Math.PI / 2))
     // Every third stone on the open side (away from the cliff) is a perch a frog can sit on
     const stones = rimSpots.filter((spot, i) => spot.z > -1 && i % 3 === 0).map(({ x, y, z, size }) => ({ x, y: y + size * 0.78, z }))
     return {
       stones,
       bedY,
       poolY,
-      cliff: CLIFF.map(([x, y, z, w, h, d], i) => matrixOf([x, y + groundAt(x, z) * 0.5, z], [w, h, d], i * 0.9)),
-      moss: MOSS.map(([x, y, z, w, d]) => matrixOf([x, y + 0.05 + groundAt(x, z) * 0.5, z], [w * 0.85, 0.42, d * 0.85])),
+      cliff: CLIFF.map(([x, y, z, w, h, d], i) => matrixOf([x, y, z], [w, h, d], i * 0.9)),
+      moss: MOSS.flatMap(([x, y, z, w, d]) => [
+        matrixOf([x, y, z], [w, 0.46, d]),
+        matrixOf([x + 0.35, y - 0.18, z + d * 0.63], [w * 0.6, 0.42, d * 0.6]),
+        matrixOf([x - 0.24, y + 0.23, z + 0.35], [w * 0.54, 0.48, d * 0.55]),
+      ]),
       rim,
     }
   }, [ground])
   const water = useMemo(
     () => ({
       sheet: sheetGeometry(built.poolY),
-      stream: streamGeometry(),
+      ...springGeometry(),
       pool: poolGeometry(built.poolY),
       bed: bedGeometry(built.bedY),
       sheetMaterial: waterMaterial('hup-falls-sheet', SHEET_FRAGMENT, 0.45),
@@ -420,7 +439,8 @@ export default function Waterfall() {
       <group position={[FALLS.x, ground, FALLS.z]} rotation-y={FALLS.facing} scale={FALLS.scale}>
         <Boulders matrices={built.cliff} color={STONE} />
         <Boulders matrices={built.rim} color={STONE} />
-        <Boulders matrices={built.moss} color={MOSS_GREEN} />
+        <Boulders matrices={built.moss} moss />
+        <mesh geometry={water.shelf} material={toon('#ffffff', { vertexColors: true, snow: true, side: THREE.DoubleSide })} receiveShadow />
         <mesh geometry={water.bed} material={toon('#2f8a8f')} receiveShadow />
         <PondLife poolY={built.poolY} stones={built.stones} />
         <mesh geometry={water.pool} material={water.poolMaterial} renderOrder={1} />

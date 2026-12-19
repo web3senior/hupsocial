@@ -13,7 +13,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { youtubeThumb } from '@/config/islandTv'
-import { PALETTE, outline, toon } from './toon'
+import { SIGN_DEPTH, PALETTE, outline, toon } from './toon'
 import { heightAt, plotPerks } from './terrain'
 
 const SCREEN = { width: 2.6, height: 1.46, lift: 1.05 }
@@ -142,7 +142,7 @@ export default function IslandTv({ plotId, screen, onOpen = null }) {
   const spot = plotPerks(plotId)?.tv
   const texture = useScreenTexture(screen)
   const gl = useThree((state) => state.gl)
-  const screenMaterial = useMemo(() => new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }), [texture])
+  const screenMaterial = useMemo(() => new THREE.MeshBasicMaterial({ ...SIGN_DEPTH, map: texture, toneMapped: false }), [texture])
   useEffect(() => () => screenMaterial.dispose(), [screenMaterial])
 
   useEffect(() => {

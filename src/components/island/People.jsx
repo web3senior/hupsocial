@@ -16,14 +16,9 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useProfile } from '@/hooks/useProfile'
 import { Person } from './Walker'
+import { advanceStride, followWalker } from './islanderGait'
 import { SWIM_Y } from './terrain'
 import { VESSELS } from './boatWorld'
-
-// Further than this in one update is a jump (a "My island" or map trip): snap instead of gliding
-const SNAP = 12
-
-/** The shortest turn from angle a to angle b. */
-const turnBetween = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
 
 function OtherPerson({ id, wallet, gender, style, adult, away, peopleRef, crown, emote, says, effect, drink = null, onPick }) {
   const { profile } = useProfile(wallet || undefined)
@@ -42,12 +37,7 @@ function OtherPerson({ id, wallet, gender, style, adult, away, peopleRef, crown,
     const target = person.target
     if (!pose.current) pose.current = { x: target.x, y: target.y, z: target.z, f: target.f }
     const p = pose.current
-    const gap = Math.hypot(target.x - p.x, target.z - p.z)
-    const k = gap > SNAP ? 1 : Math.min(1, delta * 9)
-    p.x += (target.x - p.x) * k
-    p.y += (target.y - p.y) * k
-    p.z += (target.z - p.z) * k
-    p.f += turnBetween(p.f, target.f) * Math.min(1, delta * 10)
+    const distance = followWalker(p, target, delta)
     const s = stride.current
     const boat = VESSELS.has(target.v) ? target.v : null
     if (boat !== vesselRef.current) {
@@ -60,16 +50,17 @@ function OtherPerson({ id, wallet, gender, style, adult, away, peopleRef, crown,
       s.rowing = Boolean(target.m)
       if (s.rowing) s.phase += delta * 4
       s.amount = 0
+      s.speed = 0
+      s.run = 0
       s.swim = 0
       body.current.position.set(p.x, p.y, p.z)
       body.current.rotation.set(0, p.f, 0)
       return
     }
-    s.amount = target.m || gap > 0.08 ? Math.min(1, s.amount + delta * 6) : Math.max(0, s.amount - delta * 4)
     // Nobody wades this deep, so a pose this low is someone swimming
     const swimming = target.y < SWIM_Y + 0.25
     s.swim = THREE.MathUtils.damp(s.swim ?? 0, Number(swimming), 6, delta)
-    s.phase += delta * (swimming ? 4.5 : 9) * s.amount
+    advanceStride(s, distance, delta, swimming)
     body.current.position.set(p.x, p.y, p.z)
     body.current.rotation.set(0, p.f, 0)
   })

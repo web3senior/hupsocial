@@ -7,28 +7,59 @@
  * outright each call, so it can run every frame.
  */
 
-// The joints' rest values, read once from the freshly built rig: the pose is laid over them
-const REST = new WeakMap()
+import { Box3, MathUtils, Matrix4 } from 'three'
 
-const restOf = (rig) => {
-  if (!REST.has(rig)) REST.set(rig, { pelvisY: rig.pelvis.position.y })
-  return REST.get(rig)
+/** Leave the pad in frame and allow extra headroom for taller hats. */
+export function framePreview(camera, height) {
+  const extra = Math.max(0, height - 2.09)
+  const distance = 5 + extra / (2 * Math.tan(MathUtils.degToRad(camera.fov / 2)))
+  camera.position.set(0, 1.4 + extra / 2, distance)
+  camera.lookAt(0, 0.88 + extra / 2, 0)
+}
+
+// Project the two sole footprints through the joint rotations in figure
+// space. No scene traversal or per-frame allocations, even in a crowd.
+const transform = new Matrix4()
+const footprint = new Box3()
+export function soleHeight({ pelvis, legs }) {
+  pelvis.updateMatrix()
+  let lowest = Infinity
+  for (const { thigh, knee, ankle, sole } of legs) {
+    thigh.updateMatrix()
+    knee.updateMatrix()
+    ankle.updateMatrix()
+    transform.copy(pelvis.matrix).multiply(thigh.matrix).multiply(knee.matrix).multiply(ankle.matrix)
+    lowest = Math.min(lowest, footprint.copy(sole).applyMatrix4(transform).min.y)
+  }
+  return lowest
+}
+
+// One short blink at a time, with an occasional second blink. Walker
+// offsets the clock per player, so a group doesn't blink in unison.
+export function blinkEyes({ eyes, lids }, time, closed = 0) {
+  const cycle = time % 9
+  const distance = Math.min(Math.abs(cycle - 2.4), Math.abs(cycle - 6.8), Math.abs(cycle - 7.12))
+  const blink = Math.max(0, 1 - distance / 0.105)
+  eyes.scale.y = 1 - 0.92 * Math.max(closed, blink * blink * (3 - 2 * blink))
+  lids.visible = eyes.scale.y < 0.28
+  eyes.visible = !lids.visible
 }
 
 // --- Stances ---
 
-// `hip` tips the pelvis up toward the standing leg (+x); the arms are the same on both sides:
-// `arm` [swing back, out to the side], `elbow` [bend forward, fold in toward the hip], `wrist`
-// [bend back, turn out] so the palm lies against the hip
+// The torso counter-rotates over the standing leg. Pose the shoulders,
+// elbows and wrists independently (XYZ radians) to keep both palms on
+// the front of the hips as the waist twists.
 const STANCE = {
   girl: {
     hip: 0.11,
     pelvisYaw: -0.1,
     torso: [-0.02, 0.12, -0.12],
     head: [0.02, 0.1, 0.09],
-    arm: [0.32, 0.5],
-    elbow: [-0.45, 1.5],
-    wrist: [0.2, 0.7],
+    arms: [
+      [[0.09, -0.39, -0.45], [-0.97, -0.08, 1.16], [0.23, 0.04, -0.16]],
+      [[-0.06, -0.09, 0.47], [-1.24, 0.1, -1.14], [0.59, 0.22, 0.15]],
+    ],
     // The eased leg (-x): forward, out a touch, knee bent, foot turned out
     eased: { swing: -0.16, out: 0.1, knee: 0.3, turn: 0.38 },
     // How far apart the standing leg sets its foot
@@ -39,9 +70,10 @@ const STANCE = {
     pelvisYaw: 0,
     torso: [-0.05, 0, -0.035],
     head: [-0.03, -0.08, 0.02],
-    arm: [0.3, 0.55],
-    elbow: [-0.4, 1.5],
-    wrist: [0.15, 0.7],
+    arms: [
+      [[0, -0.18, -0.43], [-0.71, -0.17, 1.28], [0.34, 0.28, -0.34]],
+      [[0.06, 0.13, 0.42], [-1.22, 0.09, -1.17], [0.43, 0.17, 0.22]],
+    ],
     eased: { swing: -0.04, out: 0.115, knee: 0.08, turn: 0.22 },
     standOut: 0.11,
   },
@@ -55,15 +87,12 @@ const STANCE = {
 export function heroPose(rig, time = 0) {
   const { pelvis, torso, head, flow, legs, arms, woman } = rig
   const stance = woman ? STANCE.girl : STANCE.boy
-  const rest = restOf(rig)
   const breath = Math.sin(time * 1.7)
+  blinkEyes(rig, time)
 
-  // The hips: tipped up toward the standing leg, the figure lowered so that foot stays on the ground
+  // The hips tip up toward the standing leg.
   const { hip } = stance
   pelvis.rotation.set(0, stance.pelvisYaw, hip)
-  const standing = legs.find((leg) => leg.side === 1)
-  const drop = Math.abs(standing.thigh.position.x) * Math.sin(hip) + 0.82 * (1 - Math.cos(stance.standOut))
-  pelvis.position.y = rest.pelvisY - drop + breath * 0.0015
 
   // The upper body leans back over the hips, chest lifting a little with each breath
   const [tx, ty, tz] = stance.torso
@@ -76,23 +105,23 @@ export function heroPose(rig, time = 0) {
       // The standing leg: straight up and down under the tipped hips, set a little out
       thigh.rotation.set(0, 0, stance.standOut - hip)
       knee.rotation.set(0, 0, 0)
-      ankle.rotation.set(0, 0.12, 0)
+      ankle.rotation.set(0, 0.12, -stance.standOut, 'ZXY')
     } else {
       const { swing, out, knee: bend, turn } = stance.eased
       thigh.rotation.set(swing, 0, -out - hip)
       knee.rotation.set(bend, 0, 0)
       // The foot flat on the ground, turned out
-      ankle.rotation.set(-(swing + bend), -turn, 0)
+      ankle.rotation.set(-(swing + bend), -turn, out, 'XZY')
     }
   }
 
+  pelvis.position.y -= soleHeight(rig)
+
   // Hands on the hips: upper arms out and back, forearms folding in to the waist
-  const [swing, out] = stance.arm
-  const [bend, fold] = stance.elbow
-  const [flex, flare] = stance.wrist
-  for (const { side, arm, elbow, hand } of arms) {
-    arm.rotation.set(swing, 0, side * (out + breath * 0.01))
-    elbow.rotation.set(bend, 0, -side * fold)
-    hand?.rotation.set(flex, 0, side * flare)
-  }
+  arms.forEach(({ arm, elbow, hand }, i) => {
+    const [shoulder, forearm, wrist] = stance.arms[i]
+    arm.rotation.set(...shoulder)
+    elbow.rotation.set(...forearm)
+    hand.rotation.set(...wrist)
+  })
 }

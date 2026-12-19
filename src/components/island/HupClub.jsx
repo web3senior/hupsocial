@@ -27,7 +27,7 @@ import { VISITOR } from './crowd'
 import { SKY_UNIFORMS } from './daylight'
 import { GlowSpot } from './GlowLights'
 import ClubSteam from './ClubSteam'
-import { outline, toon } from './toon'
+import { SIGN_DEPTH, outline, toon } from './toon'
 
 /** Beyond this from the camera (metres) the club's moving things aren't animated. */
 const FAR = 90
@@ -178,7 +178,7 @@ function signTexture(text, wide = 1024) {
 
 /** A neon sign `width` metres across showing `text` (`wide` its picture's width), on a dark board. */
 function Sign({ text, wide, width, position, rotation = 0 }) {
-  const material = useMemo(() => new THREE.MeshBasicMaterial({ map: signTexture(text, wide), toneMapped: false }), [text, wide])
+  const material = useMemo(() => new THREE.MeshBasicMaterial({ ...SIGN_DEPTH, map: signTexture(text, wide), toneMapped: false }), [text, wide])
   useEffect(
     () => () => {
       material.map.dispose()

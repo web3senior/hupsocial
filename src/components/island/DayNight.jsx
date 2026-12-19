@@ -39,7 +39,7 @@ export default function DayNight({ mode, setting }) {
     sun.shadow.camera.updateProjectionMatrix()
   }, [mode, target])
 
-  useFrame(({ scene: world }, delta) => {
+  useFrame(({ scene: world, camera }, delta) => {
     // The hour glides toward the setting's (the short way round the clock), then tracks it
     const wanted = islandHour(setting)
     const state = frame.current
@@ -63,6 +63,11 @@ export default function DayNight({ mode, setting }) {
     SEA_UNIFORMS.uDeep.value.copy(look.deep)
     SEA_UNIFORMS.uFoam.value.copy(look.foam)
     fog.current.color.copy(look.fog)
+    // At map height the camera itself can be hundreds of metres off the ground.
+    // Keep that air clear so the outer islands don't disappear on portrait screens.
+    const altitude = mode === 'map' ? camera.position.y : 0
+    fog.current.near = Math.max(160, altitude)
+    fog.current.far = fog.current.near + 790
     hemi.current.color.copy(look.hemiSky)
     hemi.current.groundColor.copy(look.hemiGround)
     hemi.current.intensity = look.hemi

@@ -19,7 +19,7 @@ import DecorObject from './DecorObject'
 import IslandPerks from './IslandPerks'
 import IslandTv from './IslandTv'
 import { GrassTufts } from './Scenery'
-import { PALETTE, outline, toon } from './toon'
+import { SIGN_DEPTH, PALETTE, outline, toon } from './toon'
 import { PLOTS, heightAt, islandProps, plotAt } from './terrain'
 
 // --- The sign ---
@@ -258,7 +258,7 @@ function Sign({ plotId, held, lift, onPick = null }) {
       <mesh geometry={signShapes.rail} material={outline(trim)} position-y={SIGN.centre + SIGN.height / 2 + 0.04} />
       {[1, -1].map((side) => (
         <mesh key={side} geometry={signShapes.face} position={[0, SIGN.centre, side * 0.045]} rotation-y={side < 0 ? Math.PI : 0}>
-          <meshBasicMaterial map={map} toneMapped={false} />
+          <meshBasicMaterial {...SIGN_DEPTH} map={map} toneMapped={false} />
         </mesh>
       ))}
     </group>
