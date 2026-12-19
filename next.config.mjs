@@ -25,12 +25,7 @@ const FRAME_ANCESTORS = [
   ...(process.env.NODE_ENV === 'development' ? ['http://localhost:*', 'https://localhost:*'] : []),
 ].join(' ')
 
-const CONTENT_SECURITY_POLICY = [
-  `frame-ancestors ${FRAME_ANCESTORS}`,
-  'frame-src *',
-  "object-src 'none'",
-  "base-uri 'self'",
-].join('; ')
+const CONTENT_SECURITY_POLICY = [`frame-ancestors ${FRAME_ANCESTORS}`, 'frame-src *', "object-src 'none'", "base-uri 'self'"].join('; ')
 
 /**
  * Post embeds are the deliberate hole in the policy above, and only for the embed document at
@@ -40,12 +35,7 @@ const CONTENT_SECURITY_POLICY = [
  * links (see src/app/networks/[networkId]/[postId]/embed/route.js). It frames nothing itself,
  * which is why frame-src drops to 'none' here.
  */
-const EMBED_CONTENT_SECURITY_POLICY = [
-  'frame-ancestors *',
-  "frame-src 'none'",
-  "object-src 'none'",
-  "base-uri 'self'",
-].join('; ')
+const EMBED_CONTENT_SECURITY_POLICY = ['frame-ancestors *', "frame-src 'none'", "object-src 'none'", "base-uri 'self'"].join('; ')
 
 /**
  * The chat widget is framed by a fixed allowlist, not by anyone: unlike the post embed it holds
@@ -134,7 +124,7 @@ const nextConfig = {
           { key: 'Cache-Control', value: 'public, max-age=3600' },
         ],
       },
-    ];
+    ]
   },
   async redirects() {
     return [
@@ -190,8 +180,8 @@ const nextConfig = {
         destination: '/',
         permanent: false,
       },
-    ];
+    ]
   },
-};
+}
 
-export default nextConfig;
+export default nextConfig
