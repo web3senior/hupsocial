@@ -291,7 +291,32 @@ test('Western pieces survive wardrobe filtering and keep the standard rig', () =
   }
 })
 
-for (const [type, gender] of [['beachWoman', 'girl'], ['beachMan', 'boy'], ['yogaGirl', 'girl']]) {
+test('paired sunbathers rest face down and stay within their towels as one foot swings', () => {
+  for (const variant of [0, 1, 2]) {
+    const { object, animators } = buildGlobeProp('sunbatherFront', { variant })
+    try {
+      const body = object.getObjectByName('Islander body')
+      const pelvis = body.skeleton.bones[0]
+      const heights = []
+      for (let time = 0; time < 8; time += 0.5) {
+        for (const animate of animators) animate(time)
+        object.updateMatrixWorld(true)
+        assert.ok(pelvis.getWorldDirection(new Vector3()).y < -0.99)
+        const bounds = new Box3().setFromObject(pelvis, true)
+        assert.ok(Math.abs(bounds.min.y - 0.03) < 0.01)
+        assert.ok(bounds.min.z > -0.415 && bounds.max.z < 0.415)
+        assert.ok(bounds.min.x > -1.1 && bounds.max.x < 1.1)
+        heights.push(bounds.max.y)
+      }
+      const range = Math.max(...heights) - Math.min(...heights)
+      assert.ok(variant === 1 ? range > 0.05 : range < 0.02)
+    } finally {
+      disposeGlobeProp(object)
+    }
+  }
+})
+
+for (const [type, gender] of [['beachWoman', 'girl'], ['beachMan', 'boy'], ['yogaGirl', 'girl'], ['sunbatherFront', 'girl']]) {
   test(`${type} shares the player template through animation and cleanup`, () => {
     const avatar = buildIslander(islanderLook('coral', gender, 't=tee'))
     const template = avatar.root.getObjectByName('Islander body')

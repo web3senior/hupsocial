@@ -17,6 +17,56 @@ import { yogaPractice } from './yogaPoses'
 
 const UP = new THREE.Vector3(0, 1, 0)
 
+// Both friends rest on their forearms, facing each other across the towels.
+// One stretches out while the other idly swings her outside foot.
+function restOnFront(rig, facing, phase) {
+  const { pelvis, torso, head, legs, arms, flow } = rig
+  pelvis.position.set(0, 0.165, 0)
+  pelvis.rotation.x = Math.PI / 2
+  torso.rotation.x = -0.125
+  head.rotation.set(0.095, facing * 1.35, 0)
+  if (facing < 0) flow.rotation.set(0.37, 0, 0.89)
+  blinkEyes(rig, 0, 1)
+  for (const { side, arm, elbow, hand } of arms) {
+    arm.rotation.set(0.9, 0, side * 2.35)
+    elbow.rotation.set(-0.035, 0, side * 2.07)
+    hand.rotation.set(-0.15, side * 1.4, side * 0.54)
+  }
+  for (const { side, thigh, knee, ankle } of legs) {
+    thigh.rotation.set(-0.171, 0, side * 0.07)
+    knee.rotation.x = 0.11
+    ankle.rotation.set(1.26, side * 0.18, 0)
+  }
+  const lifted = facing < 0 && legs.find(leg => leg.side === 1)
+  const animate = (time) => {
+    torso.rotation.x = -0.125 + Math.sin(time * 1.46 + phase) * 0.006
+    if (lifted) {
+      lifted.knee.rotation.x = 1.09 + Math.sin(time * 0.85 + phase) * 0.15
+      lifted.ankle.rotation.x = 0.44 + Math.sin(time * 0.85 + phase + 0.6) * 0.09
+    }
+  }
+  animate(0)
+  return animate
+}
+
+// Bake a soft contact shadow into the cloth, including on low shadow settings.
+function beachTowel(prone) {
+  if (!prone) return new THREE.BoxGeometry(2.07, 0.03, 0.83)
+  const cloth = new THREE.BoxGeometry(2.07, 0.03, 0.83, 24, 1, 12)
+  const { position } = cloth.attributes
+  const colors = []
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i)
+    const z = position.getZ(i)
+    const arms = Math.exp(-(((x + 0.74) / 0.21) ** 2 + (z / 0.3) ** 2))
+    const body = Math.exp(-((x / 0.8) ** 4 + (z / 0.206) ** 2))
+    const light = 1 - 0.43 * Math.max(arms, body)
+    colors.push(light, light, light)
+  }
+  cloth.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+  return cloth
+}
+
 // --- Mushrooms, shared by the island's meadow patches and the placeable decor ---
 
 /** The top of a unit cap as [radius, height], from the rolled rim up to the crown. */
@@ -202,18 +252,20 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
   // units. The islander's own scale and joints stay identical to a player's.
   const beachFigure = (prop, { man = false, pose = 'walk' } = {}) => {
     const v = prop.variant % 3
-    const lying = pose === 'sunbathe'
+    const prone = pose === 'prone'
+    const lying = pose === 'sunbathe' || prone
     const yoga = pose === 'yoga'
     const look = islanderLook(`beach-${v}`, man ? 'boy' : 'girl', styleText({
-      hair: yoga ? 'bun' : man ? 'quiff' : v === 1 ? 'ponytail' : 'waves',
+      hair: yoga || (prone && v !== 1) ? 'bun' : man ? 'quiff' : v === 1 ? 'ponytail' : 'waves',
       top: yoga ? 'crop' : man ? 'shirtless' : 'bikini',
       bottom: 'board',
       hat: lying || yoga ? null : man ? (v === 2 ? 'capBack' : null) : (v === 1 ? null : 'sunhat'),
-      face: yoga ? null : 'shades',
+      face: yoga || prone ? null : 'shades',
     }))
     look.skin = ['#f6d0b1', '#d9a07a', '#a9714f'][v]
     look.hairColor = (man ? ['#3a2a20', '#d9a54a', '#1f1a1c'] : ['#6b3f26', '#2a1d18', '#e8b860'])[v]
     look.swim = ['#ff4f7e', '#232027', '#2fb3c9'][v]
+    if (prone) look.swim = ['#07899d', '#dd2752', '#603cc1'][v]
     look.bottomColor = ['#3f7be0', '#2fb38a', '#ff7a45'][v]
     look.shoeColor = (man ? ['#1f2a36', '#ffffff', '#1f2a36'] : ['#ffffff', '#ff6f91', '#ffd84a'])[v]
     if (lying || yoga) look.shoes = 'bare'
@@ -284,46 +336,47 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
       return walker
     }
 
-    // --- Sunbathing: lie back on the towel, along x with the head toward -x ---
-    pelvis.position.set(0, man ? 0.145 : 0.173, 0)
-    pelvis.rotation.x = -Math.PI / 2
-    const raised = man ? -1 : 1
-    legs.forEach(({ side, thigh, knee }) => {
-      thigh.rotation.x = side === raised ? -0.95 : 0.1
-      knee.rotation.x = side === raised ? 1.75 : 0
-    })
-    if (man) {
-      // Flat on his back, head on a rolled towel, arms resting out by his sides
-      torso.rotation.x = 0.1
-      head.rotation.x = 0.25
-      arms.forEach(({ side, arm, elbow }) => {
-        arm.rotation.set(0.06, 0, side * 0.32)
-        elbow.rotation.set(0.05, 0, -side * 0.12)
-      })
+    // Both orientations keep the head at the same end of the towel (-x).
+    const offset = random().range(0, Math.PI * 2)
+    if (prone) {
+      animators.push(restOnFront(rig, v === 1 ? -1 : 1, offset))
     } else {
-      // Propped up on her elbows, forearms flat on the towel, head tipped back to the sun, her
-      // hair falling behind her
-      torso.rotation.x = 0.35
-      head.rotation.x = -0.32
-      flow.rotation.x = 0.9
+      pelvis.position.set(0, man ? 0.145 : 0.173, 0)
+      pelvis.rotation.x = -Math.PI / 2
+      const raised = man ? -1 : 1
+      legs.forEach(({ side, thigh, knee }) => {
+        thigh.rotation.x = side === raised ? -0.95 : 0.1
+        knee.rotation.x = side === raised ? 1.75 : 0
+      })
+      // He rests on a rolled towel. She leans back on her elbows.
+      torso.rotation.x = man ? 0.1 : 0.35
+      head.rotation.x = man ? 0.25 : -0.32
+      if (!man) flow.rotation.x = 0.9
       arms.forEach(({ side, arm, elbow }) => {
-        arm.rotation.set(1.3, 0, side * 0.32)
-        elbow.rotation.set(-1.45, 0, 0)
+        arm.rotation.set(man ? 0.06 : 1.3, 0, side * 0.32)
+        elbow.rotation.set(man ? 0.05 : -1.45, 0, man ? -side * 0.12 : 0)
+      })
+      const knee = legs.find((leg) => leg.side === raised).thigh
+      animators.push((time) => {
+        knee.rotation.z = Math.sin(time * 0.7 + offset) * 0.14
+        head.rotation.y = Math.sin(time * 0.23 + offset) * 0.2
       })
     }
     const lyingFigure = new THREE.Group()
-    lyingFigure.rotation.y = Math.PI / 2
+    lyingFigure.rotation.y = prone ? -Math.PI / 2 : Math.PI / 2
+    if (prone) lyingFigure.position.x = -0.055
     lyingFigure.add(walker)
 
     scene.add(lyingFigure)
     const towelColor = (man ? ['#3f7be0', '#2fb38a', '#ff7a45'] : [P.accent, '#ff5b8a', '#4f8cff'])[v]
-    const towel = mesh(new THREE.BoxGeometry(2.07, 0.03, 0.83), toon('#ffffff', { map: stripeTexture([towelColor, '#ffffff'], 7, true) }), { cast: false, receive: true, outline: false })
+    const fabric = prone ? toon(['#ff9870', '#43c8c0', '#ffbc45'][v], { vertexColors: true }) : toon('#ffffff', { map: stripeTexture([towelColor, '#ffffff'], 7, true) })
+    const towel = mesh(beachTowel(prone), fabric, { cast: false, receive: true, outline: false })
     towel.position.y = 0.015
     scene.add(towel)
-    if (man) {
-      const pillow = mesh(new THREE.CapsuleGeometry(0.075, 0.42, 4, 12), toon('#ffffff'))
+    if (man || prone) {
+      const pillow = mesh(new THREE.CapsuleGeometry(prone ? 0.068 : 0.075, 0.42, 4, 12), toon('#ffffff'))
       pillow.rotation.x = Math.PI / 2
-      pillow.position.set(-0.8, 0.105, 0)
+      pillow.position.set(prone ? -0.91 : -0.8, prone ? 0.098 : 0.105, 0)
       scene.add(pillow)
     }
     // Flip-flops at the foot of the towel
@@ -331,7 +384,7 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
       const sole = mesh(new THREE.CapsuleGeometry(0.05, 0.1, 3, 8), toon(look.shoeColor), { outline: false })
       sole.rotation.set(Math.PI / 2, 0, Math.PI / 2 + side * 0.25)
       sole.scale.set(1, 1, 0.3)
-      sole.position.set(1.12, 0.015, side * 0.12)
+      sole.position.set(prone ? 1.22 : 1.12, 0.015, side * 0.12)
       scene.add(sole)
     }
     // Their own beach umbrella, planted behind the towel, when the beach has none to lie under
@@ -341,13 +394,6 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
       shade.position.set(-0.12, 0, -0.77)
       scene.add(shade)
     }
-    // Gently alive: the raised knee rocks, the head turns a little to the sun
-    const offset = random().range(0, Math.PI * 2)
-    const knee = legs.find((leg) => leg.side === raised).thigh
-    animators.push((time) => {
-      knee.rotation.z = Math.sin(time * 0.7 + offset) * 0.14
-      head.rotation.y = Math.sin(time * 0.23 + offset) * 0.2
-    })
     scene.scale.setScalar(1 / 9)
     return scene
   }
@@ -991,6 +1037,7 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
     beachWoman: (prop) => beachFigure(prop),
     beachMan: (prop) => beachFigure(prop, { man: true }),
     sunbather: (prop) => beachFigure(prop, { pose: 'sunbathe' }),
+    sunbatherFront: (prop) => beachFigure(prop, { pose: 'prone' }),
     sunbatherBoy: (prop) => beachFigure(prop, { man: true, pose: 'sunbathe' }),
     yogaGirl: (prop) => beachFigure(prop, { pose: 'yoga' }),
     upLogo: (prop) => plantedMark(prop, upMarkShapes(), 0.0023, '#8296f2', true),

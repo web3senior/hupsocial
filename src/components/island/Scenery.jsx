@@ -769,6 +769,34 @@ const clearOfClubBridge = ({ x, z }) => {
   return Math.hypot(x - start.x - dx * t, z - start.z - dz * t) > width / 2 + 1.4
 }
 
+// Two open spots on opposite ends of the south beach have room for friends.
+// Keep the original centres so the reserved sand and dig rounds stay the same.
+function Sunbathers({ spot }) {
+  const { x, y, z, angle, turn, seed } = spot
+  const yaw = Math.atan2(-Math.cos(angle), -Math.sin(angle)) + (turn - Math.PI) * 0.08
+  if (seed !== 1 && seed !== 7) {
+    return (
+      <group position={[x, y - 0.02, z]} rotation-y={yaw}>
+        <GlobeProp type={spot.boy ? 'sunbatherBoy' : 'sunbather'} variant={spot.variant} umbrella={spot.umbrella} seed={seed} />
+      </group>
+    )
+  }
+  // Match the fall of the sand across both towels as well as along them.
+  const slope = (dx, dz) => Math.atan((heightAt(x + dx, z + dz) - heightAt(x - dx, z - dz)) / 2)
+  const sin = Math.sin(yaw)
+  const cos = Math.cos(yaw)
+  return (
+    <group position={[x, y - 0.012, z]} rotation={[-slope(sin, cos), yaw, slope(cos, -sin), 'YXZ']}>
+      <group position={[-0.06, 0, -0.5]} rotation-y={0.04}>
+        <GlobeProp type="sunbatherFront" variant={seed === 1 ? 2 : 0} seed={seed} />
+      </group>
+      <group position={[0.06, 0, 0.5]} rotation-y={-0.035}>
+        <GlobeProp type="sunbatherFront" variant={1} seed={seed + 100} />
+      </group>
+    </group>
+  )
+}
+
 /** A striped beach umbrella with a striped towel beside it. */
 function Umbrella({ spot, color }) {
   const shapes = useMemo(() => {
@@ -1260,12 +1288,7 @@ export default function Scenery({ spots, chest, jackpot }) {
       <Boats />
       <PirateShip />
       <PirateIsland />
-      {/* Lying along the shore: a towel's length (its local x) turned onto the beach's tangent */}
-      {props.sunbathers.filter(clearOfClubBridge).map((spot) => (
-        <group key={spot.seed} position={[spot.x, spot.y - 0.02, spot.z]} rotation-y={Math.atan2(-Math.cos(spot.angle), -Math.sin(spot.angle)) + (spot.turn - Math.PI) * 0.08}>
-          <GlobeProp type={spot.boy ? 'sunbatherBoy' : 'sunbather'} variant={spot.variant} umbrella={spot.umbrella} seed={spot.seed} />
-        </group>
-      ))}
+      {props.sunbathers.filter(clearOfClubBridge).map((spot) => <Sunbathers key={spot.seed} spot={spot} />)}
     </>
   )
 }

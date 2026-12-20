@@ -22,16 +22,19 @@ export function propDetails(type, anchor, scale) {
   const { put, link, finish } = beachKit()
   switch (type) {
     case 'sunbather':
-    case 'sunbatherBoy':
+    case 'sunbatherFront':
+    case 'sunbatherBoy': {
+      const foot = type === 'sunbatherFront' ? 1.22 : 1.12
       for (const s of sides) {
         put('box', cream, 0.96 * s, 0.031, 0, 0.058, 0.009, 0.83)
-        put('box', type === 'sunbather' ? rose : mint, 0.905 * s, 0.031, 0, 0.02, 0.009, 0.83)
+        put('box', type === 'sunbatherFront' ? cream : type === 'sunbather' ? rose : mint, 0.905 * s, 0.031, 0, 0.02, 0.009, 0.83)
         for (let k = -6; k <= 6; k++) {
           put('box', cream, 1.055 * s, 0.016, k * 0.064, 0.084, 0.02, 0.029)
         }
-        for (const side of sides) link(cream, [1.08, 0.05, 0.12 * s], [1.14, 0.026, 0.12 * s + 0.043 * side], 0.009)
+        for (const side of sides) link(cream, [foot - 0.04, 0.05, 0.12 * s], [foot + 0.02, 0.026, 0.12 * s + 0.043 * side], 0.009)
       }
       break
+    }
     case 'deckChair':
       for (const s of sides) {
         const z = s * 0.32
