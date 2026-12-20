@@ -169,6 +169,7 @@ const MINI_REACH = MINI_RADIUS + 24
  * inside its lawn's edge (negative on the beach). Taken from the island whose shore it's furthest inside.
  */
 export function miniGround(x, z) {
+  let plotId = null
   let inland = -Infinity
   let turf = -Infinity
   for (const mini of MINIS) {
@@ -180,9 +181,10 @@ export function miniGround(x, z) {
     const here = miniShore(mini, angle) - r
     if (here <= inland) continue
     inland = here
+    plotId = mini.id
     turf = turfEdge(mini, angle) - r
   }
-  return { inland, turf }
+  return { inland, turf, plotId }
 }
 
 /**
@@ -444,6 +446,8 @@ const COVE_SOLIDS = [
 ].map(([x, z, r]) => ({ ...coveAt(x, z), r }))
 
 export const SEA_LEVEL = 0
+// The rendered sea floats slightly above the shoreline. Walking still uses SEA_LEVEL.
+export const SEA_SURFACE = SEA_LEVEL + 0.02
 /** Walkers may wade where the sea floor is no deeper than this. */
 const WADE_DEPTH = -0.75
 /** Where the walkable world ends (the open sea beyond is drawn, not reachable): past the pirates' island, so boats can row round it. */
@@ -523,7 +527,8 @@ const clubProfile = (inland) => {
  * round the pool's middle, easing back into the slope over `FALLS_TERRACE_EASE` beyond. The cliff
  * stands at the terrace's back edge, so the cut is hidden behind it.
  */
-const FALLS_TERRACE = 8.5
+const FALLS_SCALE = 1.25
+const FALLS_TERRACE = 4.25 * FALLS_SCALE
 const FALLS_TERRACE_EASE = 5
 let fallsLevel = null
 
@@ -583,7 +588,7 @@ function naturalHeight(x, z) {
 }
 
 /** Distance from point p to segment a-b, and how far along it (0..1). */
-const alongSegment = (px, pz, a, b) => {
+export const alongSegment = (px, pz, a, b) => {
   const dx = b.x - a.x
   const dz = b.z - a.z
   const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (pz - a.z) * dz) / (dx * dx + dz * dz)))
@@ -748,9 +753,13 @@ export function plotPerks(plotId) {
     if (MINIS.some((other) => other.id !== mini.id && Math.hypot(other.x - middle.x, other.z - middle.z) < MINI_RADIUS + radius + 5)) return false
     return sandbars.every((bar) => Math.hypot(bar.x - middle.x, bar.z - middle.z) > bar.radius + radius + 4)
   }
-  for (let k = 0; k < 52 && sandbars.length < 2; k++) {
-    const angle = sign + Math.PI + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.12
-    if (!clear(angle, 0.5) || taken.some((other) => angleGap(angle, other) < 0.45)) continue
+  // Keep the original sweep first so existing sandbars stay put. In a crowded
+  // bay try the gaps between bearings, allowing a view past the sign or flag.
+  for (let k = 0; k < 104 && sandbars.length < 2; k++) {
+    const pass = k % 52
+    const fallback = k >= 52
+    const angle = sign + Math.PI + (pass % 2 ? 1 : -1) * Math.ceil(pass / 2) * 0.12 + (fallback ? 0.06 : 0)
+    if (!clear(angle, 0.5) || (!fallback && taken.some((other) => angleGap(angle, other) < 0.45))) continue
     // The roomiest fit first: a full bar a little way out, then nearer or further, then a smaller one
     for (const [out, radius] of [[SANDBAR.out, SANDBAR.radius], [SANDBAR.out - 1.2, SANDBAR.radius], [SANDBAR.out + 1.8, SANDBAR.radius], [SANDBAR.out - 1.4, SANDBAR.radius - 0.6]]) {
       const middle = at(angle, miniShore(mini, angle) + out)
@@ -835,6 +844,16 @@ export const OFFICE = {
   facing: Math.atan2(SPAWN.x - officeX, SPAWN.z - officeZ),
 }
 
+// In the meadow inland from the office, away from the pier and the spawn view.
+export const WORLD_PORTAL = { x: 6, z: 36.8, facing: 0.08 }
+export const PORTAL_REACH = 4.5
+const portalAt = (across, ahead) => {
+  const c = Math.cos(WORLD_PORTAL.facing)
+  const s = Math.sin(WORLD_PORTAL.facing)
+  return { x: WORLD_PORTAL.x + across * c + ahead * s, z: WORLD_PORTAL.z - across * s + ahead * c }
+}
+export const PORTAL_ARRIVAL = { ...portalAt(0, 4), facing: WORLD_PORTAL.facing + Math.PI }
+
 /**
  * A spot `out` metres from the crater's axis at `bearing` (0 is due south, toward the arrival beach;
  * positive is east, on your right as you look up at the mountain from the beach), turned halfway
@@ -848,13 +867,10 @@ const onVolcano = (bearing, out) => {
   return { x, z, facing: Math.atan2(Math.sin(bearing) + Math.sin(toSpawn), Math.cos(bearing) + Math.cos(toSpawn)) }
 }
 
-// The waterfall: against the volcano's east foot (on the right, seen from the beach), its cliff
-// backed into the mountain's slope, pouring into a wide pool that spills down to the east beach
-// (STREAM). Built `scale` times the size of the outcrop it once was on the open meadow, everything
-// in its frame growing with it
-export const FALLS = { ...onVolcano(0.61, 28), scale: 2 }
-/** How far from the pool's middle the waterfall and its cliff reach. */
-export const FALLS_REACH = 6.5 * FALLS.scale
+// The cliff, pool, animals and rim stones share a local frame at the volcano's east foot.
+export const FALLS = { ...onVolcano(0.61, 28), scale: FALLS_SCALE }
+/** Keep the established clearing for seeded props and numbered dig spots. */
+export const FALLS_REACH = 13
 
 // The pool's radius in the waterfall's own (unscaled) frame, as Waterfall draws it
 const FALLS_POOL_RADIUS = 3.4
@@ -944,9 +960,49 @@ export const PATHS = [
 export const PATH_WIDTH = 2.2
 
 /** The stream the waterfall's pool spills into, running east down to the beach. */
-export const STREAM = smoothLine([fallsFront(7), { x: 24, z: 18 }, { x: 36, z: 17 }, { x: 48, z: 19 }, { x: 60, z: 21 }, { x: 70, z: 23 }])
+export const STREAM = (() => {
+  const bend = fallsFront(7)
+  const course = smoothLine([bend, { x: 24, z: 18 }, { x: 36, z: 17 }, { x: 48, z: 19 }, { x: 60, z: 21 }, { x: 70, z: 23 }])
+  // Round the bend out of the smaller pool so the inside bank doesn't fold
+  // over itself. Rejoin the original channel downstream of the turn.
+  const from = fallsFront(3.5 * FALLS.scale)
+  const to = course[5]
+  const turn = Array.from({ length: 8 }, (_, i) => {
+    const t = i / 8
+    const at = (a, b, c) => (1 - t) ** 2 * a + 2 * t * (1 - t) * b + t * t * c
+    return { x: at(from.x, bend.x, to.x), z: at(from.z, bend.z, to.z) }
+  })
+  return [...turn, ...course.slice(5)]
+})()
 /** How wide the stream is. */
 export const STREAM_WIDTH = 2.4
+
+// Only the upstream section needs its own water. Fade the last few metres
+// within the flooded bed, ending above the sea's depth buffer.
+export const CREEK_OUTLET = SEA_SURFACE + 0.035
+export const CREEK_FADE_START = CREEK_OUTLET + 0.16
+
+export function creekSurface() {
+  const rows = []
+  const half = STREAM_WIDTH / 2 + 0.55
+  let along = 0
+  for (let i = 0; i < STREAM.length; i++) {
+    const { x, z } = STREAM[i]
+    const next = STREAM[Math.min(i + 1, STREAM.length - 1)]
+    const back = STREAM[Math.max(i - 1, 0)]
+    const dx = next.x - back.x
+    const dz = next.z - back.z
+    const length = Math.hypot(dx, dz) || 1
+    const sideX = -dz * half / length
+    const sideZ = dx * half / length
+    along += Math.hypot(x - back.x, z - back.z)
+    const bank = Math.min(bankHeightAt(x, z), bankHeightAt(x + sideX * 0.6, z + sideZ * 0.6), bankHeightAt(x - sideX * 0.6, z - sideZ * 0.6))
+    const y = Math.max(CREEK_OUTLET, bank - 0.12)
+    rows.push({ x, y, z, sideX, sideZ, along })
+    if (y === CREEK_OUTLET) break
+  }
+  return rows
+}
 
 /** Distance from (x, z) to the nearest point of a dense line. */
 const toLine = (x, z, line) => {
@@ -1140,6 +1196,9 @@ export const SOLIDS = [
   // The cave's golden cover and the rocks framing its mouth
   { x: CAVE.x, z: CAVE.z, r: 2.2 },
   { x: STATUE.x, z: STATUE.z, r: 1.15 },
+  // The arch and its raised stone steps.
+  ...[-1.45, -0.72, 0, 0.72, 1.45].map((x) => ({ ...portalAt(x, 0.24), r: 0.86 })),
+  ...[-0.8, 0, 0.8].map((x) => ({ ...portalAt(x, 1.1), r: 0.68 })),
   { x: YOGA.x, z: YOGA.z, r: YOGA_REACH },
   { x: LORE.x, z: LORE.z, r: 0.5 },
   { x: LORE_SIGN.x, z: LORE_SIGN.z, r: 0.3 },

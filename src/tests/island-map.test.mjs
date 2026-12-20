@@ -4,7 +4,58 @@ import test from 'node:test'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { mapView } from '@/components/island/mapView'
 import { clearDigSites, groundCover, onGreenSlope } from '@/components/island/islandSurface'
-import { CAVE, CLUB, FALLS, ISLETS, PIER, PLOTS, SKULL_COVE, VOLCANO, heightAt, islandProps, onTrail } from '@/components/island/terrain'
+import { COVE_TILE, MAIN_TILE, shorelineTile } from '@/components/island/shoreline'
+import { CAVE, CLUB, CREEK_FADE_START, CREEK_OUTLET, FALLS, ISLETS, PIER, PLOTS, SEA_SURFACE, SKULL_COVE, STREAM, VOLCANO, creekSurface, heightAt, islandProps, onTrail } from '@/components/island/terrain'
+
+for (const [name, tile] of [['the main and mini islands', MAIN_TILE], ['Skull Cove', COVE_TILE]]) {
+  test(`the waterline matches the beach triangles around ${name}`, () => {
+    const { geometry, depth } = shorelineTile(tile)
+    try {
+      const { width, height, data } = depth.image
+      const vertices = geometry.attributes.position
+      assert.equal(width, tile.segments + 1)
+      assert.equal(height, width)
+      assert.equal(data.length, vertices.count)
+      assert.equal(depth.flipY, false)
+      let crossings = 0
+      for (let z = 0; z < tile.segments; z++) {
+        for (let x = 0; x < tile.segments; x++) {
+          // Both triangles share the diagonal from bottom left to top right.
+          const a = z * width + x + width
+          const b = z * width + x + 1
+          const ya = vertices.getY(a)
+          const yb = vertices.getY(b)
+          if ((ya - SEA_SURFACE) * (yb - SEA_SURFACE) >= 0) continue
+          assert.ok(data[a] * data[b] < 0)
+          const t = (SEA_SURFACE - ya) / (yb - ya)
+          assert.ok(Math.abs(data[a] * (1 - t) + data[b] * t) < 1e-6)
+          const u = (vertices.getX(a) - tile.x) / tile.size + 0.5
+          const v = (vertices.getZ(b) - tile.z) / tile.size + 0.5
+          assert.ok(Math.abs(u - x / tile.segments) < 1e-6)
+          assert.ok(Math.abs(v - z / tile.segments) < 1e-6)
+          crossings++
+        }
+      }
+      assert.ok(crossings > 0)
+    } finally {
+      geometry.dispose()
+      depth.dispose()
+    }
+  })
+}
+
+test('the creek fades inside its flooded bed and never lies on the ocean plane', () => {
+  const rows = creekSurface()
+  assert.ok(rows.length < STREAM.length)
+  assert.ok(rows.every(row => row.y > SEA_SURFACE))
+  assert.equal(rows.at(-1).y, CREEK_OUTLET)
+  const fade = rows.filter(row => row.y <= CREEK_FADE_START)
+  assert.ok(fade.length >= 3)
+  for (const [i, row] of fade.entries()) {
+    assert.ok(heightAt(row.x, row.z) < SEA_SURFACE)
+    if (i) assert.ok(row.y < fade[i - 1].y)
+  }
+})
 
 function project(aspect, overview) {
   const view = mapView(aspect, overview)

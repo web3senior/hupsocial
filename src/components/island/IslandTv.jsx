@@ -15,12 +15,14 @@ import * as THREE from 'three'
 import { youtubeThumb } from '@/config/islandTv'
 import { SIGN_DEPTH, PALETTE, outline, toon } from './toon'
 import { heightAt, plotPerks } from './terrain'
+import { displayTrim } from './harbourModels'
 
 const SCREEN = { width: 2.6, height: 1.46, lift: 1.05 }
 const FRAME = 0.12
 const CANVAS = { width: 512, height: 288 }
 
 const shapes = {
+  trim: displayTrim(SCREEN.width + 2 * FRAME, SCREEN.height + 2 * FRAME, FRAME),
   box: new THREE.BoxGeometry(1, 1, 1),
   leg: new THREE.CylinderGeometry(0.09, 0.11, 1, 8),
   ear: new THREE.CylinderGeometry(0.018, 0.018, 1, 6).translate(0, 0.5, 0),
@@ -184,6 +186,7 @@ export default function IslandTv({ plotId, screen, onOpen = null }) {
       <mesh geometry={shapes.box} material={outline(PALETTE.wood)} position={[0, middle, -0.06]} scale={[outerWidth, outerHeight, 0.14]} />
       {/* The screen, unlit so it glows at night */}
       <mesh geometry={shapes.screen} material={screenMaterial} position={[0, middle, 0.012]} />
+      <mesh geometry={shapes.trim} material={toon('#ffffff', { vertexColors: true })} position={[0, middle, 0.014]} />
       {/* Rabbit-ear aerials */}
       {[-1, 1].map((side) => (
         <group key={side} position={[side * 0.12, SCREEN.lift + outerHeight - FRAME / 2, -0.06]} rotation-z={-side * 0.5}>

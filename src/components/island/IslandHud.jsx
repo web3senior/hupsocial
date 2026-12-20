@@ -19,7 +19,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { AnchorIcon, BackpackIcon, BuildingsIcon, CaretDownIcon, CaretRightIcon, HouseLineIcon, InfoIcon, PlusIcon, ShovelIcon, StorefrontIcon, XIcon } from '@phosphor-icons/react'
+import { AnchorIcon, BackpackIcon, BuildingsIcon, CaretDownIcon, CaretRightIcon, HouseLineIcon, InfoIcon, PlusIcon, ShovelIcon, SpiralIcon, StorefrontIcon, XIcon } from '@phosphor-icons/react'
 import NativeDialog from '@/components/ui/NativeDialog'
 import NativePopover from '@/components/ui/NativePopover'
 import { HudBar, HudCard, HudPips } from '@/components/game-hud/GameHud'
@@ -93,7 +93,7 @@ function NeedCard({ kind, value, low, note }) {
  *   view: 'walk'|'map'|'edit',
  *   place: { label: string, sub: string },
  *   myPlots: Array<{ id: number }>, plotNames: Map<number, string>,
- *   onTravel: (plotId: number|null) => void, onFindIsland: () => void,
+ *   onTravel: (plotId: number|null|'portal') => void, onFindIsland: () => void,
  *   onTreasure: (tab: string) => void, onBoard: (tab?: string) => void,
  *   fishing: Object, onFishing: (tab?: string) => void,
  *   mapRef: React.RefObject<HTMLButtonElement|null>, onMap: () => void, mapControl: React.ReactNode,
@@ -368,6 +368,10 @@ export default function IslandHud({ digging, fishing, address, name, picture, vi
                 <button type="button" className={styles.menu__row} onClick={() => { onTravel(null); close() }}>
                   <AnchorIcon size={16} weight="bold" aria-hidden="true" />
                   Hup Island · the pier
+                </button>
+                <button type="button" className={styles.menu__row} onClick={() => { onTravel('portal'); close() }}>
+                  <SpiralIcon size={16} weight="bold" aria-hidden="true" />
+                  World Portal
                 </button>
                 {myPlots.map((plot) => (
                   <button key={plot.id} type="button" className={styles.menu__row} onClick={() => { onTravel(plot.id); close() }}>

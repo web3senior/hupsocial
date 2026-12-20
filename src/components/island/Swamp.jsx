@@ -255,25 +255,28 @@ function Part({ geometry = ball, color, position, scale, rotation, line = true }
   )
 }
 
-/** A ring that grows and fades from wherever `ripple.at` last set it off. */
+/** Keep the mesh ref separate from the timing of the next splash. */
 function useRipple() {
-  return useRef({ mesh: null, start: -99, x: 0, z: 0, size: 1 })
+  const mesh = useRef(null)
+  const timing = useRef({ start: -99, x: 0, z: 0, size: 1 })
+  return { mesh, timing }
 }
 
 const playRipple = (ripple, t, length = 1.4) => {
-  const r = ripple.current
-  if (!r.mesh) return
+  const r = ripple.timing.current
+  const mesh = ripple.mesh.current
+  if (!mesh) return
   const grow = (t - r.start) / length
-  r.mesh.visible = grow >= 0 && grow < 1
-  if (!r.mesh.visible) return
-  r.mesh.position.set(r.x, SURFACE + 0.02, r.z)
-  r.mesh.scale.setScalar(r.size * (0.3 + grow))
-  r.mesh.material.opacity = (1 - grow) * 0.5
+  mesh.visible = grow >= 0 && grow < 1
+  if (!mesh.visible) return
+  mesh.position.set(r.x, SURFACE + 0.02, r.z)
+  mesh.scale.setScalar(r.size * (0.3 + grow))
+  mesh.material.opacity = (1 - grow) * 0.5
 }
 
-function Ripple({ ripple }) {
+function Ripple({ mesh }) {
   return (
-    <mesh ref={(node) => { ripple.current.mesh = node }} geometry={ring} visible={false}>
+    <mesh ref={mesh} geometry={ring} visible={false}>
       <meshBasicMaterial color={RIPPLE} transparent opacity={0} depthWrite={false} />
     </mesh>
   )
@@ -415,11 +418,11 @@ function Alligator() {
     STIR.uGator.value.set(here.x + Math.sin(s.heading) * head, 0, here.z + Math.cos(s.heading) * head)
 
     // A wake behind while it swims, a splash when it snaps, and now and then a string of bubbles
-    const w = wake.current
+    const w = wake.timing.current
     if (busy && snapping < step * 2) Object.assign(w, { start: t, x: here.x + Math.sin(s.heading) * 0.9, z: here.z + Math.cos(s.heading) * 0.9, size: 1.3 })
     else if (!busy && t - w.start > 1.6) Object.assign(w, { start: t, x: here.x - Math.sin(s.heading) * 1.1, z: here.z - Math.cos(s.heading) * 1.1, size: 0.9 })
     playRipple(wake, t, 1.6)
-    const b = bubbles.current
+    const b = bubbles.timing.current
     if (!busy && t - b.start > 3.5) Object.assign(b, { start: t, x: here.x, z: here.z, size: 0.35 })
     playRipple(bubbles, t, 0.9)
   })
@@ -428,8 +431,8 @@ function Alligator() {
       <group ref={animal}>
         <Reptile look={GATOR} parts={parts} />
       </group>
-      <Ripple ripple={wake} />
-      <Ripple ripple={bubbles} />
+      <Ripple mesh={wake.mesh} />
+      <Ripple mesh={bubbles.mesh} />
     </>
   )
 }
@@ -443,7 +446,7 @@ function Crocodile() {
   const animal = useRef(null)
   const parts = useRef({})
   const splash = useRipple()
-  const state = useRef({ out: 0, wantOut: false, calmSince: 0 })
+  const state = useRef({ out: 0, wantOut: false, calmSince: 0, pending: false })
   const bank = world(MUDBANK.x, MUDBANK.z)
   const water = world(CROC_WATER.x, CROC_WATER.z)
   // Lying along the bank, nose toward the water
@@ -460,7 +463,7 @@ function Crocodile() {
     const away = visitorDistance(visitor, x, z)
 
     if (away < CROC_NOTICES) {
-      if (!s.wantOut) splash.current.pending = true
+      if (!s.wantOut) s.pending = true
       s.wantOut = true
       s.calmSince = t
     } else if (away > CROC_CALM && t - s.calmSince > 6) {
@@ -483,8 +486,10 @@ function Crocodile() {
     setFeet(p, t, moving ? 1 : 0)
 
     // A splash where it slips into the water
-    const r = splash.current
-    if (r.pending && s.out > 0.55) Object.assign(r, { pending: false, start: t, x: water.x, z: water.z, size: 1.6 })
+    if (s.pending && s.out > 0.55) {
+      s.pending = false
+      Object.assign(splash.timing.current, { start: t, x: water.x, z: water.z, size: 1.6 })
+    }
     playRipple(splash, t, 1.5)
   })
   return (
@@ -492,13 +497,13 @@ function Crocodile() {
       <group ref={animal}>
         <Reptile look={CROC} parts={parts} />
       </group>
-      <Ripple ripple={splash} />
+      <Ripple mesh={splash.mesh} />
     </>
   )
 }
 
 /** One duck, nose toward +z, floating at y = 0; ducklings are smaller and yellow. */
-function Duck({ baby = false }) {
+export function Duck({ baby = false }) {
   const body = baby ? '#ffd84a' : '#8a6a48'
   const head = baby ? '#ffe27a' : '#2f7a4a'
   return (
@@ -506,10 +511,18 @@ function Duck({ baby = false }) {
       <Part color={body} position={[0, 0.08, 0]} scale={[0.15, 0.1, 0.22]} />
       <Part color={body} position={[0, 0.12, -0.18]} rotation={[0.6, 0, 0]} scale={[0.07, 0.04, 0.08]} />
       {!baby && <Part color="#f2efe6" position={[0, 0.2, 0.11]} scale={[0.072, 0.014, 0.072]} line={false} />}
-      <Part color={head} position={[0, 0.26, 0.15]} scale={0.085} />
+      {baby && (
+        <>
+          <Part color={head} position={[0, 0.174, 0.116]} scale={[0.079, 0.091, 0.077]} line={false} />
+          {[-1, 1].map(side => (
+            <Part key={side} color="#ffec8c" position={[side * 0.118, 0.1, -0.02]} scale={[0.043, 0.051, 0.116]} rotation={[0.24, 0, 0]} line={false} />
+          ))}
+        </>
+      )}
+      <Part color={head} position={[0, 0.26, 0.15]} scale={baby ? 0.098 : 0.085} />
       <Part geometry={beak} color="#ff9f1c" position={[0, 0.245, 0.27]} scale={[1, 0.6, 1]} />
       {[-1, 1].map((side) => (
-        <mesh key={side} geometry={ball} material={toon(EYE)} position={[side * 0.055, 0.285, 0.21]} scale={0.014} />
+        <mesh key={side} geometry={ball} material={toon(EYE)} position={[side * (baby ? 0.07 : 0.055), 0.285, 0.21]} scale={baby ? 0.018 : 0.014} />
       ))}
     </group>
   )

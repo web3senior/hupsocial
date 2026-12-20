@@ -10,6 +10,10 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 const SHAPES = {
+  // Low-poly details repeated across the beach and in the plot editor.
+  bud: new THREE.SphereGeometry(1, 6, 4),
+  cord: new THREE.CylinderGeometry(1, 1, 1, 5),
+  band: new THREE.TorusGeometry(1, 0.13, 5, 12).rotateX(Math.PI / 2),
   ball: new THREE.SphereGeometry(1, 16, 12),
   cone: new THREE.ConeGeometry(1, 1, 10),
   rod: new THREE.CylinderGeometry(1, 1, 1, 10),

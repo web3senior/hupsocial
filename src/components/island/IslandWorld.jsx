@@ -40,6 +40,7 @@ import PlotEditor, { reachFor } from './PlotEditor'
 import { PlotEditorPanel, PlotPanel } from './PlotPanels'
 import Plots, { PlotWatch, SoundWatch } from './Plots'
 import Scenery from './Scenery'
+import Swimmers from './FloatingBathers'
 import SeasonScene from './SeasonScene'
 import IslandAds from './IslandAds'
 import GlowLights from './GlowLights'
@@ -65,7 +66,9 @@ import IslandMarket from './IslandMarket'
 import EmoteWheel from './EmoteWheel'
 import LookEditor from './LookEditor'
 import usePayChain from './usePayChain'
-import { PET_SHOP, PET_SHOP_COUNTER, footingAt, setOpenDocks, setOpenSandbars } from './terrain'
+import { PET_SHOP, PET_SHOP_COUNTER, PORTAL_ARRIVAL, footingAt, setOpenDocks, setOpenSandbars } from './terrain'
+import WorldPortal from './WorldPortal'
+import PortalDestinations, { PortalButton } from './PortalDestinations'
 import { hasPerk } from '@/config/islandLevels'
 import useIslandDig from './useIslandDig'
 import DigSpots, { DigWatch } from './DigSpots'
@@ -179,6 +182,8 @@ export default function IslandWorld() {
   const [needNear, setNeedNear] = useState(null)
   // Standing at the real estate office's counter
   const [atOffice, setAtOffice] = useState(false)
+  const [atPortal, setAtPortal] = useState(false)
+  const [portalOpen, setPortalOpen] = useState(false)
   // Standing at Penny's pet shop counter; her shop open (on a breed, when a puppy was tapped)
   const [atPetShop, setAtPetShop] = useState(false)
   const [petShop, setPetShop] = useState(null)
@@ -655,8 +660,14 @@ export default function IslandWorld() {
     }
     setMarket({ focus: null })
   }
-  // Travel from the HUD's place picker: to the pier (null) or an island
-  const travel = (plotId) => (plotId === null ? backToPier() : visitPlot(plotId))
+  const travel = (destination) => {
+    if (destination === null) return backToPier()
+    if (destination !== 'portal') return visitPlot(destination)
+    setMode('walk')
+    inputRef.current.resetZoom = true
+    setReset((current) => ({ n: current.n + 1, to: PORTAL_ARRIVAL }))
+  }
+  const openPortal = mode === 'walk' && !draft ? () => setPortalOpen(true) : null
   // Where you are, for the HUD's place picker
   const heldHere = plotHere ? sold.get(plotHere) : null
   // (the island on top, its name or who it belongs to under it)
@@ -696,6 +707,7 @@ export default function IslandWorld() {
         {/* The lamps', campfires' and crystals' light: a fixed few, on the ones nearest the camera */}
         <GlowLights />
         <Scenery spots={digging.spots} chest={digging.me?.chest} jackpot={digging.season?.chest} />
+        <Swimmers adult={presence.adult} />
         {/* The season or holiday the admin scheduled: its weather, snow, tint and set pieces */}
         <SeasonScene />
         <Plots sold={sold} editing={draft?.plot ?? null} sounds={sounds} playing={sound.live && !hushed && earshot.level > 0 ? earshot.plot : null} paused={paused} onSpeaker={tapSpeaker} onTv={mode === 'walk' && !draft ? setTvPlot : undefined} onOwner={mode === 'walk' && !draft ? openOwner : undefined} onShowcase={mode === 'walk' && !draft ? setShowcase : undefined} />
@@ -714,6 +726,7 @@ export default function IslandWorld() {
         <FishLine cast={fishCast} />
         <RealEstateOffice />
         <OfficeWatch onOffice={setAtOffice} />
+        <WorldPortal onNear={setAtPortal} onOpen={openPortal} />
         <PetShop onPuppy={mode === 'walk' && !draft ? (breed) => setPetShop({ breed }) : null} />
         <PetShopWatch onShop={setAtPetShop} />
         {/* Rowing, your own boat is the one by the pier */}
@@ -885,6 +898,7 @@ export default function IslandWorld() {
       <FishHud ref={fishHud} fishing={fishing} digging={digging} spot={boatState === 'land' || boatState === 'sea' ? 'sea' : fishFoot} active={mode === 'walk' && !draft && digNear === null} onCast={setFishCast} />
       {/* At the real estate office, unless there's a spot to dig right there */}
       {mode === 'walk' && !draft && atOffice && digNear === null && !market && <OfficeButton onOpen={() => setMarket({ focus: null })} />}
+      {openPortal && atPortal && digNear === null && <PortalButton onOpen={openPortal} />}
       {/* Row a boat from the pier, and get out (or jump in) again */}
       {/* At Penny's pet shop counter */}
       {mode === 'walk' && !draft && atPetShop && digNear === null && !petShop && <PetShopButton onOpen={() => setPetShop({ breed: null })} />}
@@ -930,6 +944,7 @@ export default function IslandWorld() {
       <LookEditor key={lookOpen || 'shut'} open={Boolean(lookOpen)} startTab={lookOpen || 'look'} seed={mySeed ?? name} gender={myGender} onGender={presence.setGender} style={presence.style} adult={presence.adult} onAdult={presence.setAdult} onStyle={presence.setStyle} onExited={() => setLookOpen(false)} />
 
       {book && <LoreBook open onExited={() => setBook(false)} />}
+      {portalOpen && <PortalDestinations onPier={backToPier} onExited={() => setPortalOpen(false)} />}
 
       {/* Mounted while open, so each opening starts on the right tab with empty fields */}
       {market && (

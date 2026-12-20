@@ -2,12 +2,8 @@
 
 /**
  * @file components/island/PondLife.jsx
- * @description Life in the waterfall's pool, in the island's toon look: notched lily pads bobbing on
- * the water (a few with a pink flower), chubby yellow frogs with blushing cheeks that sit on the pads
- * and the rim stones and hop from one to another (tap one and it hops on the spot and says something),
- * and orange fish circling under the surface, now
- * and then one leaping out and back. Drawn in the waterfall's own frame (Waterfall), with the pool's
- * surface at `poolY`. Each visitor's frogs and fish move on their own: it is scenery, not shared.
+ * @description The waterfall marsh, with flowering lilies, jumping tree frogs,
+ * a paddling duckling and leaping fish. Coordinates are local to the waterfall.
  *
  * Time here is the pond's own, summed from clamped frame deltas: the canvas's clock is reset to 0
  * whenever the island is hidden (frameloop 'never'), which used to leave frogs waiting on a time
@@ -20,28 +16,9 @@ import * as THREE from 'three'
 import { outline, toon } from './toon'
 import { SEA_UNIFORMS } from './daylight'
 import { SpeechStack } from './Walker'
+import { Duck } from './Swamp'
+import { FROGS, PADS, ducklingPath, lilyPad, padLift, treeFrog } from './marshModels'
 
-// --- Lily pads: [x, z, radius, flower] ---
-
-const PADS = [
-  [-1.9, 0.6, 0.5, true],
-  [1.6, 1.2, 0.46, false],
-  [-0.6, 2.2, 0.55, false],
-  [2.3, -0.4, 0.4, true],
-  [-2.4, -0.9, 0.42, false],
-  [0.7, 0.3, 0.38, false],
-]
-const PAD_GREEN = '#8cc152'
-const FLOWER_PINK = '#ff9cc2'
-
-// --- Frogs ---
-
-const FROG_YELLOW = '#f2c14e'
-const FROG_CHEEK = '#f59a6b'
-const FROG_INK = '#3b2418'
-const FROG_THROAT = '#fbe6a6'
-// Each frog's size: the little one about 20 cm across, two a bit bigger
-const FROG_SIZES = [0.5, 0.68, 0.8]
 // How long a frog sits before hopping on (seconds, least and most). Before a hop it turns to face
 // where it is going and crouches; the hop itself is slow and low
 const SIT_MIN = 4
@@ -51,8 +28,8 @@ const SIT_MAX = 10
 const TURN_MIN_S = 0.6
 const TURN_HALF_S = 2.2
 const CROUCH_S = 0.35
-const HOP_S = 1.1
-const HOP_HEIGHT = 0.28
+const HOP_S = 0.84
+const HOP_HEIGHT = 0.32
 // A frog only hops to a perch this close (metres), picking among the best few: near ones, and
 // mostly ones roughly ahead of it (each radian it would have to turn counts as this many metres)
 const HOP_REACH = 2.6
@@ -123,55 +100,64 @@ function Part({ geometry, color, position, scale, rotation, line = true }) {
   )
 }
 
-/** One lily pad: a thin disc with its notch, and maybe a flower. */
-function Pad({ pad: [x, z, radius, flower], poolY, geometry, index }) {
+const painted = toon('#ffffff', { vertexColors: true, side: THREE.DoubleSide })
+const frogPaint = new THREE.MeshToonMaterial({ color: '#ffffff', vertexColors: true, gradientMap: painted.gradientMap })
+frogPaint.onBeforeCompile = shader => {
+  // Retain a little of the frogs' colour in the cliff's shade after sunset.
+  shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
+    #include <color_fragment>
+    totalEmissiveRadiance += diffuseColor.rgb * 0.09;
+  `)
+}
+frogPaint.customProgramCacheKey = () => 'hup-tree-frog'
+
+/** Pads and riders read the same lift, including during takeoff and landing. */
+function Pad({ poolY, geometry, index }) {
   const ref = useRef(null)
+  const [x, z] = PADS[index]
   useFrame(() => {
-    if (ref.current) ref.current.position.y = poolY + 0.02 + Math.sin(SEA_UNIFORMS.uTime.value * 1.3 + index * 1.9) * 0.012
+    ref.current.position.y = poolY + padLift(index, SEA_UNIFORMS.uTime.value)
+  })
+  return <mesh ref={ref} geometry={geometry} material={painted} position={[x, poolY + 0.032, z]} rotation-y={index * 2.4 + 0.94} receiveShadow />
+}
+
+function Duckling({ poolY }) {
+  const duck = useRef(null)
+  useFrame(() => {
+    const time = SEA_UNIFORMS.uTime.value
+    const { x, z, turn } = ducklingPath(time)
+    duck.current.position.set(x, poolY - 0.018 + 0.009 * Math.sin(time * 2.6), z)
+    duck.current.rotation.set(0, turn, 0.045 * Math.sin(time * 1.65), 'YXZ')
   })
   return (
-    <group ref={ref} position={[x, poolY + 0.02, z]} rotation-y={index * 2.4}>
-      <Part geometry={geometry.pad} color={PAD_GREEN} scale={[radius, 1, radius]} />
-      {flower && (
-        <group position={[radius * 0.25, 0.05, -radius * 0.2]}>
-          <Part geometry={geometry.petals} color={FLOWER_PINK} scale={[0.14, 0.12, 0.14]} />
-          <mesh geometry={geometry.ball} material={toon('#ffe27a')} position-y={0.06} scale={0.04} />
-        </group>
-      )}
+    <group ref={duck} scale={0.78}>
+      <Duck baby />
     </group>
   )
 }
 
-/**
- * A frog: a round yellow body, eye bumps with dark eyes, blushing cheeks, a pale throat, two front
- * feet and folded back legs. `hold(kind, k)` gives the ref for each piece that moves: the eyes (to
- * blink), the throat (to puff) and the back legs (to kick out on a hop).
- */
 function FrogBody({ geometry, hold }) {
   return (
     <>
-      <Part geometry={geometry.ball} color={FROG_YELLOW} position={[0, 0.13, 0]} scale={[0.2, 0.15, 0.18]} />
-      <group ref={hold('throat')} position={[0, 0.085, 0.14]}>
-        <mesh geometry={geometry.ball} material={toon(FROG_THROAT)} scale={[0.075, 0.045, 0.045]} />
+      <mesh geometry={geometry.body} material={frogPaint} castShadow />
+      <group ref={hold('throat')} position={[0, 0.11, 0.155]}>
+        <mesh material={toon('#ffefaf')} scale={[0.079, 0.048, 0.046]}>
+          <sphereGeometry args={[1, 12, 8]} />
+        </mesh>
       </group>
       {[-1, 1].map((side, k) => (
         <group key={side}>
-          <Part geometry={geometry.ball} color={FROG_YELLOW} position={[side * 0.085, 0.26, 0.06]} scale={0.06} />
-          <group ref={hold('eyes', k)} position={[side * 0.088, 0.27, 0.112]}>
-            <mesh geometry={geometry.ball} material={toon(FROG_INK)} scale={0.022} />
-          </group>
-          <mesh geometry={geometry.ball} material={toon(FROG_CHEEK)} position={[side * 0.12, 0.15, 0.15]} scale={[0.04, 0.025, 0.012]} />
-          <Part geometry={geometry.ball} color={FROG_YELLOW} position={[side * 0.08, 0.03, 0.13]} scale={[0.05, 0.03, 0.06]} />
-          {/* A back leg, hinged at the hip: folded along the side when sitting, swung back on a hop */}
-          <group ref={hold('legs', k)} position={[side * 0.15, 0.07, -0.06]}>
-            <Part geometry={geometry.ball} color={FROG_YELLOW} position={[0, -0.01, -0.02]} scale={[0.06, 0.055, 0.09]} />
-            <Part geometry={geometry.ball} color={FROG_YELLOW} position={[side * 0.02, -0.05, 0.05]} scale={[0.045, 0.02, 0.07]} />
+          <mesh ref={hold('eyes', k)} geometry={geometry.eye} material={frogPaint} position={[side * 0.123, 0.3, 0.156]} rotation-y={side * 0.2} />
+          <group ref={hold('legs', k)} position={[side * 0.142, 0.094, -0.07]}>
+            <mesh geometry={geometry.leg} material={frogPaint} scale-x={side} castShadow />
           </group>
         </group>
       ))}
     </>
   )
 }
+
+const perchHeight = (perch) => perch.y + (perch.pad === undefined ? 0 : padLift(perch.pad, SEA_UNIFORMS.uTime.value))
 
 /** Ease in and out, over 0..1 only: a time outside that range never overshoots. */
 const smooth = (t) => {
@@ -188,13 +174,14 @@ const turnBetween = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - 
 function Frogs({ perches, geometry }) {
   const bodies = useRef([])
   const shapes = useRef([])
+  const ripples = useRef([])
   // Each frog's moving pieces (eyes, throat, back legs), filled in by FrogBody
-  const parts = useRef(FROG_SIZES.map(() => ({ eyes: [], legs: [], throat: null })))
+  const parts = useRef(FROGS.map(() => ({ eyes: [], legs: [], throat: null })))
   // The pond's own clock (see the file's note): it only ever moves forward, a little each frame
   const clock = useRef(0)
   const gl = useThree((three) => three.gl)
   // Each frog's lines over its head ([{ text, at, until }]), and the timers that clear them
-  const [says, setSays] = useState(() => FROG_SIZES.map(() => []))
+  const [says, setSays] = useState(() => FROGS.map(() => []))
   const timers = useRef([])
   const lastLine = useRef(null)
   useEffect(
@@ -206,9 +193,9 @@ function Frogs({ perches, geometry }) {
   )
   const state = useMemo(() => {
     const random = seeded(4242)
-    return FROG_SIZES.map((size, i) => ({
+    return FROGS.map(({ size, perch, facing }) => ({
       size,
-      at: (i * 3) % perches.length,
+      at: perch,
       to: null,
       // The perch it came from, which it is slow to go straight back to
       prev: null,
@@ -216,14 +203,14 @@ function Frogs({ perches, geometry }) {
       started: 0,
       turnS: TURN_MIN_S,
       next: SIT_MIN + random() * (SIT_MAX - SIT_MIN),
-      facing: random() * Math.PI * 2,
+      facing,
       turnFrom: 0,
       turnTo: 0,
       landed: -10,
       happy: -10,
       random,
     }))
-  }, [perches])
+  }, [])
 
   /** A tap: the frog hops on the spot and says a line (not the one just said by any frog). */
   const tap = (i) => (event) => {
@@ -289,12 +276,13 @@ function Frogs({ perches, geometry }) {
         }
       }
       const from = perches[frog.at]
+      const height = perchHeight(from)
       const breath = Math.sin(time * 1.8 + i) * 0.025
       if (frog.to === null) {
         // Sitting: a soft squash just after landing, then slow breathing; a happy hop when tapped
         const happy = (time - frog.happy) / HAPPY_S
         const lift = happy >= 0 && happy < 1 ? Math.sin(happy * Math.PI) * HAPPY_HEIGHT * frog.size * 2 : 0
-        body.position.set(from.x, from.y + lift, from.z)
+        body.position.set(from.x, height + lift, from.z)
         const since = time - frog.landed
         const squash = since < 0.4 ? Math.sin((since / 0.4) * Math.PI) * 0.14 : 0
         shape.scale.setScalar(frog.size)
@@ -309,14 +297,14 @@ function Frogs({ perches, geometry }) {
         if (elapsed < frog.turnS) {
           // Turning on the spot to face the next perch
           frog.facing = frog.turnFrom + (frog.turnTo - frog.turnFrom) * smooth(elapsed / frog.turnS)
-          body.position.set(from.x, from.y, from.z)
+          body.position.set(from.x, height, from.z)
           shape.scale.y *= 1 + breath
         } else if (elapsed < hopAt) {
           // Crouching, gathering for the hop, nose dipping a little
           frog.facing = frog.turnTo
           const gather = Math.sin(((elapsed - frog.turnS) / CROUCH_S) * Math.PI * 0.5)
           const crouch = gather * 0.16
-          body.position.set(from.x, from.y, from.z)
+          body.position.set(from.x, height, from.z)
           shape.scale.y *= 1 - crouch
           shape.scale.x *= 1 + crouch * 0.4
           shape.scale.z *= 1 + crouch * 0.4
@@ -329,7 +317,7 @@ function Frogs({ perches, geometry }) {
           const along = smooth(t)
           body.position.set(
             from.x + (to.x - from.x) * along,
-            from.y + (to.y - from.y) * along + 4 * HOP_HEIGHT * t * (1 - t),
+            height + (perchHeight(to) - height) * along + 4 * HOP_HEIGHT * t * (1 - t),
             from.z + (to.z - from.z) * along,
           )
           const stretch = Math.sin(t * Math.PI)
@@ -346,6 +334,16 @@ function Frogs({ perches, geometry }) {
             frog.next = time + SIT_MIN + frog.random() * (SIT_MAX - SIT_MIN)
           }
         }
+      }
+      // A landing sends one soft ripple beyond the edge of the pad.
+      const ripple = ripples.current[i]
+      const perch = perches[frog.at]
+      const age = (time - Math.max(frog.landed, frog.happy + HAPPY_S)) / 0.88
+      ripple.visible = perch.pad !== undefined && age >= 0 && age < 1
+      if (ripple.visible) {
+        ripple.position.set(perch.x, perch.y + 0.008, perch.z)
+        ripple.scale.setScalar(PADS[perch.pad][2] * 0.85 + 0.37 * age)
+        ripple.material.opacity = 0.36 * (1 - age)
       }
       shape.rotation.y = frog.facing
       // The pieces that move on their own: legs, a blink now and then, the throat puffing in a croak
@@ -369,16 +367,22 @@ function Frogs({ perches, geometry }) {
   })
 
   return state.map((frog, i) => (
-    <group key={i} ref={(group) => (bodies.current[i] = group)}>
-      <group ref={(group) => (shapes.current[i] = group)} scale={frog.size} rotation-order="YXZ">
-        <FrogBody geometry={geometry} hold={(kind, k) => hold(i, kind, k)} />
-      </group>
-      {/* A bigger, invisible target than the frog itself, so it's easy to tap */}
-      <mesh position-y={0.15} onClick={tap(i)} onPointerOver={hover(true)} onPointerOut={hover(false)}>
-        <sphereGeometry args={[0.32, 8, 6]} />
-        <meshBasicMaterial visible={false} />
+    <group key={i}>
+      <mesh ref={node => { ripples.current[i] = node }} rotation-x={-Math.PI / 2} visible={false} renderOrder={2}>
+        <ringGeometry args={[0.959, 1, 36]} />
+        <meshBasicMaterial color="#d5ffbc" transparent depthWrite={false} />
       </mesh>
-      {says[i].length > 0 && <SpeechStack lines={says[i]} y={0.35 * frog.size + 0.18} variant="frog" />}
+      <group ref={group => { bodies.current[i] = group }}>
+        <group ref={(group) => (shapes.current[i] = group)} scale={frog.size} rotation-order="YXZ">
+          <FrogBody geometry={geometry[i]} hold={(kind, k) => hold(i, kind, k)} />
+        </group>
+        {/* A bigger, invisible target than the frog itself, so it's easy to tap */}
+        <mesh position-y={0.19 * frog.size} onClick={tap(i)} onPointerOver={hover(true)} onPointerOut={hover(false)}>
+          <sphereGeometry args={[0.32, 8, 6]} />
+          <meshBasicMaterial visible={false} />
+        </mesh>
+        {says[i].length > 0 && <SpeechStack lines={says[i]} y={0.41 * frog.size + 0.18} variant="frog" />}
+      </group>
     </group>
   ))
 }
@@ -427,26 +431,27 @@ function Fish({ fish, poolY, geometry, index }) {
  *   height, and the tops of the rim stones a frog may sit on
  */
 export default function PondLife({ poolY, stones }) {
-  const geometry = useMemo(
-    () => ({
-      // A pad: a thin disc with a wedge cut out
-      pad: new THREE.CylinderGeometry(1, 1, 0.04, 28, 1, false, 0.35, Math.PI * 2 - 0.7),
-      petals: new THREE.ConeGeometry(1, 1, 6),
-      ball: new THREE.SphereGeometry(1, 16, 12),
-      tail: new THREE.ConeGeometry(1, 1, 3),
-    }),
-    [],
-  )
-  const perches = useMemo(
-    () => [...PADS.map(([x, z]) => ({ x, y: poolY + 0.04, z })), ...stones],
-    [poolY, stones],
-  )
+  const geometry = useMemo(() => ({
+    pads: PADS.map(lilyPad),
+    frogs: FROGS.map(treeFrog),
+    ball: new THREE.SphereGeometry(1, 16, 12),
+    tail: new THREE.ConeGeometry(1, 1, 3),
+  }), [])
+  useEffect(() => () => {
+    geometry.pads.forEach(pad => pad.dispose())
+    geometry.frogs.forEach(frog => Object.values(frog).forEach(part => part.dispose()))
+    geometry.ball.dispose()
+    geometry.tail.dispose()
+  }, [geometry])
+  const perches = useMemo(() => [
+    ...PADS.flatMap(([x, z, , bloom], pad) => bloom ? [] : [{ x, y: poolY, z, pad }]),
+    ...stones,
+  ], [poolY, stones])
   return (
     <>
-      {PADS.map((pad, i) => (
-        <Pad key={i} pad={pad} poolY={poolY} geometry={geometry} index={i} />
-      ))}
-      <Frogs perches={perches} geometry={geometry} />
+      {geometry.pads.map((pad, i) => <Pad key={i} poolY={poolY} geometry={pad} index={i} />)}
+      <Frogs perches={perches} geometry={geometry.frogs} />
+      <Duckling poolY={poolY} />
       {FISH.map((fish, i) => (
         <Fish key={i} fish={fish} poolY={poolY} geometry={geometry} index={i} />
       ))}

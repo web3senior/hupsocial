@@ -8,6 +8,7 @@
 
 import * as THREE from 'three'
 import { createPropBuilders } from './propBuilders'
+import { propDetails } from './propDetails'
 import { PALETTE, gradientMap, outline } from './toon'
 
 /** Globe units to island metres: a sunbather's towel comes out about 2 m long. */
@@ -87,6 +88,14 @@ export function buildGlobeProp(type, { variant = 0, umbrella = false, seed = 1 }
   if (!build) return null
   const object = build({ type, variant, umbrella, rotation: 0, scale: 1 })
   object.scale.multiplyScalar(GLOBE_SCALE)
+  // Keep the new trim attached to the moving basket and crab shell.
+  const anchor = object.getObjectByName('trimAnchor') ?? object
+  const details = propDetails(type, anchor, object.scale.x)
+  if (details) {
+    const trim = mesh(details, toon('#ffffff', { vertexColors: true }), { outline: false })
+    trim.scale.setScalar(1 / object.scale.x)
+    anchor.add(trim)
+  }
   return { object, animators }
 }
 

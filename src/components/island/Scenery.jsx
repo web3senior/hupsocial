@@ -4,7 +4,7 @@
  * @file components/island/Scenery.jsx
  * @description Everything that stays put on Hup Island, drawn with toon
  * shading in soft bands, selective ink outlines, warm foliage and golden sand,
- * and the globes' sea (flat turquoise deepening to blue, a white lap of foam at the shore and
+ * and the globes' sea (flat turquoise deepening to blue, a soft edge of foam at the shore and
  * bands of wave lines rolling in). Props: ringed palms with arching fronds, round trees, striped
  * umbrellas and towels, cottages, rocks, glowing magic mushrooms (MagicMushrooms), the waterfall (Waterfall), Fabian Vogelsteller's statue (VogelstellerStatue), starfish, beach
  * balls, the mini islands' lawns and beaches with their grass tufts and surf rocks, wooden bridges out to the plots, the lighthouse rock and the club's island (with a round landing where two cross), a pier, the lighthouse, the pirates' island (PirateIsland), the Hup Club (HupClub), and "hup.social" written in the sand where visitors arrive. Repeated props are
@@ -16,7 +16,8 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { loadIslandFont } from './islandFont'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { BRIDGES, CLUB_BRIDGE, COVE_DOCK, COVE_PATCH, CREEK_DEPTH, CROSSINGS, PIER, SPAWN, creekCut, deckHeight, heightAt, islandProps, miniGround, volcanoRadius } from './terrain'
+import { BRIDGES, CLUB_BRIDGE, COVE_DOCK, CREEK_DEPTH, CROSSINGS, PIER, SEA_SURFACE, SPAWN, creekCut, deckHeight, heightAt, islandProps, miniGround, volcanoRadius } from './terrain'
+import { COVE_TILE, MAIN_TILE, SHORE_DEPTH_GLSL, shorelineTile } from './shoreline'
 import { PALETTE, gradientMap, landColor, outline, toon } from './toon'
 import { GlobeProp } from './DecorObject'
 import Boats from './Boats'
@@ -27,6 +28,7 @@ import Gulls from './Gulls'
 import SeaLife from './SeaLife'
 import BeachPriceBoards from './BeachPriceBoards'
 import { makePalmFrond } from './palmFrond'
+import { THEMES, miniIslands, themeFor } from './miniIslands'
 import { cottage, daisy, lighthouseTrim, outcrop, tint } from './sceneryModels'
 import { disposeModel } from './modelPieces'
 import MagicMushrooms from './MagicMushrooms'
@@ -43,7 +45,6 @@ import { HILLSIDE, clearDigSites, groundCover, onGreenSlope, surfaceTexture } fr
 import { SEA_UNIFORMS, SKY_UNIFORMS, SUN_DIRECTION, tickClock } from './daylight'
 import { SEASON_UNIFORMS } from './season'
 import AdBoard from './AdBoard'
-import FloatingBathers from './FloatingBathers'
 
 // --- Building blocks ---
 
@@ -62,12 +63,13 @@ function Solid({ geometry, color, position, rotation, cast = true, line = true, 
  * `receive={false}`: shadows from other leaves break up a round crown into jagged speckle, and the
  * toon ramp already shapes it. `snow` lets their tops whiten in a snowy season.
  */
-function Instances({ geometry, color, matrices, cast = true, line = true, receive = true, snow = false }) {
+export function Instances({ geometry, color, matrices, cast = true, line = true, receive = true, snow = false, range }) {
   const body = useRef(null)
   const hull = useRef(null)
   useLayoutEffect(() => {
     for (const mesh of [body.current, hull.current]) {
       if (!mesh) continue
+      mesh.count = matrices.length
       matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix))
       mesh.instanceMatrix.needsUpdate = true
       mesh.computeBoundingSphere()
@@ -77,10 +79,40 @@ function Instances({ geometry, color, matrices, cast = true, line = true, receiv
   if (!matrices.length) return null
   return (
     <>
+      {range && <NearbyInstances body={body} hull={hull} matrices={matrices} range={range} />}
       <instancedMesh ref={body} args={[geometry, toon(color, { snow, vertexColors: geometry.hasAttribute('color') }), matrices.length]} castShadow={cast} receiveShadow={receive} />
       {line && <instancedMesh ref={hull} args={[geometry, outline(color), matrices.length]} />}
     </>
   )
+}
+
+// For tiny shore details only. Keep the original bounds for frustum culling,
+// but compact the visible instances when the camera travels two metres.
+function NearbyInstances({ body, hull, matrices, range }) {
+  const last = useRef(new THREE.Vector3(Infinity, Infinity, Infinity))
+  useLayoutEffect(() => {
+    last.current.setScalar(Infinity)
+  }, [matrices, range])
+  useFrame(({ camera }) => {
+    const position = camera.position
+    if (last.current.distanceToSquared(position) < 4) return
+    last.current.copy(position)
+    let count = 0
+    for (const matrix of matrices) {
+      const m = matrix.elements
+      const d2 = (m[12] - position.x) ** 2 + (m[13] - position.y) ** 2 + (m[14] - position.z) ** 2
+      if (d2 > range * range) continue
+      body.current.setMatrixAt(count, matrix)
+      hull.current?.setMatrixAt(count, matrix)
+      count++
+    }
+    for (const mesh of [body.current, hull.current]) {
+      if (!mesh) continue
+      mesh.count = count
+      mesh.instanceMatrix.needsUpdate = true
+    }
+  })
+  return null
 }
 
 const compose = (x, y, z, { turn = 0, tiltX = 0, tiltZ = 0, scale = 1, sx, sy, sz } = {}) =>
@@ -116,7 +148,8 @@ const forestGreen = new THREE.Color('#569039')
 const creekBed = new THREE.Color('#b8a274')
 // The mini islands' golden beaches: deeper toward the water, sun-bright up by the lawn
 const duneRim = new THREE.Color('#f2bd5c')
-const duneTop = new THREE.Color('#fcdc84')
+const duneTop = new THREE.Color('#ffde93')
+const meadowTints = new Map(THEMES.map(theme => [theme, new THREE.Color(theme.grass)]))
 /** How far either side of a mini island's lawn edge the painter tells the shader about, in metres. */
 const TURF_SPAN = 4
 
@@ -126,33 +159,24 @@ const SWASH_VERTEX = /* glsl */ `
   vIsle = aIsle;
 `
 
-// The swash keeps time with the sea's lap of foam (same 0.75 rhythm and phase along the shore):
-// a thin film of water runs up the sand to a foamy front and slides back, over a band of wet sand.
+// Wet sand stays locked to the beach. Only the sea paints foam, so there is
+// no second bright edge travelling across the sand under the walker's feet.
 const SWASH_FRAGMENT = /* glsl */ `
   #include <color_fragment>
-  {
+  float beachHeight = vLandWorld.y - ${SEA_SURFACE};
+  if (beachHeight < 0.3) {
     vec2 p = vLandWorld.xz;
-    float h = vLandWorld.y;
-    if (h < 0.4) {
-      float n = valueNoise(p * 0.9 + uTime * 0.05);
-      float surge = 0.5 + 0.5 * sin(uTime * 0.75 + p.x * 0.16 + p.y * 0.13);
-      float reach = 0.03 + 0.15 * surge * surge + (n - 0.5) * 0.035;
-      float wet = 1.0 - smoothstep(0.04, 0.26, h);
-      // Wet sand goes warmer and richer, not just darker (plain darkening reads as grey)
-      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.9, 0.8, 0.7), wet);
-      // The film tints the sand under it aqua rather than covering it, so it stays see-through
-      float film = 1.0 - smoothstep(reach - 0.012, reach, h);
-      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.55 + uShallow * 0.5, film * 0.6);
-      float fw = max(fwidth(h), 0.003);
-      float front = (1.0 - smoothstep(0.0, fw * 2.0 + 0.01, abs(h - reach))) * (0.55 + 0.45 * smoothstep(0.3, 0.6, n));
-      diffuseColor.rgb = mix(diffuseColor.rgb, uFoam, front * 0.85);
-    }
+    float grain = (valueNoise(p * 0.9) - 0.5) * 0.035;
+    float wet = 1.0 - smoothstep(0.01, 0.23, beachHeight + grain);
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.9, 0.8, 0.7), wet);
+    float film = 1.0 - smoothstep(-0.1, 0.08, beachHeight);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.55 + uShallow * 0.5, film * 0.6);
   }
   // The sea floor, seen through the clear shallows: soft ripples in the sand, and sunlight playing
   // over it in a drifting net of caustics, both fading out as the water deepens
-  if (vLandWorld.y < -0.03) {
+  if (beachHeight < -0.15) {
     vec2 p = vLandWorld.xz;
-    float fade = 1.0 - smoothstep(0.4, 4.0, -vLandWorld.y);
+    float fade = smoothstep(0.15, 0.55, -beachHeight) * (1.0 - smoothstep(0.55, 4.0, -beachHeight));
     float ripple = sin(p.x * 1.9 + p.y * 0.7 + valueNoise(p * 0.35) * 6.0);
     diffuseColor.rgb *= 1.0 + ripple * 0.05 * fade;
     float c1 = valueNoise(p * 1.5 + vec2(uTime * 0.32, uTime * 0.21));
@@ -189,7 +213,9 @@ const SWASH_FRAGMENT = /* glsl */ `
     float shell = (1.0 - smoothstep(0.035, 0.06, length(p - spot))) * step(0.955, pick) * (1.0 - smoothstep(0.03, 0.08, fwidth(p.x)));
     diffuseColor.rgb = mix(diffuseColor.rgb, pick > 0.985 ? vec3(1.0, 0.7, 0.66) : vec3(1.0, 0.96, 0.88), shell * dry);
     diffuseColor.rgb *= mix(1.0, 0.86, (1.0 - smoothstep(0.0, 0.45, -isleEdge)) * sand);
-    diffuseColor.rgb = mix(diffuseColor.rgb, LAWN_GREEN, isleTurf);
+    // On the grass, the vertex paint is the meadow tint for this island.
+    vec3 meadow = mix(LAWN_GREEN, diffuseColor.rgb, smoothstep(0.0, 1.4, isleEdge) * 0.74);
+    diffuseColor.rgb = mix(diffuseColor.rgb, meadow, isleTurf);
   }
   // The lawn, on the green only (sand and rock have no green lead over red and blue): fine blades
   // from the painted tile, laid two ways (the second turned, swapped in by broad noise) so the
@@ -205,7 +231,7 @@ const SWASH_FRAGMENT = /* glsl */ `
     float second = texture2D(uLawn, mat2(0.8, -0.6, 0.6, 0.8) * tile * 1.17 + 0.37).r;
     float blade = mix(first, second, smoothstep(0.35, 0.65, valueNoise(p * 0.11 + 7.7))) * 2.0;
     // A leaf green a little lighter than the trees' crowns, keeping some of the height's own tint
-    vec3 base = mix(diffuseColor.rgb, LAWN_GREEN, 0.75);
+    vec3 base = mix(diffuseColor.rgb, LAWN_GREEN, 0.75 - 0.67 * isleTurf);
     vec3 lawn = base * blade * mix(vec3(1.0), vec3(1.04, 1.03, 0.88), smoothstep(1.0, 1.5, blade));
     lawn *= mix(vec3(0.95, 0.97, 0.94), vec3(1.07, 1.06, 0.95), light);
     diffuseColor.rgb = mix(diffuseColor.rgb, lawn, green);
@@ -244,7 +270,7 @@ const LAWN_GREEN = (() => {
 })()
 
 let land = null
-/** The land's toon material, with the swash and wet sand drawn in at the waterline. */
+/** The land's toon material, with wet sand drawn in at the waterline. */
 const landMaterial = () => {
   if (!land) {
     land = new THREE.MeshToonMaterial({ color: '#ffffff', vertexColors: true, gradientMap: gradientMap() })
@@ -259,17 +285,15 @@ const landMaterial = () => {
         )
         .replace('#include <color_fragment>', SWASH_FRAGMENT)
     }
-    land.customProgramCacheKey = () => 'hup-land-hillside'
+    land.customProgramCacheKey = () => 'hup-land-shoreline'
   }
   return land
 }
 
-/** The land and sea floor over a square `size` across round (x, z): the main island's tile, or the pirates' island's patch. */
-function Land({ x = 0, z = 0, size = TILE, segments = 300 }) {
-  const geometry = useMemo(() => {
-    const plane = new THREE.PlaneGeometry(size, size, segments, segments)
-    plane.rotateX(-Math.PI / 2)
-    plane.translate(x, 0, z)
+/** Paint one terrain tile and keep its matching depths for the sea. */
+function useLand(tile) {
+  const landTile = useMemo(() => {
+    const { geometry: plane, depth } = shorelineTile(tile)
     const position = plane.attributes.position
     const colors = new Float32Array(position.count * 3)
     // Mini island coverage, distance inside the lawn and fractional volcano radius.
@@ -277,14 +301,14 @@ function Land({ x = 0, z = 0, size = TILE, segments = 300 }) {
     const color = new THREE.Color()
     const sand = new THREE.Color()
     for (let i = 0; i < position.count; i++) {
-      const height = heightAt(position.getX(i), position.getZ(i))
-      position.setY(i, height)
+      const height = position.getY(i)
       landColor(height, color)
       // The mini islands: golden sand, under the lawn the shader lays on their tops
       const isle = miniGround(position.getX(i), position.getZ(i))
       if (isle.inland > -1.5) {
         const ground = THREE.MathUtils.smoothstep(isle.inland, -1.5, 0.6)
         color.lerp(sand.copy(duneRim).lerp(duneTop, THREE.MathUtils.smoothstep(isle.inland, 0.5, 3)), ground)
+        if (isle.turf > 0) color.lerp(meadowTints.get(themeFor(isle.plotId)), THREE.MathUtils.smoothstep(isle.turf, 0, 1))
         isles[i * 3] = ground
       }
       isles[i * 3 + 1] = THREE.MathUtils.clamp(isle.turf, -TURF_SPAN, TURF_SPAN)
@@ -298,41 +322,18 @@ function Land({ x = 0, z = 0, size = TILE, segments = 300 }) {
     }
     plane.setAttribute('color', new THREE.BufferAttribute(colors, 3))
     plane.setAttribute('aIsle', new THREE.BufferAttribute(isles, 3))
-    plane.computeVertexNormals()
-    return plane
-  }, [x, z, size, segments])
-  useLayoutEffect(() => () => geometry.dispose(), [geometry])
-  return <mesh geometry={geometry} material={landMaterial()} receiveShadow />
+    return { geometry: plane, depth }
+  }, [tile])
+  useLayoutEffect(() => () => {
+    landTile.geometry.dispose()
+    landTile.depth.dispose()
+  }, [landTile])
+  return landTile
 }
 
-// --- Sea: the globes' water, with depth read from the island's shape ---
+// --- Sea ---
 
-const TILE = 380
-const DEPTH_RES = 320
-const MAX_DEPTH = 6
-
-/** The pirates' island's patch of land: about the main tile's grain, a little finer. */
-const COVE_SEGMENTS = 64
-const COVE_DEPTH_RES = 72
-
-/** How deep the water is across a square `size` across round (cx, cz), as a texture the sea shader reads. */
-function depthTexture(cx = 0, cz = 0, size = TILE, res = DEPTH_RES) {
-  const data = new Uint8Array(res * res)
-  for (let j = 0; j < res; j++) {
-    for (let i = 0; i < res; i++) {
-      const x = cx + (i / (res - 1) - 0.5) * size
-      const z = cz + (j / (res - 1) - 0.5) * size
-      data[j * res + i] = Math.round((Math.min(MAX_DEPTH, Math.max(0, -heightAt(x, z))) / MAX_DEPTH) * 255)
-    }
-  }
-  const texture = new THREE.DataTexture(data, res, res, THREE.RedFormat)
-  texture.minFilter = THREE.LinearFilter
-  texture.magFilter = THREE.LinearFilter
-  texture.needsUpdate = true
-  return texture
-}
-
-/** Smooth value noise, shared by the sea and the wet beach so their foam breaks up alike. */
+/** Smooth value noise, shared by the sea and the wet beach. */
 const NOISE_GLSL = /* glsl */ `
   float hash2(vec2 p) {
     // Sine-free: sin() of the large inputs a long stay builds up loses precision on many GPUs and
@@ -363,101 +364,130 @@ const WATER_VERTEX = /* glsl */ `
 
 const WATER_FRAGMENT = /* glsl */ `
   uniform float uTime;
+  uniform float uNight;
+  uniform vec3 uSunDir;
+  uniform vec3 uHorizon;
   uniform vec3 uShallow;
   uniform vec3 uDeep;
   uniform vec3 uFoam;
-  uniform sampler2D uDepth;
+  uniform highp sampler2D uDepth;
   uniform float uTile;
-  uniform sampler2D uCoveDepth;
+  uniform highp sampler2D uCoveDepth;
   uniform vec3 uCove;
-  uniform float uMaxDepth;
   varying vec3 vWorld;
   #include <fog_pars_fragment>
   ${NOISE_GLSL}
+  ${SHORE_DEPTH_GLSL}
   void main() {
     vec2 uv = vWorld.xz / uTile + 0.5;
-    bool inside = uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0;
-    float d = inside ? texture2D(uDepth, uv).r * uMaxDepth : uMaxDepth;
-    // The pirates' island has its own patch of depths, far out past the main tile
     vec2 coveUv = (vWorld.xz - uCove.xy) / uCove.z + 0.5;
-    if (coveUv.x > 0.0 && coveUv.x < 1.0 && coveUv.y > 0.0 && coveUv.y < 1.0) d = texture2D(uCoveDepth, coveUv).r * uMaxDepth;
+    float d = 6.0;
+    if (coveUv.x > 0.0 && coveUv.x < 1.0 && coveUv.y > 0.0 && coveUv.y < 1.0) {
+      d = shoreDepth(uCoveDepth, coveUv);
+    } else if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) {
+      d = shoreDepth(uDepth, uv);
+    }
+    // At the sand intersection the sea contributes no colour. The gradual
+    // fade also covers subpixel changes in depth as the camera moves.
+    float cover = smoothstep(0.0, 0.075, d);
+    float offshore = smoothstep(0.15, 0.55, d);
     vec2 p = vWorld.xz;
     float slow = valueNoise(p * 0.35 + vec2(uTime * 0.05, -uTime * 0.04));
     float fine = valueNoise(p * 1.3 - uTime * 0.12);
-    vec3 color = mix(uShallow * vec3(0.71, 1.18, 0.96), uDeep * vec3(0.8, 1.26, 0.94), smoothstep(0.3, 4.5, d));
-    color *= 0.96 + 0.08 * slow;
+    float reach = max(fwidth(p.x), fwidth(p.y));
+    float close = 1.0 - smoothstep(0.16, 0.84, reach);
+    vec2 flow = p + vec2(0.7 * slow, 0.3 * fine);
+    float swell = sin(flow.x * 0.43 + flow.y * 0.84 - uTime * 1.36 + 4.0 * slow) * close;
+    float ripple = sin(flow.y * 2.4 - flow.x * 0.64 + uTime * 1.6 + slow * 2.2);
+    vec3 shallows = uShallow * vec3(0.55, 1.27, 0.93);
+    vec3 lagoon = uShallow * vec3(0.13, 0.93, 0.87);
+    vec3 channel = uDeep * vec3(0.58, 0.76, 1.02);
+    vec3 color = mix(shallows, lagoon, smoothstep(0.08, 1.45, d));
+    color = mix(color, channel, smoothstep(1.05, 5.85, d + 0.52 * slow));
+    float patches = valueNoise(p * 0.078 + 0.07 * swell);
+    color *= mix(1.0, 0.86 + 0.19 * patches + 0.11 * slow + 0.028 * ripple * close, offshore);
+    // Broad sky reflection at grazing angles. Keep the surface at the same
+    // height as swimmers, docks and hulls while changing its optical normal.
+    vec3 viewDir = normalize(cameraPosition - vWorld);
+    float detail = 1.0 - smoothstep(0.075, 0.36, reach);
+    vec3 normal = normalize(vec3(0.055 * swell * detail, 1.0, 0.056 * ripple * detail + 0.13 * (fine - 0.5) * close));
+    float fresnel = pow(1.0 - clamp(dot(viewDir, normal), 0.0, 1.0), 4.0);
+    vec3 reflection = reflect(-viewDir, normal);
+    float sun = max(dot(reflection, uSunDir), 0.0);
+    color = mix(color, uHorizon, 0.24 * fresnel * offshore);
+    color += uFoam * offshore * (0.09 * pow(sun, 14.0) + (0.11 + 0.39 * detail) * pow(sun, 148.0));
     // Clear shallows: near the shore the water thins, so the sea floor and its life (SeaLife) show
     // through; a few metres down it closes up into the open sea's solid blue
-    float body = mix(0.44, 1.0, smoothstep(0.25, 3.8, d));
-    // A lap of foam at the shore that breathes in and out, its edge broken up
-    float edge = max(fwidth(d), 0.06);
-    float lap = 0.10 + 0.04 * sin(uTime * 0.75 + p.x * 0.16 + p.y * 0.13);
-    float foam = 1.0 - smoothstep(lap - edge, lap + edge, d + (fine - 0.5) * 0.08);
-    // A second, patchy line of foam trailing a little further out
-    float lap2 = lap + 0.2 + 0.05 * sin(uTime * 0.75 - 1.2 + p.x * 0.11);
-    float trail = (1.0 - smoothstep(0.0, edge * 1.5 + 0.03, abs(d - lap2))) * smoothstep(0.35, 0.65, fine);
+    float body = mix(0.42, 1.0, smoothstep(0.65, 4.1, d));
+    // A single soft band fixed to the beach. Fade it out when the whole
+    // band fits inside a pixel, particularly when looking along the shore.
+    float foam = 0.0;
+    float resolution = 1.0 - smoothstep(0.045, 0.18, fwidth(d));
+    if (d < 0.23) {
+      float froth = valueNoise(p * 1.35) * 0.7 + valueNoise(p * 3.8) * 0.3;
+      float rim = 0.075 + (froth - 0.5) * 0.05;
+      float lace = 1.0 - smoothstep(0.0, 0.054, abs(d - rim));
+      float wash = 1.0 - smoothstep(0.08, 0.22, d);
+      foam = (0.38 * wash + (0.16 + 0.22 * froth) * lace) * resolution;
+    }
     // Wave crests rolling in, in torn streaks rather than even rings
     float crest = cos(d * 3.2 - uTime * 0.64 + 0.4 * sin(p.y * 0.15) + slow * 1.4);
-    float wave = smoothstep(0.6, 1.0, crest) * smoothstep(0.18, 0.5, d) * (1.0 - smoothstep(0.75, 2.2, d));
+    float wave = smoothstep(0.6, 1.0, crest) * offshore * (1.0 - smoothstep(0.75, 2.2, d));
     wave *= smoothstep(0.35, 0.75, slow * 0.6 + fine * 0.6);
     // Open water: long glints of light, faded out with distance so they never shimmer
     float glint = smoothstep(0.8, 0.9, valueNoise(vec2(p.x * 0.6, p.y * 2.2) + uTime * vec2(0.15, 0.35)));
     glint *= smoothstep(1.5, 4.0, d) * (1.0 - smoothstep(0.15, 0.6, fwidth(p.y))) * 0.4;
-    float white = clamp(foam * 0.85 + trail * 0.45 + wave * 0.3 + glint, 0.0, 1.0);
+    float streak = smoothstep(0.91, 1.0, ripple) * smoothstep(0.63, 0.84, fine) * close * offshore;
+    float white = clamp(foam + wave * 0.37 + glint + streak * 0.36, 0.0, 1.0);
     color = mix(color, uFoam, white);
-    // Foam and wave lines stay solid on top of the clear water
-    gl_FragColor = vec4(color, max(body, white));
+    // Blue plankton trace the broken surf after sunset.
+    float plankton = smoothstep(0.49, 0.78, fine) * (0.35 + 0.65 * slow);
+    color += vec3(0.0, 0.63, 0.79) * uNight * plankton * (wave + 0.65 * streak);
+    gl_FragColor = vec4(color, cover * max(body, white));
     #include <colorspace_fragment>
     #include <fog_fragment>
   }
 `
 
-function Sea() {
-  const sea = useRef(null)
+function LandAndSea() {
+  const main = useLand(MAIN_TILE)
+  const cove = useLand(COVE_TILE)
+  const motion = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)'), [])
   const material = useMemo(
     () =>
       new THREE.ShaderMaterial({
-        uniforms: THREE.UniformsUtils.merge([
-          THREE.UniformsLib.fog,
-          {
-            uTime: { value: 0 },
-            uDepth: { value: null },
-            uTile: { value: TILE },
-            uCoveDepth: { value: null },
-            uCove: { value: new THREE.Vector3(COVE_PATCH.x, COVE_PATCH.z, COVE_PATCH.size) },
-            uMaxDepth: { value: MAX_DEPTH },
-          },
-        ]),
+        uniforms: {
+          ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+          ...SEA_UNIFORMS,
+          uNight: SKY_UNIFORMS.uNight,
+          uHorizon: SKY_UNIFORMS.uHorizon,
+          uSunDir: SKY_UNIFORMS.uSunDir,
+          uDepth: { value: main.depth },
+          uTile: { value: MAIN_TILE.size },
+          uCoveDepth: { value: cove.depth },
+          uCove: { value: new THREE.Vector3(COVE_TILE.x, COVE_TILE.z, COVE_TILE.size) },
+        },
         vertexShader: WATER_VERTEX,
         fragmentShader: WATER_FRAGMENT,
         fog: true,
         // See-through in the shallows (it still writes depth, so nothing under it draws over it)
         transparent: true,
       }),
-    [],
+    [main, cove],
   )
-  useEffect(() => {
-    const texture = depthTexture()
-    const cove = depthTexture(COVE_PATCH.x, COVE_PATCH.z, COVE_PATCH.size, COVE_DEPTH_RES)
-    // Its colours are island time's, shared with DayNight (merge above would have copied them)
-    Object.assign(sea.current.material.uniforms, SEA_UNIFORMS)
-    sea.current.material.uniformsNeedUpdate = true
-    sea.current.material.uniforms.uDepth.value = texture
-    sea.current.material.uniforms.uCoveDepth.value = cove
-    return () => {
-      texture.dispose()
-      cove.dispose()
-      material.dispose()
-    }
-  }, [material])
+  useLayoutEffect(() => () => material.dispose(), [material])
   useFrame((_, delta) => {
-    tickClock(sea.current.material.uniforms.uTime, delta)
+    if (!motion.matches) tickClock(SEA_UNIFORMS.uTime, delta)
   })
   return (
-    // First of the see-through things, so beams, glows and writing over the water blend onto it
-    <mesh ref={sea} rotation-x={-Math.PI / 2} position-y={0.02} material={material} renderOrder={-1}>
-      <planeGeometry args={[2400, 2400, 1, 1]} />
-    </mesh>
+    <>
+      <mesh geometry={main.geometry} material={landMaterial()} receiveShadow />
+      <mesh geometry={cove.geometry} material={landMaterial()} receiveShadow />
+      {/* Draw water before beams, glows and writing that blend onto it. */}
+      <mesh rotation-x={-Math.PI / 2} position-y={SEA_SURFACE} material={material} renderOrder={-1}>
+        <planeGeometry args={[2400, 2400, 1, 1]} />
+      </mesh>
+    </>
   )
 }
 
@@ -539,7 +569,7 @@ export function Palms({ palms }) {
     const fronds = []
     const nuts = []
     palms.forEach((palm) => {
-      const outward = Math.atan2(palm.x, palm.z)
+      const outward = palm.outward ?? Math.atan2(palm.x, palm.z)
       const segment = 0.92 * palm.size
       let x = palm.x
       let y = palm.y - 0.1
@@ -887,6 +917,35 @@ const BALUSTER_GAP = 1.4
 const RAIL = [1, 0.5]
 const FOOTING = 2.5
 
+// Keep the lantern glass and its glow on the same rail post, even where
+// the circular bridge landings interrupt the rails.
+const bridgePosts = new Map()
+for (const deck of [...BRIDGES, CLUB_BRIDGE]) {
+  const { start, end } = deck
+  const dx = end.x - start.x
+  const dz = end.z - start.z
+  const length = Math.hypot(dx, dz)
+  const crossings = CROSSINGS.filter(p => p.decks.includes(deck))
+  const count = Math.max(2, Math.round(length / BALUSTER_GAP))
+  const posts = []
+  for (let i = 0; i <= count; i++) {
+    const t = i / count
+    for (const side of [-1, 1]) {
+      const x = side * (deck.width / 2 - 0.1)
+      const z = (t - 0.5) * length
+      const worldX = start.x + t * dx + x * dz / length
+      const worldZ = start.z + t * dz - x * dx / length
+      if (crossings.some(p => Math.hypot(worldX - p.x, worldZ - p.z) < p.r + 0.35)) continue
+      const lamp = i % 3 === 1 && i < count - 1
+      const shade = lamp ? ['#e45335', '#168f98', '#ec9c2c'][(Math.floor(i / 3) + (side < 0 ? 1 : 0)) % 3] : null
+      posts.push({ x, z, end: i === 0 || i === count, shade, worldX, worldZ, y: deckHeight(deck, t) + RAIL[0] })
+    }
+  }
+  bridgePosts.set(deck, posts)
+}
+
+export const bridgeLanterns = Array.from(bridgePosts.values()).flat().filter(p => p.shade)
+
 /** A box `thick` wide and `tall` high from point `a` to point `b` (Vector3s), its top edge along them. */
 const beam = (a, b, thick, tall) => {
   const length = a.distanceTo(b)
@@ -964,18 +1023,17 @@ function ArchBridge({ deck }) {
       }
     }
     // Posts along both sides, the end ones thicker, taller and footed in the shore
-    const posts = Math.max(2, Math.round(length / BALUSTER_GAP))
-    for (let i = 0; i <= posts; i++) {
-      const z = -length / 2 + (i / posts) * length
-      const end = i === 0 || i === posts
-      for (const side of [-1, 1]) {
-        const x = side * edge
-        if (covered(x, z, -0.35)) continue
-        if (end) {
-          timber.push(post(x, z, -FOOTING, at(z) + RAIL[0] + 0.25, 0.26))
-          planks.push(tint(post(x, z, at(z) + RAIL[0] + 0.25, at(z) + RAIL[0] + 0.33, 0.34), '#f9ba57'))
-          planks.push(tint(post(x, z, at(z) + 0.65, at(z) + 0.8, 0.29), '#d9ac72'))
-        } else timber.push(post(x, z, at(z) - 0.3, at(z) + RAIL[0] + 0.08, 0.13))
+    for (const { x, z, end, y, shade } of bridgePosts.get(deck)) {
+      if (end) {
+        timber.push(post(x, z, -FOOTING, y + 0.25, 0.26))
+        planks.push(tint(post(x, z, y + 0.25, y + 0.33, 0.34), '#f9ba57'))
+        planks.push(tint(post(x, z, at(z) + 0.65, at(z) + 0.8, 0.29), '#d9ac72'))
+      } else {
+        timber.push(post(x, z, at(z) - 0.3, y + 0.08, 0.13))
+        if (!shade) continue
+        planks.push(tint(post(x, z, y + 0.06, y + 0.16, 0.21), shade))
+        planks.push(tint(post(x, z, y + 0.16, y + 0.43, 0.17), '#ffe381'))
+        planks.push(tint(new THREE.ConeGeometry(0.21, 0.17, 4).rotateY(Math.PI / 4).translate(x, y + 0.515, z), shade))
       }
     }
     const merged = { planks: mergeGeometries(planks), timber: mergeGeometries(timber) }
@@ -1148,6 +1206,12 @@ function SandWriting({ text = 'hup.social' }) {
 
 export default function Scenery({ spots, chest, jackpot }) {
   const props = useMemo(() => islandProps(), [])
+  const palms = useMemo(() => [
+    ...props.palms,
+    ...miniIslands().flatMap(({ id, spots }) => spots.slice(0, 2 + id % 2).map((p, i) => ({
+      ...p, outward: p.turn, turn: p.turn + id * 1.64, size: i === 0 ? 1 + p.size * 0.3 : p.size * 0.97,
+    }))),
+  ], [props])
   const trees = useMemo(() => props.trees.filter(onGreenSlope), [props])
   const meadow = useMemo(() => groundCover(trees), [trees])
   const cover = useMemo(() => clearDigSites(meadow, [...spots, chest, jackpot].filter(Boolean)), [meadow, spots, chest, jackpot])
@@ -1158,15 +1222,12 @@ export default function Scenery({ spots, chest, jackpot }) {
     <>
       <Sky />
       <Gulls />
-      <Land />
-      <Land x={COVE_PATCH.x} z={COVE_PATCH.z} size={COVE_PATCH.size} segments={COVE_SEGMENTS} />
-      <Sea />
+      <LandAndSea />
       <SeaLife />
-      <FloatingBathers />
       <SandWriting />
       <BeachPriceBoards />
       <AdBoard />
-      <Palms palms={props.palms} />
+      <Palms palms={palms} />
       <Palms palms={props.covePalms} />
       <Palms palms={props.clubPalms} />
       <Trees trees={trees} />

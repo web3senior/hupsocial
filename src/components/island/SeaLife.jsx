@@ -17,6 +17,9 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { SEA_UNIFORMS } from './daylight'
+import { beachKit } from './beachModels'
+import { visitorPosition, visitorDistance } from './visitor'
+import Dolphins from './Dolphins'
 import { SPAWN, heightAt } from './terrain'
 import { gradientMap, outline, toon } from './toon'
 import Seals from './Seals'
@@ -108,10 +111,13 @@ const star = (() => {
 })()
 // A fish about 40 cm long, nose toward +z: a plump body, a flat tail fin and a little dorsal fin
 const fishShape = (() => {
-  const body = new THREE.SphereGeometry(1, 10, 8).scale(0.07, 0.11, 0.2)
-  const tail = new THREE.ConeGeometry(0.1, 0.14, 4).rotateX(Math.PI / 2).scale(0.15, 1, 1).translate(0, 0, -0.24)
-  const fin = new THREE.ConeGeometry(0.05, 0.08, 4).scale(0.15, 1, 1).translate(0, 0.12, -0.02)
-  return mergeGeometries([body, tail, fin])
+  const { put, finish } = beachKit()
+  put('bud', '#ffffff', 0, 0, 0, 0.084, 0.14, 0.23)
+  put('bud', '#5399b4', 0, 0, -0.077, 0.087, 0.139, 0.039)
+  put('pyramid', '#ffffff', 0, 0, -0.267, 0.03, 0.17, 0.13, Math.PI / 2)
+  put('cone', '#fff18b', 0, 0.132, -0.045, 0.021, 0.1, 0.097, -0.33)
+  for (const side of [-1, 1]) put('bud', '#122334', side * 0.058, 0.036, 0.131, 0.023)
+  return finish()
 })()
 // A ray's middle and one wing, both flat diamonds
 const diamond = new THREE.OctahedronGeometry(1, 0)
@@ -398,6 +404,7 @@ function Part({ geometry, color, position, scale, rotation, line = true }) {
 
 /** Every school's fish in one instanced mesh, each its school's colour a shade lighter or darker. */
 function Schools({ fish }) {
+  const motion = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)'), [])
   const body = useRef(null)
   const hull = useRef(null)
   const dummy = useMemo(() => new THREE.Object3D(), [])
@@ -407,9 +414,10 @@ function Schools({ fish }) {
     fish.forEach((one, i) => body.current.setColorAt(i, color.set(one.school.color).offsetHSL(0, 0, one.tint)))
     body.current.instanceColor.needsUpdate = true
   }, [fish])
-  useFrame(({ clock }) => {
-    if (!body.current) return
+  useFrame(({ clock, scene }) => {
+    if (!body.current || (motion.matches && body.current.userData.placed)) return
     const t = clock.elapsedTime
+    const visitor = visitorPosition(scene, t)
     fish.forEach((one, i) => {
       const { school } = one
       const angle = school.phase + t * school.speed * school.way + one.lead * school.way
@@ -417,20 +425,23 @@ function Schools({ fish }) {
       const z = school.z + Math.sin(angle) * (school.rz + one.lane)
       // Nose along the loop, with a little tail-driven wiggle
       const heading = Math.atan2(-Math.sin(angle) * school.rx * school.way, Math.cos(angle) * school.rz * school.way)
-      dummy.position.set(x, school.y + one.rise + Math.sin(t * 1.3 + i) * 0.04, z)
+      const startle = 1 - THREE.MathUtils.smoothstep(visitorDistance(visitor, x, z), 0.5, 3.2)
+      const spread = startle * (i % 2 ? 0.36 : -0.36)
+      dummy.position.set(x + Math.cos(angle) * spread, school.y + one.rise * (1 + startle) + Math.sin(t * 1.3 + i) * 0.04, z + Math.sin(angle) * spread)
       dummy.rotation.set(0, heading + Math.sin(t * 9 + i * 1.7) * 0.12, 0)
-      dummy.scale.setScalar(one.size)
+      dummy.scale.setScalar(one.size * 1.25)
       dummy.updateMatrix()
       body.current.setMatrixAt(i, dummy.matrix)
       hull.current.setMatrixAt(i, dummy.matrix)
     })
+    body.current.userData.placed = true
     body.current.instanceMatrix.needsUpdate = true
     hull.current.instanceMatrix.needsUpdate = true
   })
   if (!fish.length) return null
   return (
     <>
-      <instancedMesh ref={body} args={[fishShape, toon('#ffffff'), fish.length]} frustumCulled={false} />
+      <instancedMesh ref={body} args={[fishShape, toon('#ffffff', { vertexColors: true }), fish.length]} frustumCulled={false} />
       <instancedMesh ref={hull} args={[fishShape, outline(FISH_INK), fish.length]} frustumCulled={false} />
     </>
   )
@@ -629,6 +640,7 @@ export default function SeaLife() {
         <Bed key={key} {...entry} />
       ))}
       <Schools fish={life.fish} />
+      <Dolphins />
       {life.turtles.map((loop, i) => (
         <Turtle key={i} loop={loop} index={i} />
       ))}

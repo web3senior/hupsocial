@@ -19,7 +19,10 @@ import DecorObject from './DecorObject'
 import IslandPerks from './IslandPerks'
 import IslandTv from './IslandTv'
 import { GrassTufts } from './Scenery'
-import { SIGN_DEPTH, PALETTE, outline, toon } from './toon'
+import { SIGN_DEPTH, outline, toon } from './toon'
+import IslandBeaches from './IslandBeaches'
+import { themeFor } from './miniIslands'
+import { signFrame } from './beachModels'
 import { PLOTS, heightAt, islandProps, plotAt } from './terrain'
 
 // --- The sign ---
@@ -104,19 +107,22 @@ const drawLevel = (g, level, golden, { x, y, r }) => {
  * number, a star for every level filled up to its own and the level in a big badge; for one on sale, its
  * number and "For sale".
  */
-const signTexture = ({ title, sub, owned, level, golden, picture }) => {
+const signTexture = ({ title, sub, owned, level, golden, picture, theme }) => {
   const { width, height } = SIGN_CANVAS
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
   const g = canvas.getContext('2d')
   // The panel, with a thin inner rule
-  g.fillStyle = '#fff6e6'
+  const paper = g.createLinearGradient(0, 0, 0, height)
+  paper.addColorStop(0, '#fffbed')
+  paper.addColorStop(1, '#ffe4b6')
+  g.fillStyle = paper
   g.beginPath()
   g.roundRect(6, 6, width - 12, height - 12, 40)
   g.fill()
   g.lineWidth = 10
-  g.strokeStyle = golden ? SIGN_GOLD : SIGN_WOOD
+  g.strokeStyle = golden ? SIGN_GOLD : theme.trim
   g.stroke()
   g.lineWidth = 3
   g.strokeStyle = golden ? 'rgba(224,165,38,0.45)' : 'rgba(154,106,60,0.3)'
@@ -126,9 +132,16 @@ const signTexture = ({ title, sub, owned, level, golden, picture }) => {
   g.textAlign = 'center'
   g.textBaseline = 'middle'
   if (!owned) {
+    for (const x of [115, width - 115]) {
+      g.beginPath()
+      g.arc(x, height / 2, 45, 0, Math.PI * 2)
+      g.fillStyle = theme.accent
+      g.fill()
+      drawStar(g, x, height / 2, 54, '#fff4d5', theme.trim)
+    }
     g.fillStyle = SIGN_INK
     g.font = '800 104px system-ui, sans-serif'
-    g.fillText(title, width / 2, 136, width - 90)
+    g.fillText(title, width / 2, 136, width - 348)
     // A green tag for the sale
     g.font = '700 50px system-ui, sans-serif'
     const tag = g.measureText(sub).width + 64
@@ -195,11 +208,12 @@ function useOwnerPicture(owner) {
 // A wide board on two posts under a top rail. The posts stop just inside the board's bottom edge,
 // below its face, so they never poke through over the picture or the text
 const SIGN = { width: 3.1, height: 1.12, centre: 2.02 }
-const signShapes = {
-  post: new THREE.CylinderGeometry(0.09, 0.11, 1.52, 8),
-  board: new THREE.BoxGeometry(SIGN.width, SIGN.height, 0.08),
-  rail: new THREE.BoxGeometry(SIGN.width + 0.2, 0.12, 0.18),
-  face: new THREE.PlaneGeometry(SIGN.width - 0.1, SIGN.height - 0.08),
+const signFace = new THREE.PlaneGeometry(SIGN.width - 0.1, SIGN.height - 0.08)
+const frames = new Map()
+function signGeometry(theme, golden) {
+  const key = golden ? 'gold' : theme.scene
+  if (!frames.has(key)) frames.set(key, signFrame(SIGN, theme.accent, golden))
+  return frames.get(key)
 }
 
 /** Where the sign stands: on the grass top's edge, off to one side of the bridge from the main island. */
@@ -217,7 +231,8 @@ function Sign({ plotId, held, lift, onPick = null }) {
   const title = owned ? held.name || `Island #${plotId}` : `Island #${plotId}`
   const sub = owned ? (held.name ? `Island #${plotId}` : 'Owned') : 'For sale'
   const picture = useOwnerPicture(owned ? held.owner : null)
-  const map = useMemo(() => signTexture({ title, sub, owned, level, golden, picture }), [title, sub, owned, level, golden, picture])
+  const theme = themeFor(plotId)
+  const map = useMemo(() => signTexture({ title, sub, owned, level, golden, picture, theme }), [title, sub, owned, level, golden, picture, theme])
   useEffect(() => () => map.dispose(), [map])
   const gl = useThree((state) => state.gl)
   const pointer = (cursor) => (event) => {
@@ -244,20 +259,11 @@ function Sign({ plotId, held, lift, onPick = null }) {
       gl.domElement.style.cursor = ''
     }
   }, [tappable, gl])
-  const wood = golden ? SIGN_GOLD : PALETTE.wood
-  const trim = golden ? '#b8862f' : PALETTE.woodDark
-  const postTop = SIGN.centre - SIGN.height / 2 + 0.02
   return (
     <group position={[0, lift, SIGN_RADIUS]} {...handlers}>
-      {[-1, 1].map((side) => (
-        <mesh key={side} geometry={signShapes.post} material={toon(trim)} position={[side * (SIGN.width / 2 - 0.3), postTop - 0.76, 0]} castShadow />
-      ))}
-      <mesh geometry={signShapes.board} material={toon(wood)} position-y={SIGN.centre} castShadow />
-      <mesh geometry={signShapes.board} material={outline(wood)} position-y={SIGN.centre} />
-      <mesh geometry={signShapes.rail} material={toon(trim)} position-y={SIGN.centre + SIGN.height / 2 + 0.04} castShadow />
-      <mesh geometry={signShapes.rail} material={outline(trim)} position-y={SIGN.centre + SIGN.height / 2 + 0.04} />
+      <mesh geometry={signGeometry(theme, golden)} material={toon('#ffffff', { vertexColors: true })} castShadow />
       {[1, -1].map((side) => (
-        <mesh key={side} geometry={signShapes.face} position={[0, SIGN.centre, side * 0.045]} rotation-y={side < 0 ? Math.PI : 0}>
+        <mesh key={side} geometry={signFace} position={[0, SIGN.centre, side * 0.052]} rotation-y={side < 0 ? Math.PI : 0}>
           <meshBasicMaterial {...SIGN_DEPTH} map={map} toneMapped={false} />
         </mesh>
       ))}
@@ -406,6 +412,7 @@ export default function Plots({ sold, editing, sounds, playing = null, paused, o
   return (
     <>
       <GrassTufts tufts={tufts} />
+      <IslandBeaches sold={sold} editing={editing} />
       {PLOTS.map((plot) => {
         const held = sold.get(plot.id)
         const facing = Math.atan2(-plot.x, -plot.z) + SIGN_TURN

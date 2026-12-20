@@ -45,6 +45,48 @@ export function blinkEyes({ eyes, lids }, time, closed = 0) {
   eyes.visible = !lids.visible
 }
 
+/** A diagonal recline on the flamingo. The inflated neck is directly ahead,
+ * so both legs rest on the same side of it. All angles are local to the rig. */
+export function poseFlamingoRider(rig, time) {
+  const { pelvis, torso, head, flow, legs, arms } = rig
+  const breath = Math.sin(time * 1.38)
+  const drift = Math.sin(time * 0.49)
+  blinkEyes(rig, time, 0.13)
+
+  pelvis.position.x = 0.085
+  pelvis.rotation.set(0, 0.16, 0.36)
+  torso.rotation.set(0.12 + 0.009 * breath, -0.24, -0.125)
+  head.rotation.set(-0.15 + 0.014 * breath, -0.41 + 0.06 * drift, 0.11)
+  flow.rotation.set(0.12, -0.12, -0.1)
+
+  for (const { side, thigh, knee, ankle } of legs) {
+    if (side < 0) {
+      // Rest the raised leg across the other shin.
+      thigh.rotation.set(-0.89 + 0.006 * drift, -0.05, 0.205, 'ZXY')
+      knee.rotation.set(1.35, 0, 0)
+      ankle.rotation.set(0.23, 0.12, -0.1)
+    } else {
+      thigh.rotation.set(-0.15, 0.12, -0.04, 'ZXY')
+      knee.rotation.set(0.22, 0, 0)
+      ankle.rotation.set(0.71 + 0.034 * drift, 0.08, 0.04)
+    }
+  }
+
+  for (const { side, arm, elbow, hand } of arms) {
+    if (side > 0) {
+      // One hand tucked into the hair, elbow out over the headrest.
+      arm.rotation.set(-0.26, 0.04, 2.4)
+      elbow.rotation.set(-0.07, 0.15, 2.13)
+      hand.rotation.set(0.09, -0.28, 0.22)
+    } else {
+      // The other arm follows the curve of the ring.
+      arm.rotation.set(0.06, -0.23, -1.23)
+      elbow.rotation.set(-0.15, -0.24, 0.96)
+      hand.rotation.set(0.10 + 0.025 * drift, -0.54, 0.14)
+    }
+  }
+}
+
 // --- Stances ---
 
 // The torso counter-rotates over the standing leg. Pose the shoulders,

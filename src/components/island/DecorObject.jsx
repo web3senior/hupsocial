@@ -13,6 +13,9 @@ import * as THREE from 'three'
 import { isShowcase } from '@/config/islandShowcase'
 import { footprintOf } from '@/lib/islandLayout'
 import { makePalmFrond } from './palmFrond'
+import { beachFurniture } from './beachModels'
+import { cottage } from './sceneryModels'
+import { SKY_UNIFORMS } from './daylight'
 import { findStarter } from '@/config/islandDecor'
 import { buildGlobeProp, disposeGlobeProp } from './propKit'
 import ShowcaseFrame from './ShowcaseFrame'
@@ -29,19 +32,12 @@ const shape = () => {
     amber: new THREE.IcosahedronGeometry(1, 0),
     ball: new THREE.SphereGeometry(1, 18, 12),
     rock: new THREE.SphereGeometry(1, 10, 8),
-    pole: new THREE.CylinderGeometry(0.05, 0.05, 2.6, 8),
-    canopy: new THREE.ConeGeometry(1.8, 0.75, 16, 1, true),
     box: new THREE.BoxGeometry(1, 1, 1),
     cylinder: new THREE.CylinderGeometry(1, 1, 1, 16),
     cone: new THREE.ConeGeometry(1, 1, 16),
     log: new THREE.CylinderGeometry(0.12, 0.12, 1, 8),
     flame: new THREE.ConeGeometry(0.3, 0.75, 10),
     glint: new THREE.OctahedronGeometry(1, 0),
-    board: (() => {
-      const board = new THREE.SphereGeometry(1, 20, 10)
-      board.scale(0.32, 0.06, 1.1)
-      return board
-    })(),
   }
   return shapes
 }
@@ -130,7 +126,7 @@ function CrystalCluster() {
   const glints = useRef(null)
   const tips = useMemo(
     () =>
-      CRYSTALS.slice(0, 3).map(([x, y, z, tilt, , h], i) =>
+      CRYSTALS.map(([x, y, z, tilt, , h], i) =>
         new THREE.Vector3(0, h, 0).applyEuler(new THREE.Euler(tilt * 0.6, i, tilt)).add(new THREE.Vector3(x, y, z)).toArray(),
       ),
     [],
@@ -138,8 +134,9 @@ function CrystalCluster() {
   useFrame(({ clock }) => {
     const t = clock.elapsedTime
     glints.current?.children.forEach((star, i) => {
-      star.scale.setScalar(0.001 + 0.075 * Math.max(0, Math.sin(t * 1.2 + i * 2.1)) ** 8)
-      star.rotation.y = t * 1.5
+      const size = 0.001 + (i < 3 ? 0.08 : 0.05) * Math.max(0, Math.sin(t * 1.2 + i * 2.4)) ** 8
+      star.scale.set(size, size * 1.82, size)
+      star.rotation.set(0, t * 1.5, 0.35 * Math.sin(t * 2 + i))
     })
   })
   return (
@@ -179,7 +176,7 @@ function DecorPalm({ golden }) {
         return (
           <group key={i} position={[0.012 * i * i, 0.45 + i * 0.89, 0]} rotation-z={-0.027 * i}>
             <Bit geometry={s.trunk} color={golden ? '#c48932' : bark} scale={[radius, 1, radius]} />
-            {golden && <Bit geometry={s.cylinder} color="#ffe496" position={[0, 0.31, 0]} scale={[0.23 * radius, 0.068, 0.23 * radius]} line={false} />}
+            <Bit geometry={s.cylinder} color={golden ? '#ffe496' : '#da9e5c'} position={[0, 0.31, 0]} scale={[0.23 * radius, 0.068, 0.23 * radius]} line={false} />
           </group>
         )
       })}
@@ -204,70 +201,59 @@ function DecorPalm({ golden }) {
   )
 }
 
+const furniture = new Map()
+const painted = toon('#ffffff', { vertexColors: true, side: THREE.DoubleSide })
+let hut
+
+function BeachHut() {
+  hut ??= cottage(true)
+  const windows = useRef(null)
+  useFrame(() => { windows.current.emissiveIntensity = SKY_UNIFORMS.uNight.value })
+  return (
+    <group scale={0.78}>
+      <mesh geometry={hut.body} material={painted} castShadow receiveShadow />
+      <mesh geometry={hut.hull} material={outline('#a56439')} />
+      <mesh geometry={hut.windows}>
+        <meshToonMaterial ref={windows} color="#36788b" emissive="#ffb747" />
+      </mesh>
+    </group>
+  )
+}
+
+function Flames({ y, size }) {
+  const fire = useRef(null)
+  const motion = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)'), [])
+  useFrame(({ clock }) => {
+    if (motion.matches) return
+    const t = clock.elapsedTime
+    fire.current.scale.y = size * (1 + 0.13 * Math.sin(t * 7) + 0.09 * Math.cos(t * 13))
+    fire.current.rotation.z = Math.sin(t * 3.8) * 0.13
+  })
+  return (
+    <group ref={fire} position-y={y} scale={size}>
+      <Bit geometry={shape().flame} color="#ff9a22" position={[0, 0.37, 0]} emissive="#ff6112" line={false} />
+      {[0, 2.094, 4.188].map(angle => (
+        <group key={angle} rotation-y={angle}>
+          <Bit geometry={shape().flame} color="#ffda59" position={[0, 0.2, 0.18]} rotation={[0.19, 0, 0]} scale={0.59} emissive="#ff8811" line={false} />
+          <Bit geometry={shape().glint} color="#fff4b1" position={[0.15, 0.7 + 0.055 * angle, 0.1]} scale={[0.038, 0.09, 0.038]} emissive="#ffa32e" line={false} />
+        </group>
+      ))}
+    </group>
+  )
+}
+
 /** The starter kit, drawn from shapes (or propBuilders). Each is built standing on y = 0. */
 function Starter({ id }) {
   const s = shape()
   const globe = findStarter(id)?.globe
   if (globe) return <GlobeProp type={globe.type} variant={globe.variant} umbrella={globe.umbrella} />
+  if (!furniture.has(id)) furniture.set(id, beachFurniture(id))
+  const model = furniture.get(id)
+  if (model) return <mesh geometry={model} material={painted} receiveShadow castShadow />
   switch (id) {
     case 'palm':
     case 'golden-palm':
       return <DecorPalm golden={id === 'golden-palm'} />
-    case 'bush':
-      return (
-        <>
-          {[-0.38, 0, 0.35].map((x, i) => <Bit key={x} geometry={s.ball} color="#dc778a" position={[x, 1.05 + i % 2 * 0.2, 0.85]} scale={0.095} line={false} />)}
-          <Bit geometry={s.ball} color={PALETTE.meadow} position={[0, 0.8, 0]} scale={0.95} />
-          <Bit geometry={s.ball} color={PALETTE.foliageDark} position={[0.6, 0.55, 0.2]} scale={0.6} />
-          <Bit geometry={s.ball} color={PALETTE.meadow} position={[-0.5, 0.5, -0.2]} scale={0.55} />
-        </>
-      )
-    case 'flowers':
-      return (
-        <>
-          <Bit geometry={s.cylinder} color="#cc9769" position={[0, 0.27, 0]} scale={[0.82, 0.075, 0.82]} />
-          <Bit geometry={s.cylinder} color={PALETTE.woodDark} position={[0, 0.15, 0]} scale={[0.8, 0.3, 0.8]} />
-          <Bit geometry={s.ball} color={PALETTE.foliageDark} position={[0, 0.35, 0]} scale={[0.7, 0.25, 0.7]} line={false} />
-          {['#ff7b9b', '#ffd166', '#ffffff', '#a98bff', '#ff9c6b'].map((color, i) => {
-            const around = (i / 5) * Math.PI * 2
-            return <Bit key={color} geometry={s.ball} color={color} position={[Math.cos(around) * 0.42, 0.55, Math.sin(around) * 0.42]} scale={0.14} />
-          })}
-        </>
-      )
-    case 'rock':
-      return (
-        <>
-          <Bit geometry={s.rock} color={PALETTE.rock} position={[0, 0.3, 0]} scale={[0.8, 0.5, 0.65]} />
-          <Bit geometry={s.rock} color="#9694aa" position={[0.51, 0.13, 0.27]} scale={[0.28, 0.19, 0.23]} />
-        </>
-      )
-    case 'umbrella':
-      return (
-        <>
-          <Bit geometry={s.cone} color="#fff0bc" position={[0, 2.76, 0]} scale={[1.18, 0.52, 1.18]} line={false} />
-          <Bit geometry={s.pole} color="#f6f2ea" position={[0, 1.3, 0]} />
-          <Bit geometry={s.canopy} color="#ff7b8b" position={[0, 2.6, 0]} />
-          <Bit geometry={s.ball} color="#ffffff" position={[0, 3, 0]} scale={0.12} />
-        </>
-      )
-    case 'lounger':
-      return (
-        <>
-          <Bit geometry={s.board} color="#ffdb9c" position={[0, 0.89, -0.89]} scale={[0.95, 1.4, 0.14]} />
-          <Bit geometry={s.box} color="#ffffff" position={[0, 0.35, 0.2]} scale={[0.8, 0.1, 1.6]} />
-          <Bit geometry={s.box} color="#ffffff" position={[0, 0.65, -0.75]} rotation={[0.6, 0, 0]} scale={[0.8, 0.1, 0.7]} />
-          <Bit geometry={s.box} color="#5fc8ff" position={[0, 0.42, 0.2]} scale={[0.7, 0.05, 1.5]} line={false} />
-          {[-0.35, 0.35].map((x) => [-0.4, 0.8].map((z) => <Bit key={`${x}${z}`} geometry={s.box} color={PALETTE.woodDark} position={[x, 0.15, z]} scale={[0.06, 0.3, 0.06]} line={false} />))}
-        </>
-      )
-    case 'towel':
-      return (
-        <>
-          {[-0.79, 0.79].map((z) => <Bit key={z} geometry={s.box} color="#fff2cf" position={[0, 0.068, z]} scale={[0.95, 0.014, 0.065]} line={false} />)}
-          <Bit geometry={s.box} color="#ffb347" position={[0, 0.03, 0]} scale={[0.95, 0.05, 1.9]} />
-          <Bit geometry={s.box} color="#ffffff" position={[0, 0.06, 0]} scale={[0.95, 0.01, 0.3]} line={false} />
-        </>
-      )
     case 'campfire':
       return (
         <>
@@ -277,8 +263,7 @@ function Starter({ id }) {
             return <Bit key={i} geometry={s.rock} color={PALETTE.rock} position={[Math.cos(around) * 0.6, 0.1, Math.sin(around) * 0.6]} scale={0.18} />
           })}
           {[0, 1, 2].map((i) => <Bit key={`l${i}`} geometry={s.log} color={PALETTE.trunkDark} position={[0, 0.15, 0]} rotation={[Math.PI / 2, (i / 3) * Math.PI, 0]} />)}
-          <Bit geometry={s.flame} color="#ffb347" position={[0, 0.5, 0]} emissive="#ff8a3a" line={false} />
-          <Bit geometry={s.flame} color="#fff3b0" position={[0, 0.45, 0]} scale={0.55} emissive="#ffd84a" line={false} />
+          <Flames y={0.24} size={1} />
           <GlowSpot position={[0, 1, 0]} color="#ffb060" intensity={4} distance={6} halo={1.8} haloAt={[0, 0.55, 0]} />
         </>
       )
@@ -288,51 +273,8 @@ function Starter({ id }) {
           {[1.46, 1.57, 1.68].map((y) => <Bit key={y} geometry={s.cylinder} color="#d39254" position={[0, y, 0]} scale={[0.105, 0.065, 0.105]} line={false} />)}
           <Bit geometry={s.log} color={PALETTE.trunk} position={[0, 0.9, 0]} scale={[0.8, 1.8, 0.8]} />
           <Bit geometry={s.cylinder} color="#eab25c" position={[0, 1.85, 0]} scale={[0.14, 0.25, 0.14]} />
-          <Bit geometry={s.flame} color="#ffb347" position={[0, 2.2, 0]} scale={0.6} emissive="#ff8a3a" line={false} />
-        </>
-      )
-    case 'surfboard':
-      return (
-        <>
-          <Bit geometry={s.board} color="#5fc8ff" position={[0, 1.05, 0]} rotation={[Math.PI / 2 - 0.15, 0, 0]} />
-          <Bit geometry={s.board} color="#fff0ad" position={[0, 1.06, 0.045]} rotation={[Math.PI / 2 - 0.15, 0, 0]} scale={[0.19, 1, 0.92]} line={false} />
-        </>
-      )
-    case 'ball':
-      return (
-        <>
-          <Bit geometry={s.ball} color="#ff6b8b" position={[0, 0.42, 0]} scale={0.42} />
-          <Bit geometry={s.ball} color="#fff3ba" position={[0, 0.42, 0]} scale={[0.426, 0.426, 0.22]} line={false} />
-        </>
-      )
-    case 'sandcastle':
-      return (
-        <>
-          <Bit geometry={s.log} color="#9b663b" position={[0, 1.18, 0]} scale={[0.19, 0.49, 0.19]} line={false} />
-          <Bit geometry={s.cylinder} color={PALETTE.sandDark} position={[0, 0.3, 0]} scale={[0.7, 0.6, 0.7]} />
-          {[0, 1, 2, 3].map((i) => {
-            const around = (i / 4) * Math.PI * 2 + Math.PI / 4
-            return <Bit key={i} geometry={s.cylinder} color={PALETTE.sandDark} position={[Math.cos(around) * 0.6, 0.45, Math.sin(around) * 0.6]} scale={[0.22, 0.9, 0.22]} />
-          })}
-          <Bit geometry={s.cone} color={PALETTE.sandDark} position={[0, 0.9, 0]} scale={[0.4, 0.5, 0.4]} />
-          <Bit geometry={s.box} color="#ff6b7a" position={[0.1, 1.35, 0]} scale={[0.25, 0.15, 0.02]} line={false} />
-        </>
-      )
-    case 'fence':
-      return (
-        <>
-          {[-1, -0.33, 0.33, 1].map((x) => <Bit key={x} geometry={s.cone} color="#e1ae77" position={[x, 0.94, 0]} scale={[0.11, 0.10, 0.11]} line={false} />)}
-          {[-1, -0.33, 0.33, 1].map((x) => <Bit key={x} geometry={s.box} color={PALETTE.wood} position={[x, 0.45, 0]} scale={[0.14, 0.9, 0.14]} />)}
-          {[0.3, 0.65].map((y) => <Bit key={y} geometry={s.box} color={PALETTE.woodDark} position={[0, y, 0]} scale={[2.2, 0.1, 0.08]} />)}
-        </>
-      )
-    case 'table':
-      return (
-        <>
-          {[-0.75, 0.75].map((x) => <Bit key={x} geometry={s.box} color={PALETTE.woodDark} position={[x, 0.35, 0]} scale={[0.12, 0.1, 1.65]} />)}
-          <Bit geometry={s.box} color={PALETTE.wood} position={[0, 0.75, 0]} scale={[1.8, 0.1, 0.9]} />
-          {[-0.75, 0.75].map((x) => <Bit key={x} geometry={s.box} color={PALETTE.woodDark} position={[x, 0.37, 0]} scale={[0.1, 0.75, 0.7]} />)}
-          {[-0.75, 0.75].map((z) => <Bit key={`b${z}`} geometry={s.box} color={PALETTE.wood} position={[0, 0.42, z]} scale={[1.8, 0.08, 0.3]} />)}
+          <Flames y={1.96} size={0.6} />
+          <GlowSpot position={[0, 2.25, 0]} color="#ffb344" intensity={1.6} distance={4} halo={0.9} haloAt={[0, 2.25, 0]} />
         </>
       )
     case 'lamp':
@@ -341,20 +283,15 @@ function Starter({ id }) {
           <Bit geometry={s.cylinder} color="#ae7945" position={[0, 2.16, 0]} scale={[0.23, 0.085, 0.23]} />
           <Bit geometry={s.log} color={PALETTE.woodDark} position={[0, 1.1, 0]} scale={[0.7, 2.2, 0.7]} />
           <Bit geometry={s.box} color="#fff3b0" position={[0, 2.35, 0]} scale={0.35} emissive="#ffd84a" />
+          {[-1, 1].map(x => [-1, 1].map(z => <Bit key={`${x}:${z}`} geometry={s.box} color="#49353a" position={[x * 0.174, 2.35, z * 0.174]} scale={[0.038, 0.42, 0.038]} line={false} />))}
+          <Bit geometry={s.cylinder} color="#633938" position={[0, 2.55, 0]} scale={[0.29, 0.065, 0.29]} />
+          <Bit geometry={s.glint} color="#efac39" position={[0, 2.88, 0]} scale={0.092} line={false} />
           <Bit geometry={s.cone} color="#ff7b8b" position={[0, 2.7, 0]} scale={[0.32, 0.3, 0.32]} />
           <GlowSpot position={[0, 2.3, 0]} color="#ffe2a0" intensity={3} distance={7} halo={1.5} haloAt={[0, 2.35, 0]} />
         </>
       )
     case 'hut':
-      return (
-        <>
-          {[-0.91, 0.91].map((x) => <Bit key={x} geometry={s.box} color="#528a93" position={[x, 1.43, 1.26]} scale={[0.52, 0.57, 0.065]} />)}
-          <Bit geometry={s.box} color={PALETTE.woodDark} position={[0, 0.15, 0]} scale={[3.2, 0.3, 2.8]} />
-          <Bit geometry={s.box} color="#f3d9ae" position={[0, 1.3, 0]} scale={[2.9, 2, 2.5]} />
-          <Bit geometry={s.cone} color="#eab25c" position={[0, 3, 0]} rotation={[0, Math.PI / 4, 0]} scale={[2.7, 1.5, 2.7]} />
-          <Bit geometry={s.box} color={PALETTE.woodDark} position={[0, 1, 1.26]} scale={[0.8, 1.5, 0.05]} line={false} />
-        </>
-      )
+      return <BeachHut />
     // Legendary finds from digging (config/islandDig): nobody can buy these
     case 'treasure-pile':
       return (

@@ -93,7 +93,7 @@ const OVERHEAD = 1.2
 const hash = (text) => [...String(text)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
 // The body tips flat around the hips to swim
 export const HIP = 1.1
-const SWIM_TILT = 1.25
+export const SWIM_TILT = 1.25
 // How high the hip rests over the ground lying on their back
 const LIE_HIP = 0.14
 /** The shortest turn from angle a to angle b. */
@@ -793,7 +793,7 @@ export function Walker({ mode, overview = false, reset, inputRef, peopleRef = nu
           if (y > Math.max(heightAt(x, z), deckAt(x, z) ?? -Infinity, 0)) continue
           const footing = footingAt(x, z)
           if (!footing) return
-          Object.assign(pose.current, { x, z, y: footing.y, swim: footing.swim, air: 0, rise: 0 })
+          Object.assign(pose.current, { x, z, y: footing.y, view: null, swim: footing.swim, air: 0, rise: 0 })
           onTravel?.()
           return
         }
@@ -918,7 +918,8 @@ export function Walker({ mode, overview = false, reset, inputRef, peopleRef = nu
     placeBody()
   }, [start, placeBody])
 
-  // Travel: back to the beach by the pier, or onto a mini island (switching views keeps you where you are)
+  // Only a new travel request changes the pose. The camera effect below
+  // places the body on both travel and view changes without replaying a trip.
   useEffect(() => {
     if (!reset.n) return
     const begin = startPose(reset.to)
@@ -927,8 +928,7 @@ export function Walker({ mode, overview = false, reset, inputRef, peopleRef = nu
     Object.assign(pose.current, { x: begin.x, z: begin.z, y: footing?.y ?? groundAt(begin.x, begin.z) ?? 0, view: null, swim: footing?.swim ?? false, facing: begin.facing, yaw: begin.facing + Math.PI, pitch: 0.32, air: 0, rise: 0, boat: null, knock: null })
     // Travelling leaves the boat behind (it's back by the pier)
     Object.assign(stride.current, { row: 0, rowing: false })
-    placeBody()
-  }, [reset, placeBody])
+  }, [reset])
 
   useEffect(() => {
     const { camera } = get()

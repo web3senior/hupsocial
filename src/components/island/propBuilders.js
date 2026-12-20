@@ -430,8 +430,9 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
       for (const side of [-1, 1]) {
         rod(g, [0, 0.105, 0], [side * 0.052, 0.215, side * 0.023], 0.009, toon(P.trunk))
       }
-      for (let i = 0; i < 5; i++) {
-        const blob = mesh(new THREE.IcosahedronGeometry(0.065 + random().range(0, 0.025), 1), toon(i % 2 ? P.foliage : P.foliageDark, { flat: true }))
+      const autumn = ['#d55232', '#e76d2c', '#ce4131', '#ff912e', '#ffbb37']
+      for (let i = 0; i < autumn.length; i++) {
+        const blob = mesh(new THREE.IcosahedronGeometry(0.065 + random().range(0, 0.025), 1), toon(autumn[i], { flat: true }))
         const a = (i / 5) * Math.PI * 2
         blob.position.set(i === 4 ? 0 : Math.cos(a) * 0.05, 0.23 + (i === 4 ? 0.06 : random().range(-0.02, 0.03)), i === 4 ? 0 : Math.sin(a) * 0.05)
         g.add(blob)
@@ -445,7 +446,7 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
       trunk.position.y = 0.035
       g.add(trunk)
       ;[[0.095, 0.12, 0.11], [0.075, 0.1, 0.18], [0.052, 0.085, 0.245]].forEach(([r, h, y]) => {
-        const tier = mesh(new THREE.ConeGeometry(r, h, 8), toon(P.foliage, { flat: true }))
+        const tier = mesh(new THREE.ConeGeometry(r, h, 8), toon(y < 0.15 ? '#176052' : '#2d9169', { flat: true }))
         tier.rotation.y = y * 8
         tier.position.y = y
         g.add(tier)
@@ -471,9 +472,6 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
         up.position.set(side * 0.07, 0.13 + i * 0.04, 0)
         g.add(up)
       }
-      const flower = mesh(new THREE.SphereGeometry(0.016, 8, 6), toon(P.accent))
-      flower.position.y = 0.24
-      g.add(flower)
       return g
     },
     lollipop: (prop) => {
@@ -657,6 +655,7 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
       })
       // Scuttles sideways around where it was placed
       const scuttle = new THREE.Group()
+      g.name = 'trimAnchor'
       scuttle.add(g)
       animators.push((t) => { g.position.z = Math.sin(t * 0.8) * 0.01 })
       return scuttle
@@ -1054,6 +1053,7 @@ export function createPropBuilders({ mesh, toon, glow, palette, random, animator
     balloon: (prop) => {
       const g = new THREE.Group()
       const ride = new THREE.Group()
+      ride.name = 'trimAnchor'
       ride.position.y = 0.34
       const stripes = [[P.accent, '#ffffff'], ['#ff6b6b', '#ffe66d'], ['#6ec3ff', '#ffffff']][prop.variant % 3]
       const envelope = mesh(new THREE.SphereGeometry(0.055, 16, 12), toon('#ffffff', { map: stripeTexture(stripes, 8) }))

@@ -14,7 +14,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import clsx from 'clsx'
-import { CAVE, CLUB, FALLS, OFFICE, PATHS, PATH_WIDTH, PET_SHOP, PIER, SKULL_COVE, STREAM, STREAM_WIDTH, TRADER, deckAt, heightAt, miniGround, volcanoRadius } from './terrain'
+import { CAVE, CLUB, FALLS, OFFICE, PATHS, PATH_WIDTH, PET_SHOP, PIER, SKULL_COVE, STREAM, STREAM_WIDTH, TRADER, WORLD_PORTAL, deckAt, heightAt, miniGround, volcanoRadius } from './terrain'
 import styles from './IslandMinimap.module.scss'
 
 // The image covers the world from -EXTENT to +EXTENT on both axes, out to the pirates' island, a pixel per two metres
@@ -26,6 +26,7 @@ const COLORS = {
   deep: [22, 109, 154],
   sea: [32, 158, 187],
   shallow: [86, 211, 221],
+  marsh: [44, 116, 87],
   sand: [238, 218, 160],
   dune: [246, 204, 112],
   grass: [145, 190, 74],
@@ -40,7 +41,7 @@ function colorAt(x, z) {
   if (deckAt(x, z) !== null) return COLORS.deck
   const height = heightAt(x, z)
   if (height < 0) return height < -3.5 ? COLORS.deep : height < -1 ? COLORS.sea : COLORS.shallow
-  if (Math.hypot(x - FALLS.x, z - FALLS.z) < POOL_RADIUS) return COLORS.shallow
+  if (Math.hypot(x - FALLS.x, z - FALLS.z) < POOL_RADIUS) return COLORS.marsh
   // The mini islands: a lawn ringed by golden beach
   const isle = miniGround(x, z)
   if (isle.inland > 0) return isle.turf > 0 ? COLORS.grass : COLORS.dune
@@ -97,6 +98,7 @@ function paintIsland() {
 const PLACES = [
   { id: 'pete', label: 'Pete', x: TRADER.x, z: TRADER.z },
   { id: 'office', label: 'Office', x: OFFICE.x, z: OFFICE.z },
+  { id: 'portal', label: 'Portal', x: WORLD_PORTAL.x, z: WORLD_PORTAL.z },
   { id: 'pets', label: 'Pets', x: PET_SHOP.x, z: PET_SHOP.z },
   { id: 'falls', label: 'Falls', x: FALLS.x, z: FALLS.z },
   { id: 'cave', label: 'Cave', x: CAVE.x, z: CAVE.z },

@@ -6,6 +6,7 @@ import { buildIslander, islanderLook, LOOK_CHOICES, styleText } from '@/componen
 import { advanceStride, followWalker, poseGait, WALK_SPEED } from '@/components/island/islanderGait'
 import { blinkEyes, framePreview, heroPose, soleHeight } from '@/components/island/islanderPose'
 import { keepOwned } from '@/config/islandWardrobe'
+import { skinMaterial } from '@/components/island/islanderBody'
 import { buildGlobeProp, disposeGlobeProp } from '@/components/island/propKit'
 
 test('stride timing survives frame rate changes, sprinting and blocked movement', () => {
@@ -340,6 +341,11 @@ test('the adult female style keeps its finish, bare feet and wardrobe overrides 
     const fallbackBody = covered.root.getObjectByName('Islander body')
     assert.ok(fallbackBody.geometry === body.geometry)
     assert.ok(fallbackBody.material !== body.material)
+    assert.notEqual(body.material.onBeforeCompile, skinMaterial(fallback).onBeforeCompile)
+    assert.equal(skinMaterial(adult, '#ffffff'), skinMaterial(fallback, '#ffffff'))
+    const shader = { vertexShader: '#include <color_vertex>' }
+    body.material.onBeforeCompile(shader)
+    assert.match(shader.vertexShader, /vColor\.rgb \*=/)
     assert.ok(covered.rig.head.scale.equals(barefoot.rig.head.scale))
     assert.ok(body.material === shod.root.getObjectByName('Islander body').material)
     assert.equal(body.material.color.getHexString(), adult.skin.slice(1))

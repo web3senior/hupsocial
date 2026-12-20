@@ -8,7 +8,7 @@
  */
 
 import { SNACKS } from '@/config/islandNeeds'
-import { BRIDGES, CAVE, CLUB_ERA_DECKS, DECKS, LEGACY_DECKS, CAVE_REACH, FALLS, FALLS_REACH, OFFICE, onTrail, PET_SHOP, PIER, PLOTS, PLOT_RADIUS, SPAWN, TRADER, YOGA, YOGA_REACH, deckAt, groundAt, heightAt, islandProps, mainInland } from '@/components/island/terrain'
+import { BRIDGES, CAVE, CLUB_ERA_DECKS, DECKS, LEGACY_DECKS, CAVE_REACH, FALLS, FALLS_REACH, OFFICE, onTrail, PET_SHOP, PIER, PLOTS, PLOT_RADIUS, PORTAL_REACH, SPAWN, TRADER, WORLD_PORTAL, YOGA, YOGA_REACH, deckAt, groundAt, heightAt, islandProps, mainInland } from '@/components/island/terrain'
 
 // --- Digs ---
 
@@ -224,7 +224,10 @@ let props = null
  * Earlier periods keep the spots they were laid with.
  */
 const PET_SHOP_DIG_FROM = '20261216-3'
+// Leave existing rounds and their numbered spots unchanged.
+const PORTAL_DIG_FROM = '20261220-0'
 const clearOfProps = (x, z, day) => {
+  if (day >= PORTAL_DIG_FROM && Math.hypot(WORLD_PORTAL.x - x, WORLD_PORTAL.z - z) < PORTAL_REACH + DIG_REACH + 0.1) return false
   if (day >= PET_SHOP_DIG_FROM && Math.hypot(PET_SHOP.x - x, PET_SHOP.z - z) < 7) return false
   props ??= islandProps()
   const solid = [...props.huts, ...props.palms, ...props.trees, ...props.umbrellas, ...props.sunbathers]

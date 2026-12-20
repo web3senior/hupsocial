@@ -12,19 +12,39 @@ const bell = (value, radius) => Math.exp(-((value / radius) ** 2))
 const templates = new Map()
 const satin = new Map()
 
-// Keep the illustrated vertex colours and add a broad, warm highlight.
-// The same material can serve every instance of a skin tone.
-export function skinMaterial(look, color = look.skin) {
+// Shade in bind space so the hip folds follow the skin through every pose.
+function shadeHips(shader) {
+  shader.vertexShader = shader.vertexShader.replace('#include <color_vertex>', `
+    #include <color_vertex>
+    if (position.z > 0.0 && abs(position.y) < 0.14) {
+      vec2 hip = vec2(abs(position.x), position.y) * 1000.0;
+      float front = smoothstep(0.025, 0.095, position.z);
+      float fold = hip.y + 64.0 - 0.88 * hip.x;
+      vec2 crease = vec2((hip.x - 78.0) / 54.0, fold / 14.0);
+      vec2 thigh = vec2((hip.x - 92.0) / 55.0, (fold + 31.0) / 32.0);
+      float shadow = exp(-dot(crease, crease));
+      float light = exp(-dot(thigh, thigh));
+      vColor.rgb *= 1.0 + front * (0.055 * light - vec3(0.11, 0.15, 0.16) * shadow);
+    }
+  `)
+}
+
+export function skinMaterial(look, color) {
+  const detailed = look.woman && look.top === 'nude' && color === undefined
+  color ??= look.skin
   if (!look.woman) return toon(color, { vertexColors: true })
-  if (!satin.has(color)) {
-    satin.set(color, new THREE.MeshPhongMaterial({
+  const key = detailed ? `nude:${color}` : color
+  if (!satin.has(key)) {
+    const material = new THREE.MeshPhongMaterial({
       color,
       vertexColors: true,
       specular: '#735949',
       shininess: 36,
-    }))
+    })
+    if (detailed) material.onBeforeCompile = shadeHips
+    satin.set(key, material)
   }
-  return satin.get(color)
+  return satin.get(key)
 }
 
 // Height, half width, depth in front, depth behind. The rib cage is

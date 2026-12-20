@@ -10,11 +10,12 @@
  * Built standing on y = 0, facing +z, like the starter kit.
  */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { showcaseImageUrl } from '@/config/islandShowcase'
 import { PALETTE, outline, toon } from './toon'
+import { displayTrim } from './harbourModels'
 
 const box = new THREE.BoxGeometry(1, 1, 1)
 const plane = new THREE.PlaneGeometry(1, 1)
@@ -90,6 +91,8 @@ export default function ShowcaseFrame({ nft, onOpen = null }) {
   const height = aspect >= 1 ? ART_SIZE / aspect : ART_SIZE
   const outerWidth = width + MOULDING * 2
   const outerHeight = height + MOULDING * 2
+  const trim = useMemo(() => displayTrim(outerWidth, outerHeight, MOULDING), [outerWidth, outerHeight])
+  useEffect(() => () => trim.dispose(), [trim])
 
   // Back to the plain cursor if the frame stops being tappable (or goes) while pointed at
   const tappable = Boolean(onOpen) && held
@@ -128,6 +131,7 @@ export default function ShowcaseFrame({ nft, onOpen = null }) {
       <group position={[0, LEDGE_Y + 0.03, 0.12]} rotation-x={LEAN} {...handlers}>
         <group position-y={outerHeight / 2}>
           <Part color={GOLD} position={[0, 0, 0]} scale={[outerWidth, outerHeight, FACE * 2]} />
+          <mesh geometry={trim} material={toon('#ffffff', { vertexColors: true })} position-z={FACE + 0.003} />
           {/* Seen from behind, a wooden back inside the gold rim, the way a canvas shows its stretcher */}
           <mesh geometry={plane} material={toon(PALETTE.wood, { side: THREE.BackSide })} position-z={BACK_Z} scale={[width, height, 1]} />
           <mesh geometry={plane} material={mat} position-z={MAT_Z} scale={[width + 0.06, height + 0.06, 1]} />

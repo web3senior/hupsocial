@@ -55,7 +55,7 @@ function landing(spot, x, z, facing) {
     const dx = x - FALLS.x
     const dz = z - FALLS.z
     const d = Math.hypot(dx, dz) || 1
-    const r = Math.min(4.5, d * 0.45)
+    const r = Math.min(2.25 * FALLS.scale, d * 0.45)
     return { x: FALLS.x + (dx / d) * r, y: fallsPoolY(), z: FALLS.z + (dz / d) * r }
   }
   if (spot === 'swamp') {

@@ -17,13 +17,17 @@ import { hasPerk } from '@/config/islandLevels'
 import { SKY_UNIFORMS } from './daylight'
 import { GlowSpot, Halo } from './GlowLights'
 import { Palms } from './Scenery'
-import { PALETTE, outline, toon } from './toon'
+import { PALETTE, toon } from './toon'
+import { beaconTower, cargo, flagStaff, jetty, markerTower, treasureBeach, treasureGems } from './harbourModels'
+import { visitorDistance, visitorPosition } from './visitor'
 import { heightAt, plotPerks } from './terrain'
 
 // --- The fireflies ---
 
 const FIREFLY_COUNT = 26
-const FIREFLY_GLOW = new THREE.Color('#d9ff6a')
+const FIREFLY_GLOW = ['#d9ff6a', '#ffc756', '#87ffdf'].map(color => new THREE.Color(color))
+const TRAIL = 4
+const painted = toon('#ffffff', { vertexColors: true })
 
 // One soft dot, shared by every swarm; drawn on first use, never on the server
 let fireflyMaterial = null
@@ -70,24 +74,32 @@ function Fireflies({ swarm, seed }) {
   }, [swarm, seed])
   const geometry = useMemo(() => {
     const shape = new THREE.BufferGeometry()
-    shape.setAttribute('position', new THREE.BufferAttribute(new Float32Array(FIREFLY_COUNT * 3), 3))
-    shape.setAttribute('color', new THREE.BufferAttribute(new Float32Array(FIREFLY_COUNT * 3), 3))
+    shape.setAttribute('position', new THREE.BufferAttribute(new Float32Array(FIREFLY_COUNT * TRAIL * 3), 3))
+    shape.setAttribute('color', new THREE.BufferAttribute(new Float32Array(FIREFLY_COUNT * TRAIL * 3), 3))
     return shape
   }, [])
   useEffect(() => () => geometry.dispose(), [geometry])
   const points = useRef(null)
-  useFrame(({ clock }) => {
+  const motion = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)'), [])
+  useFrame(({ clock, scene }) => {
     if (!points.current) return
-    const t = clock.elapsedTime
+    const t = motion.matches ? 0 : clock.elapsedTime
+    const visitor = motion.matches ? null : visitorPosition(scene, t)
     const { position, color } = points.current.geometry.attributes
     // Faint specks by day, full glow at night
-    const glow = 0.18 + 0.82 * SKY_UNIFORMS.uNight.value
+    const glow = 0.22 + 0.78 * SKY_UNIFORMS.uNight.value
     flies.forEach((fly, i) => {
-      const s = t * fly.speed + fly.phase
-      position.setXYZ(i, fly.x + Math.sin(s) * fly.reach, fly.y + Math.sin(s * 1.7) * 0.3, fly.z + Math.cos(s * 0.8) * fly.reach)
-      // A slow blink: mostly lit, dipping dark now and then
-      const lit = glow * Math.max(0.08, Math.min(1, 0.5 + Math.sin(t * fly.blink + fly.phase) * 0.9))
-      color.setXYZ(i, FIREFLY_GLOW.r * lit, FIREFLY_GLOW.g * lit, FIREFLY_GLOW.b * lit)
+      const near = 1 - THREE.MathUtils.smoothstep(visitorDistance(visitor, fly.x, fly.z), 0.8, 3.8)
+      const shade = FIREFLY_GLOW[i % FIREFLY_GLOW.length]
+      const lit = glow * (0.56 + 0.43 * Math.sin(t * fly.blink + fly.phase) + near * 0.38)
+      // Short trails follow the same path. The whole swarm lights in one batch.
+      for (let k = 0; k < TRAIL; k++) {
+        const s = (t - k * 0.115) * fly.speed + fly.phase
+        const strength = lit * (1 - k / TRAIL) ** 3
+        const j = i * TRAIL + k
+        position.setXYZ(j, fly.x + Math.sin(s) * fly.reach, fly.y + Math.sin(s * 1.7) * 0.3 + near * 0.78, fly.z + Math.cos(s * 0.8) * fly.reach)
+        color.setXYZ(j, shade.r * strength, shade.g * strength, shade.b * strength)
+      }
     })
     position.needsUpdate = true
     color.needsUpdate = true
@@ -97,29 +109,52 @@ function Fireflies({ swarm, seed }) {
 
 // --- The flag ---
 
-const FLAG = { pole: 6.2, width: 1.9, height: 1.15 }
+const FLAG = { pole: 6.2, width: 2.44, height: 1.29 }
 const flagShapes = {
-  pole: new THREE.CylinderGeometry(0.07, 0.09, FLAG.pole, 8).translate(0, FLAG.pole / 2, 0),
-  knob: new THREE.SphereGeometry(0.16, 12, 8),
+  pole: flagStaff(FLAG.pole, false),
+  golden: flagStaff(FLAG.pole, true),
   // Hung from its left edge, so it swings about the pole
-  cloth: new THREE.PlaneGeometry(FLAG.width, FLAG.height, 12, 1).translate(FLAG.width / 2, 0, 0),
+  cloth: new THREE.PlaneGeometry(FLAG.width, FLAG.height, 20, 6).translate(FLAG.width / 2, 0, 0),
 }
 
-/** The flag's cloth, drawn once per colour: a field and a big star. */
+/** A compass rose with a contrast hoist and two stitched borders. */
 const flagTexture = (field) => {
   const canvas = document.createElement('canvas')
-  canvas.width = 256
-  canvas.height = 156
+  canvas.width = 512
+  canvas.height = 256
   const g = canvas.getContext('2d')
   g.fillStyle = field
-  g.fillRect(0, 0, 256, 156)
-  g.fillStyle = '#ffffff'
-  g.font = '700 110px system-ui, sans-serif'
-  g.textAlign = 'center'
-  g.textBaseline = 'middle'
-  g.fillText('★', 128, 84)
+  g.fillRect(0, 0, 512, 256)
+  g.fillStyle = '#183857'
+  g.fillRect(0, 0, 62, 256)
+  g.fillStyle = '#fff2ca'
+  g.fillRect(62, 0, 9, 256)
+  for (const y of [10, 238]) g.fillRect(0, y, 512, 8)
+  g.translate(240, 128)
+  g.beginPath()
+  g.arc(0, 0, 76, 0, Math.PI * 2)
+  g.fillStyle = '#164561'
+  g.fill()
+  g.strokeStyle = '#ffeda9'
+  g.lineWidth = 6
+  g.stroke()
+  for (let k = 0; k < 8; k++) {
+    g.beginPath()
+    g.moveTo(-17, -15)
+    g.lineTo(0, k % 2 ? -62 : -102)
+    g.lineTo(17, -15)
+    g.lineTo(0, 0)
+    g.fillStyle = k % 2 ? '#fdb749' : '#fff8d8'
+    g.fill()
+    g.rotate(Math.PI / 4)
+  }
+  g.beginPath()
+  g.arc(0, 0, 18, 0, Math.PI * 2)
+  g.fillStyle = '#36dac8'
+  g.fill()
   const map = new THREE.CanvasTexture(canvas)
   map.colorSpace = THREE.SRGBColorSpace
+  map.anisotropy = 4
   return map
 }
 const flagMaterials = new Map()
@@ -130,27 +165,31 @@ const flagMaterial = (field) => {
 
 function Flag({ x, z, golden, seed }) {
   const cloth = useRef(null)
-  const base = useRef(null)
+  const base = flagShapes.cloth.attributes.position
+  const motion = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)'), [])
   const y = heightAt(x, z)
   useFrame(({ clock }) => {
     const mesh = cloth.current
     if (!mesh) return
     // A ripple along the cloth, stronger toward its free end
     const position = mesh.geometry.attributes.position
-    if (!base.current) base.current = Float32Array.from(position.array)
-    const t = clock.elapsedTime * 3.2 + seed
+    const t = (motion.matches ? 0 : clock.elapsedTime * 2.9) + seed
     for (let i = 0; i < position.count; i++) {
-      const along = base.current[i * 3] / FLAG.width
-      position.setZ(i, Math.sin(t - along * 5) * 0.16 * along)
+      const along = base.getX(i) / FLAG.width
+      const h = base.getY(i)
+      const notch = along ** 6 * (1 - 2 * Math.abs(h) / FLAG.height)
+      const wave = t - along * 6 + h * 0.45
+      position.setXYZ(i, base.getX(i) - 0.5 * notch, h + (0.085 * Math.sin(wave) - 0.072) * along, 0.24 * Math.cos(wave) * along)
     }
     position.needsUpdate = true
+    mesh.geometry.computeVertexNormals()
   })
   // Each flag its own cloth, since each ripples on its own
   const geometry = useMemo(() => flagShapes.cloth.clone(), [])
+  useEffect(() => () => geometry.dispose(), [geometry])
   return (
     <group position={[x, y, z]}>
-      <mesh geometry={flagShapes.pole} material={toon('#eceae4')} castShadow />
-      <mesh geometry={flagShapes.knob} material={toon(golden ? '#f2c14e' : '#d9d4c8')} position-y={FLAG.pole + 0.1} />
+      <mesh geometry={golden ? flagShapes.golden : flagShapes.pole} material={painted} castShadow />
       <mesh ref={cloth} geometry={geometry} material={flagMaterial(golden ? '#e0a526' : '#d9487a')} position-y={FLAG.pole - FLAG.height / 2 - 0.1} castShadow />
     </group>
   )
@@ -158,40 +197,15 @@ function Flag({ x, z, golden, seed }) {
 
 // --- The dock ---
 
-const dockShapes = {
-  deck: new THREE.BoxGeometry(1, 0.14, 1),
-  post: new THREE.CylinderGeometry(0.11, 0.11, 1, 8),
-  plank: new THREE.BoxGeometry(0.04, 0.02, 1),
-}
-const POST_EVERY = 2.2
-
 function Dock({ dock, beacon }) {
   const length = Math.hypot(dock.end.x - dock.start.x, dock.end.z - dock.start.z)
   const turn = Math.atan2(dock.end.x - dock.start.x, dock.end.z - dock.start.z)
   const mid = { x: (dock.start.x + dock.end.x) / 2, z: (dock.start.z + dock.end.z) / 2 }
-  // Posts down each side into the water (only where it's under the deck, not on the sand)
-  const posts = useMemo(() => {
-    const list = []
-    for (let along = POST_EVERY; along <= length + 0.01; along += POST_EVERY) {
-      for (const side of [-1, 1]) {
-        const local = { x: (side * (dock.width / 2 - 0.12)), z: along - length / 2 }
-        list.push(local)
-      }
-    }
-    return list
-  }, [length, dock.width])
-  const seams = useMemo(() => Array.from({ length: Math.floor(length / 0.55) }, (_, i) => -length / 2 + 0.55 * (i + 1)), [length])
+  const boards = useMemo(() => jetty(dock.width, length), [dock.width, length])
+  useEffect(() => () => boards.dispose(), [boards])
   return (
     <group position={[mid.x, dock.deck, mid.z]} rotation-y={turn}>
-      <mesh geometry={dockShapes.deck} material={toon(PALETTE.wood)} scale={[dock.width, 1, length]} position-y={-0.07} castShadow receiveShadow />
-      <mesh geometry={dockShapes.deck} material={outline(PALETTE.wood)} scale={[dock.width, 1, length]} position-y={-0.07} />
-      {/* The gaps between planks, across the deck */}
-      {seams.map((z) => (
-        <mesh key={z} geometry={dockShapes.plank} material={toon(PALETTE.woodDark)} position={[0, 0.005, z]} rotation-y={Math.PI / 2} scale={[1, 1, dock.width - 0.05]} />
-      ))}
-      {posts.map((post) => (
-        <mesh key={`${post.x}:${post.z}`} geometry={dockShapes.post} material={toon(PALETTE.woodDark)} position={[post.x, -0.9, post.z]} scale={[1, 1.9, 1]} />
-      ))}
+      <mesh geometry={boards} material={painted} castShadow receiveShadow />
       {beacon && <Beacon z={length / 2 - 0.5} />}
     </group>
   )
@@ -200,10 +214,9 @@ function Dock({ dock, beacon }) {
 // --- The beacon ---
 
 const beaconShapes = {
-  stand: new THREE.CylinderGeometry(0.16, 0.24, 1.8, 10).translate(0, 0.9, 0),
-  bowl: new THREE.CylinderGeometry(0.42, 0.2, 0.3, 14),
-  orb: new THREE.IcosahedronGeometry(0.34, 1),
-  beam: new THREE.CylinderGeometry(0.28, 0.5, 26, 16, 1, true).translate(0, 13, 0),
+  stand: beaconTower(),
+  orb: new THREE.OctahedronGeometry(0.355).scale(1, 1.23, 1),
+  beam: new THREE.CylinderGeometry(0.18, 0.37, 26, 16, 1, true).translate(0, 13, 0),
 }
 const beamMaterial = new THREE.MeshBasicMaterial({ color: '#ffd76a', transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
 
@@ -212,15 +225,14 @@ function Beacon({ z }) {
   useFrame(({ clock }) => {
     if (!orb.current) return
     orb.current.rotation.y = clock.elapsedTime * 0.8
-    orb.current.position.y = 2.25 + Math.sin(clock.elapsedTime * 1.6) * 0.05
+    orb.current.position.y = 2.47 + Math.sin(clock.elapsedTime * 1.6) * 0.05
   })
   return (
     <group position={[0, 0, z]}>
-      <mesh geometry={beaconShapes.stand} material={toon('#b8862f')} castShadow />
-      <mesh geometry={beaconShapes.bowl} material={toon('#e0a526')} position-y={1.9} />
-      <mesh ref={orb} geometry={beaconShapes.orb} material={toon('#fff1b8', { emissive: '#ffcf4a' })} position-y={2.25} />
-      <mesh geometry={beaconShapes.beam} material={beamMaterial} position-y={2.3} renderOrder={2} />
-      <GlowSpot position={[0, 2.25, 0]} color="#ffd76a" intensity={4} distance={10} pulse halo={2.4} />
+      <mesh geometry={beaconShapes.stand} material={painted} castShadow />
+      <mesh ref={orb} geometry={beaconShapes.orb} material={toon('#fff1b8', { emissive: '#ffcf4a' })} position-y={2.47} />
+      <mesh geometry={beaconShapes.beam} material={beamMaterial} position-y={2.48} renderOrder={2} />
+      <GlowSpot position={[0, 2.47, 0]} color="#ffd76a" intensity={4} distance={10} pulse halo={2.4} />
     </group>
   )
 }
@@ -228,7 +240,7 @@ function Beacon({ z }) {
 // --- The treasure coast ---
 
 const GEM_COLORS = [
-  { color: '#5ee8a4', glow: '#1fb46e' },
+  { color: '#df79ff', glow: '#772cba' },
   { color: '#5ee8a4', glow: '#1fb46e' },
   { color: '#7fe3f0', glow: '#2aa9c4' },
   { color: '#ffd468', glow: '#d99a1c' },
@@ -237,60 +249,35 @@ const SPARKLE = new THREE.Color('#fff6d8')
 const MARKER_GLOW = '#6ff2c4'
 
 const treasureShapes = {
-  // A crystal: a long eight-faced point standing on the sand
-  crystal: new THREE.OctahedronGeometry(0.2, 0).scale(1, 2.6, 1).translate(0, 0.32, 0),
-  pebble: new THREE.DodecahedronGeometry(0.2, 0).scale(1.2, 0.55, 1),
+  gems: GEM_COLORS.map(({ color }) => treasureGems(color)),
+  beach: treasureBeach(),
   boulder: new THREE.DodecahedronGeometry(0.62, 0),
-  crate: new THREE.BoxGeometry(0.95, 0.95, 0.95),
-  slat: new THREE.BoxGeometry(1.0, 0.12, 0.98),
-  barrel: new THREE.CylinderGeometry(0.33, 0.33, 0.9, 12),
-  hoop: new THREE.CylinderGeometry(0.35, 0.35, 0.07, 12),
-  post: new THREE.CylinderGeometry(0.07, 0.09, 2.3, 8).translate(0, 1.15, 0),
+  crate: cargo(true),
+  barrel: cargo(false),
+  post: markerTower(),
   lamp: new THREE.OctahedronGeometry(0.24, 0),
   foam: new THREE.RingGeometry(1, 1.35, 28).rotateX(-Math.PI / 2),
 }
 const foamMaterial = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, depthWrite: false })
 
-/** Three crystals and a pebble, leaning every which way, where `gem` lies on the beach. */
-function GemCluster({ gem, tint }) {
-  const y = heightAt(gem.x, gem.z)
-  const look = GEM_COLORS[tint % GEM_COLORS.length]
-  const material = toon(look.color, { emissive: look.glow, flat: true })
+/** Sandbar coordinates are local to the bar. Only beach gems sample world terrain. */
+function GemCluster({ gem, tint, y = heightAt(gem.x, gem.z) }) {
+  const index = tint % GEM_COLORS.length
+  const material = toon('#ffffff', { emissive: GEM_COLORS[index].glow, vertexColors: true })
   return (
-    <group position={[gem.x, y - 0.06, gem.z]} rotation-y={gem.turn} scale={gem.size}>
-      <mesh geometry={treasureShapes.crystal} material={material} rotation={[0.12, 0, -0.18]} castShadow />
-      <mesh geometry={treasureShapes.crystal} material={material} position={[0.22, 0, 0.08]} rotation={[0, 0.6, 0.55]} scale={0.7} />
-      <mesh geometry={treasureShapes.crystal} material={material} position={[-0.18, 0, 0.16]} rotation={[0.45, 0, 0.2]} scale={0.6} />
-      <mesh geometry={treasureShapes.pebble} material={toon(PALETTE.rock, { flat: true })} position={[0.05, 0.02, -0.24]} />
-    </group>
+    <mesh geometry={treasureShapes.gems[index]} material={material} position={[gem.x, y - 0.06, gem.z]} rotation-y={gem.turn} scale={gem.size} castShadow />
   )
 }
 
 /** A crate sunk at a tilt into the sand, its slats showing. */
 function Crate({ position, rotation }) {
-  return (
-    <group position={position} rotation={rotation}>
-      <mesh geometry={treasureShapes.crate} material={toon(PALETTE.wood)} castShadow />
-      <mesh geometry={treasureShapes.crate} material={outline(PALETTE.wood)} />
-      <mesh geometry={treasureShapes.slat} material={toon(PALETTE.woodDark)} position-y={0.3} />
-      <mesh geometry={treasureShapes.slat} material={toon(PALETTE.woodDark)} position-y={-0.3} />
-    </group>
-  )
+  return <mesh position={position} rotation={rotation} geometry={treasureShapes.crate} material={painted} castShadow />
 }
 
-/** A weathered barrel with its two dark hoops, standing or lying on its side. */
 function Barrel({ position, rotation }) {
-  return (
-    <group position={position} rotation={rotation}>
-      <mesh geometry={treasureShapes.barrel} material={toon('#a87a4c')} castShadow />
-      <mesh geometry={treasureShapes.barrel} material={outline('#a87a4c')} />
-      <mesh geometry={treasureShapes.hoop} material={toon('#5b5550')} position-y={0.27} />
-      <mesh geometry={treasureShapes.hoop} material={toon('#5b5550')} position-y={-0.27} />
-    </group>
-  )
+  return <mesh position={position} rotation={rotation} geometry={treasureShapes.barrel} material={painted} castShadow />
 }
 
-/** The marker post: a slim pole topped by a glowing crystal that turns slowly, seen from far off. */
 function Marker({ position }) {
   const lamp = useRef(null)
   useFrame(({ clock }) => {
@@ -300,7 +287,7 @@ function Marker({ position }) {
   })
   return (
     <group position={position}>
-      <mesh geometry={treasureShapes.post} material={toon('#efe6d2')} castShadow />
+      <mesh geometry={treasureShapes.post} material={painted} castShadow />
       <mesh ref={lamp} geometry={treasureShapes.lamp} material={toon('#c9fff0', { emissive: MARKER_GLOW, flat: true })} position-y={2.55} />
       <Halo position={[0, 2.55, 0]} color={MARKER_GLOW} size={2.2} pulse />
     </group>
@@ -324,6 +311,7 @@ function Sandbar({ bar, seed }) {
         <cylinderGeometry args={[r + 0.45, r + 0.45, 0.04, 9]} />
       </mesh>
       <mesh geometry={treasureShapes.foam} material={foamMaterial} position-y={0.05} scale={r + 0.4} renderOrder={1} />
+      <mesh geometry={treasureShapes.beach} material={painted} position-y={bar.top} castShadow />
       {props ? (
         <>
           <Crate position={[r * 0.22, bar.top + 0.12, 0.35]} rotation={[0.22, 0.5, 0.18]} />
@@ -336,7 +324,7 @@ function Sandbar({ bar, seed }) {
         <>
           <Crate position={[0.7, bar.top + 0.3, -0.45]} rotation={[0, 0.3, 0]} />
           <Barrel position={[-0.25, bar.top + 0.42, -0.95]} rotation={[0, 0, 0]} />
-          <GemCluster gem={{ x: 0, z: 0, turn: seed, size: 1.1 }} tint={seed} />
+          <GemCluster gem={{ x: 0, z: 0, turn: seed, size: 1.1 }} tint={seed} y={bar.top} />
         </>
       )}
     </group>
@@ -345,6 +333,7 @@ function Sandbar({ bar, seed }) {
 
 /** Soft sparks that wink on and off over every gem and marker, brighter at night. */
 function Sparkles({ points: spots, seed }) {
+  const sparkles = useRef(null)
   const geometry = useMemo(() => {
     const shape = new THREE.BufferGeometry()
     shape.setAttribute('position', new THREE.BufferAttribute(new Float32Array(spots.flatMap((spot) => [spot.x, spot.y, spot.z])), 3))
@@ -353,7 +342,7 @@ function Sparkles({ points: spots, seed }) {
   }, [spots])
   useEffect(() => () => geometry.dispose(), [geometry])
   useFrame(({ clock }) => {
-    const color = geometry.attributes.color
+    const color = sparkles.current.geometry.attributes.color
     const t = clock.elapsedTime
     const glow = 0.55 + 0.45 * SKY_UNIFORMS.uNight.value
     for (let i = 0; i < spots.length; i++) {
@@ -364,7 +353,7 @@ function Sparkles({ points: spots, seed }) {
     }
     color.needsUpdate = true
   })
-  return <points geometry={geometry} material={fireflyMaterialFor()} renderOrder={2} frustumCulled={false} />
+  return <points ref={sparkles} geometry={geometry} material={fireflyMaterialFor()} renderOrder={2} frustumCulled={false} />
 }
 
 /** Everything the treasure level adds to one island. */

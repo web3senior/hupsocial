@@ -1,61 +1,97 @@
 'use client'
 
-/**
- * @file components/island/FloatingBathers.jsx
- * @description Girls in bikinis floating on their backs in the sea off the arrival beach: the
- * island's own figures (islanderFigure), in the sunbathing pose players use on the sand (hands
- * behind the head, one knee up), laid on the water and drifting in slow loops, bobbing and rocking
- * a little with the swell.
- */
-
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { buildIslander, islanderLook } from './islanderFigure'
-import { HIP } from './Walker'
+import * as THREE from 'three'
+import { buildIslander } from './islanderFigure'
+import { HIP, SWIM_TILT } from './Walker'
 import { poseIslander } from './islanderMotion'
+import { poseFlamingoRider } from './islanderPose'
+import { SEA_SURFACE, SWIM_Y } from './terrain'
+import { SWIMMERS, swimmerLook, swimPose } from './swimLanes'
+import { SEA_UNIFORMS } from './daylight'
+import { flamingoFloat } from './beachModels'
 
-// Where each one floats: the middle of her loop, how far it reaches each way (metres), and where
-// on it she starts
-const BATHERS = [
-  { seed: 'floater-mila', x: -30, z: 70, reach: [4, 2.5], phase: 0 },
-  { seed: 'floater-noa', x: -10, z: 75, reach: [4, 2.5], phase: 2 },
-  { seed: 'floater-luz', x: -35, z: 80, reach: [3.5, 2.2], phase: 4 },
-]
-// A string bikini with its tie-side bottoms, and no hat to lose in the sea
-const BIKINI = 't=bikini;b=tie;a=none'
-// How fast a loop goes round (radians a second), and how high the hip rides on the water
-const DRIFT = 0.045
-const FLOAT_Y = 0.06
+const wakeCount = 5
+const waterline = SWIM_Y + HIP + 0.055
 
-function Bather({ seed, x, z, reach, phase }) {
-  const body = useRef(null)
-  const figure = useMemo(() => buildIslander(islanderLook(seed, 'girl', BIKINI)), [seed])
-  useEffect(() => () => figure.dispose(), [figure])
-
-  useFrame(({ clock }, delta) => {
-    const time = clock.elapsedTime
-    const lap = time * DRIFT + phase
-    const swell = Math.sin(time * 0.9 + phase)
-    if (body.current) {
-      body.current.position.set(x + reach[0] * Math.cos(lap), 0.025 * swell, z + reach[1] * Math.sin(lap))
-      // Head first along the loop, rocking gently side to side
-      body.current.rotation.set(0, Math.atan2(-reach[0] * Math.sin(lap), reach[1] * Math.cos(lap)) + Math.PI, swell * 0.06)
-    }
-    poseIslander(figure, { phase: 0, amount: 0, swim: 0, time: time + phase, delta, act: null, t: Infinity, w: 0, doze: 0, lie: 1 })
-  })
-
+function Flamingo() {
+  const geometry = useMemo(() => flamingoFloat(), [])
+  useEffect(() => () => geometry.dispose(), [geometry])
   return (
-    <group ref={body}>
-      {/* On her back round the hip, as a sunbather lies, at the water's surface */}
-      <group position-y={FLOAT_Y} rotation-x={-Math.PI / 2}>
-        <group position-y={-HIP}>
-          <primitive object={figure.root} />
-        </group>
-      </group>
-    </group>
+    <mesh geometry={geometry} castShadow receiveShadow>
+      <meshStandardMaterial vertexColors roughness={0.34} />
+    </mesh>
   )
 }
 
-export default function FloatingBathers() {
-  return BATHERS.map((bather) => <Bather key={bather.seed} {...bather} />)
+function Swimmer({ lane, adult }) {
+  const body = useRef(null)
+  const tilt = useRef(null)
+  const wake = useRef(null)
+  const pose = useMemo(() => ({}), [])
+  const ripple = useMemo(() => new THREE.Object3D(), [])
+  const tint = useMemo(() => new THREE.Color(), [])
+  const figure = useMemo(() => buildIslander(swimmerLook(lane, adult)), [lane, adult])
+  const motion = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)'), [])
+  useEffect(() => () => figure.dispose(), [figure])
+
+  useFrame(({ clock }, delta) => {
+    const time = motion.matches ? 0 : clock.elapsedTime
+    const { x, z, heading, stroke } = swimPose(pose, lane, time)
+    if (lane.floating) {
+      const swell = Math.sin(time * 0.91 + lane.phase)
+      body.current.position.set(x, SEA_SURFACE + 0.065 + 0.022 * swell, z)
+      body.current.rotation.set(0.023 * swell, heading + Math.PI, 0.034 * Math.cos(time * 0.73), 'YXZ')
+      tilt.current.rotation.x = -Math.PI / 2
+      poseFlamingoRider(figure.rig, time)
+      return
+    }
+    body.current.position.set(x, waterline + 0.035 * Math.sin(stroke * 2), z)
+    body.current.rotation.y = heading
+    tilt.current.rotation.set(SWIM_TILT, 0, Math.sin(stroke) * 0.15)
+    poseIslander(figure, { phase: stroke, amount: 1, swim: 1, time, delta: motion.matches ? 1 : delta })
+    // Breathe to the side on the recovery stroke.
+    const breath = Math.max(0, Math.cos(stroke - 0.6))
+    figure.rig.head.rotation.set(-0.49 - 0.12 * breath, 0.78 * breath, 0)
+
+    // Ripples stay on the water at past positions as the swimmer turns.
+    const mesh = wake.current
+    mesh.material.color.copy(SEA_UNIFORMS.uFoam.value)
+    for (let i = 0; i < wakeCount; i++) {
+      const age = ((time * 3.6 + lane.phase) % 1 + i) / wakeCount
+      const past = swimPose(pose, lane, time - age * 1.4)
+      ripple.position.set(past.x, SEA_SURFACE + 0.025, past.z)
+      ripple.rotation.set(-Math.PI / 2, past.heading, 0, 'YXZ')
+      ripple.scale.set(0.32 + age * 0.33, 0.16 + age * 0.14, 1)
+      ripple.updateMatrix()
+      mesh.setMatrixAt(i, ripple.matrix)
+      mesh.setColorAt(i, tint.setScalar(THREE.MathUtils.smoothstep(age, 0, 0.13) * (1 - age) ** 2))
+    }
+    mesh.instanceMatrix.needsUpdate = true
+    mesh.instanceColor.needsUpdate = true
+  })
+
+  return (
+    <>
+      <group ref={body}>
+        {lane.floating && <Flamingo />}
+        <group ref={tilt} position-y={lane.floating ? 0.27 : 0}>
+          <group position-y={lane.floating ? -figure.rig.pelvis.position.y * figure.root.scale.y : -HIP}>
+            <primitive object={figure.root} />
+          </group>
+        </group>
+      </group>
+      {!lane.floating && (
+        <instancedMesh ref={wake} args={[null, null, wakeCount]} frustumCulled={false} renderOrder={1}>
+          <ringGeometry args={[0.87, 1, 24, 1, Math.PI, Math.PI]} />
+          <meshBasicMaterial transparent opacity={0.36} blending={THREE.AdditiveBlending} depthWrite={false} />
+        </instancedMesh>
+      )}
+    </>
+  )
+}
+
+export default function Swimmers({ adult = false }) {
+  return SWIMMERS.map(lane => <Swimmer key={lane.seed} lane={lane} adult={Boolean(lane.nude) && adult} />)
 }

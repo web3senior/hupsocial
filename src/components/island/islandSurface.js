@@ -87,7 +87,7 @@ export function surfaceTexture() {
   for (const rock of props.rocks) shadow(rock, 1.65)
   for (const patch of props.mushrooms) shadow(patch, 1.3)
   shadow(CAVE, 5.2)
-  shadow(FALLS, 12)
+  shadow(FALLS, 6 * FALLS.scale)
 
   // Rasterising all the curves in one stroke keeps junctions seamless, even when
   // the trail bends more tightly than the triangles of the ground underneath.
