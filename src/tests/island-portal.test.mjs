@@ -26,8 +26,12 @@ test('the shortcut lands on clear ground in reach and facing the portal', () => 
   assert.ok(distance({ x: x + ahead * Math.sin(facing), z: z + ahead * Math.cos(facing) }) < 0.001)
 })
 
+test('the portal preserves the numbered spot under the arch in a completed round', () => {
+  assert.deepEqual(digSpots('20261220-0')[37], { i: 37, x: 4.84, z: 37.21 })
+})
+
 test('new dig rounds keep the full set of spots away from the portal prompt', () => {
-  for (const day of ['20261220-0', '20261220-2', '20261221-0', '20261221-2']) {
+  for (const day of ['20261221-0', '20261221-2', '20261222-0', '20261222-2']) {
     const spots = digSpots(day)
     assert.equal(spots.length, 48)
     assert.ok(spots.every(spot => distance(spot) > PORTAL_REACH + DIG_REACH))

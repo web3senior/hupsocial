@@ -225,7 +225,7 @@ let props = null
  */
 const PET_SHOP_DIG_FROM = '20261216-3'
 // Leave existing rounds and their numbered spots unchanged.
-const PORTAL_DIG_FROM = '20261220-0'
+const PORTAL_DIG_FROM = '20261221-0'
 const clearOfProps = (x, z, day) => {
   if (day >= PORTAL_DIG_FROM && Math.hypot(WORLD_PORTAL.x - x, WORLD_PORTAL.z - z) < PORTAL_REACH + DIG_REACH + 0.1) return false
   if (day >= PET_SHOP_DIG_FROM && Math.hypot(PET_SHOP.x - x, PET_SHOP.z - z) < 7) return false
