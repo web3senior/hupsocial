@@ -91,11 +91,36 @@ $legendary: #d99a2e;
 
   // The chosen breed, turning on its round of grass
   &__stage {
+    position: relative;
     flex-shrink: 0;
-    height: 190px;
+    height: clamp(190px, 30dvh, 236px);
     overflow: hidden;
     background: radial-gradient(circle at 50% 70%, color-mix(in srgb, $accent 16%, transparent), transparent 70%), linear-gradient(180deg, #dff3ff, #fff6fa);
     border-radius: 16px;
+  }
+
+  &__motion {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    display: grid;
+    width: 36px;
+    height: 36px;
+    place-items: center;
+    color: #234b4a;
+    background: rgb(255 255 255 / 84%);
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+
+    &:hover {
+      background: white;
+    }
+
+    &:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: 2px;
+    }
   }
 
   &__chosen {

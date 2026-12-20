@@ -16,9 +16,12 @@ import * as THREE from 'three'
 import { findBreed } from '@/config/islandPets'
 import { PET_BALL_FLIGHT, PET_FEELINGS } from './petWorld'
 import { petInk, petParts } from './petFigure'
+import { posePet } from './petPose'
 import { groundAt, heightAt } from './terrain'
 import { outline, toon } from './toon'
 import { AwayBadge, EmoteBadge, NameTag, SpeechStack } from './Walker'
+
+export { posePet }
 
 // Further than this in one update is a jump (it turned up by its owner): snap instead of gliding
 const SNAP = 12
@@ -75,87 +78,9 @@ function Ball({ petRef, ball }) {
 }
 
 /**
- * Poses a dog for one frame. `act` is what the server says it's doing, `speed` how fast it's
- * really going (metres a second), `s` its running state (gait phase and how far into each pose);
- * `hipsY` and `neckY` are its breed's (petFigure's petDims).
- */
-function poseDog(rig, { act, speed, joy, time, delta, s, lookYaw }) {
-  const { hips, head, tail, legs, carry, hipsY, neckY, seal } = rig
-  const ease = (key, on, rate = 6) => {
-    s[key] = damp(s[key] ?? 0, on ? 1 : 0, rate, delta)
-    return s[key]
-  }
-  const sit = ease('sit', act === 'sit' || act === 'listen' || act === 'bark')
-  const beg = ease('beg', act === 'beg')
-  const lie = ease('lie', act === 'lie' || act === 'sleep' || act === 'roll', 4)
-  const sleep = ease('sleep', act === 'sleep', 2)
-  const dig = ease('dig', act === 'dig')
-  const nose = ease('nose', act === 'sniff' || act === 'eat' || act === 'dig')
-  const roll = ease('roll', act === 'roll', 3)
-  const tilt = ease('tilt', act === 'listen', 5)
-
-  // The gait: steps quicken with speed; a gallop past a trot
-  const moving = Math.min(1, speed / 1.2)
-  const gallop = THREE.MathUtils.smoothstep(speed, 5.5, 8)
-  s.phase = (s.phase ?? 0) + delta * (5 + speed * 1.6) * Math.min(1, speed * 2)
-  const swing = (0.35 + 0.25 * gallop) * moving
-
-  // The body: the hip pivot drops to sit, beg or lie, and tips up to sit and beg (- is nose up)
-  const bounce = Math.abs(Math.sin(s.phase)) * 0.03 * moving * (1 + gallop * 2)
-  // Sitting and lying drop the hips by as much as the legs are long (0.4 m legs drop 0.2 and 0.24)
-  const legs01 = (hipsY - 0.04) / 0.4
-  hips.position.y = hipsY - (0.2 * Math.max(sit, beg) + 0.24 * lie * (1 - Math.max(sit, beg))) * legs01 + bounce
-  hips.rotation.x = -0.55 * sit - 1.05 * beg + 0.22 * dig + Math.sin(s.phase * 2) * 0.06 * gallop
-  if (seal) {
-    // A seal galumphs: its body humps up and down along its length as it hauls itself forward
-    hips.rotation.x += Math.sin(s.phase) * 0.16 * moving
-    hips.position.y += Math.max(0, Math.sin(s.phase)) * 0.05 * moving
-  }
-  // Rolling over onto its back and back again, legs waving
-  hips.rotation.z = roll * Math.PI * 0.5 * (1 - Math.cos(time * 2.4))
-  // Breathing, slower asleep
-  hips.scale.setScalar(1 + Math.sin(time * (sleep > 0.5 ? 1.4 : 3)) * 0.012)
-  // A spin: round and round on the spot, then settling on the nearest whole turn
-  s.spin = act === 'spin' ? (s.spin ?? 0) + delta * 9 : damp(s.spin ?? 0, Math.round((s.spin ?? 0) / (Math.PI * 2)) * Math.PI * 2, 6, delta)
-
-  // Legs: diagonal pairs at a walk and trot, front and back pairs together at a gallop
-  legs.forEach(({ group, front, side }, i) => {
-    const pair = front ? 0 : Math.PI
-    const offset = gallop > 0.5 ? (front ? 0 : Math.PI * 0.6) + (side > 0 ? 0.25 : 0) : (side > 0 ? Math.PI : 0) + pair
-    // A seal's front flippers push together, in time with its humps
-    let angle = seal ? (Math.sin(s.phase) * 0.6 - 0.2) * moving : Math.sin(s.phase + offset) * swing
-    // Sitting: front legs straight down (against the body's tip), hind legs folded forward
-    angle += front ? 0.55 * sit : -1.0 * sit
-    // Begging: front paws held up and forward, hind legs folded under
-    angle += front ? 0.35 * beg : -0.5 * beg
-    // Lying: front legs stretched ahead, hind legs tucked forward along the ground
-    angle += (front ? -1.45 : -1.35) * lie * (1 - Math.max(sit, beg))
-    // Digging: the front paws paddle fast in turn
-    if (front) angle += dig * (Math.sin(time * 16 + i * Math.PI) * 0.6 - 0.35)
-    group.rotation.x = angle
-    // Rolled over, legs paddle in the air
-    group.rotation.z = roll * Math.sin(time * 5 + i) * 0.3
-  })
-
-  // Head: down to sniff, eat or dig; resting on the paws asleep; up and barking; on one side to listen
-  const bark = act === 'bark' ? Math.max(0, Math.sin(time * 11)) : 0
-  head.rotation.x = 0.75 * nose + 0.35 * sleep * lie - 0.3 * bark + (act === 'eat' ? Math.sin(time * 9) * 0.12 : 0) + (act === 'sniff' ? Math.sin(time * 14) * 0.05 : 0) + 0.25 * beg - 0.15 * sit
-  head.rotation.y = damp(head.rotation.y, lookYaw * (1 - sleep), 5, delta)
-  head.rotation.z = 0.38 * tilt
-  head.position.y = neckY - 0.12 * sleep * lie
-
-  // Tail: up and wagging as happily as it feels; low and still asleep
-  const wag = (0.25 + 0.6 * joy) * (1 - sleep)
-  tail.rotation.y = Math.sin(time * (7 + joy * 9)) * wag + (act === 'spin' ? 0.6 : 0)
-  tail.rotation.x = -0.35 * (1 - sleep) + 0.5 * sleep - 0.3 * (act === 'run' || gallop > 0.5 ? 1 : 0)
-
-  carry.visible = Boolean(rig.carrying)
-}
-
-/**
  * A breed's dog, its parts on their rig: the body hanging from the hips, the head from the neck
- * (with the ball it carries), the tail and the four legs. `rig` is filled with the groups poseDog
- * moves (`hips`, `head`, `tail`, `carry`, `legs`); `onPick` makes it tappable through a bigger,
+ * (with the ball it carries), the tail and the legs. `rig` is filled with the groups posePet
+ * moves (`hips`, `head`, `eyes`, `tail`, `carry`, `legs`); `onPick` makes it tappable through a bigger,
  * invisible target.
  */
 export function PetBody({ breed, rig, onPick = null }) {
@@ -167,11 +92,14 @@ export function PetBody({ breed, rig, onPick = null }) {
   }
   return (
     <>
-      <group ref={keep('hips')} position-y={dims.hipsY}>
+      <group ref={keep('hips')} position-y={dims.hipsY} dispose={null}>
         <Model built={parts.body} ink={ink} />
         <group ref={keep('head')} position={dims.neck}>
           <Model built={parts.head} ink={ink} />
-          <group ref={keep('carry')} position={[0, -0.015, 0.06 + 0.15 * (breed.look.snout ?? 1)]} visible={false}>
+          <group ref={keep('eyes')} position-y={parts.eyeY}>
+            <Model built={parts.eyes} ink={ink} cast={false} />
+          </group>
+          <group ref={keep('carry')} position={parts.mouth} visible={false}>
             <Model built={parts.ball} ink="#3a5a1a" cast={false} />
           </group>
         </group>
@@ -199,13 +127,6 @@ export function PetBody({ breed, rig, onPick = null }) {
       )}
     </>
   )
-}
-
-/** Poses a PetBody's rig for one frame, with the breed's own measurements. */
-export function posePet(rig, dims, state) {
-  const { hips, head, tail, carry, legs } = rig
-  if (!hips || !head || !tail || !legs?.length) return
-  poseDog({ hips, head, tail, carry, carrying: state.carrying, hipsY: dims.hipsY, neckY: dims.neck[1], seal: Boolean(dims.seal), legs: dims.legRoots.map((leg, i) => ({ ...leg, group: legs[i] })) }, state)
 }
 
 /** One pet: its breed's dog, posed each frame from what the server last said it's doing. */

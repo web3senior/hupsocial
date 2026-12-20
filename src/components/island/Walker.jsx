@@ -26,14 +26,15 @@ import { findDrink } from '@/config/islandClubBar'
 import { emoteSeconds, findEmote } from './islandSocial'
 import { buildIslander, islanderLook, parseStyle } from './islanderFigure'
 import { advanceStride, WALK_SPEED } from './islanderGait'
-import { poseIslander } from './islanderMotion'
+import { JET_SEAT, poseIslander } from './islanderMotion'
 import { findWear } from '@/config/islandWardrobe'
 import { effectMotion, findMushroomEffect } from './mushroomWorld'
 import { EffectShow } from './MushroomEffect'
 import { CROWD, VISITOR } from './crowd'
 import { takeKnock } from './coveDanger'
-import { ROWBOAT, boardAt, boatFits, landingNear, nearDock } from './boatWorld'
+import { JET_SKI, ROWBOAT, advanceVessel, boardAt, boatFits, dockStateAt, landingNear } from './boatWorld'
 import { RowboatModel, strokeAt } from './Rowboat'
+import JetSki from './JetSki'
 import { dance } from './clubDance'
 import { clubBeat } from './clubLive'
 
@@ -67,13 +68,7 @@ const DROP = 0.6
 // a step rather than a jolt, and how quickly the body turns to face the way it walks
 const SETTLE = 25
 const TURN = 12
-// Rowing: top speed (m/s, half that astern), Shift for a harder pull, how fast the boat turns (rad/s),
-// how quickly it gathers way while you row and loses it drifting, and the stroke rate (rad/s of phase)
-const ROW_SPEED = 3.2
-const ROW_SPRINT = 1.6
-const ROW_TURN = 1.1
-const ROW_GATHER = 1.4
-const ROW_DRIFT = 0.6
+// The oar stroke rate in radians per second, normal and sprinting.
 const ROW_STROKE = [4, 5.5]
 // How often the Walker says whether it's by the boat or in one (IslandWorld's Row / Get out button), s
 const BOAT_CHECK = 0.2
@@ -477,15 +472,17 @@ export function Person({ name, seed = name, gender = null, style = null, adult =
       tilt.current.position.y = HIP - (HIP - LIE_HIP) * flat + Math.sin(time * 2.4) * 0.05 * swim + hop * w + hiccup
       tilt.current.rotation.z = Math.sin(time * 2.3) * 0.16 * sway
       tilt.current.rotation.y = 0
-      // In a boat: sat on its middle seat, turned to face the stern as a rower does
+      // The jet ski rider sits just aft of centre facing the handlebars.
+      tilt.current.position.z = vessel === JET_SKI ? JET_SEAT.z / size.current : 0
       if (row > 0.001) {
-        tilt.current.position.y = mix(tilt.current.position.y, SEAT_PIVOT, row)
+        const seat = vessel === JET_SKI ? JET_SEAT.pivotY(figure.rig.woman, size.current) : SEAT_PIVOT
+        tilt.current.position.y = mix(tilt.current.position.y, seat, row)
         tilt.current.rotation.x *= 1 - row
-        tilt.current.rotation.y = mix(tilt.current.rotation.y, Math.PI, row)
+        if (vessel !== JET_SKI) tilt.current.rotation.y = mix(tilt.current.rotation.y, Math.PI, row)
       }
     }
     doze.current = THREE.MathUtils.damp(doze.current, Math.max(away && !act ? 1 : 0, shroom?.doze ?? 0), 3, delta)
-    poseIslander(figure, { phase, amount, run, swim, time, delta, act, t, w: act === 'lie' ? 0 : w, doze: doze.current, lie: flat, row, pull: stroking ? strokeAt(phase).pull : 0.35 })
+    poseIslander(figure, { phase, amount, run, swim, time, delta, act, t, w: act === 'lie' ? 0 : w, doze: doze.current, lie: flat, row, jetSki: vessel === JET_SKI, pull: stroking ? strokeAt(phase).pull : 0.35 })
     // Dancing: the club's moves (hers sultry, his bouncy) on the club's beat, so everyone dancing
     // anywhere is in time with the music; walking off eases out of it. With a drink from the club's
     // bar running it's that drink's special dance, and on the club's floor they dance whenever they
@@ -532,7 +529,8 @@ export function Person({ name, seed = name, gender = null, style = null, adult =
         </group>
       </group>
       {/* The boat they're rowing, its bow ahead the way the body faces */}
-      {vessel && <RowboatModel boat={boat} stride={stride} />}
+      {vessel === JET_SKI && <JetSki body={body} rider={grow} />}
+      {vessel === ROWBOAT && <RowboatModel boat={boat} stride={stride} />}
       {effect && <EffectShow key={effect.at} effect={effect} sizeRef={size} />}
       {drinkInfo && <DrinkGlow key={drink.at} color={drinkInfo.glow} until={drink.until} />}
       <group ref={overhead}>
@@ -559,7 +557,7 @@ export function Person({ name, seed = name, gender = null, style = null, adult =
  * @param {boolean} props.active false while a panel takes the keyboard
  * @param {string} props.name the visitor's name tag
  * @param {(pose: { x: number, y: number, z: number, f: number, m: boolean, v?: string }) => void} [props.onMove] `v` while rowing
- * @param {(state: 'dock'|'land'|'sea'|null) => void} [props.onBoat] beside the tied-up boat, or rowing within reach of land or out at sea; set `inputRef.current.boat` to get in or out
+ * @param {(state: 'dock'|'jetdock'|'land'|'sea'|null) => void} [props.onBoat] reports the nearest launch or dismount option
  * @param {() => void} [props.onPick] a tap on your own figure (IslandWorld opens the emote wheel)
  * @param {boolean} [props.hidden] keeps your figure out of sight (until the island knows who you are)
  * @param {{ current: Map<string, { target: { x: number, y: number, z: number } }> }} [props.localsRef] the island's regulars, solid like players
@@ -793,6 +791,11 @@ export function Walker({ mode, overview = false, reset, inputRef, peopleRef = nu
           if (y > Math.max(heightAt(x, z), deckAt(x, z) ?? -Infinity, 0)) continue
           const footing = footingAt(x, z)
           if (!footing) return
+          // A map jump to land must leave the craft behind, just like fast travel.
+          if (pose.current.boat && !boatFits(x, z, pose.current.facing)) {
+            pose.current.boat = null
+            Object.assign(stride.current, { row: 0, rowing: false })
+          }
           Object.assign(pose.current, { x, z, y: footing.y, view: null, swim: footing.swim, air: 0, rise: 0 })
           onTravel?.()
           return
@@ -951,7 +954,7 @@ export function Walker({ mode, overview = false, reset, inputRef, peopleRef = nu
     const p = pose.current
     const s = stride.current
     // The boat under you follows the pose (boarding, getting out, travelling away from it)
-    const inBoat = p.boat ? ROWBOAT : null
+    const inBoat = p.boat?.vessel ?? null
     if (inBoat !== vesselShown.current) {
       vesselShown.current = inBoat
       setVessel(inBoat)
@@ -1003,10 +1006,14 @@ export function Walker({ mode, overview = false, reset, inputRef, peopleRef = nu
         }
         p.boat = null
         Object.assign(s, { row: 0, rowing: false, amount: 0 })
-      } else if (nearDock(p.x, p.z)) {
-        const at = boardAt()
-        Object.assign(p, { x: at.x, z: at.z, y: 0, view: 0, swim: false, facing: at.facing, yaw: at.facing + Math.PI, air: 0, rise: 0, boat: { speed: 0 } })
-        Object.assign(s, { row: 1, rowing: false, amount: 0, speed: 0, run: 0 })
+      } else {
+        const dock = dockStateAt(p.x, p.z)
+        if (dock) {
+          const vessel = dock === 'jetdock' ? JET_SKI : ROWBOAT
+          const at = boardAt(vessel)
+          Object.assign(p, { x: at.x, z: at.z, y: 0, view: 0, swim: false, facing: at.facing, yaw: at.facing + Math.PI, air: 0, rise: 0, boat: { speed: 0, vessel } })
+          Object.assign(s, { row: 1, rowing: false, amount: 0, speed: 0, run: 0 })
+        }
       }
     }
     // A pirate's hit throws you back
@@ -1019,24 +1026,10 @@ export function Walker({ mode, overview = false, reset, inputRef, peopleRef = nu
     let moving = false
     let distance = 0
     if (p.boat) {
-      // Rowing: W pulls ahead and S backs water, A and D turn her, and she carries her way when you stop
-      const dt = Math.min(delta, 0.05)
       const pull = Math.sign(forward)
       const turn = Math.sign(side)
-      const top = ROW_SPEED * (run ? ROW_SPRINT : 1) * motion.speed
-      p.boat.speed = THREE.MathUtils.damp(p.boat.speed, pull > 0 ? top : pull < 0 ? -top / 2 : 0, pull ? ROW_GATHER : ROW_DRIFT, delta)
       const from = { x: p.x, z: p.z }
-      if (turn) {
-        const facing = p.facing - turn * ROW_TURN * dt
-        if (boatFits(p.x, p.z, facing)) p.facing = facing
-      }
-      // Each axis on its own, so she slides along a shore; running aground takes most of her way off
-      const dx = Math.sin(p.facing) * p.boat.speed * dt
-      const dz = Math.cos(p.facing) * p.boat.speed * dt
-      if (boatFits(p.x + dx, p.z, p.facing)) p.x += dx
-      else p.boat.speed *= 0.3
-      if (boatFits(p.x, p.z + dz, p.facing)) p.z += dz
-      else p.boat.speed *= 0.3
+      advanceVessel(p, pull, turn, run, motion.speed, delta)
       // Riding the swell
       const t = clock.elapsedTime
       p.y = Math.sin(t * 1.3) * 0.04
@@ -1137,14 +1130,14 @@ export function Walker({ mode, overview = false, reset, inputRef, peopleRef = nu
     const since = clock.elapsedTime - lastSent.current
     if (onMove && (since < 0 || since > 0.1)) {
       lastSent.current = clock.elapsedTime
-      onMove({ x: p.x, y: p.y + p.air, z: p.z, f: p.facing, m: moving, v: p.boat ? ROWBOAT : undefined })
+      onMove({ x: p.x, y: p.y + p.air, z: p.z, f: p.facing, m: moving, v: p.boat?.vessel })
     }
     // By the tied-up boat, or in one within reach of land or out at sea: a few times a second, and
     // only when it changes
     const now = clock.elapsedTime
     if (onBoat && (now - boatSaid.current.at > BOAT_CHECK || now < boatSaid.current.at)) {
       boatSaid.current.at = now
-      const state = p.boat ? (landingNear(p.x, p.z) ? 'land' : 'sea') : nearDock(p.x, p.z) ? 'dock' : null
+      const state = p.boat ? (landingNear(p.x, p.z) ? 'land' : 'sea') : dockStateAt(p.x, p.z)
       if (state !== boatSaid.current.state) {
         boatSaid.current.state = state
         onBoat(state)

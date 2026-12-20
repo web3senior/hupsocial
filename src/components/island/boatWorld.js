@@ -1,7 +1,7 @@
 /**
  * @file components/island/boatWorld.js
- * @description Rowing on Hup Island: where the rowboat is tied up, where a boat can float and where
- * a rower can step off. Plain functions over terrain, shared by the Walker (your own boat), People
+ * @description Boating on Hup Island: where each boat is tied up, where it can float and where
+ * a rider can step off. Plain functions over terrain, shared by the Walker (your own boat), People
  * (everyone else's) and the tied-up boat by the pier. A boat goes anywhere the sea is deep enough,
  * under the bridges' arches too, but never under the low pier or a bridge's low ends, onto a beach or
  * past the edge of the world.
@@ -11,10 +11,10 @@ import { MOORED, PIER, WORLD_RADIUS, deckAt, footingAt, heightAt } from './terra
 
 // --- Settings ---
 
-/** The vessel a rower sends in presence (`v`): only the plain rowboat so far. */
 export const ROWBOAT = 'row'
+export const JET_SKI = 'jetski'
 /** Vessel ids presence will carry (the server checks the same shape). */
-export const VESSELS = new Set([ROWBOAT])
+export const VESSELS = new Set([ROWBOAT, JET_SKI])
 /** How deep the sea floor must be under any part of the hull for it to float, in metres. */
 const DRAFT = -0.45
 /** From the boat's middle to its bow (and stern), in metres: both ends must float too. */
@@ -52,6 +52,51 @@ export function boatFits(x, z, facing) {
   return floats(x, z) && floats(x + ax, z + az) && floats(x - ax, z - az) && floats(x + bx, z + bz) && floats(x - bx, z - bz)
 }
 
+// Steering eases in with the handlebars. Keep enough authority to manoeuvre
+// at the dock and widen the turning circle at full throttle.
+function driveJetSki(boat, throttle, turn, boost, pace, dt) {
+  const top = boost ? 11.3 : 7.1
+  const target = throttle < 0 ? -2.35 * pace : throttle * top * pace
+  const braking = boat.speed * throttle < 0
+  const response = braking ? 6.5 : throttle ? 2.45 : 1.28
+  boat.speed += (target - boat.speed) * (1 - Math.exp(-response * dt))
+  const steer = boat.steer ?? 0
+  boat.steer = steer + (turn - steer) * (1 - Math.exp(-10 * dt))
+  const speed = Math.abs(boat.speed)
+  const rate = 1.35 + 0.62 * Math.min(speed / 3, 1) - 0.7 * Math.min(speed / 11.3, 1)
+  return boat.steer * rate
+}
+
+/** Drive either vessel using the same shoreline, bridge and mooring checks. */
+export function advanceVessel(p, throttle, turn, boost, pace, delta) {
+  const { boat } = p
+  const jet = boat.vessel === JET_SKI
+  const elapsed = Math.min(delta, 0.05)
+  // Limit travel between hull checks, including during a speed mushroom.
+  const steps = jet ? Math.max(1, Math.ceil(elapsed * 60)) : 1
+  const dt = elapsed / steps
+  for (let i = 0; i < steps; i++) {
+    let steering
+    if (jet) {
+      steering = driveJetSki(boat, throttle, turn, boost, pace, dt)
+    } else {
+      const top = 3.2 * (boost ? 1.6 : 1) * pace
+      const target = throttle < 0 ? -top / 2 : throttle * top
+      boat.speed += (target - boat.speed) * (1 - Math.exp(-(throttle ? 1.4 : 0.6) * delta))
+      steering = turn * 1.1
+    }
+    const facing = p.facing - steering * dt
+    if (steering && boatFits(p.x, p.z, facing)) p.facing = facing
+    const dx = Math.sin(p.facing) * boat.speed * dt
+    const dz = Math.cos(p.facing) * boat.speed * dt
+    // Test axes separately so a glancing hit can slide along the shore.
+    if (boatFits(p.x + dx, p.z, p.facing)) p.x += dx
+    else boat.speed *= 0.3
+    if (boatFits(p.x, p.z + dz, p.facing)) p.z += dz
+    else boat.speed *= 0.3
+  }
+}
+
 // --- The tied-up boat ---
 
 /**
@@ -76,11 +121,22 @@ export const DOCK = (() => {
   return { x: PIER.end.x, z: PIER.end.z, facing }
 })()
 
-/** Whether someone at (x, z) is close enough to take the tied-up boat. */
-export const nearDock = (x, z) => Math.hypot(x - DOCK.x, z - DOCK.z) <= BOARD_REACH
+/** Alongside the same pier, with enough separation for both vessels to launch. */
+export const JET_DOCK = {
+  x: DOCK.x + Math.sin(DOCK.facing) * 5,
+  z: DOCK.z + Math.cos(DOCK.facing) * 5,
+  facing: DOCK.facing,
+}
+
+export function dockStateAt(x, z) {
+  const row = Math.hypot(x - DOCK.x, z - DOCK.z)
+  const jet = Math.hypot(x - JET_DOCK.x, z - JET_DOCK.z)
+  if (Math.min(row, jet) > BOARD_REACH) return null
+  return jet < row ? 'jetdock' : 'dock'
+}
 
 /** Where someone getting into the tied-up boat sits: its spot, heading. */
-export const boardAt = () => ({ x: DOCK.x, z: DOCK.z, facing: DOCK.facing })
+export const boardAt = (vessel) => vessel === JET_SKI ? JET_DOCK : DOCK
 
 // --- Getting out ---
 

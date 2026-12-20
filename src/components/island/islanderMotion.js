@@ -5,9 +5,15 @@ import { poseGait } from './islanderGait'
 
 const turnBetween = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
 
+// Keep the saddle fixed in boat space when a mushroom changes the rider's size.
+export const JET_SEAT = {
+  z: -0.15,
+  pivotY: (woman, size) => 0.615 / size + (woman ? 0.255 : 0.235),
+}
+
 /** Layer expression, gestures and special actions on the shared gait. */
 export function poseIslander(figure, motion) {
-  const { phase, amount, run = 0, swim = 0, time, delta = 1 / 60, act = null, t = Infinity, w = 0, doze = 0, lie = 0, row = 0, pull = 0 } = motion
+  const { phase, amount, run = 0, swim = 0, time, delta = 1 / 60, act = null, t = Infinity, w = 0, doze = 0, lie = 0, row = 0, pull = 0, jetSki = false } = motion
   const { rig } = figure
   const { arms, pelvis, torso, head } = rig
   blinkEyes(rig, time, Math.max(doze, act === 'sob' ? w : 0))
@@ -25,6 +31,7 @@ export function poseIslander(figure, motion) {
     const bend = -0.2 - walking * (0.17 + 0.86 * run + 0.18 * forward)
     elbow.rotation.x = THREE.MathUtils.damp(elbow.rotation.x, mix(bend, -0.1, swim), 20, delta)
     hand.rotation.x = walking * 0.13 * side * Math.sin(phase - 0.52)
+    hand.rotation.y = 0
     hand.rotation.z = side * walking * (0.045 + 0.035 * forward)
     const hug = act === 'hug' ? w : 0
     // A hug: both forearms curl in toward the middle, round someone in front, squeezing gently
@@ -51,7 +58,27 @@ export function poseIslander(figure, motion) {
   })
   if (w > 0.001 && GRUMPY.has(act)) grumpy(rig, act, t, w)
   if (lie > 0.001) sunbathe(rig, time, lie)
-  if (row > 0.001) rowing(rig, pull, row)
+  if (row > 0.001) {
+    if (jetSki) ridingJetSki(rig)
+    else rowing(rig, pull, row)
+  }
+}
+
+function ridingJetSki({ legs, arms, pelvis, torso, head, woman }) {
+  pelvis.rotation.set(0, 0, 0)
+  torso.rotation.set(0.23, 0, 0)
+  head.rotation.set(-0.15, 0, 0)
+  for (const { side, thigh, knee, ankle } of legs) {
+    // Turn the thighs out from the hips so the knees clear the fairing.
+    thigh.rotation.set(-1.446, side * 0.37, side * 0.242, 'YXZ')
+    knee.rotation.x = 1.67
+    ankle.rotation.set(-0.224, -side * 0.025, -side * 0.088, 'XZY')
+  }
+  for (const { side, arm, elbow, hand } of arms) {
+    arm.rotation.set(-1.11, 0, side * (woman ? 0.118 : 0.054))
+    elbow.rotation.set(-0.715, 0, 0)
+    hand.rotation.set(0.42, -side * 1.36, 0)
+  }
 }
 
 /**

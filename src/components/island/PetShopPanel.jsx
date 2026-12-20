@@ -14,10 +14,11 @@ import { Canvas, useFrame } from '@react-three/fiber'
 import clsx from 'clsx'
 import useSWR from 'swr'
 import { useConfig, useConnection } from 'wagmi'
-import { DiceFiveIcon, GiftIcon, XIcon } from '@phosphor-icons/react'
+import { DiceFiveIcon, GiftIcon, PauseIcon, PlayIcon, XIcon } from '@phosphor-icons/react'
 import { Spinner } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
 import RecipientField from '@/components/ui/RecipientField'
+import useMediaQuery from '@/hooks/useMediaQuery'
 import { openConnect } from '@/lib/connectDialog'
 import { buyIsland, declined, islandError, shortStep } from '@/lib/islandClient'
 import { EMPTY_RECIPIENT, rememberRecipient } from '@/lib/recipientSearch'
@@ -25,8 +26,9 @@ import { sameAddress } from '@/lib/address'
 import { LYX_CHAIN_ID, PET_BREEDS, PET_NAME_MAX, PET_SEXES, PET_TIERS, PETS_OUT_MAX, cleanPetName, findBreed } from '@/config/islandPets'
 import IslandSheet from './IslandSheet'
 import PayWith from './PayWith'
-import { PetBody, posePet } from './Pets'
+import { PetBody } from './Pets'
 import { petParts } from './petFigure'
+import { frameShopCamera, PET_PREVIEW_CAMERA, petPreviewFrame, poseShopPet } from './petPose'
 import useCoinPrice from './useCoinPrice'
 import usePayChain from './usePayChain'
 import { PET_SHOP_KEEPER } from './PetShop'
@@ -34,45 +36,57 @@ import styles from './PetShopPanel.module.scss'
 
 // The gift's note, as the server keeps it (lib/islandWardrobe's GIFT_NOTE_MAX)
 const NOTE_MAX = 140
-// What the dog on the stage does, in turn, and for how long each, in seconds
-const STAGE_ACTS = ['stand', 'sit', 'beg', 'spin', 'stand', 'lie', 'roll', 'sit', 'bark']
-const STAGE_BEAT = 2.8
 const SEX_LABELS = { girl: 'Girl', boy: 'Boy' }
 
-/** The chosen breed on its stage, as big as it really is beside the others, going through its tricks. */
-function StageDog({ breed }) {
+/** Frame each breed around its own centre. A new selection always starts facing the visitor. */
+function StagePet({ breed, playing }) {
   const turn = useRef(null)
   const rig = useRef({})
   const state = useRef({})
   const { dims } = petParts(breed)
-  useFrame(({ clock }, delta) => {
-    if (!turn.current) return
-    const time = clock.elapsedTime
-    const act = STAGE_ACTS[Math.floor(time / STAGE_BEAT) % STAGE_ACTS.length]
-    posePet(rig.current, dims, { act, speed: 0, joy: 1, time, delta: Math.min(delta, 0.1), s: state.current, lookYaw: 0 })
-    turn.current.rotation.y = 0.75 + Math.sin(time * 0.5) * 0.45 + (state.current.spin ?? 0)
+  const { scale, center, depth } = petPreviewFrame(dims)
+  useFrame(({ camera }, delta) => {
+    poseShopPet(rig.current, dims, turn.current, state.current, delta, playing)
+    frameShopCamera(camera, dims, scale, state.current)
   })
   return (
-    <group ref={turn} scale={breed.look.size ?? 1}>
-      <PetBody breed={breed} rig={rig} />
+    <group ref={turn} scale={scale} position-z={depth}>
+      <group position-z={-center}>
+        <PetBody breed={breed} rig={rig} />
+      </group>
+      <mesh position-y={0.005} rotation-x={-Math.PI / 2} scale={[0.3, dims.seal ? 0.73 : center + 0.23, 1]}>
+        <circleGeometry args={[1, 40]} />
+        <meshBasicMaterial color="#325747" transparent opacity={0.2} depthWrite={false} />
+      </mesh>
     </group>
   )
 }
 
 /** The little stage the chosen breed stands on: a round of grass in soft light. */
 function Stage({ breed }) {
+  const allowMotion = useMediaQuery('(prefers-reduced-motion: no-preference)')
+  const [play, setPlay] = useState(null)
+  const playing = play ?? allowMotion
+  const label = playing ? 'Pause pet preview' : 'Play pet preview'
   return (
-    <div className={styles.shop__stage} aria-hidden="true">
-      <Canvas dpr={[1, 2]} camera={{ position: [0, 1.15, 3.7], fov: 30 }} gl={{ alpha: true, antialias: true }} onCreated={({ camera }) => camera.lookAt(0, 0.5, 0)}>
-        <ambientLight intensity={0.9} />
-        <directionalLight position={[2.5, 4, 3]} intensity={1.5} />
-        <directionalLight position={[-2, 2.5, -3]} intensity={0.5} color="#ffd6e6" />
-        <mesh position={[0, -0.03, 0]}>
-          <cylinderGeometry args={[1.25, 1.3, 0.06, 40]} />
-          <meshLambertMaterial color="#9fd77a" />
+    <div className={styles.shop__stage}>
+      <Canvas aria-hidden="true" frameloop={playing ? 'always' : 'demand'} dpr={[1, 2]} camera={PET_PREVIEW_CAMERA} gl={{ alpha: true, antialias: true }} onCreated={({ camera }) => camera.lookAt(0, 0.47, 0)}>
+        <hemisphereLight args={['#fffaff', '#ffdad3', 1.52]} />
+        <directionalLight position={[-2, 4, 3]} intensity={2.2} />
+        <directionalLight position={[3, 2.5, -2]} intensity={1.35} color="#ffebce" />
+        <mesh position-y={-0.058}>
+          <cylinderGeometry args={[1.08, 1.03, 0.11, 64]} />
+          <meshLambertMaterial color="#61ad89" />
         </mesh>
-        <StageDog key={breed.id} breed={breed} />
+        <mesh position-y={-0.02}>
+          <cylinderGeometry args={[1.06, 1.09, 0.04, 64]} />
+          <meshLambertMaterial color="#a6e29e" />
+        </mesh>
+        <StagePet key={breed.id} breed={breed} playing={playing} />
       </Canvas>
+      <button type="button" className={styles.shop__motion} aria-label={label} title={label} onClick={() => setPlay(!playing)}>
+        {playing ? <PauseIcon weight="fill" /> : <PlayIcon weight="fill" />}
+      </button>
     </div>
   )
 }
@@ -117,9 +131,11 @@ export default function PetShopPanel({ open, breedId = null, owned = 0, onAdopte
   }, [open])
 
   const tiers = useMemo(() => Object.entries(PET_TIERS).map(([id, tier]) => ({ id, ...tier, breeds: PET_BREEDS.filter((one) => one.tier === id) })), [])
-  const choose = (next) => {
+  const choose = (next, event) => {
     setBreed(next)
     setSuggestion(rollName(next))
+    // Reveal the chosen pet after a tap. Keyboard navigation keeps the focused breed in view.
+    if (event.detail > 0) event.currentTarget.form.scrollTop = 0
   }
   const finalName = cleanPetName(name) || suggestion
   const isSelf = giving && Boolean(recipient.address) && sameAddress(address, recipient.address)
@@ -209,7 +225,7 @@ export default function PetShopPanel({ open, breedId = null, owned = 0, onAdopte
               </h3>
               <div className={styles.shop__breeds}>
                 {tier.breeds.map((one) => (
-                  <button key={one.id} type="button" className={clsx(styles.breed, one.id === breed.id && styles['breed--on'])} aria-pressed={one.id === breed.id} onClick={() => choose(one)} disabled={Boolean(step)}>
+                  <button key={one.id} type="button" className={clsx(styles.breed, one.id === breed.id && styles['breed--on'])} aria-pressed={one.id === breed.id} onClick={(event) => choose(one, event)} disabled={Boolean(step)}>
                     <span className={styles.breed__swatch} style={{ background: `linear-gradient(135deg, ${one.look.coat} 55%, ${one.look.light} 55%)` }} aria-hidden="true" />
                     <span className={styles.breed__name}>{one.name}</span>
                   </button>

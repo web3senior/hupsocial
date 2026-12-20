@@ -12,8 +12,9 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { AnchorSimpleIcon, LifebuoyIcon, SignOutIcon } from '@phosphor-icons/react'
-import { DOCK } from './boatWorld'
+import { DOCK, JET_DOCK } from './boatWorld'
 import { buildBoat } from './boatModel'
+import JetSki from './JetSki'
 import styles from './Rowboat.module.scss'
 
 // --- Settings ---
@@ -53,17 +54,26 @@ export function RowboatModel({ boat = null, stride = null }) {
 
 /** The rowboat tied up by the pier, bobbing, its oars shipped. Anyone near it can take one out. */
 export function DockBoat() {
+  return (
+    <>
+      <MooredVessel at={DOCK}><RowboatModel /></MooredVessel>
+      <MooredVessel at={JET_DOCK}><JetSki /></MooredVessel>
+    </>
+  )
+}
+
+function MooredVessel({ at, children }) {
   const group = useRef(null)
   useFrame(({ clock }) => {
     if (!group.current) return
     const t = clock.elapsedTime
     group.current.position.y = Math.sin(t * 1.3) * 0.04
-    group.current.rotation.set(Math.sin(t * 0.8) * 0.02, DOCK.facing, Math.sin(t * 0.9) * 0.03)
+    group.current.rotation.set(Math.sin(t * 0.8) * 0.02, at.facing, Math.sin(t * 0.9) * 0.03)
   })
   return (
-    <group position={[DOCK.x, 0, DOCK.z]}>
+    <group position={[at.x, 0, at.z]}>
       <group ref={group}>
-        <RowboatModel />
+        {children}
       </group>
     </group>
   )
@@ -74,7 +84,7 @@ export function DockBoat() {
 /**
  * Row / Get out / Jump in, by what the Walker says (`state`): 'dock' beside the tied-up boat,
  * 'land' rowing within reach of somewhere to step off, 'sea' rowing out at sea. E does the same.
- * @param {{ state: 'dock'|'land'|'sea'|null, onPress: () => void }} props
+ * @param {{ state: 'dock'|'jetdock'|'land'|'sea'|null, onPress: () => void }} props
  */
 export function BoatButton({ state, onPress }) {
   // Press E, like the button, while it shows
@@ -88,11 +98,11 @@ export function BoatButton({ state, onPress }) {
     return () => window.removeEventListener('keydown', down)
   }, [state, onPress])
   if (!state) return null
-  const Icon = state === 'dock' ? AnchorSimpleIcon : state === 'land' ? SignOutIcon : LifebuoyIcon
+  const Icon = state === 'dock' || state === 'jetdock' ? AnchorSimpleIcon : state === 'land' ? SignOutIcon : LifebuoyIcon
   return (
     <button type="button" className={styles.boat} onClick={onPress}>
       <Icon size={20} weight="fill" aria-hidden="true" />
-      {state === 'dock' ? 'Row a boat' : state === 'land' ? 'Get out' : 'Jump in'}
+      {state === 'jetdock' ? 'Ride jet ski' : state === 'dock' ? 'Row a boat' : state === 'land' ? 'Get out' : 'Jump in'}
       <kbd className={styles.boat__key}>E</kbd>
     </button>
   )

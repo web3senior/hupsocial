@@ -730,7 +730,7 @@ export default function IslandWorld() {
         <PetShop onPuppy={mode === 'walk' && !draft ? (breed) => setPetShop({ breed }) : null} />
         <PetShopWatch onShop={setAtPetShop} />
         {/* Rowing, your own boat is the one by the pier */}
-        {(boatState === null || boatState === 'dock') && <DockBoat />}
+        {boatState !== 'land' && boatState !== 'sea' && <DockBoat />}
         <Shipwright />
         <ShipwrightWatch onYard={setAtYard} />
         <ClubBarWatch onBar={setAtBar} />
