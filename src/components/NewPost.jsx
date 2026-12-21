@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useConnection, usePublicClient, useSignMessage, useSignTypedData, useSwitchChain } from 'wagmi'
 import { signTypedData, writeContract } from 'wagmi/actions'
 import { isSessionActive } from '@/lib/burnerSession'
@@ -507,7 +508,16 @@ export default function NewPost(props) {
 function NewPostEditor({ text = '', url = '', seedFiles = null, startWithGif = false, close, onClose, existingPost = null, actionType = 'post', replyTarget = null, quoteTarget = null, communityTarget: communityTargetProp = null, onConfirmed, restoreState = null, article: articleSeed = null, proposal: proposalSeed = null }) {
   const mounted = useClientMounted()
   // Raises this composer's video ceiling; the presign route enforces the same number.
-  const { isPremium } = usePremium()
+  const { isPremium, live: premiumLive, refresh: refreshPremium } = usePremium()
+  const [showVideoLimit, setShowVideoLimit] = useState(false)
+
+  // The plans open separately so the draft survives checkout. Recheck the limit on return.
+  useEffect(() => {
+    if (!showVideoLimit || isPremium) return
+    const onReturn = () => refreshPremium()
+    window.addEventListener('focus', onReturn)
+    return () => window.removeEventListener('focus', onReturn)
+  }, [showVideoLimit, isPremium, refreshPremium])
   // The composer mounts open and unmounts closed, so this tracks exactly the sheet's lifetime:
   // the mobile fullscreen sheet sizes itself off these vars to survive the software keyboard
   useVisualViewport()
@@ -1042,7 +1052,7 @@ function NewPostEditor({ text = '', url = '', seedFiles = null, startWithGif = f
 
   // Dispatch lives here rather than as a closure on each option: the list above is rebuilt
   // every render, and the dialog refs it would have to capture can't be read during one
-  const openAttachment = useCallback((key) => {
+  const openAttachment = (key) => {
     switch (key) {
       case 'nft': setShowSellNftModal(true); break
       case 'poll': attachPollRef.current?.open(); break
@@ -1055,7 +1065,7 @@ function NewPostEditor({ text = '', url = '', seedFiles = null, startWithGif = f
       case 'proposal': createProposalRef.current?.open(); break
       default: break
     }
-  }, [])
+  }
 
   // Callers unmount the composer on close, so tell them only once the zoom-out has played
   // (NativeDialog's onExited). A dialog that never opened (the wallet gate) has no exit
@@ -1645,6 +1655,7 @@ function NewPostEditor({ text = '', url = '', seedFiles = null, startWithGif = f
   // share passes null, so each file is classified by its own MIME type instead.
   const ingestFiles = async (files, expectedType) => {
     if (!files.length) return
+    setShowVideoLimit(false)
 
     // Pinned up front: the probes below await, and the files belong to the part that asked for them
     const partId = activePartRef.current
@@ -1674,6 +1685,10 @@ function NewPostEditor({ text = '', url = '', seedFiles = null, startWithGif = f
       const maxSizeMb = getMaxSizeMb(mediaType, isPremium)
       const sizeInMB = file.size / (1024 * 1024)
       if (sizeInMB > maxSizeMb) {
+        if (mediaType === 'video' && !isPremium && premiumLive && sizeInMB <= PREMIUM_VIDEO_MB) {
+          setShowVideoLimit(true)
+          continue
+        }
         toast(`"${file.name}" exceeds the ${maxSizeMb}MB limit`, 'error')
         continue
       }
@@ -1855,7 +1870,7 @@ function NewPostEditor({ text = '', url = '', seedFiles = null, startWithGif = f
 
       if (!backgroundRef.current) handleClose()
     },
-    [canPersistDraft, draftScope, handleClose, hupTask, onConfirmed, restoreState]
+    [actionType, canPersistDraft, draftScope, handleClose, hupTask, onConfirmed, restoreState]
   )
 
   /**
@@ -2079,7 +2094,7 @@ function NewPostEditor({ text = '', url = '', seedFiles = null, startWithGif = f
     try {
       // Checked before anything is pinned: a schedule that cannot be taken should cost nothing
       if (isScheduled) {
-        if (scheduledAt < Math.floor(Date.now() / 1000) + SCHEDULE_MIN_LEAD_S) {
+        if (scheduledAt < nowSeconds() + SCHEDULE_MIN_LEAD_S) {
           toast('That time has passed, pick a new one', 'error')
           scheduleDialogRef.current?.open()
           return
@@ -3162,6 +3177,20 @@ function NewPostEditor({ text = '', url = '', seedFiles = null, startWithGif = f
           )}
         </div>
 
+        {showVideoLimit && !isPremium && premiumLive && (
+          <div className={styles['video-limit']}>
+            <p role="status">
+              This video exceeds the {FREE_VIDEO_MB} MB limit. Choose a smaller file or upload up to {PREMIUM_VIDEO_MB} MB with Premium.{' '}
+              <Link href="/premium" target="_blank" rel="noopener" className={styles['video-limit__link']}>
+                See plans in a new tab
+              </Link>
+            </p>
+            <button type="button" className={styles['video-limit__dismiss']} aria-label="Dismiss video limit" onClick={() => setShowVideoLimit(false)}>
+              <XIcon size={16} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
         <footer className={styles.footer}>
           {/* Settings that change how the post behaves rather than what it says */}
           {(!isComment || canSchedule) && (
@@ -3364,7 +3393,7 @@ function NewPostEditor({ text = '', url = '', seedFiles = null, startWithGif = f
           <p className={styles.moderationWarning__body}>
             This may be seen as sensitive
             {moderationWarning.categories.length > 0 && <> ({moderationWarning.categories.join(', ')})</>}. Nothing stops you
-            from posting it — Hup doesn't censor — but it may be labeled so other users can choose not to see it.
+            from posting it — Hup doesn’t censor — but it may be labeled so other users can choose not to see it.
           </p>
           <div className={styles.moderationWarning__actions}>
             <button type="button" className={styles.moderationWarning__revise} onClick={() => moderationDialogRef.current?.close()}>

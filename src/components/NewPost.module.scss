@@ -844,6 +844,47 @@ dialog.newPost {
 
 /* ■■■ [Footer] ■■■ */
 
+.video-limit {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0.5rem 1rem;
+  padding: 0.625rem 0.5rem 0.625rem 0.875rem;
+  border-radius: 0.875rem;
+  background: color-mix(in srgb, var(--app-accent) 8%, var(--surface));
+  color: var(--foreground);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  overflow: auto;
+
+  p {
+    margin: 0;
+  }
+
+  &__link {
+    color: inherit;
+    font-weight: var(--font-weight-bold);
+    text-decoration: underline;
+  }
+
+  &__dismiss {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--hover);
+    }
+  }
+}
+
 .footer {
   display: flex;
   align-items: center;

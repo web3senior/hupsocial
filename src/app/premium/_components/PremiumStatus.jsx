@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowClockwiseIcon, GiftIcon, SealCheckIcon } from '@phosphor-icons/react'
+import { SealCheckIcon } from '@phosphor-icons/react'
 import { resolveChain } from '@/lib/chains'
 import { expiryDate, expiryRelative, formatCoin, PLAN_LABELS } from '@/lib/premium'
 import Profile from '@/components/Profile'
@@ -9,14 +9,13 @@ import styles from './PremiumStatus.module.scss'
 const RECENT_COUNT = 4
 
 /**
- * The panel a subscriber sees above the plans: what they hold, until when, and the two things
- * they can do about it.
+ * The subscriber's remaining time and recent purchase history.
  *
  * @param {number|null} props.expiresAt Furthest expiry the account holds, unix seconds.
  * @param {boolean} props.complimentary Premium given by the Hup team, which never expires.
  * @param {object[]} props.purchases Recent purchases and gifts.
  */
-export default function PremiumStatus({ expiresAt, complimentary, purchases, onRenew, onGift }) {
+export default function PremiumStatus({ expiresAt, complimentary, purchases }) {
   const recent = (purchases ?? []).slice(0, RECENT_COUNT)
 
   return (
@@ -37,7 +36,7 @@ export default function PremiumStatus({ expiresAt, complimentary, purchases, onR
             /* Both forms, because neither is enough on its own: the date is what people plan
                around, the relative phrase is what they actually read. */
             <span className={styles.status__expiry}>
-              Renews nothing automatically — it lapses {expiryRelative(expiresAt)}, on {expiryDate(expiresAt)}.
+              Expires {expiryRelative(expiresAt)} ({expiryDate(expiresAt)}). Your remaining time carries over when you extend.
             </span>
           )}
         </div>
@@ -82,16 +81,6 @@ export default function PremiumStatus({ expiresAt, complimentary, purchases, onR
         </ul>
       )}
 
-      <div className={styles.status__actions}>
-        <button type="button" onClick={onRenew} className={styles.status__action}>
-          <ArrowClockwiseIcon size={14} aria-hidden="true" />
-          Add more time
-        </button>
-        <button type="button" onClick={onGift} className={styles.status__action}>
-          <GiftIcon size={14} aria-hidden="true" />
-          Gift it to someone
-        </button>
-      </div>
     </section>
   )
 }

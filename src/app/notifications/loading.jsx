@@ -1,3 +1,4 @@
+import clsx from 'clsx'
 import { SkeletonFeed } from './_components/ActivityFeed'
 import PageTitle from '@/components/PageTitle'
 import styles from './page.module.scss'
@@ -9,7 +10,7 @@ export default function Loading() {
     <>
       <PageTitle name="Notifications" />
       <div className={styles.page}>
-        <div className={`__container ${styles.page__container}`} data-width="small">
+        <div className={clsx('__container', styles.page__container)} data-width="small">
           <SkeletonFeed />
         </div>
       </div>

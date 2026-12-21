@@ -47,7 +47,6 @@ const postFetcher = ([, networkId, postId, viewerAddress]) =>
 export default function NotificationRow({ group, viewerAddress, onRead, deferRender = false, mediaPriority = false }) {
   const router = useRouter()
   const rowRef = useRef(null)
-  const hasMarkedRead = useRef(false)
   const [replyTarget, setReplyTarget] = useState(null)
 
   const { meta, latest, actors, unreadIds } = group
@@ -108,26 +107,31 @@ export default function NotificationRow({ group, viewerAddress, onRead, deferRen
     const element = rowRef.current
     if (!element) return
 
-    let readTimer = null
+    // A group can gain more unread IDs when an older page lands. Observe the current set
+    // each time, and only count uninterrupted viewing time in a visible tab.
+    let readTimer
+    let inView = false
+    const updateTimer = () => {
+      clearTimeout(readTimer)
+      if (!inView || document.hidden) return
+      readTimer = setTimeout(() => {
+        observer.disconnect()
+        document.removeEventListener('visibilitychange', updateTimer)
+        onRead(unreadIds)
+      }, READ_DELAY_MS)
+    }
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting && !hasMarkedRead.current) {
-          readTimer = setTimeout(() => {
-            hasMarkedRead.current = true
-            onRead(unreadIds)
-            observer.disconnect()
-          }, READ_DELAY_MS)
-          return
-        }
-
-        clearTimeout(readTimer)
-        readTimer = null
+        inView = entry.intersectionRatio >= 0.5
+        updateTimer()
       },
       { threshold: 0.5 },
     )
 
     observer.observe(element)
+    document.addEventListener('visibilitychange', updateTimer)
     return () => {
+      document.removeEventListener('visibilitychange', updateTimer)
       observer.disconnect()
       clearTimeout(readTimer)
     }
@@ -143,7 +147,7 @@ export default function NotificationRow({ group, viewerAddress, onRead, deferRen
     else router.push(href)
   }
 
-  const createdAt = latest.created_at ? new Date(latest.created_at) : null
+  const createdAt = latest.created_at ? new Date(String(latest.created_at).replace(' ', 'T')) : null
   const hasDate = Boolean(createdAt) && !Number.isNaN(createdAt.getTime())
   const time = (
     <time

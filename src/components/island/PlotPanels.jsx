@@ -17,6 +17,7 @@ import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, CaretDownIcon, CaretUpIc
 import { ISLAND_SOUND_MAX_MB, PLOT_NAME_MAX, PLOT_TIERS, findPlot } from '@/config/islandPlots'
 import { MAX_ISLAND_LEVEL, islandLevel, levelStars, nextIslandLevel } from '@/config/islandLevels'
 import { STARTER_KIT, findStarter } from '@/config/islandDecor'
+import { ISLAND_DECOR_PRESETS } from '@/config/islandDecorPresets'
 import { findTreasure } from '@/config/islandDig'
 import { SHOWCASE_CHAIN_ID, SHOWCASE_FRAME, isShowcase, showcaseImageUrl, showcaseKey } from '@/config/islandShowcase'
 import { useWalletNfts } from '@/hooks/useWalletNfts'
@@ -288,7 +289,9 @@ function ShowcaseShelf({ wallet, objects, full, frames, onAdd }) {
  */
 export function PlotEditorPanel({ draft, treasures = [], wallet, busy, level = 1, upgrading = null, onUpgrade, onAdd, onChange, onSave, onCancel, onCover = null }) {
   const [collapsed, setCollapsed] = useState(false)
+  const [presetName, setPresetName] = useState('')
   const panel = useRef(null)
+  const preset = ISLAND_DECOR_PRESETS.find((entry) => entry.name === presetName)
   const selected = draft.selected !== null ? draft.objects[draft.selected] : null
   const limits = islandLevel(level)
   const full = draft.objects.length >= limits.objects
@@ -359,6 +362,32 @@ export function PlotEditorPanel({ draft, treasures = [], wallet, busy, level = 1
       <IslandSoundField sound={draft.sound} wallet={wallet} onChange={(sound) => onChange((current) => ({ ...current, sound }))} />
 
       <LevelCard level={limits.level} upgrading={upgrading} disabled={Boolean(busy)} onUpgrade={onUpgrade} />
+      <div className={styles.editor__field}>
+        <label className={styles.editor__field}>
+          <span className={styles.editor__label}>Decoration presets</span>
+          <select
+            className={styles.editor__input}
+            value={presetName}
+            onChange={(event) => setPresetName(event.target.value)}
+            disabled={Boolean(busy)}
+          >
+            <option value="">Choose a layout</option>
+            {ISLAND_DECOR_PRESETS.map(({ name }) => <option key={name}>{name}</option>)}
+          </select>
+        </label>
+        <button
+          type="button"
+          className={styles.editor__preset}
+          disabled={!preset || Boolean(busy)}
+          onClick={() => onChange((current) => ({
+            ...current,
+            objects: preset.objects.map((object) => ({ ...object })),
+            selected: null,
+          }))}
+        >
+          {draft.objects.length ? 'Replace draft decorations' : 'Apply preset'}
+        </button>
+      </div>
       </>
       )}
 

@@ -22,6 +22,7 @@ import {
   HouseIcon,
   ImageIcon,
   ListChecksIcon,
+  SealCheckIcon,
   MagnifyingGlassIcon,
   MedalIcon,
   PlusIcon,
@@ -88,6 +89,7 @@ export const NAV_ITEMS_SCHEMA = [
   // Reads with Insights as a pair: what the network did, then what you did.
   { id: 'activity', name: 'Activity', path: '/activity', icon: PulseIcon },
   { id: 'insights', name: 'Insights', path: '/insights', icon: ChartBarIcon },
+  { id: 'premium', name: 'Premium', labelKey: 'more.premium', path: '/premium', icon: SealCheckIcon },
 ].filter((item) => !HIDDEN_NAV.has(item.id))
 
 // Rows behind the aside's More button. `group` names the MoreMenu sub-page each one is listed on

@@ -27,12 +27,11 @@ export function usePremium(addressOverride) {
   const { address: connected } = useActiveWallet()
   const address = addressOverride ?? connected ?? null
 
-  const { data, isLoading, mutate } = useSWR(['premium', address ?? 'anon'], () => fetchPremium(address), {
+  const { data, error, isLoading, mutate } = useSWR(['premium', address ?? 'anon'], () => fetchPremium(address), {
     revalidateOnFocus: false,
     // A subscription changes on the minute scale at most, and only by the viewer's own hand.
     // The checkout refreshes this directly rather than waiting for a poll.
     refreshInterval: 0,
-    keepPreviousData: true,
   })
 
   const status = data?.status ?? null
@@ -55,6 +54,7 @@ export function usePremium(addressOverride) {
     spotlight: data?.spotlight ?? null,
     /** False when this deployment has no treasury or nothing on sale. */
     live: Boolean(data?.live),
+    unavailable: !data && (Boolean(error) || data === null),
     isLoading,
     refresh: mutate,
   }

@@ -1,9 +1,8 @@
 # Hup
 
-Hup is a social app where any post can be a paid download. The buyer's payment is held in escrow and
-released only when the seller publishes the decryption key — or refunded to the buyer if they never
-do. Posts, comments, reposts, likes and the follow graph are written to smart contracts on nine EVM
-chains; content bodies live on IPFS; an offchain indexer turns the event log into fast feeds.
+Hup is an onchain social network where people share posts, follow each other, and build communities.
+Smart contracts across nine EVM chains record posts, comments, reposts, likes, and follows.
+Hup stores content on IPFS and uses an offchain indexer to build feeds from contract events.
 
 Live at **https://hup.social**.
 

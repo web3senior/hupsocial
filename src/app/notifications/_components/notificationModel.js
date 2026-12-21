@@ -27,15 +27,20 @@ import {
 import { formatUnits } from 'viem'
 import { offerHref } from '@/lib/nftLinks'
 
-// Priority shows unread incoming activity using the existing inbox endpoint.
 export const FILTERS = [
-  { id: 'inbox', label: 'All', empty: 'Nothing from anyone yet.' },
-  { id: 'priority', label: 'Priority', empty: 'You are all caught up. No unread notifications.' },
-  { id: 'mentions', label: 'Mentions', empty: 'No replies, quotes or mentions yet.' },
-  { id: 'likes', label: 'Likes', empty: 'No likes yet.' },
+  { id: 'inbox', label: 'All', icon: BellIcon, empty: 'No notifications yet', detail: 'New followers, likes and replies will appear here.' },
+  { id: 'unread', label: 'Unread', icon: BellIcon, empty: 'You’re all caught up', detail: 'You can revisit read notifications in All.' },
+  { id: 'mentions', label: 'Mentions', icon: AtIcon, empty: 'No mentions yet', detail: 'Replies, quotes, reposts and mentions will appear here.' },
+  { id: 'likes', label: 'Likes', icon: HeartIcon, empty: 'No likes yet', detail: 'Likes on your posts and reposts will appear here.' },
 ]
 
 const DEFAULT_META = { icon: BellIcon, tone: 'neutral', group: 'none' }
+
+// A null selection is the wallet's confirmed "Mark all as read" action.
+export function applyReadState(rows, ids) {
+  if (ids?.size === 0) return rows
+  return rows.map((row) => row.is_read || (ids && !ids.has(row.id)) ? row : { ...row, is_read: true })
+}
 
 // One entry per action_type the indexer writes.
 //   group      — 'entity' collapses rows sharing a post/market, 'action' collapses every row of

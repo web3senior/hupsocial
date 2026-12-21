@@ -2,19 +2,17 @@
   min-height: 85svh;
 
   &__container {
-    position: relative;
-    min-height: 100svh;
-    background-color: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--page-border-radius);
-    overflow: hidden;
     isolation: isolate;
-    padding: 1.25rem;
+    padding-bottom: 3rem;
+    container-type: inline-size;
 
-    @media (max-width: 600px) {
-      border: none;
-      border-radius: 0;
-      padding: 1rem;
+    @media (max-width: 767px) {
+      padding-inline: 1rem;
     }
+  }
+
+  // Header marks the measured container after mount, when ClientLayout adds its frame.
+  > .page__container[data-page-shell] {
+    border: 0;
   }
 }

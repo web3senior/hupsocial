@@ -98,7 +98,11 @@ export async function GET(request) {
 
     const page = clampNumber(parseInt(searchParams.get('page'), 10), 1, 1000, 1)
     const limit = clampNumber(parseInt(searchParams.get('limit'), 10), 1, MAX_LIMIT, DEFAULT_LIMIT)
-    const offset = (page - 1) * limit
+    const beforeId = searchParams.get('before_id')
+    if (beforeId !== null && !/^[1-9]\d{0,19}$/.test(beforeId)) {
+      return NextResponse.json({ success: false, error: 'Invalid notification cursor' }, { status: 400 })
+    }
+    const offset = beforeId ? 0 : (page - 1) * limit
     const unreadOnly = ['1', 'true'].includes(String(searchParams.get('unread')).toLowerCase())
 
     // `filter` is optional: without it the endpoint keeps returning every notification.
@@ -118,6 +122,13 @@ export async function GET(request) {
 
     if (unreadOnly) {
       where.push('is_read = 0')
+    }
+
+    // Reading the first page shrinks the unread set. Seek from its last row in the same
+    // order as the feed, even if it is now read. Older clients can still use page offsets.
+    if (beforeId) {
+      where.push('(created_at, id) < (SELECT created_at, id FROM notifications WHERE id = ? AND recipient_wallet_address = ?)')
+      queryParams.push(beforeId, walletAddress)
     }
 
     // `after_id` returns only rows newer than the last one a client has shown — the live toasts
@@ -176,6 +187,7 @@ export async function GET(request) {
       success: true,
       data: notifications.map(serializeNotification),
       nextPage: hasMore ? page + 1 : null,
+      nextBeforeId: hasMore ? String(notifications.at(-1).id) : null,
       meta: {
         page,
         count: notifications.length,

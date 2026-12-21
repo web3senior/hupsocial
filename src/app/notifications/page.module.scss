@@ -6,19 +6,15 @@
     position: relative;
     background-color: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 0;
-    box-shadow: none;
+    border-radius: 1.75rem;
     overflow: clip;
     isolation: isolate;
     // Rows carry their own padding and run edge to edge, so the shell adds none.
     padding: 0;
 
     @media (max-width: 600px) {
-      background-color: transparent;
-      box-shadow: none;
       border: none;
-      filter: none;
-      border-radius: unset;
+      border-radius: 0;
     }
   }
 }

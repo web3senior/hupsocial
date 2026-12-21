@@ -306,6 +306,23 @@ $ink: #2b2230;
     line-height: 1.4;
   }
 
+  &__preset {
+    align-self: flex-start;
+    padding: 0.4rem 0.65rem;
+    border: 1px solid #ead9e1;
+    border-radius: 0.7rem;
+    background: #ffffff;
+    color: $ink;
+    font: inherit;
+    font-size: 0.8rem;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+  }
+
   &__tools {
     display: flex;
     gap: 0.35rem;

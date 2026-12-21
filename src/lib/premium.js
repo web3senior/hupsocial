@@ -30,33 +30,33 @@ export const PLAN_LABELS = {
 export const PREMIUM_PERKS = [
   {
     id: 'badge',
-    title: 'The mark',
-    description: 'A premium mark beside your name, everywhere your profile renders.',
+    title: 'Blue checkmark',
+    description: 'Show your Premium badge next to your name.',
   },
   {
     id: 'accent',
-    title: 'Your own accent',
-    description: 'Pick the colour your profile and posts are themed in, instead of taking the chain’s.',
+    title: 'Custom colours',
+    description: 'Choose your own accent for your profile and posts.',
   },
   {
     id: 'uploads',
-    title: 'Longer video',
-    description: 'Post video up to 500MB instead of 100MB — minutes rather than seconds.',
+    title: 'Larger videos',
+    description: 'Upload videos up to 500 MB each, up from 100 MB.',
   },
   {
     id: 'live',
     title: 'Go live',
-    description: 'Stream your camera or screen to your followers and take tips while you do.',
+    description: 'Share your screen or camera and receive tips live.',
   },
   {
     id: 'insights',
-    title: 'Longer history',
-    description: '90-day and 12-month views on /insights, instead of stopping at 30 days.',
+    title: 'Extended insights',
+    description: 'Track your growth over 90 days or a full year.',
   },
   {
     id: 'translation',
-    title: 'Unmetered translation',
-    description: 'Translate every post you read, without the daily ceiling.',
+    title: 'Unlimited translations',
+    description: 'Translate posts beyond the daily limit of 20.',
   },
 ]
 

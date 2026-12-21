@@ -99,6 +99,7 @@ const normalizeNavItem = (item) => {
   return {
     id: item.id ?? item.path ?? item.href ?? item.component ?? item.name ?? item.label,
     name: item.name ?? item.label,
+    labelKey: item.labelKey,
     path: item.path ?? item.href,
     activePaths: item.activePaths,
     icon: item.icon,
@@ -265,7 +266,7 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
   const hasWallet = Boolean(isConnected && address)
   const { profile } = useProfile(hasWallet ? address : null)
 
-  // Profile closes the account group (after Insights): the connected wallet's picture and page, or
+  // Profile closes the account group with the connected wallet's picture and page, or
   // the connect flow for a signed-out visitor
   const profileItem = useMemo(
     () =>
@@ -441,7 +442,7 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
                     <li key={item.id}>
                       <NavLink
                         item={item}
-                        label={t(`nav.${item.id}`, null, item.name)}
+                        label={t(item.labelKey ?? `nav.${item.id}`, null, item.name)}
                         unreadText={unreadText}
                         isActive={isActiveItem(pathname, item)}
                         isCompact={isCompact}
