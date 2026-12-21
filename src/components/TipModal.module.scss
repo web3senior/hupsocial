@@ -1,72 +1,162 @@
 .tipModal {
-  width: min(420px, calc(100vw - 28px));
-  max-height: calc(100vh - 40px);
-  // iOS Safari: 100vh includes the collapsed URL-bar area; dvh tracks the visible viewport
-  max-height: calc(100dvh - 40px);
+  --tip-accent: #7340df;
+  --tip-ink: color-mix(in srgb, var(--tip-accent) 55%, var(--text));
+  --tip-wash: color-mix(in srgb, var(--tip-accent) 9%, var(--background));
+  width: min(428px, calc(100vw - 28px));
+  max-height: calc(100dvh - 28px);
   padding: 0;
   border: 0;
-  overflow: hidden;
   color: var(--text);
-  background: var(--background);
-  border-radius: 22px;
-  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16);
+  background: radial-gradient(ellipse at 50% 0, var(--tip-wash), transparent 42%), var(--background);
+  border-radius: 28px;
+  box-shadow: 0 18px 64px rgb(0 0 0 / 18%);
   flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 
-  // Only style the open state's display — a bare `display: flex` would override the
-  // UA's `display: none` on the closed dialog and flash it before showModal() runs
   &[open] {
     display: flex;
   }
 
-  &__header {
-    display: flex;
-    align-items: center;
-    width: 100%;
-    min-height: 60px;
-    padding: 0 1.25rem;
-    flex-shrink: 0;
+  &::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
 
-    h3 {
-      flex: 1;
-      margin: 0;
-      text-align: center;
-      // offset the cancel button's width so the title stays optically centered
-      padding-inline-end: 2.75rem;
+  @media (max-width: 480px) {
+    width: 100%;
+    max-width: 100%;
+    margin: auto auto 0;
+    border-radius: 28px 28px 0 0;
+  }
+
+  button:focus-visible,
+  &__token:focus-within,
+  &__amount:focus-within {
+    outline: 2px solid var(--tip-ink);
+    outline-offset: 3px;
+  }
+
+  &__header {
+    position: absolute;
+    inset: 16px 16px auto;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    pointer-events: none;
+  }
+
+  .tipModal__cancel,
+  &__token {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 42px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 99px;
+    background: var(--surface-muted);
+    color: var(--text);
+    cursor: pointer;
+    pointer-events: auto;
+
+    &:hover {
+      background: var(--hover);
     }
   }
 
   &__cancel {
-    padding: 0;
-    border: 0;
-    background: transparent;
-    font: inherit;
-    color: var(--text-muted);
-    cursor: pointer;
+    width: 42px;
+  }
 
-    &:hover {
-      color: var(--text);
+  &__token {
+    max-width: 32%;
+    gap: 5px;
+    padding: 0 12px;
+    font-size: 0.85rem;
+    font-weight: 650;
+
+    span {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    svg {
+      flex: none;
+    }
+
+    select {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      font-size: 16px;
+      opacity: 0;
+      cursor: pointer;
     }
   }
 
   &__body {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    flex: none;
+    gap: 20px;
     width: 100%;
-    padding: 1.25rem;
-    overflow-y: auto;
+    padding: 26px 22px 18px;
   }
 
   &__recipient {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
+    align-items: center;
+    text-align: center;
+    gap: 5px;
+  }
+
+  &__portrait {
+    position: relative;
+    width: 68px;
+    height: 68px;
+    margin-bottom: 8px;
+  }
+
+  &__avatar {
     width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+    box-shadow: 0 5px 18px rgb(47 22 106 / 16%);
+  }
+
+  &__emblem {
+    position: absolute;
+    right: -5px;
+    bottom: -3px;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 2px solid var(--background);
+    color: white;
+    background: linear-gradient(150deg, #ae80ff, #6332d1);
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 1.3rem;
+    line-height: 1.25;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    max-width: 100%;
+    overflow-wrap: anywhere;
   }
 
   &__recipientNote {
     margin: 0;
-    font-size: 0.8rem;
+    font-size: var(--system-14-font-size);
     color: var(--text-muted);
   }
 
@@ -81,7 +171,6 @@
       font-size: 0.9rem;
     }
 
-    select,
     > input {
       width: 100%;
       height: 44px;
@@ -91,10 +180,6 @@
       background-color: var(--background);
       color: var(--text);
       font: inherit;
-    }
-
-    select {
-      padding-right: 2rem;
     }
 
     > input {
@@ -200,28 +285,26 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.75rem;
+    gap: 8px;
     width: 100%;
-    padding: 1.25rem 1rem 1rem;
-    border-radius: 18px;
-    background-color: var(--surface-muted);
   }
 
   &__amountLabel {
-    font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--text-muted);
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
   &__amount {
     display: flex;
     align-items: baseline;
     justify-content: center;
-    gap: 0.15rem;
+    gap: 0;
     max-width: 100%;
-    font-size: 2.5rem;
+    font-size: 2.85rem;
+    border-radius: 10px;
     font-weight: 700;
     line-height: 1.1;
     letter-spacing: -0.02em;
@@ -268,6 +351,11 @@
   }
 
   &__amountSymbol {
+    flex: none;
+    max-width: 9ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     margin-inline-start: 0.35rem;
     font-size: 1rem;
     font-weight: 600;
@@ -292,7 +380,7 @@
     }
   }
 
-  &__unitToggle {
+  .tipModal__unitToggle {
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
@@ -326,7 +414,7 @@
     input {
       --track: 4px;
       --thumb: 26px;
-      --accent: var(--network-color-primary, var(--color-primary));
+      --accent: var(--tip-accent);
 
       width: 100%;
       height: var(--thumb);
@@ -403,35 +491,73 @@
   }
 
   &__presets {
-    display: flex;
-    gap: 0.5rem;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
     width: 100%;
+    margin: 14px 0 8px;
   }
 
-  &__preset {
-    flex: 1;
-    height: 36px;
-    border: 1px solid var(--border);
-    border-radius: 999px;
+  .tipModal__preset {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    min-height: 72px;
+    padding: 10px 5px;
+    border: 1px solid color-mix(in srgb, var(--tip-accent) 62%, var(--border));
+    border-radius: 17px;
     background: var(--background);
+    box-shadow: 0 4px 0 color-mix(in srgb, var(--tip-accent) 34%, var(--background));
     color: var(--text);
     font: inherit;
-    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
     cursor: pointer;
 
-    &:hover:not(:disabled) {
-      border-color: var(--color-primary);
+    strong,
+    small {
+      max-width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    strong {
+      font-size: clamp(1.05rem, 4.8vw, 1.25rem);
+      line-height: 1.15;
+    }
+
+    small {
+      font-size: var(--system-12-font-size);
+      color: var(--text-muted);
+    }
+
+    &:hover:enabled {
+      border-color: var(--tip-accent);
+      background: var(--tip-wash);
+    }
+
+    &--active {
+      border-color: var(--tip-accent);
+      background: color-mix(in srgb, var(--tip-accent) 16%, var(--background));
+      box-shadow: 0 4px 0 var(--tip-accent);
+      color: var(--tip-ink);
+
+      small {
+        color: inherit;
+      }
+    }
+
+    &:active:enabled {
+      box-shadow: 0 1px 0 var(--tip-accent);
+      translate: 0 3px;
     }
 
     &:disabled {
       opacity: 0.6;
       cursor: default;
-    }
-
-    &--active {
-      border-color: var(--color-primary);
-      background-color: color-mix(in srgb, var(--color-primary) 10%, transparent);
-      color: var(--color-primary);
     }
   }
 
@@ -471,7 +597,7 @@
     flex-direction: column;
     gap: 0.5rem;
     width: 100%;
-    padding: 0 1.25rem 1.25rem;
+    padding: 0 22px max(22px, env(safe-area-inset-bottom));
     flex-shrink: 0;
   }
 
@@ -486,17 +612,16 @@
     width: 100%;
     padding: 1rem;
     border: 0;
-    border-radius: var(--global-border-radius);
-    // Selected network's brand color (set on :root by setNetworkColors), falling back to
-    // the app primary when no network is selected
-    background-color: var(--network-color-primary, var(--color-primary));
-    color: var(--network-color-text, var(--white));
+    border-radius: 99px;
+    background: linear-gradient(110deg, #7944e8, #622bce);
+    color: white;
+    overflow-wrap: anywhere;
     font: inherit;
     font-weight: 700;
     cursor: pointer;
 
     &[disabled] {
-      opacity: 0.7;
+      opacity: 0.55;
       cursor: default;
     }
   }

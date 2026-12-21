@@ -586,56 +586,16 @@
         color: var(--blue-500);
       }
 
-      &[data-action='tip'] {
-        // Inherits the row's --text like its siblings; a fixed grey here vanished in dark mode
-        // --tip-earned-color comes from Globals.scss so drop earnings can wear the same green
+      &[data-action='tip'][data-earned] {
+        padding-inline: 5px;
 
-        // The post has taken real money: the amount leaves the grey counter row and becomes
-        // a tinted pill, so even a $0.20 tip reads as an event rather than one more metric.
-        &[data-earned] {
-          color: var(--tip-earned-color);
+        // The earned pill owns its spacing, including the individual animated digits.
+        span span {
+          padding-inline-start: 0;
+        }
 
-          // The Counter wrapper — the button's only div child
-          > div {
-            // Paints 22px tall while its margin box still contributes the wrapper's own 18px,
-            // so the footer row is the same height whether or not the post has earned
-            box-sizing: content-box;
-            padding-block: 2px;
-            margin-block: -2px;
-            padding-inline: 8px;
-            margin-inline-start: 2px;
-            border-radius: 999px;
-            background-color: var(--post-button-bg);
-            color: var(--tip-earned-color);
-            font-weight: 600;
-            font-variant-numeric: tabular-nums;
-
-            @media (max-width: 600px) {
-              padding-inline: 6px;
-            }
-
-            @media (max-width: 400px) {
-              padding-inline: 5px;
-              margin-inline-start: 0;
-            }
-          }
-
-          // The pill supplies its own inset, so drop the shared counter gap
-          span {
-            padding-inline-start: 0;
-          }
-
-          &:hover {
-            color: var(--tip-earned-color);
-
-            > div {
-              background-color: var(--post-button-bg);
-            }
-
-            &:before {
-              background-color: var(--post-button-bg);
-            }
-          }
+        &:hover [data-counter] {
+          background: color-mix(in srgb, var(--tip-earned-color) 20%, var(--background));
         }
       }
 

@@ -1,12 +1,13 @@
 'use client'
 
+import { useEffect, useRef } from 'react'
+import { rise } from 'cube-motion'
 import Tooltip from './Tooltip'
-
 import { useConnection } from 'wagmi'
 import { useClientMounted } from '@/hooks/useClientMount'
 import { usePostStats } from '@/hooks/usePostStats'
 import { toast } from '@/components/NextToast'
-import { CurrencyDollarIcon } from '@phosphor-icons/react'
+import { HandCoinsIcon, CoinsIcon } from '@phosphor-icons/react'
 import { openConnect } from '@/lib/connectDialog'
 import Counter from './Counter'
 import styles from './Tip.module.scss'
@@ -15,19 +16,45 @@ const compactUsd = new Intl.NumberFormat('en', { style: 'currency', currency: 'U
 const plainUsd = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 /** Earned dollars for the badge: always two decimals, compact past 1k. */
-const formatEarned = (usd) => (usd >= 1000 ? compactUsd : plainUsd).format(usd)
+const formatEarned = (usd) => usd < 0.01 ? '<$0.01' : (usd >= 1000 ? compactUsd : plainUsd).format(usd)
 
-/** The same figure without its currency sign — the pill draws the sign itself. */
-const formatEarnedFigure = (usd) =>
-  (usd >= 1000 ? compactUsd : plainUsd)
-    .formatToParts(usd)
-    .filter((part) => part.type !== 'currency')
-    .map((part) => part.value)
-    .join('')
-    .trim()
+// Animate a single wave of digits on arrival or a changed rounded amount. Keeping the
+// actual text in place reserves its final width, even before it scrolls into view.
+function animateAmount(element) {
+  if (!element || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  rise(element, { targets: 'children', stagger: 48 })
+}
 
-// The spinning dollar sign the earned pill wears in place of a "+$" prefix
-export const DOLLAR_SIGN_SRC = '/dollar.webp'
+function EarnedAmount({ label }) {
+  const amountRef = useRef(null)
+  useEffect(() => {
+    const element = amountRef.current
+    if (!element || !('IntersectionObserver' in window)) return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return
+      observer.disconnect()
+      animateAmount(element)
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [label])
+
+  return (
+    <span
+      className={styles.tipEarned}
+      data-counter
+      aria-hidden="true"
+      onPointerEnter={(event) => {
+        if (event.pointerType === 'mouse') animateAmount(amountRef.current)
+      }}
+    >
+      <CoinsIcon size={16} weight="fill" />
+      <span ref={amountRef} className={styles.tipEarned__amount}>
+        {Array.from(label, (digit, index) => <span key={index}>{digit}</span>)}
+      </span>
+    </span>
+  )
+}
 
 const compactCount = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
 
@@ -71,20 +98,20 @@ export const Tip = ({ post, onTip }) => {
 
   return (
     <Tooltip content={title} placement="bottom" size="compact" hoverOnly>
-      <button data-action="tip" data-earned={hasEarned || undefined} aria-label="Tip the author" onClick={handleTip}>
-        <CurrencyDollarIcon width={18} height={18} />
+      <button
+        type="button"
+        data-action="tip"
+        data-earned={hasEarned || undefined}
+        aria-label={hasEarned ? `Tip the author. ${title}` : 'Tip the author'}
+        onClick={handleTip}
+      >
         {hasEarned ? (
-          // Keyed on the dollar figure so the counter replays its slide-up when a tip lands,
-          // not on every price tick that leaves the rounded label unchanged.
-          <Counter value={formatEarned(earnedUsd)}>
-            {/* The spinning sign stands in for the "+$" — the figure is what it earned */}
-            <span className={styles.tipEarned}>
-              <img className={styles.tipEarned__sign} src={DOLLAR_SIGN_SRC} alt="" />
-              {formatEarnedFigure(earnedUsd)}
-            </span>
-          </Counter>
+          <EarnedAmount label={formatEarned(earnedUsd)} />
         ) : (
-          tipCount > 0 && !unpriced && <Counter value={tipCount}>{compactCount.format(tipCount)}</Counter>
+          <>
+            <HandCoinsIcon size={20} aria-hidden="true" />
+            {tipCount > 0 && !unpriced && <Counter value={tipCount}>{compactCount.format(tipCount)}</Counter>}
+          </>
         )}
       </button>
     </Tooltip>

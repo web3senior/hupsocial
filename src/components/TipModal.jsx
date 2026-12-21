@@ -1,11 +1,11 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useId } from 'react'
 import { useConnection, useReadContract, useSwitchChain, useWriteContract } from 'wagmi'
 import { waitForTransactionReceipt } from 'wagmi/actions'
 import { encodeAbiParameters, erc20Abi, hexToString, isAddress, parseUnits, zeroAddress } from 'viem'
 import clsx from 'clsx'
-import { ArrowsDownUpIcon, WarningIcon } from '@phosphor-icons/react'
+import { ArrowsDownUpIcon, CaretDownIcon, HandCoinsIcon, WarningIcon, XIcon } from '@phosphor-icons/react'
 import { CONTRACTS, config } from '@/config/wagmi'
 import { appChains, fromEvmNativeUnits, toEvmNativeUnits } from '@/config/contracts'
 import { TIP_TOKENS } from '@/lib/tokens'
@@ -16,11 +16,14 @@ import { useTokenPrice } from '@/hooks/useNativePrice'
 import tipperAbi from '@/abis/HupTipper.json'
 import { toast } from '@/components/NextToast'
 import NativeDialog from './ui/NativeDialog'
-import Profile from './Profile'
+import Avatar from './ui/Avatar'
+import { useProfile, profileFallbackFromRow } from '@/hooks/useProfile'
+import { shortAddress } from '@/lib/address'
+import { Rise } from 'cube-motion/react'
 import styles from './TipModal.module.scss'
 
 // Dollar presets when the token has a market price, plain token amounts when it doesn't
-const TIP_PRESETS = [1, 2, 5, 10]
+const TIP_PRESETS = [1, 5, 10]
 
 // The slider runs on a log scale: a tip between $0.50 and $5 gets as much travel as one between
 // $10 and $100, so small amounts stay pickable instead of all crowding the left edge
@@ -42,8 +45,10 @@ const compactNumber = new Intl.NumberFormat('en', { notation: 'compact', maximum
 // amounts keep significant digits instead — "0.0002631 ETH"
 const amountNumber = new Intl.NumberFormat('en', { maximumFractionDigits: 6 })
 const smallAmountNumber = new Intl.NumberFormat('en', { maximumSignificantDigits: 4 })
+const presetEstimate = new Intl.NumberFormat('en', { notation: 'compact', maximumSignificantDigits: 3 })
 const formatAmount = (value) => (Math.abs(value) >= 1 ? amountNumber : smallAmountNumber).format(value)
 const usdNumber = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 2 })
+const formatUsd = (value) => value > 0 && value < 0.01 ? '<$0.01' : usdNumber.format(value)
 // Dollars → a plain decimal string parseUnits accepts: standard notation never emits "1e-7",
 // and extra digits past the token's decimals are rounded by parseUnits itself
 const decimalString = new Intl.NumberFormat('en-US', { useGrouping: false, maximumSignificantDigits: 8 })
@@ -147,6 +152,11 @@ const TipModal = ({ item, setShowTipModal }) => {
   const switchChain = useSwitchChain({ config })
   const dialogRef = useRef(null)
   const creator = item.wallet_address
+  const { profile } = useProfile(creator, profileFallbackFromRow(item))
+  const displayName = profile?.name || item.display_name || shortAddress(creator)
+  const titleId = useId()
+  const amountId = useId()
+  const tokenId = useId()
 
   // Tips settle on the post's own chain, not whichever chain is currently active
   const chainId = Number(item.network_id)
@@ -181,7 +191,6 @@ const TipModal = ({ item, setShowTipModal }) => {
   // exactly as fast as before. Only the "search by name" path waits on the network.
   useEffect(() => {
     if (!isCustomToken || isAddress(trimmedCustomToken) || trimmedCustomToken.length < 2) {
-      setTokenSearchResults([])
       return
     }
 
@@ -276,7 +285,8 @@ const TipModal = ({ item, setShowTipModal }) => {
   let amountUnits = null
   if (isValidAmount && decimals !== undefined) {
     try {
-      amountUnits = parseUnits(amount, decimals)
+      const units = parseUnits(amount, decimals)
+      if (units > 0n) amountUnits = units
     } catch {
       amountUnits = null
     }
@@ -322,9 +332,10 @@ const TipModal = ({ item, setShowTipModal }) => {
   const handleSlide = (position) => handleChangeAmount(decimalString.format(fromSliderPosition(position, sliderRange)))
 
   const amountLabel = `${formatAmount(parsedAmount)} ${symbol}`
-  const sendLabel = isUsd && usdValue !== null ? `${usdNumber.format(usdValue)} (${amountLabel})` : amountLabel
+  const sendLabel = isUsd && usdValue !== null ? `${formatUsd(usdValue)} (${amountLabel})` : amountLabel
 
   const handleChangeToken = (value) => {
+    setTokenSearchResults([])
     setPaymentChoice(value)
     // Every token starts over in dollars at $1 — never carry "1 ETH" over as "1 WBTC"
     setUnit('usd')
@@ -442,22 +453,45 @@ const TipModal = ({ item, setShowTipModal }) => {
     <NativeDialog
       ref={dialogRef}
       className={styles.tipModal}
-      aria-label="Support creator"
-      onClick={(e) => e.stopPropagation()}
-      onClose={() => setShowTipModal()}
+      aria-labelledby={titleId}
+      onClick={(event) => event.stopPropagation()}
+      onCancel={(event) => event.stopPropagation()}
+      onClose={(event) => {
+        event.stopPropagation()
+        setShowTipModal()
+      }}
     >
       <header className={styles.tipModal__header}>
-        <button type="button" className={styles.tipModal__cancel} onClick={() => dialogRef.current?.close()}>
-          Cancel
+        <button type="button" aria-label="Close tip" className={styles.tipModal__cancel} onClick={() => dialogRef.current?.close()}>
+          <XIcon size={18} weight="bold" aria-hidden="true" />
         </button>
-        <h3>Support creator</h3>
+        <div className={styles.tipModal__token}>
+          <span aria-hidden="true">{isCustomToken && !tokenAddress ? 'Custom' : symbol || 'Token'}</span>
+          <CaretDownIcon size={14} weight="bold" aria-hidden="true" />
+          <select aria-label="Tip token" value={paymentChoice} onChange={(e) => handleChangeToken(e.target.value)} disabled={isBusy}>
+            <option value="native">{`${nativeCurrency?.name || 'Native'} (${nativeCurrency?.symbol || ''})`}</option>
+            {tipTokens.map((token) => (
+              <option key={token.address} value={`token:${token.address}`}>
+                {token.symbol}
+              </option>
+            ))}
+            <option value="custom-erc20">Custom ERC20</option>
+            {isLukso && <option value="custom-lsp7">Custom LSP7</option>}
+          </select>
+        </div>
       </header>
 
-      <main className={styles.tipModal__body}>
+      <div className={styles.tipModal__body}>
         <div className={styles.tipModal__recipient}>
-          <Profile variant="fullWithoutTime" creator={creator} networkId={item.network_id} />
+          <div className={styles.tipModal__portrait}>
+            <Avatar className={styles.tipModal__avatar} src={profile?.profileImage || item.profile_image} alt="" size={68} loading="eager" />
+            <span className={styles.tipModal__emblem} aria-hidden="true">
+              <HandCoinsIcon weight="fill" size={18} />
+            </span>
+          </div>
+          <h1 id={titleId} className={styles.tipModal__title}>Tip {displayName}</h1>
           <p className={styles.tipModal__recipientNote}>
-            {isSelf ? `This is your own post` : `Goes straight to the creator's wallet`}
+            {isSelf ? 'This is your own post' : <><bdi title={creator}>{shortAddress(creator)}</bdi> · {chainInfo?.name || `Network ${chainId}`}</>}
           </p>
         </div>
 
@@ -471,28 +505,18 @@ const TipModal = ({ item, setShowTipModal }) => {
           </div>
         )}
 
-        <div className={styles.tipModal__field}>
-          <label htmlFor="tipModalToken">Token</label>
-          <select id="tipModalToken" value={paymentChoice} onChange={(e) => handleChangeToken(e.target.value)} disabled={isBusy}>
-            <option value="native">{`${nativeCurrency?.name || 'Native'} (${nativeCurrency?.symbol || ''})`}</option>
-            {tipTokens.map((token) => (
-              <option key={token.address} value={`token:${token.address}`}>
-                {token.symbol}
-              </option>
-            ))}
-            <option value="custom-erc20">Custom ERC20</option>
-            {isLukso && <option value="custom-lsp7">Custom LSP7</option>}
-          </select>
-        </div>
-
         {isCustomToken && (
           <div className={clsx(styles.tipModal__field, styles.tipModal__tokenSearch)}>
-            <label htmlFor="tipModalCustomToken">Search token or paste address</label>
+            <label htmlFor={tokenId}>Search token or paste address</label>
             <input
               type="text"
-              id="tipModalCustomToken"
+              id={tokenId}
               value={customToken}
-              onChange={(e) => setCustomToken(e.target.value)}
+              disabled={isBusy}
+              onChange={(e) => {
+                setTokenSearchResults([])
+                setCustomToken(e.target.value)
+              }}
               placeholder="Token name or 0x..."
               autoComplete="off"
               spellCheck={false}
@@ -504,7 +528,7 @@ const TipModal = ({ item, setShowTipModal }) => {
                     const popularity = formatTokenPopularity(result)
                     return (
                       <li key={result.address}>
-                        <button type="button" onClick={() => handleSelectSearchResult(result)}>
+                        <button type="button" disabled={isBusy} onClick={() => handleSelectSearchResult(result)}>
                           <span className={styles.tipModal__tokenResultMain}>
                             <span className={styles.tipModal__tokenResultSymbol}>{result.symbol}</span>
                             {result.name && <span className={styles.tipModal__tokenResultName}>{result.name}</span>}
@@ -529,7 +553,7 @@ const TipModal = ({ item, setShowTipModal }) => {
         )}
 
         <div className={styles.tipModal__amountBlock}>
-          <label htmlFor="tipModalAmount" className={styles.tipModal__amountLabel}>
+          <label htmlFor={amountId} className={styles.tipModal__amountLabel}>
             Amount
           </label>
           <div
@@ -543,7 +567,7 @@ const TipModal = ({ item, setShowTipModal }) => {
             {isUsd && <span className={styles.tipModal__amountCurrency}>$</span>}
             <input
               type="number"
-              id="tipModalAmount"
+              id={amountId}
               value={shownInput}
               min={0}
               step="any"
@@ -565,23 +589,46 @@ const TipModal = ({ item, setShowTipModal }) => {
                   ? `Fetching ${symbol} price…`
                   : `Enter an amount in dollars`
                 : usdValue !== null
-                ? `≈ ${usdNumber.format(usdValue)}`
+                ? formatUsd(usdValue)
                 : hasPrice
                 ? `Enter an amount in ${symbol}`
                 : `No market price for ${symbol} — amount is in ${symbol}`}
             </span>
             {hasPrice && (
-              <button type="button" className={styles.tipModal__unitToggle} onClick={handleToggleUnit} disabled={isBusy}>
+              <button type="button" className={styles.tipModal__unitToggle} aria-label={`Enter amount in ${isUsd ? symbol : 'USD'}`} onClick={handleToggleUnit} disabled={isBusy}>
                 <ArrowsDownUpIcon size={14} />
                 {isUsd ? symbol : 'USD'}
               </button>
             )}
           </div>
 
+          <Rise className={styles.tipModal__presets} targets="children" role="group" aria-label="Quick tips">
+            {TIP_PRESETS.map((preset) => {
+              const active = inputNumber === preset
+              const estimate = isUsd && hasPrice
+                ? `≈ ${presetEstimate.format(preset / price)} ${symbol}`
+                : !isUsd && hasPrice ? formatUsd(preset * price) : null
+              return (
+                <button
+                  key={preset}
+                  type="button"
+                  className={clsx(styles.tipModal__preset, active && styles['tipModal__preset--active'])}
+                  aria-pressed={active}
+                  onClick={() => handleChangeAmount(String(preset))}
+                  disabled={isBusy}
+                >
+                  <strong>{isUsd ? usdNumber.format(preset) : `${preset} ${symbol}`}</strong>
+                  {estimate && <small title={estimate}>{estimate}</small>}
+                </button>
+              )
+            })}
+          </Rise>
+
           <div className={styles.tipModal__slider}>
             <input
               type="range"
-              aria-label="Tip amount"
+              aria-label="Adjust tip amount"
+              aria-valuetext={formatSliderBound(inputNumber)}
               min={0}
               max={SLIDER_STEPS}
               step={1}
@@ -595,27 +642,13 @@ const TipModal = ({ item, setShowTipModal }) => {
               <span>{formatSliderBound(sliderRange[1])}</span>
             </div>
           </div>
-
-          <div className={styles.tipModal__presets}>
-            {TIP_PRESETS.map((preset) => (
-              <button
-                key={preset}
-                type="button"
-                className={clsx(styles.tipModal__preset, inputNumber === preset && styles['tipModal__preset--active'])}
-                onClick={() => handleChangeAmount(`${preset}`)}
-                disabled={isBusy}
-              >
-                {isUsd ? usdNumber.format(preset) : `${preset} ${symbol}`}
-              </button>
-            ))}
-          </div>
         </div>
-      </main>
+      </div>
 
       <footer className={styles.tipModal__footer}>
         {!tipperAddress && <p className={styles.tipModal__hint}>Tipping isn&apos;t available on this network yet</p>}
         {needsApproval ? (
-          <button type="button" className={styles.tipModal__send} onClick={handleApprove} disabled={isBusy || amountUnits === null || isSelf}>
+          <button type="button" className={styles.tipModal__send} onClick={handleApprove} disabled={isBusy || amountUnits === null || isSelf || !tipperAddress}>
             {isBusy ? 'Approving…' : `Approve ${amountLabel}`}
           </button>
         ) : (
@@ -625,7 +658,7 @@ const TipModal = ({ item, setShowTipModal }) => {
             onClick={handleTip}
             disabled={isBusy || amountUnits === null || isSelf || !tipperAddress}
           >
-            {isBusy ? 'Sending…' : isValidAmount ? `Send ${sendLabel}` : `Send`}
+            {isBusy ? 'Sending…' : isValidAmount ? `Send ${sendLabel}` : 'Send tip'}
           </button>
         )}
       </footer>
