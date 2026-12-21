@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" fill="none">
+  <defs>
+    <linearGradient id="edge" x2=".24" y2="1">
+      <stop stop-color="#747783"/>
+      <stop offset=".26" stop-color="#353945"/>
+      <stop offset=".31" stop-color="#f2f3fb"/>
+      <stop offset=".65" stop-color="#858a97"/>
+      <stop offset=".77" stop-color="#3e414c"/>
+      <stop offset="1" stop-color="#bfc3cf"/>
+    </linearGradient>
+    <linearGradient id="metal" x1=".1" y1=".94" x2=".92" y2=".05">
+      <stop stop-color="#737885"/>
+      <stop offset=".18" stop-color="#e2e4ea"/>
+      <stop offset=".36" stop-color="#fdfdfd"/>
+      <stop offset=".61" stop-color="#cccfd7"/>
+      <stop offset=".86" stop-color="#999eaa"/>
+      <stop offset="1" stop-color="#666c78"/>
+    </linearGradient>
+    <linearGradient id="face" x1="0" y1=".68" x2="1" y2=".25">
+      <stop stop-color="#adb1bb"/>
+      <stop offset=".38" stop-color="#babdc5"/>
+      <stop offset=".84" stop-color="#d3d6dd"/>
+      <stop offset="1" stop-color="#e4e6ec"/>
+    </linearGradient>
+    <linearGradient id="cut" x1=".15" y1="0" x2=".65" y2="1">
+      <stop stop-color="#777c86"/>
+      <stop offset=".5" stop-color="#f8f9fc"/>
+      <stop offset=".7" stop-color="#fff"/>
+      <stop offset="1" stop-color="#8d919c"/>
+    </linearGradient>
+    <path id="rim" d="M48 5H132L171 44V136L132 175H48L9 136V44Z"/>
+    <path id="at" d="M110 91c0 13-9 23-21 23-10 0-17-8-17-19 0-14 9-24 21-24 10 0 17 8 17 20Zm3-19-4 27c-2 15 10 17 19 8 7-7 9-17 8-26-2-22-19-36-42-36-28 0-48 22-48 49 0 25 18 43 44 43 11 0 21-3 29-9"/>
+  </defs>
+  <g transform="rotate(-11 90 90) translate(12 0) scale(.89 1)" stroke-linejoin="round">
+    <use href="#rim" x="-5" y="1.5" fill="url(#edge)" stroke="url(#edge)" stroke-width="2"/>
+    <use href="#rim" fill="url(#metal)" stroke="url(#cut)" stroke-width="2"/>
+    <path d="M48 5H132L119 22H60Z" fill="#fff" opacity=".14"/>
+    <path d="M9 44 48 5 60 22 26 55Z" fill="#fff" opacity=".38"/>
+    <path d="M132 5 171 44 155 55 119 22Z" fill="#393d4a" opacity=".15"/>
+    <path d="M171 44V136L154 125V55Z" fill="#fff" opacity=".18"/>
+    <path d="M9 136 48 175 60 158 26 125Z" fill="#777b88" opacity=".19"/>
+    <path d="M132 175 171 136 154 125 119 158Z" fill="#fff" opacity=".25"/>
+    <ellipse cx="90" cy="90" rx="70" ry="71" fill="url(#face)" stroke="url(#cut)" stroke-width="2"/>
+    <g transform="translate(10 11) scale(.88)" stroke-linecap="round">
+      <use href="#at" x="2.5" y="2.5" stroke="#f5f6fa" stroke-width="8"/>
+      <use href="#at" x="-1.5" y="-1.5" stroke="#828792" stroke-width="8"/>
+      <use href="#at" stroke="url(#metal)" stroke-width="7"/>
+    </g>
+  </g>
+</svg>

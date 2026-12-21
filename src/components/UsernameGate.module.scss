@@ -1,71 +1,115 @@
-// Chrome only — NativeDialog owns centring, the backdrop and modality.
 .gate {
-  width: min(400px, calc(100vw - 28px));
-  padding: 1.5rem;
-  border: 0;
+  width: min(408px, calc(100vw - 28px));
+  max-height: calc(100dvh - 24px);
+  padding: 42px 26px 22px;
   color: var(--text);
   background: var(--background);
-  border-radius: 22px;
-  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16);
+  border: 0;
+  border-radius: 30px;
+  box-shadow: 0 18px 64px rgb(0 0 0 / 16%);
   flex-direction: column;
-  gap: 0.75rem;
+  text-align: center;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 
-  // Only the open state's display — a bare `display: flex` would override the UA's
-  // `display: none` on the closed dialog and flash it before showModal() runs
   &[open] {
     display: flex;
   }
 
-  &__icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-    background: var(--surface-muted);
-    color: var(--text);
+  &::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+
+  &__coin {
+    width: clamp(92px, 19dvh, 156px);
+    aspect-ratio: 1;
+    flex: none;
+    align-self: center;
+    background: url('/username-coin.svg') center / contain no-repeat;
+    filter: drop-shadow(0 9px 9px rgb(40 46 62 / 10%));
   }
 
   &__title {
-    margin: 0;
-    font-size: var(--system-18-font-size);
+    margin: 22px 0 0;
+    color: inherit;
+    font-size: 1.5rem;
     font-weight: 700;
-  }
-
-  &__copy {
-    margin: 0;
-    font-size: var(--system-14-font-size);
-    line-height: 1.45;
-    color: var(--text-muted);
-    text-wrap: pretty;
+    line-height: 1.2;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
   }
 
   &__note {
-    margin: 0;
-    font-size: var(--system-12-font-size);
+    margin: 10px 0 24px;
     color: var(--text-muted);
+    font-size: var(--system-14-font-size);
+    line-height: 1.45;
   }
 
-  &__actions {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: 0.25rem;
-  }
-
+  &__close,
   &__quiet {
-    padding: 0.4rem 0.6rem;
-    border: 0;
-    border-radius: 0.5rem;
+    color: var(--text);
     background: transparent;
-    color: var(--text-muted);
+    border: 0;
     font-family: inherit;
-    font-size: var(--system-13-font-size);
     cursor: pointer;
 
     &:hover {
-      color: var(--text);
       background: var(--hover);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--text-muted);
+      outline-offset: 3px;
+    }
+  }
+
+  &__close {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: var(--surface-muted);
+  }
+
+  &__quiet {
+    margin: 8px auto 0;
+    padding: 0 20px;
+    min-height: 44px;
+    border-radius: 99px;
+    color: var(--text-muted);
+    font-weight: 500;
+    font-size: var(--system-14-font-size);
+  }
+
+  @media (max-width: 480px) {
+    width: 100%;
+    max-width: 100%;
+    margin: auto auto 0;
+    padding: 52px 22px max(18px, env(safe-area-inset-bottom));
+    border-radius: 30px 30px 0 0;
+  }
+
+  @media (max-height: 560px) {
+    padding-block: 20px;
+
+    .gate__coin {
+      width: 72px;
+    }
+
+    .gate__title {
+      margin-top: 12px;
+      font-size: 1.25rem;
+    }
+
+    .gate__note {
+      margin: 6px 0 14px;
     }
   }
 }

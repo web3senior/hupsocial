@@ -1,11 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useDisconnect } from 'wagmi'
-import { AtIcon } from '@phosphor-icons/react'
+import { XIcon } from '@phosphor-icons/react'
 import NativeDialog from '@/components/ui/NativeDialog'
 import UsernameField from '@/components/UsernameField'
 import { useActiveWallet } from '@/hooks/useActiveWallet'
+import { useClientMounted } from '@/hooks/useClientMount'
 import { useProfile } from '@/hooks/useProfile'
 import { isEvmAddress } from '@/lib/address'
 import { isFramedByGridHost } from '@/lib/upProviderClient'
@@ -44,43 +45,27 @@ const snooze = (address) => {
  * EVM only: the claim is proven by an EVM signature, so a Solana session has nothing to sign with.
  */
 export default function UsernameGate() {
-  const dialogRef = useRef(null)
   const { address, isConnected, kind } = useActiveWallet()
-  const { disconnect } = useDisconnect()
-  /* Never inside the grid: a mini app frame is somebody else's page, where the wallet connects on
-     its own and a modal demanding something would be Hup interrupting a host it is a guest on. */
-  const [isEmbedded, setIsEmbedded] = useState(false)
-  useEffect(() => setIsEmbedded(isFramedByGridHost()), [])
-
-  const canHoldHandle = isConnected && kind === 'evm' && isEvmAddress(address) && !isEmbedded
-  const { profile, isLoading, mutate } = useProfile(canHoldHandle ? address : null)
-
-  const [isOpen, setIsOpen] = useState(false)
-  const [isRequired, setIsRequired] = useState(false)
-  /* One wallet, one prompt per session — claiming or dismissing must not reopen on the next render. */
-  const settledRef = useRef(null)
+  const mounted = useClientMounted()
+  const eligible = mounted && isConnected && kind === 'evm' && isEvmAddress(address) && !isFramedByGridHost()
+  const { profile, isLoading, mutate } = useProfile(eligible ? address : null)
 
   useEffect(() => {
-    /* A profile read that failed (offline, server down) is a stand-in with no username: not an
-       answer, so it neither opens the prompt nor settles it — the next good read decides. */
-    if (!canHoldHandle || isLoading || !profile || profile.unresolved) return
-    if (settledRef.current === address) return
-    if (profile.username) {
-      settledRef.current = address
-      clearFirstConnect(address)
-      return
-    }
+    if (eligible && profile?.username) clearFirstConnect(address)
+  }, [eligible, address, profile?.username])
 
-    const isNew = readFirstConnect(address)
-    if (!isNew && isSnoozed(address)) {
-      settledRef.current = address
-      return
-    }
+  // A failed profile read cannot tell us whether a username is missing.
+  if (!eligible || isLoading || !profile || profile.unresolved || profile.username) return null
+  return <UsernamePrompt key={address} address={address} profile={profile} mutate={mutate} />
+}
 
-    settledRef.current = address
-    setIsRequired(isNew)
-    setIsOpen(true)
-  }, [canHoldHandle, address, isLoading, profile])
+function UsernamePrompt({ address, profile, mutate }) {
+  const dialogRef = useRef(null)
+  const titleId = useId()
+  const { disconnect } = useDisconnect()
+  const [isRequired] = useState(() => readFirstConnect(address))
+  const [isOpen, setIsOpen] = useState(() => isRequired || !isSnoozed(address))
+  const [chooseOwn, setChooseOwn] = useState(false)
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -88,11 +73,6 @@ export default function UsernameGate() {
     if (isOpen) dialog.open()
     else dialog.close()
   }, [isOpen])
-
-  /* A wallet that disconnects mid-prompt has nothing left to claim with. */
-  useEffect(() => {
-    if (!canHoldHandle) setIsOpen(false)
-  }, [canHoldHandle])
 
   const handleClaimed = useCallback(() => {
     clearFirstConnect(address)
@@ -111,13 +91,14 @@ export default function UsernameGate() {
     disconnect()
   }, [address, disconnect])
 
-  if (!canHoldHandle) return null
+  const suggestion = chooseOwn ? '' : suggestUsername(profile?.name)
 
   return (
     <NativeDialog
       ref={dialogRef}
       className={styles.gate}
-      aria-label="Choose your username"
+      aria-labelledby={titleId}
+      closedBy={isRequired ? 'none' : 'closerequest'}
       /* Esc and the backdrop are both ways past a required prompt, so a required one takes neither */
       onCancel={(event) => {
         event.stopPropagation()
@@ -129,40 +110,33 @@ export default function UsernameGate() {
         setIsOpen(false)
       }}
     >
-      <div className={styles.gate__icon} aria-hidden="true">
-        <AtIcon size={22} weight="bold" />
-      </div>
-
-      <h2 className={styles.gate__title}>{isRequired ? 'Pick your username' : 'Claim your username'}</h2>
-      {/* No promises about permanence: handles live in Hup's own database, not onchain. */}
-      <p className={styles.gate__copy}>
-        {isRequired
-          ? 'How people find and mention you. Your profile lives at hup.social/@yourname.'
-          : 'Your profile answers to its address. A username makes it something people can type.'}
-      </p>
+      {!isRequired && (
+        <button type="button" className={styles.gate__close} aria-label="Remind me later" onClick={handleLater}>
+          <XIcon size={19} weight="bold" aria-hidden="true" />
+        </button>
+      )}
+      <div className={styles.gate__coin} aria-hidden="true" />
+      <h1 className={styles.gate__title} id={titleId}>
+        {suggestion ? <>Ready to claim<br />your username?</> : 'Choose your username'}
+      </h1>
+      <p className={styles.gate__note}>Sign with your wallet. No gas fees.</p>
 
       <UsernameField
+        key={`${address}:${suggestion}`}
         address={address}
-        username={profile?.username}
-        suggestion={suggestUsername(profile?.name)}
+        suggestion={suggestion}
+        inDialog
+        enabled={isOpen}
         autoFocus
         label=""
         onClaimed={handleClaimed}
+        onChooseOwn={suggestion ? () => setChooseOwn(true) : undefined}
       />
-
-      <p className={styles.gate__note}>Claiming asks your wallet for a signature. It costs no gas.</p>
-
-      <div className={styles.gate__actions}>
-        {isRequired ? (
-          <button type="button" className={styles.gate__quiet} onClick={handleDisconnect}>
-            Disconnect
-          </button>
-        ) : (
-          <button type="button" className={styles.gate__quiet} onClick={handleLater}>
-            Later
-          </button>
-        )}
-      </div>
+      {(isRequired || !suggestion) && (
+        <button type="button" className={styles.gate__quiet} onClick={isRequired ? handleDisconnect : handleLater}>
+          {isRequired ? 'Disconnect' : 'Maybe later'}
+        </button>
+      )}
     </NativeDialog>
   )
 }

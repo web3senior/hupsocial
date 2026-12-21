@@ -103,4 +103,71 @@
       color: var(--status-error);
     }
   }
+
+  &__choose {
+    min-height: 48px;
+    margin-top: 4px;
+    border: 0;
+    border-radius: 99px;
+    background: transparent;
+    color: var(--text);
+    font-family: inherit;
+    font-weight: 600;
+    font-size: 1rem;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--hover);
+    }
+  }
+
+  &--dialog {
+    flex: none;
+    gap: 8px;
+
+    .username__claim {
+      width: 100%;
+      min-height: 54px;
+      padding: 10px 14px;
+      border: 0;
+      border-radius: 99px;
+      font-size: 1rem;
+      overflow-wrap: anywhere;
+
+      &:enabled:hover {
+        opacity: 0.88;
+      }
+    }
+
+    .username__inputWrap {
+      min-height: 50px;
+      padding: 0 18px;
+      border-radius: 16px;
+    }
+
+    .username__input,
+    .username__prefix {
+      font-size: 1rem;
+    }
+
+    .username__hint {
+      justify-content: center;
+      margin-bottom: 8px;
+      font-size: var(--system-13-font-size);
+
+      svg {
+        flex: none;
+      }
+    }
+
+    .username__claim:focus-visible,
+    .username__choose:focus-visible {
+      outline: 2px solid var(--text-muted);
+      outline-offset: 2px;
+    }
+
+    .username__inputWrap:focus-within {
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--text) 10%, transparent);
+    }
+  }
 }

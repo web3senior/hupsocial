@@ -4,6 +4,7 @@ import { Spinner } from '@/components/Loading'
 import Link from 'next/link'
 import { isEvmAddress, isSolanaAddress, sameAddress, shortAddress } from '@/lib/address'
 import { useActiveWallet } from '@/hooks/useActiveWallet'
+import { useProfilePin } from '@/hooks/useProfilePin'
 import { useSolanaWalletStore } from '@/stores/useSolanaWalletStore'
 import { SOLANA_DEVNET_ID, solanaExplorerUrl } from '@/config/solana'
 import { useEffect, useState, useCallback, useMemo, lazy, useRef, useId } from 'react'
@@ -25,7 +26,7 @@ import { toast } from '@/components/NextToast'
 import { useClientMounted } from '@/hooks/useClientMount'
 import { useFeedScrollRestore } from '@/hooks/useFeedScrollRestore'
 import { feedScope, readFeedCache, saveFeedCache, saveFeedState } from '@/db/feedCache'
-import { useListPosts, writeList } from '@/db/lists'
+import { invalidateLists, useListPosts, writeList } from '@/db/lists'
 import { PostCard } from '@/components/Post'
 import { getActiveChain } from '@/lib/communication'
 import { CommunityBadge } from '@/components/Profile'
@@ -63,7 +64,7 @@ import ProfileLinks from './ProfileLinks'
 import PremiumNudge from './PremiumNudge'
 import ActivityHeatmap from './ActivityHeatmap'
 import BirthdayConfetti from '@/components/ui/BirthdayConfetti'
-import { CakeIcon, MapPinIcon, SparkleIcon } from '@phosphor-icons/react'
+import { CakeIcon, MapPinIcon, PushPinIcon, SparkleIcon } from '@phosphor-icons/react'
 import DecorationsSheet from '@/components/decorations/DecorationsSheet'
 import BannerEditor from '@/components/ui/BannerEditor'
 import { coverObjectPosition, readCoverPosition } from '@/lib/coverPosition'
@@ -121,6 +122,9 @@ const useProfileFeed = ({ wallet, viewer, postType, enabled }) => {
   const storedPosts = useListPosts(listScope)
   const posts = useMemo(() => ({ list: isLoaded ? storedPosts : [] }), [isLoaded, storedPosts])
   const [total, setTotal] = useState(initialCache?.total ?? 0)
+  const [pinnedPostKey, setPinnedPostKey] = useState(initialCache?.pinnedPostKey ?? null)
+  const [revision, setRevision] = useState(0)
+  const generation = useRef(0)
   const [page, setPage] = useState(initialCache?.page ?? 1)
   const [hasMore, setHasMore] = useState(initialCache?.hasMore ?? false)
   const [isFetching, setIsFetching] = useState(false)
@@ -141,7 +145,7 @@ const useProfileFeed = ({ wallet, viewer, postType, enabled }) => {
   }, [isFetching, hasMore, page])
 
   useEffect(() => {
-    cacheSnapshotRef.current = { total, page, hasMore, loaded: isLoaded, address: viewer ?? null }
+    cacheSnapshotRef.current = { total, page, hasMore, pinnedPostKey, loaded: isLoaded, address: viewer ?? null }
   })
 
   // An empty feed is cached too once its first page has answered: a profile with no reposts would
@@ -159,9 +163,11 @@ const useProfileFeed = ({ wallet, viewer, postType, enabled }) => {
 
     setIsFetching(true)
     const nextPage = pageRef.current + 1
+    const requestGeneration = generation.current
 
     try {
       const response = await getPosts(nextPage, POSTS_PAGE_SIZE, null, wallet, viewer, null, null, false, postType)
+      if (requestGeneration !== generation.current) return
 
       if (response.success && response.data.length > 0) {
         // The store dedupes on (network_id, id) — posts are keyed per network — first copy wins
@@ -198,6 +204,16 @@ const useProfileFeed = ({ wallet, viewer, postType, enabled }) => {
     }
   }, [wallet, viewer, postType])
 
+  // A replaced pin changes page boundaries. Discard in-flight pages and restart from page one.
+  const refresh = () => {
+    generation.current += 1
+    appliedParamsRef.current = null
+    invalidateLists(listScope)
+    setReadyScope(null)
+    setHasMore(false)
+    setRevision((value) => value + 1)
+  }
+
   // Waits for the tab to open. Re-runs when the viewer connects so has_liked/has_bookmarked flags
   // reflect their wallet.
   useEffect(() => {
@@ -210,6 +226,7 @@ const useProfileFeed = ({ wallet, viewer, postType, enabled }) => {
       .then((res) => {
         if (cancelled) return
         setTotal(res.meta?.total ?? res.meta?.count ?? 0)
+        setPinnedPostKey(res.meta?.pinnedPostKey ?? null)
         writeList(listScope, res.data || [], { mode: 'replace' })
         setPage(1)
         setHasMore(res.meta?.hasMore || false)
@@ -228,9 +245,9 @@ const useProfileFeed = ({ wallet, viewer, postType, enabled }) => {
     return () => {
       cancelled = true
     }
-  }, [enabled, wallet, viewer, postType, listScope])
+  }, [enabled, wallet, viewer, postType, listScope, revision])
 
-  return { posts, total, hasMore, isFetching, isLoaded, loadMore, restored: Boolean(initialCache) }
+  return { posts, total, hasMore, isFetching, isLoaded, loadMore, refresh, pinnedPostKey, restored: Boolean(initialCache) }
 }
 
 // What an unset colour input shows. Picking it still counts as choosing — the field only
@@ -264,6 +281,7 @@ export default function UserProfile({ address: routeAddress, provisional = false
 
   const feedProps = (tab, postType) => ({ wallet: profileAddress, viewer: address, postType, enabled: activeTab === tab })
   const postsFeed = useProfileFeed(feedProps('posts', 'original'))
+  const profilePin = useProfilePin(profileAddress, postsFeed)
   const repostsFeed = useProfileFeed(feedProps('reposts', 'repost'))
   const repliesFeed = useProfileFeed(feedProps('replies', 'reply'))
   const mediaFeed = useProfileFeed(feedProps('media', 'media'))
@@ -377,7 +395,7 @@ export default function UserProfile({ address: routeAddress, provisional = false
 
           {activeTab === 'posts' && (
             <div className={`${styles.tabContent} ${styles.postTab} relative`}>
-              <PostFeed feed={postsFeed} emptyLabel={`posts`} cardStyle={cardStyle} onPostClick={handlePostClick} onPostPrefetch={handlePostPrefetch} />
+              <PostFeed feed={postsFeed} profilePin={profilePin} emptyLabel="posts" cardStyle={cardStyle} onPostClick={handlePostClick} onPostPrefetch={handlePostPrefetch} />
             </div>
           )}
 
@@ -433,7 +451,7 @@ const DEFERRED_RENDER_FROM_INDEX = 2
 // Cards whose media loads at high priority (see MediaGallery's `priority`)
 const PRIORITY_MEDIA_CARDS = 1
 
-const PostFeed = ({ feed, emptyLabel, cardStyle, onPostClick, onPostPrefetch }) => {
+const PostFeed = ({ feed, profilePin, emptyLabel, cardStyle, onPostClick, onPostPrefetch }) => {
   // Shimmer until the first page settles so the empty state can't flash mid-fetch. The grid's
   // default count fills a tall screen; six rows left the bottom of the page bare.
   if (feed.posts.list.length === 0) return feed.isLoaded ? <NoData name={emptyLabel} /> : <PostSkeletonGrid />
@@ -461,6 +479,12 @@ const PostFeed = ({ feed, emptyLabel, cardStyle, onPostClick, onPostPrefetch }) 
               // touch fired a request per card per swipe
               onMouseEnter={() => onPostPrefetch(item.id, item.network_id)}
             >
+              {feed.pinnedPostKey === key && (
+                <div className={styles.post__pin}>
+                  <PushPinIcon size={15} weight="fill" aria-hidden="true" />
+                  Pinned
+                </div>
+              )}
               {item.reply_parent && (
                 <p className={styles.replyContext}>
                   Replying to{' '}
@@ -475,6 +499,7 @@ const PostFeed = ({ feed, emptyLabel, cardStyle, onPostClick, onPostPrefetch }) 
               )}
               <PostCard
                 item={item}
+                profilePin={profilePin}
                 networkName={item.network_name}
                 actions={['like', 'comment', 'share', 'repost', 'tip', 'view', 'quote', 'bookmark']}
                 // The profile header fills most of the first screen, so only the first card's
@@ -1756,6 +1781,7 @@ const ProfileModal = ({ profile, setShowProfileModal, getActiveChain, mutate, is
             {/* Username — saves itself, against its own signature, so it sits outside the form's
                 fields even while it sits among them. */}
             <UsernameField
+              key={profile?.wallet_address}
               address={profile?.wallet_address}
               username={profile?.username}
               onClaimed={() => mutate?.()}

@@ -1451,6 +1451,20 @@
 
 // --- Feed cards ---
 .post {
+  &__pin {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 14px 24px 0;
+    color: var(--text-muted);
+    font-size: var(--system-13-font-size);
+    font-weight: 600;
+
+    @media (max-width: 600px) {
+      padding-inline: 16px;
+    }
+  }
+
   /* Cards past the first screen skip layout and paint until the reader nears them. `auto`
      remembers each card's real height once drawn; 400px only stands in until then. */
   &--deferred {

@@ -30,6 +30,8 @@ import {
   FlagIcon,
   MarkdownLogoIcon,
   NotePencilIcon,
+  PushPinIcon,
+  PushPinSlashIcon,
   PackageIcon,
   PaperPlaneRightIcon,
   PencilSimpleIcon,
@@ -149,7 +151,7 @@ const isPlainClick = (event) => event.button === 0 && !event.metaKey && !event.c
  * @param {boolean} [props.hideMedia] Leave the post's own gallery out: the media viewer's side
  *   column draws the post beside media that already fill the rest of the screen.
  */
-export default function Post({ item, showContent, actions, chainId, hasCommentBelow = false, authorFallback = false, threadAuthor = null, mediaPriority, hideMedia = false }) {
+export default function Post({ item, showContent, actions, chainId, hasCommentBelow = false, authorFallback = false, threadAuthor = null, mediaPriority, hideMedia = false, profilePin }) {
   const router = useRouter()
   const [showCommentModal, setShowCommentModal] = useState()
   const [showTipModal, setShowTipModal] = useState()
@@ -365,6 +367,7 @@ export default function Post({ item, showContent, actions, chainId, hasCommentBe
 
             <Nav
               item={item}
+              profilePin={profilePin}
               setShowEditModal={setShowEditModal}
               setShowReportModal={setShowReportModal}
               tipPost={displayItem || item}
@@ -748,7 +751,8 @@ const FollowMenuItem = ({ author, close }) => {
   )
 }
 
-const Nav = ({ item, setShowEditModal, setShowReportModal, tipPost, onTip, onRemovedChange, canBookmark }) => {
+const Nav = ({ item, profilePin, setShowEditModal, setShowReportModal, tipPost, onTip, onRemovedChange, canBookmark }) => {
+  const isPinned = profilePin?.pinnedPostKey === `${item.network_id}:${item.id}`
   const { address: blockViewer, isBlocked, toggleBlock, isSaving: isSavingBlock, isLoading: isLoadingBlocks, error: blockError } = useBlockedUsers()
   const postIsArticle = (() => {
     try {
@@ -967,6 +971,19 @@ const Nav = ({ item, setShowEditModal, setShowReportModal, tipPost, onTip, onRem
             <DialogSheet.Group>
               <div className={clsx(styles.post__menu, styles['post__menu--sheet'], 'flex flex-column align-items-center justify-content-start')}>
                 <ul>
+                  {profilePin && !Number(item.is_repost) && item.is_comment == null && !(Number(item.parent_id) && Number(item.content_type) === 1) && (
+                    <MenuItem
+                      icon={isPinned ? <PushPinSlashIcon size={20} /> : <PushPinIcon size={20} />}
+                      label={isPinned ? 'Unpin from profile' : 'Pin to profile'}
+                      description={isPinned ? 'Return this post to its original place' : profilePin.pinnedPostKey ? 'Replace your current pinned post' : 'Show this post first on your profile'}
+                      disabled={profilePin.isSaving}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        closeMenu()
+                        profilePin.toggle(item)
+                      }}
+                    />
+                  )}
                   {item.is_repost < 1 && (
                     <MenuItem
                       icon={<NotePencilIcon size={20} />}
@@ -1161,7 +1178,7 @@ function ThreadMarker({ item, showThreadLink }) {
   )
 }
 
-export function PostCard({ item, actions, chainId, networkName, threadAuthor = null, mediaPriority }) {
+export function PostCard({ item, actions, chainId, networkName, threadAuthor = null, mediaPriority, profilePin }) {
   const { isBlocked } = useBlockedUsers()
   const router = useRouter()
   const { address } = useActiveWallet()
@@ -1203,7 +1220,7 @@ export function PostCard({ item, actions, chainId, networkName, threadAuthor = n
 
   return (
     <div className={styles.postCard}>
-      <Post item={item} actions={actions} chainId={chainId} networkName={networkName} hasCommentBelow={hasCommentBelow} threadAuthor={threadAuthor} mediaPriority={mediaPriority} />
+      <Post item={item} profilePin={profilePin} actions={actions} chainId={chainId} networkName={networkName} hasCommentBelow={hasCommentBelow} threadAuthor={threadAuthor} mediaPriority={mediaPriority} />
       {shouldFetch &&
         (isLastCommentLoading ? (
           <LastCommentShimmer />

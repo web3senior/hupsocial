@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import { useChainId, useSignMessage } from 'wagmi'
 import { CheckCircleIcon, WarningCircleIcon } from '@phosphor-icons/react'
 import { checkUsername, claimUsername, requestAuthNonce } from '@/lib/api'
@@ -23,52 +23,55 @@ const CHECK_DEBOUNCE_MS = 400
  * @param {string} [props.suggestion] What to start the field with when there is no handle yet.
  * @param {boolean} [props.autoFocus] For a surface whose whole purpose is this field.
  * @param {string} [props.label] Overrides the field label, or '' to leave it off.
+ * @param {boolean} [props.inDialog] Show the full-width claim action in the username prompt.
+ * @param {boolean} [props.enabled] Pause availability checks while the prompt is closed.
+ * @param {() => void} [props.onChooseOwn] Offer a suggested handle with a separate custom option.
  * @param {(username: string) => void} [props.onClaimed] Called with the new handle once it is saved.
  */
-export default function UsernameField({ address, username, suggestion = '', autoFocus = false, label = 'Username', onClaimed }) {
-  const [value, setValue] = useState(username || suggestion || '')
-  const [status, setStatus] = useState({ state: 'idle', message: null })
+export default function UsernameField({
+  address, username, suggestion = '', autoFocus = false, label = 'Username', onClaimed,
+  inDialog = false, enabled = true, onChooseOwn,
+}) {
+  const inputId = useId()
+  const hintId = useId()
+  const [draft, setDraft] = useState(null)
+  const [answer, setAnswer] = useState(null)
   const [isClaiming, setIsClaiming] = useState(false)
   const { signMessageAsync } = useSignMessage()
   const chainId = useChainId()
-  const requestRef = useRef(0)
-
-  // The claimed handle wins whenever there is one; a suggestion only ever fills an empty field.
-  useEffect(() => setValue((current) => username || current || suggestion || ''), [username, suggestion])
-
+  const value = draft ?? (username || suggestion || '')
   const held = usernameKey(username)
   const typed = usernameKey(value)
-  const isUnchanged = Boolean(typed) && typed === held
-  const canClaim = status.state === 'available' && !isUnchanged && !isClaiming
+  const validation = validateUsername(typed)
+  const needsCheck = enabled && typed && typed !== held
+  let status = { state: 'idle' }
+  if (needsCheck) {
+    if (!validation.ok) status = { state: 'invalid', message: validation.error }
+    else if (answer?.key === typed && answer.address === address) status = answer
+    else status = { state: 'checking', message: 'Checking…' }
+  }
+  const canClaim = status.state === 'available' && !isClaiming
+  const hasError = status.state === 'taken' || status.state === 'invalid'
 
   useEffect(() => {
-    if (!typed || isUnchanged) {
-      setStatus({ state: 'idle', message: null })
-      return
-    }
-
-    const shape = validateUsername(typed)
-    if (!shape.ok) {
-      setStatus({ state: 'invalid', message: shape.error })
-      return
-    }
-
-    setStatus({ state: 'checking', message: 'Checking…' })
-    // Every keystroke invalidates the answer in flight, so a slow early check can never
-    // overwrite the verdict on what is in the field now.
-    const ticket = ++requestRef.current
+    if (!needsCheck || !validation.ok) return
+    let cancelled = false
     const timer = setTimeout(async () => {
       const result = await checkUsername(typed, address)
-      if (ticket !== requestRef.current) return
-      setStatus(
-        result.available
-          ? { state: 'available', message: `@${typed} is available` }
-          : { state: 'taken', message: result.error || 'That username is taken' },
-      )
+      if (cancelled) return
+      setAnswer({
+        key: typed,
+        address,
+        state: result.available ? 'available' : 'taken',
+        message: result.available ? `@${typed} is available` : result.error || 'That username is taken',
+      })
     }, CHECK_DEBOUNCE_MS)
 
-    return () => clearTimeout(timer)
-  }, [typed, isUnchanged, address])
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [typed, needsCheck, validation.ok, address])
 
   const handleClaim = useCallback(async () => {
     const shape = validateUsername(value)
@@ -86,11 +89,12 @@ export default function UsernameField({ address, username, suggestion = '', auto
 
       const saved = await claimUsername({ address, username: shape.display, nonce, issuedAt, signature, chainId })
       if (!saved.success) {
-        setStatus({ state: 'taken', message: saved.error })
+        setAnswer({ key: shape.key, address, state: 'taken', message: saved.error })
         return
       }
 
-      setStatus({ state: 'idle', message: null })
+      setDraft(null)
+      setAnswer(null)
       toast(`You are @${usernameKey(saved.username)}`, 'success')
       onClaimed?.(saved.username)
     } catch (error) {
@@ -105,10 +109,46 @@ export default function UsernameField({ address, username, suggestion = '', auto
     }
   }, [value, address, chainId, signMessageAsync, onClaimed])
 
+  const claimLabel = onChooseOwn ? `Claim @${typed}` : inDialog ? 'Claim username' : held ? 'Change' : 'Claim'
+  const claimButton = (
+    <button
+      type="button"
+      className={styles.username__claim}
+      onClick={handleClaim}
+      disabled={!canClaim}
+      aria-describedby={onChooseOwn && hasError ? hintId : undefined}
+    >
+      {isClaiming ? 'Signing…' : onChooseOwn && status.state === 'checking' ? 'Checking availability…' : claimLabel}
+    </button>
+  )
+  const hint = (
+    <p
+      id={hintId}
+      className={clsx(styles.username__hint, status.state !== 'idle' && styles[`username__hint--${status.state}`])}
+      role={hasError ? 'alert' : 'status'}
+    >
+      {status.state === 'available' && <CheckCircleIcon size={15} weight="fill" aria-hidden="true" />}
+      {hasError && <WarningCircleIcon size={15} weight="fill" aria-hidden="true" />}
+      {status.message || (held ? `hup.social/@${held}` : 'Letters, numbers and underscores.')}
+    </p>
+  )
+
+  if (onChooseOwn) {
+    return (
+      <div className={clsx(styles.username, styles['username--dialog'])}>
+        {hasError && hint}
+        {claimButton}
+        <button type="button" className={styles.username__choose} disabled={isClaiming} onClick={onChooseOwn}>
+          Choose my own
+        </button>
+      </div>
+    )
+  }
+
   return (
-    <div className={styles.username}>
+    <div className={clsx(styles.username, inDialog && styles['username--dialog'])}>
       {label && (
-        <label className={styles.username__label} htmlFor="pm-username">
+        <label className={styles.username__label} htmlFor={inputId}>
           {label}
         </label>
       )}
@@ -119,11 +159,19 @@ export default function UsernameField({ address, username, suggestion = '', auto
             @
           </span>
           <input
-            id="pm-username"
+            id={inputId}
+            aria-label={label ? undefined : 'Username'}
+            aria-describedby={hintId}
+            aria-invalid={hasError}
+            readOnly={isClaiming}
             className={styles.username__input}
             type="text"
             value={value}
-            onChange={(event) => setValue(event.target.value.replace(/^@+/, ''))}
+            onChange={(event) => {
+              const next = event.target.value.replace(/^@+/, '')
+              if (usernameKey(next) !== typed) setAnswer(null)
+              setDraft(next)
+            }}
             placeholder="yourname"
             maxLength={USERNAME_MAX_LENGTH}
             autoComplete="off"
@@ -139,19 +187,10 @@ export default function UsernameField({ address, username, suggestion = '', auto
           />
         </div>
 
-        <button type="button" className={styles.username__claim} onClick={handleClaim} disabled={!canClaim}>
-          {isClaiming ? 'Signing…' : held ? 'Change' : 'Claim'}
-        </button>
+        {!inDialog && claimButton}
       </div>
-
-      <p
-        className={clsx(styles.username__hint, status.state !== 'idle' && styles[`username__hint--${status.state}`])}
-        role={status.state === 'taken' || status.state === 'invalid' ? 'alert' : 'status'}
-      >
-        {status.state === 'available' && <CheckCircleIcon size={14} weight="fill" aria-hidden="true" />}
-        {(status.state === 'taken' || status.state === 'invalid') && <WarningCircleIcon size={14} weight="fill" aria-hidden="true" />}
-        {status.message || (held ? `hup.social/@${held}` : 'Letters, numbers and underscores.')}
-      </p>
+      {hint}
+      {inDialog && claimButton}
     </div>
   )
 }

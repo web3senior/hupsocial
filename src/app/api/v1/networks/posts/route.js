@@ -345,11 +345,16 @@ export async function GET(request) {
       }, { headers: feedCacheHeaders(viewerAddress) })
     }
 
+    // Sort within the filtered profile list so a pin cannot expose a hidden post or repeat across pages.
+    const showPins = isProfileScope && postType === 'original' && !networkId && !communityId && !feedType &&
+      await hasTable('profile_pins')
+    const chronologicalOrder = `p.created_at DESC, p.id DESC${showPins ? ', p.network_id DESC' : ''}`
     // Push the viewer address parameter first (twice) if it exists to match the conditional subquery placements
     const queryParams = []
     if (viewerAddress) {
       queryParams.push(viewerAddress, viewerAddress)
     }
+    if (showPins) queryParams.push(normalizeAddress(walletAddress))
     queryParams.push(...whereParams)
 
     // Discovery feeds (home, premium, nft) rate-limit each author so a single wallet can't own
@@ -368,18 +373,19 @@ export async function GET(request) {
            ${viewerAddress ? `OR LOWER(pwallet) = LOWER(?)` : ''}
          ORDER BY pcreated DESC, pid DESC
          LIMIT ? OFFSET ?`
-      : `SELECT p.id AS pid, p.network_id AS pnid
+      : `SELECT p.id AS pid, p.network_id AS pnid ${showPins ? ', pin.post_id IS NOT NULL AS is_pinned' : ''}
          FROM posts p
+         ${showPins ? 'LEFT JOIN profile_pins pin ON pin.wallet_address = ? AND pin.network_id = p.network_id AND pin.post_id = p.id' : ''}
          ${COMMUNITY_JOIN}
          ${whereClause}
-         ORDER BY p.created_at DESC, p.id DESC
+         ORDER BY ${showPins ? 'is_pinned DESC, ' : ''}${chronologicalOrder}
          LIMIT ? OFFSET ?`
 
-    const query = `${buildPostSelect(viewerAddress)}
+    const query = `${buildPostSelect(viewerAddress, showPins)}
       JOIN (
         ${pageSubquery}
       ) page ON page.pid = p.id AND page.pnid = p.network_id
-      ORDER BY p.created_at DESC, p.id DESC`
+      ORDER BY ${showPins ? 'page.is_pinned DESC, ' : ''}${chronologicalOrder}`
     // The exemption placeholder sits after the WHERE params and before LIMIT/OFFSET in the SQL text
     if (applyAuthorCooldown && viewerAddress) queryParams.push(viewerAddress)
     queryParams.push(limit + 1, offset)
@@ -393,6 +399,11 @@ export async function GET(request) {
     const hasMore = rows.length > limit
     const postsToSend = hasMore ? rows.slice(0, limit) : rows
     const nextPage = hasMore ? page + 1 : null
+    const pinned = showPins && postsToSend.find((row) => row.is_pinned)
+    // Profile ordering belongs to this feed's metadata, never to the shared post cache.
+    if (showPins) {
+      for (const post of postsToSend) delete post.is_pinned
+    }
 
     // Fulfill any missing Universal Profile fields
     await fulfillUniversalProfiles(postsToSend, pool)
@@ -421,6 +432,7 @@ export async function GET(request) {
       meta: {
         page,
         count: postsToSend.length,
+        ...(showPins && { pinnedPostKey: pinned ? `${pinned.network_id}:${pinned.id}` : null }),
         total,
         hasMore,
         filter_chain_id: networkId || 'all',
@@ -718,10 +730,11 @@ function buildAuthorCooldownRanking(whereClause) {
  * When viewerAddress is set, callers must push it TWICE at the head of their
  * params array to fill the has_liked/has_bookmarked placeholders.
  */
-function buildPostSelect(viewerAddress) {
+function buildPostSelect(viewerAddress, showPins = false) {
   return `
       SELECT
         p.*,
+        ${showPins ? 'page.is_pinned,' : ''}
         u.name as display_name,
         u.profileImage as profile_image,
         n.name as network_name,

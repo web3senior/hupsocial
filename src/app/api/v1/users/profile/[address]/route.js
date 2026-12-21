@@ -533,8 +533,7 @@ export async function PUT(request, { params }) {
     const accent = parseAccentSelection(formData.get('accent'))
     const tunnelAddress = formData.get('tunnelAddress')
     const readableNumber = formData.get('readableNumber')
-    /* `username` is deliberately absent: a handle is a global namespace with its own cooldown and
-       release rules. Claims go through POST /api/v1/users/username. */
+    /* Username changes have their own signed claim and release rules in POST /api/v1/users/username. */
     const syncStamp = formData.get('syncStamp')
 
     /* Every field below is displayed to other people as this wallet, and profileImage is fetched

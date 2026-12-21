@@ -121,9 +121,6 @@ export const suggestUsername = (name) => {
 /** How long a handle stays locked to its previous owner after they move off it. */
 export const USERNAME_RELEASE_LOCK_DAYS = 30
 
-/** How long after claiming a handle before it can be changed again. */
-export const USERNAME_CHANGE_COOLDOWN_HOURS = 24
-
 /**
  * The exact string a wallet signs to claim a handle. Built in one place because the browser signs
  * it and the server re-reads it — a character of drift between the two rejects every claim.

@@ -18,7 +18,6 @@ import { hasColumn, hasTable } from '@/lib/schema'
 import { isReservedUsername } from '@/lib/reservedUsernames'
 import { verifyWalletSignature } from '@/lib/walletSignature'
 import {
-  USERNAME_CHANGE_COOLDOWN_HOURS,
   USERNAME_RELEASE_LOCK_DAYS,
   usernameClaimMessage,
   usernameKey,
@@ -132,23 +131,13 @@ export async function POST(request) {
     await ensureMember(address)
 
     const [[current]] = await pool.execute(
-      'SELECT username, username_key, username_changed_at FROM users WHERE wallet_address = ? LIMIT 1',
+      'SELECT username, username_key FROM users WHERE wallet_address = ? LIMIT 1',
       [address],
     )
     if (current.username_key === shape.key) {
-      /* Same handle, different casing is a display change and nothing else — no cooldown for it. */
+      /* A case-only change leaves ownership and release history intact. */
       await pool.execute('UPDATE users SET username = ? WHERE wallet_address = ?', [shape.display, address])
       return NextResponse.json({ success: true, username: shape.display })
-    }
-
-    const changedAt = current.username_changed_at ? new Date(current.username_changed_at).getTime() : 0
-    const cooldownMs = USERNAME_CHANGE_COOLDOWN_HOURS * 60 * 60 * 1000
-    if (current.username_key && Date.now() - changedAt < cooldownMs) {
-      const hours = Math.ceil((cooldownMs - (Date.now() - changedAt)) / (60 * 60 * 1000))
-      return NextResponse.json(
-        { success: false, error: `You can change your username again in ${hours} ${hours === 1 ? 'hour' : 'hours'}` },
-        { status: 429 },
-      )
     }
 
     const free = await claimability(shape.key, address)
