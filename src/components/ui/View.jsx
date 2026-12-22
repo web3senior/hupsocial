@@ -3,9 +3,11 @@
 import Tooltip from './Tooltip'
 
 import { ChartBarIcon } from '@phosphor-icons/react'
-import { useClientMounted } from '@/hooks/useClientMount'
 import { usePostStats } from '@/hooks/usePostStats'
 import Counter from './Counter'
+
+const compactViews = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
+const fullViews = new Intl.NumberFormat('en')
 
 /**
  * View Metrics Component
@@ -15,26 +17,16 @@ import Counter from './Counter'
  * @param {Object} props.post Core content model with network metadata and view metrics.
  */
 export const View = ({ post }) => {
-  const isMounted = useClientMounted()
   const { stats } = usePostStats(post)
-
-  const viewCount = Number(stats?.total_views) || 0
-
-  if (!isMounted) return null
+  const viewCount = Number(stats?.total_views ?? post?.total_views) || 0
+  const label = `${fullViews.format(viewCount)} ${viewCount === 1 ? 'view' : 'views'}`
 
   return (
-    <Tooltip content="Views" placement="bottom" size="compact" hoverOnly>
-      <button data-action="view" aria-label="Post views">
-        <ChartBarIcon width={17} height={17} />
-        {viewCount > 0 && (
-          <Counter value={viewCount}>
-            {new Intl.NumberFormat('en', {
-              notation: 'compact',
-              maximumFractionDigits: 1,
-            }).format(viewCount)}
-          </Counter>
-        )}
-      </button>
+    <Tooltip content={label} placement="bottom" size="compact" hoverOnly>
+      <div data-action="view" role="img" aria-label={label}>
+        <ChartBarIcon size={20} aria-hidden="true" />
+        <Counter value={viewCount}>{compactViews.format(viewCount)}</Counter>
+      </div>
     </Tooltip>
   )
 }

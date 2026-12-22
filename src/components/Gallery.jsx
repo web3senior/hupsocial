@@ -7,6 +7,7 @@ import useEmblaCarousel from 'embla-carousel-react'
 import { ArrowLeftIcon, ArrowRightIcon, CaretLeftIcon, CaretRightIcon, CornersOutIcon, PauseIcon, PlayIcon, SparkleIcon, SpeakerHighIcon, SpeakerSlashIcon, XIcon } from '@phosphor-icons/react'
 import styles from './Gallery.module.scss'
 import NativeDialog from '@/components/ui/NativeDialog'
+import MediaLikes from './MediaLikes'
 import { ContentSpinner } from '@/components/Loading'
 import useMediaZoom from '@/hooks/useMediaZoom'
 import useMediaQuery from '@/hooks/useMediaQuery'
@@ -726,6 +727,18 @@ export default function MediaGallery({ data = [], priority, post = null }) {
                   onPointerDown={hideHoverPreview}
                 >
                   {renderMedia(item, i)}
+
+                  {/* One sequence per post, on the lead tile only. */}
+                  {i === 0 && post?.id != null && post.network_id != null && (!item.spoiler || revealedItems[i]) && (
+                    <MediaLikes
+                      key={`${post.network_id}/${post.id}`}
+                      post={post}
+                      paused={isLightboxOpen}
+                      raised={(isGif(item) && supportsStill(item)) || (item.type === 'video' && item.aiGenerated)}
+                      reserveRight={item.type === 'video' || item.aiGenerated}
+                      onPointerEnter={hideHoverPreview}
+                    />
+                  )}
 
                   {isGif(item) && supportsStill(item) && (
                     <button

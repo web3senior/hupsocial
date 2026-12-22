@@ -95,6 +95,11 @@
 
     &__footer {
       padding-left: 3rem;
+
+      // Give all seven actions the avatar gutter on the smallest phones.
+      @media (max-width: 350px) {
+        padding-left: 0;
+      }
     }
   }
 
@@ -140,21 +145,12 @@
     width: 100%;
   }
 
-  // X's post-page stamp: muted time · date · views, the count alone in the text colour
+  // The view count sits with the other counters, including on the open post.
   &__meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.25rem;
     padding-top: 0.75rem;
     padding-bottom: 0.25rem;
     color: var(--post-action);
     font-size: 15px;
-
-    &__count {
-      color: var(--foreground);
-      font-weight: 700;
-    }
   }
 
   &__translateTrigger {
@@ -465,6 +461,7 @@
   }
 
   &__actions {
+    container-type: inline-size;
     --post-action-color: var(--post-action);
     color: var(--post-action-color);
     padding-top: 6px;
@@ -484,6 +481,7 @@
     // Threads-style: the primary actions sit packed together at the start of the row
     .post__actions__group--primary {
       flex: 1;
+      flex-wrap: wrap;
       min-width: 0;
       justify-content: flex-start;
       margin-left: -12px; // Align the first icon, not its pill, with the text above
@@ -494,6 +492,32 @@
 
       @media (max-width: 400px) {
         margin-left: -8px;
+      }
+    }
+
+    div[data-action='view'] {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 12px;
+      color: var(--post-action-color);
+    }
+
+    // A narrow reply or viewer panel can have less room than a phone feed.
+    @container (width < 440px) {
+      .post__actions__group--primary {
+        --action-inset: clamp(3px, 5cqi - 11px, 10px);
+        margin-left: calc(-1 * var(--action-inset));
+        gap: 0;
+
+        [data-action] {
+          padding-inline: var(--action-inset);
+
+          > svg {
+            width: 18px;
+            height: 18px;
+          }
+        }
       }
     }
 

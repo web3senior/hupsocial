@@ -407,7 +407,7 @@ export default function SearchPanel() {
                   onMouseEnter={() => prefetchPost(item)}
                   onTouchStart={() => prefetchPost(item)}
                 >
-                  <PostCard item={item} networkName={item.network_name} actions={['like', 'comment', 'share', 'repost', 'tip', 'bookmark']} />
+                  <PostCard item={item} networkName={item.network_name} actions={['like', 'comment', 'share', 'repost', 'tip', 'view', 'bookmark']} />
                   {i < results.length - 1 && <hr className={styles.divider} />}
                 </section>
               ))}
