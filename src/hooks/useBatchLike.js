@@ -41,7 +41,6 @@ export const useBatchLike = () => {
   // Solana clusters queue under the Solana wallet, EVM chains under the EVM one
   const solanaWallet = useSolanaWallet()
   const solanaAddress = solanaWallet.address
-  const ownerFor = (networkId) => (isSolanaNetworkId(networkId) ? solanaAddress : address)
   // Reactive, unlike a render-time chain snapshot: the value is read again after
   // switchChainAsync resolves
   const walletChainId = useChainId()
@@ -209,18 +208,14 @@ export const useBatchLike = () => {
           contractAddress: targetChain.hup,
         })
 
-        // The vault gates BOTH session paths — sponsored relay signing and the local burner
-        // write — so it is opened once here rather than mid-loop. Opening it later would mean
-        // the relay had already failed silently and the whole basket had dropped to the wallet.
-        // An already-unlocked vault costs nothing: the key decrypts from the cached master with
-        // no prompt at all.
+        // Sponsored batches resolve the signer inside the relay queue. Only a
+        // direct transaction needs the general-purpose session key unlocked here.
         let sessionUsable = session.active
-        if (sessionUsable && !isBurnerUnlocked()) {
+        if (sessionUsable && !isGaslessEnabled(networkId) && !isBurnerUnlocked()) {
           try {
             await ensureVaultUnlocked({ reason: queue.length === 1 ? 'This like' : `These ${queue.length} likes` })
           } catch (err) {
             if (err.code !== 4001) console.warn('Session key unavailable:', err.message)
-            if (isGaslessEnabled(networkId)) throw err
             sessionUsable = false
           }
         }
@@ -237,7 +232,7 @@ export const useBatchLike = () => {
         const noticeSessionFallback = () => {
           if (sessionNoticeShown || !sessionUsable || sessionCanPay) return
           sessionNoticeShown = true
-          toast('Session key has no gas on this network — sending with your wallet.', 'info')
+          toast('Continue in your wallet. Network fees may apply.', 'info')
         }
 
         const batches = chunk(queue, MAX_BATCH_LIKE_COUNT)
@@ -327,7 +322,7 @@ export const useBatchLike = () => {
     [address, solanaAddress, config, groups, isConnected, markLikeOverride, publicClient, removeFromBatch, signTypedDataAsync, switchChainAsync, walletChainId, writeContractAsync],
   )
 
-  const clear = useCallback((networkId) => clearBatch(ownerFor(networkId), networkId), [address, solanaAddress, clearBatch])
+  const clear = useCallback((networkId) => clearBatch(isSolanaNetworkId(networkId) ? solanaAddress : address, networkId), [address, solanaAddress, clearBatch])
 
   return {
     total,

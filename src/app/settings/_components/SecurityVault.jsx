@@ -27,6 +27,7 @@ import {
   clearCachedIdentity,
   pubKeyFromPrivKeyHex,
 } from '@/lib/communityVault'
+import { forgetSocialSession } from '@/lib/rememberedSession'
 import { clearUnlockedBurners } from '@/lib/burnerStorage'
 import HupCommunityABI from '@/abis/HupCommunity'
 import clsx from 'clsx'
@@ -65,6 +66,9 @@ export default function SecurityVault() {
     const sync = async () => {
       await Promise.resolve()
       if (!live) return
+      setIsUnlocked(Boolean(getCachedMasterHex()))
+      const cachedIdentity = getCachedIdentityPrivKeyHex()
+      setIdentityPubKey(cachedIdentity ? pubKeyFromPrivKeyHex(cachedIdentity) : null)
       setIsV2Unlocked(Boolean(getCachedMasterV2()))
       setIsV2FirstOnDevice(!hasDeviceCheck(address))
     }
@@ -115,6 +119,7 @@ export default function SecurityVault() {
 
   // Nothing to reset anywhere: forgetting this device's check is all "start over" can mean
   const handleStartOverV2 = () => {
+    handleLock()
     forgetDeviceCheck(address)
     setIsV2Unlocked(false)
     setIsV2FirstOnDevice(true)
@@ -122,7 +127,7 @@ export default function SecurityVault() {
     setV2Message('Choose a new passphrase. It creates a new set of keys.')
   }
 
-  // On-chain registration of the community identity pubkey — per chain, so switching networks
+  // Onchain registration of the community identity pubkey — per chain, so switching networks
   // can show "not registered" for a vault that's registered elsewhere.
   const { data: registeredPubKey, refetch: refetchRegisteredPubKey } = useReadContract({
     address: communityContractAddress,
@@ -137,14 +142,6 @@ export default function SecurityVault() {
   useEffect(() => {
     if (isRegisterConfirmed) refetchRegisteredPubKey()
   }, [isRegisterConfirmed, refetchRegisteredPubKey])
-
-  // Restore session state on mount — the vault may already be unlocked from earlier this session
-  useEffect(() => {
-    setIsUnlocked(Boolean(getCachedMasterHex()))
-    const cachedIdentity = getCachedIdentityPrivKeyHex()
-    // Cleared too, or the last wallet's key would stay on screen after an account switch
-    setIdentityPubKey(cachedIdentity ? pubKeyFromPrivKeyHex(cachedIdentity) : null)
-  }, [address])
 
   const isRegisteredOnThisChain = Boolean(
     identityPubKey && registeredPubKey && registeredPubKey !== '0x' && registeredPubKey.toLowerCase() === identityPubKey.toLowerCase(),
@@ -194,6 +191,12 @@ export default function SecurityVault() {
     clearMasterV2()
     clearCachedIdentity()
     clearUnlockedBurners()
+    forgetSocialSession(address)
+    setPin('')
+    setConfirmPin('')
+    setV2Pin('')
+    setV2ConfirmPin('')
+    setHasSavedV2(false)
     setIsUnlocked(false)
     setIsV2Unlocked(false)
     setIdentityPubKey(null)
@@ -203,25 +206,13 @@ export default function SecurityVault() {
     <div className={styles.vault}>
       <div className={styles.vault__header}>
         <h4 className={styles.vault__title}>
-          <KeyIcon size={18} /> Security Vault
+          <KeyIcon size={18} /> Security vault
         </h4>
-        <span className={clsx(styles.vault__status, isUnlocked && styles['vault__status--unlocked'])}>
-          {isUnlocked ? (
-            <>
-              <LockOpenIcon size={14} /> Unlocked this session
-            </>
-          ) : (
-            <>
-              <LockIcon size={14} /> Locked
-            </>
-          )}
-        </span>
       </div>
 
       <p className={styles.vault__intro}>
-        Your Key Vault protects your agents and the in-app wallet with one wallet signature and a passphrase. The
-        original vault protects private communities with a PIN, and once both are open on a device, unlocking the Key
-        Vault opens it too. The same wallet and secret always bring back the same keys on any device.
+        Your passphrase protects agents and the in-app wallet. Your PIN opens private communities.
+        Unlock both here once to link them on this device.
       </p>
 
       {!isConnected && <p className={styles.vault__muted}>Connect your wallet to activate the security vault.</p>}
@@ -229,20 +220,18 @@ export default function SecurityVault() {
       {isConnected && (
         <div className={styles.vault__section}>
           <div className={styles.vault__row}>
-            <h5 className={styles.vault__sectionTitle}>Key Vault · agents and in-app wallet</h5>
+            <h5 className={styles.vault__sectionTitle}>Key Vault</h5>
             <span className={clsx(styles.vault__status, isV2Unlocked && styles['vault__status--unlocked'])}>
               {isV2Unlocked ? <LockOpenIcon size={14} /> : <LockIcon size={14} />} {isV2Unlocked ? 'Unlocked' : 'Locked'}
             </span>
           </div>
           <p className={styles.vault__muted}>
-            Your wallet signature and a passphrase are the whole key. Hup stores neither, so it can never lose your keys or be made
-            to hand them over, and the same wallet and passphrase bring them back on any device.
+            Use the same wallet and passphrase on each device to access your keys.
           </p>
           <div className={styles.vault__warning} role="note">
             <ShieldWarningIcon size={18} weight="fill" aria-hidden="true" />
             <span>
-              <strong>We can&rsquo;t recover a lost passphrase.</strong> Nobody can reset it, Hup included. Lose it and your agents, their
-              wallets and anything they hold are gone for good. Write it down and keep it somewhere safe.
+              <strong>Save your passphrase somewhere safe.</strong> Hup can’t reset it. Without it, you could lose access to your agents and their wallets.
             </span>
           </div>
 
@@ -251,7 +240,8 @@ export default function SecurityVault() {
               <input
                 type={showPlainPin ? 'text' : 'password'}
                 className={styles.vault__input}
-                placeholder="Key Vault passphrase (any PIN or phrase)"
+                aria-label="Key Vault passphrase"
+                placeholder="Key Vault passphrase"
                 value={v2Pin}
                 onChange={(e) => setV2Pin(e.target.value)}
               />
@@ -259,6 +249,7 @@ export default function SecurityVault() {
                 <input
                   type={showPlainPin ? 'text' : 'password'}
                   className={styles.vault__input}
+                  aria-label="Confirm passphrase"
                   placeholder="Confirm passphrase"
                   value={v2ConfirmPin}
                   onChange={(e) => setV2ConfirmPin(e.target.value)}
@@ -316,7 +307,12 @@ export default function SecurityVault() {
       )}
 
       {isConnected && (
-        <h5 className={styles.vault__sectionTitle}>Original vault · private communities</h5>
+        <div className={styles.vault__row}>
+          <h5 className={styles.vault__sectionTitle}>Private communities</h5>
+          <span className={clsx(styles.vault__status, isUnlocked && styles['vault__status--unlocked'])}>
+            {isUnlocked ? <LockOpenIcon size={14} /> : <LockIcon size={14} />} {isUnlocked ? 'Unlocked' : 'Locked'}
+          </span>
+        </div>
       )}
 
       {isConnected && !isUnlocked && (
@@ -324,13 +320,15 @@ export default function SecurityVault() {
           <input
             type={showPlainPin ? 'text' : 'password'}
             className={styles.vault__input}
-            placeholder="Security PIN (any length)"
+            aria-label="Community PIN"
+            placeholder="Community PIN"
             value={pin}
             onChange={(e) => setPin(e.target.value)}
           />
           <input
             type={showPlainPin ? 'text' : 'password'}
             className={styles.vault__input}
+            aria-label="Confirm community PIN"
             placeholder="Confirm PIN"
             value={confirmPin}
             onChange={(e) => setConfirmPin(e.target.value)}
@@ -343,14 +341,13 @@ export default function SecurityVault() {
               type="button"
               className={styles.vault__primaryBtn}
               onClick={handleUnlock}
-              disabled={isWorking || !pin}
+              disabled={isWorking || !pin || !confirmPin}
             >
-              {isWorking ? 'Waiting for signature...' : 'Activate / Unlock'}
+              {isWorking ? 'Waiting for signature...' : 'Unlock communities'}
             </button>
           </div>
           <p className={styles.vault__hint}>
-            First time and returning are the same action: sign once, enter your PIN. Careful — a mistyped PIN
-            silently creates a <em>different</em> set of keys, which is why it must be entered twice.
+            Enter your PIN twice. A different PIN creates different keys. If you forget it, register again and ask a moderator to restore access.
           </p>
         </div>
       )}
@@ -386,33 +383,24 @@ export default function SecurityVault() {
             </div>
           </div>
 
-          <div className={styles.vault__section}>
-            <div className={styles.vault__row}>
-              <div>
-                <h5 className={styles.vault__sectionTitle}>Lock this session</h5>
-                <p className={styles.vault__muted}>Clears the unlocked keys from this browser tab.</p>
-              </div>
-              <button type="button" className={styles.vault__dangerBtn} onClick={handleLock}>
-                Lock Vault
-              </button>
-            </div>
-          </div>
         </>
       )}
 
-      <div className={styles.vault__section}>
-        <h5 className={styles.vault__sectionTitle}>If you forget your PIN</h5>
-        <ul className={styles.vault__list}>
-          <li>
-            <strong>Private communities:</strong> unlock with a new PIN and re-register — a community moderator must
-            then re-grant you the community keys before you can read encrypted posts again.
-          </li>
-          <li>
-            <strong>In-app wallet and agents:</strong> a new PIN creates <em>brand new wallet addresses</em>. Funds on
-            the old ones are unrecoverable — move funds out before changing your PIN.
-          </li>
-        </ul>
-      </div>
+      {isConnected && (
+        <div className={styles.vault__section}>
+          <div className={styles.vault__row}>
+            <div>
+              <h5 className={styles.vault__sectionTitle}>Lock this tab</h5>
+              <p className={styles.vault__muted}>
+                Clear unlocked keys from this tab and forget automatic signing for this account on all networks in this browser.
+              </p>
+            </div>
+            <button type="button" className={styles.vault__dangerBtn} onClick={handleLock}>
+              Lock and forget
+            </button>
+          </div>
+        </div>
+      )}
 
       {errorMsg && (
         <div className={styles.vault__error}>

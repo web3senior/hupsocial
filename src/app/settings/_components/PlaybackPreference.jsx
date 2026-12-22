@@ -24,7 +24,7 @@ export default function PlaybackPreference() {
         </span>
         <div>
           <h4 className={styles.playback__title}>Playback</h4>
-          <p className={styles.playback__subtitle}>Control how videos behave in your feed.</p>
+          <p className={styles.playback__subtitle}>Choose when videos start in your feed. Shorts always play automatically.</p>
         </div>
       </header>
 

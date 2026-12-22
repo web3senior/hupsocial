@@ -18,6 +18,7 @@
  */
 
 import { getConnection } from 'wagmi/actions'
+import { forgetSocialSession, rememberSocialSession } from './rememberedSession'
 import { config } from '@/config/wagmi'
 
 const prefix = process.env.NEXT_PUBLIC_LOCALSTORAGE_PREFIX || ''
@@ -117,6 +118,7 @@ export const readBurner = (field) => {
  */
 export const writeBurner = (values) => {
   const owner = requireOwner()
+  if (values.address !== undefined) forgetSocialSession(owner)
   for (const [name, value] of Object.entries(values)) {
     const key = ownedKey(BURNER_FIELDS[name], owner)
     if (value === null) localStorage.removeItem(key)
@@ -148,4 +150,17 @@ export const clearUnlockedBurners = () => {
   } catch {
     // Nothing cached to clear
   }
+}
+
+
+// Only an explicit opt-in after unlocking may create a persistent social signer.
+export const rememberUnlockedBurner = (session) => {
+  const key = readUnlockedBurner()
+  const stillCurrent = () =>
+    session.owner.toLowerCase() === burnerOwner() &&
+    session.burnerAddress.toLowerCase() === readBurner(BURNER_FIELDS.address)?.toLowerCase() &&
+    !isBurnerUnclaimed() && key === readUnlockedBurner()
+
+  if (!stillCurrent()) throw new Error('Wallet changed. Try again.')
+  return rememberSocialSession(session, key, stillCurrent)
 }

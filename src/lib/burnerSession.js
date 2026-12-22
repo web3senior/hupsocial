@@ -5,6 +5,7 @@ import { decryptData, encryptData, isPrivateKeyEncrypted } from './cryptoHelper'
 import { clearMasterSecret, deriveChildKeyBytes, getCachedMasterHex, CHILD_KEY_LABELS } from './securityVault'
 import { deriveKeyFromMasterV2, getCachedMasterV2, rejectMasterV2 } from './keyVaultV2'
 import { KEY_LABELS } from './keyDerivationV2.mjs'
+import { reconcileSocialSession } from './rememberedSession'
 import { requestVaultUnlock } from './vaultUnlockBus'
 import { BURNER_FIELDS, claimLegacyBurner, disownLegacyBurner, isBurnerUnclaimed, readBurner, readUnlockedBurner, writeBurner, writeUnlockedBurner } from './burnerStorage'
 
@@ -464,6 +465,16 @@ export const isSessionActive = async ({ userAddress, publicClient, contractAddre
     sessionBurner !== ZERO_ADDRESS &&
     sessionBurner.toLowerCase() === storedBurner.address.toLowerCase() &&
     expiresAt > networkTime
+
+  if (session && clientChainId) {
+    reconcileSocialSession({
+      owner: userAddress,
+      chainId: clientChainId,
+      burnerAddress: storedBurner.address,
+      active,
+      expiresAt,
+    })
+  }
 
   return {
     session,

@@ -25,7 +25,9 @@ import pollsAbi from '@/abis/HupPolls.json'
 import { CONTRACTS } from '@/config/contracts'
 import { config } from '@/config/wagmi'
 import { formatWait, gaslessBucketFor, gaslessPolicyFor, isGaslessChainId } from '@/config/gasless'
-import { getBurnerSignerSilent } from '@/lib/burnerSession'
+import { BURNER_FIELDS, burnerOwner, readBurner } from '@/lib/burnerStorage'
+import { isSocialAction, openSocialSigner } from '@/lib/rememberedSession'
+import { ensureVaultUnlocked, getBurnerSignerSilent, isSessionActive } from '@/lib/burnerSession'
 import { createRelaySubmissionQueue, retryRelayNonce } from './relaySubmission.mjs'
 
 const prefix = process.env.NEXT_PUBLIC_LOCALSTORAGE_PREFIX || ''
@@ -320,17 +322,40 @@ export const signHupForwardRequest = async ({
     from = localSigner.address
     sign = (domain, message) => localSigner.signTypedData(domain, FORWARD_REQUEST_TYPES, message)
   } else if (useSessionKey) {
-    // A locked vault or a missing key is not an error here — the caller still has the
-    // wallet path to fall back on.
-    let burner = null
-    try {
-      burner = getBurnerSignerSilent(chain)
-    } catch (err) {
-      throw unsupported(err.message)
+    const burnerAddress = readBurner(BURNER_FIELDS.address)
+    if (!burnerAddress || owner?.toLowerCase() !== burnerOwner()) throw unsupported('Session wallet changed')
+    from = burnerAddress
+    sign = async (domain, message) => {
+      // Resolve only after the nonce lookup. Never restore a general-purpose
+      // wallet from the browser's social signing preference.
+      let burner
+      try {
+        burner = getBurnerSignerSilent(chain)
+      } catch (err) {
+        if (err.code !== 'VAULT_LOCKED' || !isSocialAction(contract, functionName)) throw unsupported(err.message)
+        const session = { owner, chainId, burnerAddress }
+        burner = await openSocialSigner(session, contract, functionName)
+        if (!burner) {
+          const live = await isSessionActive({ userAddress: owner, publicClient })
+          if (!live.active || owner.toLowerCase() !== burnerOwner() || live.burnerAddress.toLowerCase() !== burnerAddress.toLowerCase()) {
+            throw unsupported('Session wallet changed')
+          }
+          await ensureVaultUnlocked({
+            reason: 'Signing this gasless action',
+            socialSession: { ...session, expiresAt: live.expiresAt },
+          })
+          burner = getBurnerSignerSilent(chain)
+        }
+      }
+      if (
+        owner.toLowerCase() !== burnerOwner() ||
+        readBurner(BURNER_FIELDS.address) !== burnerAddress ||
+        burner.address.toLowerCase() !== burnerAddress.toLowerCase()
+      ) {
+        throw unsupported('Unlock your in-app wallet to continue.')
+      }
+      return burner.signTypedData(domain, FORWARD_REQUEST_TYPES, message)
     }
-
-    from = burner.address
-    sign = (domain, message) => burner.signTypedData(domain, FORWARD_REQUEST_TYPES, message)
   } else {
     if (typeof signTypedDataAsync !== 'function') throw unsupported('No signer available for the relay')
 
@@ -475,12 +500,10 @@ const enqueueRelaySubmission = createRelaySubmissionQueue()
 
 /** Share a nonce queue across actions; Web Locks also coordinate same-origin tabs. */
 export const relayHupAction = (params) => {
-  let signer
-  try {
-    signer = params.localSigner ? params.localSigner.address : params.useSessionKey ? getBurnerSignerSilent(params.chain).address : params.owner
-  } catch (error) {
-    return Promise.reject(unsupported(error.message))
-  }
+  // Queue by the public address. Resolve the signer only when the queue runs,
+  // so forgetting this browser also applies to requests still waiting.
+  const signer = params.localSigner?.address ?? (params.useSessionKey ? readBurner(BURNER_FIELDS.address) : params.owner)
+  if (!signer) return Promise.reject(unsupported('No signer available for the relay'))
   const key = `hup-relay:${Number(params.chain?.id)}:${String(signer).toLowerCase()}`
   return enqueueRelaySubmission(key, () => {
     // Keys held in this tab re-sign without a prompt, so a rejected nonce may be retried for them

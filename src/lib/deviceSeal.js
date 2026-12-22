@@ -57,11 +57,12 @@ const fromBase64 = (text) => Uint8Array.from(atob(text), (char) => char.charCode
 
 /**
  * @param {string} hex 0x-prefixed bytes, such as a private key.
+ * @param {Uint8Array} [additionalData] Authenticated context required again when opening.
  * @returns {Promise<string>} A JSON blob only this browser can open.
  */
-export const sealToDevice = async (hex) => {
+export const sealToDevice = async (hex, additionalData) => {
   const iv = crypto.getRandomValues(new Uint8Array(12))
-  const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await deviceKey(), ethers.getBytes(hex)))
+  const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData }, await deviceKey(), ethers.getBytes(hex)))
   return JSON.stringify({ v: 1, iv: toBase64(iv), data: toBase64(data) })
 }
 
@@ -69,10 +70,11 @@ export const sealToDevice = async (hex) => {
  * Throws when the blob was sealed by another browser or the device key is gone (site data partly
  * cleared).
  * @param {string} stored A blob from sealToDevice.
+ * @param {Uint8Array} [additionalData] The original authenticated context.
  * @returns {Promise<string>} The 0x-prefixed bytes.
  */
-export const unsealFromDevice = async (stored) => {
+export const unsealFromDevice = async (stored, additionalData) => {
   const { iv, data } = JSON.parse(stored)
-  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromBase64(iv) }, await deviceKey(), fromBase64(data))
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromBase64(iv), additionalData }, await deviceKey(), fromBase64(data))
   return ethers.hexlify(new Uint8Array(plain))
 }

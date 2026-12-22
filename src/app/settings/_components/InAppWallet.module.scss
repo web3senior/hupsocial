@@ -1,7 +1,6 @@
 // ■■■ Component Layout Elements ■■■
 .page {
   color: var(--text);
-  background-color: var(--background);
   // The settings pane sets the measure, like every other tab — no cap of its own
   width: 100%;
 }
@@ -21,7 +20,7 @@
 }
 
 .sectionBody {
-  padding: 24px;
+  padding: 1rem;
   min-width: 0;
 
   @media (max-width: 640px) {
@@ -137,7 +136,7 @@
 .alertError {
   background: rgba(255, 75, 75, 0.08);
   border: 1px solid rgba(255, 75, 75, 0.25);
-  color: #ff5f5f;
+  color: var(--status-error);
   padding: 12px 16px;
   border-radius: 10px;
   font-size: 0.9rem;
@@ -190,7 +189,7 @@
 .btnDanger {
   background: rgba(255, 75, 75, 0.1);
   border: 1px solid rgba(255, 75, 75, 0.3);
-  color: #ff5f5f;
+  color: var(--status-error);
   padding: 10px 20px;
   border-radius: 8px;
   font-weight: 500;
@@ -274,5 +273,61 @@
 
   &:hover {
     color: var(--text);
+  }
+}
+
+.session {
+  &__row,
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+  }
+
+  &__row {
+    justify-content: space-between;
+    font-weight: 600;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 1.0625rem;
+    font-weight: 600;
+  }
+
+  &__summary {
+    display: grid;
+    gap: 0.625rem;
+    padding: 1rem;
+    margin-top: 1rem;
+    border-radius: 0.75rem;
+    background: var(--surface-muted);
+  }
+
+  &__status {
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+
+    &--active {
+      color: var(--status-success);
+    }
+  }
+
+  &__hint {
+    margin: 0.25rem 0;
+    color: var(--text-muted);
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
+
+  &__keys,
+  &__trust {
+    display: grid;
+    gap: 0.5rem;
+    min-width: 0;
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border);
   }
 }

@@ -18,16 +18,16 @@ export default function StoragePreference() {
   }, [])
 
   return (
-    <section className={styles.storage} aria-labelledby="post-storage-title">
+    <div className={styles.storage}>
       <header>
-        <h4 id="post-storage-title" className={styles.storage__title}>Post storage</h4>
-        <p className={styles.storage__hint}>Choose where new posts and new attachments are stored on this browser. Existing posts and uploaded attachments keep their current storage.</p>
+        <h4 className={styles.storage__title}>Post storage</h4>
+        <p className={styles.storage__hint}>Choose where to store new posts and attachments from this browser. Existing files stay where they are.</p>
       </header>
       <fieldset className={styles.storage__options}>
         <legend className={styles.storage__legend}>Storage mode</legend>
         {[
-          { value: 'ipfs', label: 'IPFS', description: 'Public content stored through Filebase on IPFS. Deleting a post unpins our copy; copies kept by other IPFS nodes may remain.' },
-          { value: 'hosted', label: 'Hup storage — not on IPFS', description: 'Public content hosted by Hup in conventional storage, outside the IPFS network. Hup can remove its stored copy when you delete a post. Availability depends on Hup’s hosting.' },
+          { value: 'ipfs', label: 'IPFS', description: 'Filebase pins your content on IPFS. Deleting a post unpins Hup’s copy, but other nodes may keep theirs.' },
+          { value: 'hosted', label: 'Hup storage', description: 'Hup hosts your content outside IPFS and can remove its copy when you delete a post.' },
         ].map((option) => (
           <label className={styles.storage__option} key={option.value}>
             <input type="radio" name="post-storage" value={option.value} checked={mode === option.value}
@@ -40,9 +40,9 @@ export default function StoragePreference() {
           </label>
         ))}
       </fieldset>
-      {available === false && <p className={styles.storage__hint}>Hup storage is not available on this deployment yet.</p>}
-      <p className={styles.storage__hint}>Both modes publish a reference onchain. Historical references and copies saved by others may remain after deletion. Neither mode makes a public post private.</p>
+      {available === false && <p className={styles.storage__hint}>Hup storage is currently unavailable.</p>}
+      <p className={styles.storage__hint}>Both options publish a reference onchain. Public posts stay public, and copies may remain after deletion.</p>
       {error && <p role="alert">{error}</p>}
-    </section>
+    </div>
   )
 }

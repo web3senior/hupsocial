@@ -58,7 +58,7 @@ export default function LanguagePreference() {
         </span>
         <div>
           <h4 className={styles.language__title}>Language</h4>
-          <p className={styles.language__subtitle}>Choose the language Hup&apos;s menus are shown in, and the language posts are translated into.</p>
+          <p className={styles.language__subtitle}>Set the language for menus and choose a separate language for post translations.</p>
         </div>
       </header>
 
@@ -156,7 +156,7 @@ export default function LanguagePreference() {
       </section>
 
       <p className={styles.language__note}>
-        Posts stay in the language they were written in. The Translate action under a post renders it in the language you pick here.
+        Select Translate below a post to read it in your chosen language.
       </p>
     </div>
   )

@@ -15,7 +15,7 @@ const OPTIONS = [
 // What to do when this device won't hold a lock, by orientationSupport()'s reason
 const LIMITS = {
   ios: "iPhone and iPad don't let web apps lock rotation. Use the rotation lock in Control Center instead.",
-  desktop: 'Only phones and tablets turn, so this does nothing on this screen.',
+  desktop: 'Rotation lock is available on supported phones and tablets.',
   install: 'Add Hup to your home screen and open it from there. Browser tabs aren’t allowed to lock rotation.',
   unsupported: "This browser can't lock rotation. Use your phone's rotation lock instead.",
 }
@@ -48,7 +48,7 @@ export default function OrientationPreference() {
         </span>
         <div>
           <h4 className={styles.orientation__title}>Orientation</h4>
-          <p className={styles.orientation__subtitle}>Choose whether Hup turns with your phone.</p>
+          <p className={styles.orientation__subtitle}>Follow your device’s rotation or keep Hup in one orientation where supported.</p>
         </div>
       </header>
 

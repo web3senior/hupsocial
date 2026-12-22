@@ -477,7 +477,7 @@ const CreatePollDialog = forwardRef(function CreatePollDialog({ onCreated, fixed
           setIsSubmittingDirect(false)
         }
       } else {
-        toast('Session key has no gas on this network — sending with your wallet.', 'info')
+        toast('Continue in your wallet. Network fees may apply.', 'info')
       }
     }
 

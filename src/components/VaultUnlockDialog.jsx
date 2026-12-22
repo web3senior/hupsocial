@@ -5,6 +5,8 @@ import { useConnection, useSignMessage, useSignTypedData } from 'wagmi'
 import clsx from 'clsx'
 import { EyeIcon, EyeSlashIcon, LockKeyIcon, WarningIcon, XIcon } from '@phosphor-icons/react'
 import NativeDialog from '@/components/ui/NativeDialog'
+import { rememberUnlockedBurner } from '@/lib/burnerStorage'
+import { toast } from '@/components/NextToast'
 import { getBurnerVersion, unlockBurnerFromCachedMasters } from '@/lib/burnerSession'
 import { clearMasterSecret, unlockMaster } from '@/lib/securityVault'
 import { hasDeviceCheck, rejectMasterV2, unlockMasterV2 } from '@/lib/keyVaultV2'
@@ -40,6 +42,7 @@ export default function VaultUnlockDialog() {
   const [isBusy, setIsBusy] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
   const [isRevealed, setIsRevealed] = useState(false)
+  const [remember, setRemember] = useState(false)
   const [hasSavedPassphrase, setHasSavedPassphrase] = useState(false)
 
   const isV2 = request?.version === 'v2'
@@ -62,6 +65,7 @@ export default function VaultUnlockDialog() {
             setIsFirstOnDevice(version === 'v2' && !hasDeviceCheck(address))
             setErrorMsg('')
             setIsRevealed(false)
+            setRemember(false)
             setHasSavedPassphrase(false)
             setIsBusy(false)
             dialogRef.current?.open()
@@ -73,6 +77,8 @@ export default function VaultUnlockDialog() {
   const settle = (fn) => {
     const resolver = resolverRef.current
     resolverRef.current = null
+    setPin('')
+    setConfirmPin('')
     setRequest(null)
     dialogRef.current?.close()
     fn?.(resolver)
@@ -123,6 +129,13 @@ export default function VaultUnlockDialog() {
       if (isV2) await unlockMasterV2({ address, passphrase: pin, signTypedDataAsync, signMessageAsync })
       else await unlockMaster(address, pin, signMessageAsync)
       await openSessionKey()
+      if (remember && request?.socialSession) {
+        try {
+          await rememberUnlockedBurner(request.socialSession)
+        } catch {
+          toast('Unlocked for this tab only. This browser could not save the session.', 'info')
+        }
+      }
       settle((resolver) => resolver?.resolve(true))
     } catch (err) {
       setIsBusy(false)
@@ -256,6 +269,18 @@ export default function VaultUnlockDialog() {
                 I saved my password
               </label>
             </div>
+          </div>
+        )}
+
+        {request?.socialSession && (
+          <div>
+            <label className={styles.vaultUnlock__ack}>
+              <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} disabled={isBusy} />
+              Remember this browser for up to 1 year
+            </label>
+            <p className={styles.vaultUnlock__hint}>
+              Anyone using this browser with your account can post, edit, delete, like and vote without your password until the session ends.
+            </p>
           </div>
         )}
 

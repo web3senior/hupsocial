@@ -13,7 +13,8 @@ import styles from './PushNotificationManager.module.scss'
 
 export default function PushNotificationManager() {
   // ■■■ [State] ■■■
-  const [isSupported, setIsSupported] = useState(false)
+  const [isSupported, setIsSupported] = useState(null)
+  const [errorMessage, setErrorMessage] = useState('')
   const [subscription, setSubscription] = useState(null)
   const [isProcessing, setIsProcessing] = useState(false)
 
@@ -21,23 +22,23 @@ export default function PushNotificationManager() {
   const { address, isConnected } = useConnection()
   const { signMessageAsync } = useSignMessage()
 
-  // ■■■ [Lifecycle] ■■■
   useEffect(() => {
-    if ('serviceWorker' in navigator && 'PushManager' in window) {
-      setIsSupported(true)
-      registerServiceWorker()
+    if (!isConnected || !('serviceWorker' in navigator) || !('PushManager' in window)) return
+    let live = true
+    navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' })
+      .then((registration) => registration.pushManager.getSubscription())
+      .then((subscription) => {
+        if (!live) return
+        setSubscription(subscription)
+        setIsSupported(true)
+      })
+      .catch(() => {
+        if (live) setIsSupported(false)
+      })
+    return () => {
+      live = false
     }
-  }, [])
-
-  // ■■■ [Internal Methods] ■■■
-  async function registerServiceWorker() {
-    const registration = await navigator.serviceWorker.register('/sw.js', {
-      scope: '/',
-      updateViaCache: 'none',
-    })
-    const sub = await registration.pushManager.getSubscription()
-    setSubscription(sub)
-  }
+  }, [isConnected])
 
   async function fetchNonce() {
     const res = await fetch('/api/v1/auth/nonce', {
@@ -52,6 +53,7 @@ export default function PushNotificationManager() {
   // ■■■ [Handlers] ■■■
   async function subscribeToPush() {
     try {
+      setErrorMessage('')
       setIsProcessing(true)
       const registration = await navigator.serviceWorker.ready
       const sub = await registration.pushManager.subscribe({
@@ -70,8 +72,10 @@ export default function PushNotificationManager() {
         body: JSON.stringify({ signature, nonce, subscription: sub }),
       })
 
-      if (res.ok) setSubscription(sub)
+      if (!res.ok) throw new Error('Subscription failed')
+      setSubscription(sub)
     } catch (error) {
+      setErrorMessage('Could not update notifications. Check browser permissions and try again.')
       console.error('Subscription failed:', error)
     } finally {
       setIsProcessing(false)
@@ -80,6 +84,7 @@ export default function PushNotificationManager() {
 
   async function unsubscribeFromPush() {
     try {
+      setErrorMessage('')
       setIsProcessing(true)
       const nonce = await fetchNonce()
       const signature = await signMessageAsync({
@@ -92,71 +97,58 @@ export default function PushNotificationManager() {
         body: JSON.stringify({ signature, nonce }),
       })
 
-      if (res.ok) {
-        await subscription?.unsubscribe()
-        setSubscription(null)
-      }
+      if (!res.ok) throw new Error('Unsubscribe failed')
+      await subscription?.unsubscribe()
+      setSubscription(null)
     } catch (error) {
+      setErrorMessage('Could not update notifications. Check browser permissions and try again.')
       console.error('Unsubscribe failed:', error)
     } finally {
       setIsProcessing(false)
     }
   }
 
-  // ■■■ [Render] ■■■
-  if (!isConnected) {
-    return (
-      <div className={styles['notification-manager']}>
-        <p className={clsx(styles['notification-manager__status'], styles['notification-manager__status--warning'])}>
-          Connect your wallet to manage notifications.
-        </p>
-      </div>
-    )
-  }
-
-  if (!isSupported) {
-    return (
-      <div className={styles['notification-manager']}>
-        <p className={clsx(styles['notification-manager__status'], styles['notification-manager__status--error'])}>
-          Push notifications are not supported in this browser.
-        </p>
-      </div>
-    )
-  }
-
+  const supported = typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window
   return (
     <div className={styles['notification-manager']}>
       <div className={styles['notification-manager__header']}>
-        <h3 className={styles['notification-manager__title']}>Push Notifications</h3>
+        <h3 className={styles['notification-manager__title']}>Push notifications</h3>
       </div>
 
-      {subscription ? (
+      {!isConnected ? (
+        <p className={styles['notification-manager__status']}>Connect a wallet to manage alerts on this browser.</p>
+      ) : !supported || isSupported === false ? (
+        <p className={styles['notification-manager__status']}>This browser doesn’t support push notifications.</p>
+      ) : isSupported === null ? (
+        <p role="status" className={styles['notification-manager__status']}>Checking this browser…</p>
+      ) : subscription ? (
         <>
           <p className={clsx(styles['notification-manager__status'], styles['notification-manager__status--success'])}>
-            System active. Receiving encrypted updates.
+            Notifications are on for this browser.
           </p>
-          <button 
+          <button
             className={clsx(styles['notification-manager__action'], styles['notification-manager__action--unsubscribe'])}
             onClick={unsubscribeFromPush}
             disabled={isProcessing}
           >
-            {isProcessing ? 'Processing...' : 'Unsubscribe'}
+            {isProcessing ? 'Updating…' : 'Turn off notifications'}
           </button>
         </>
       ) : (
         <>
           <p className={styles['notification-manager__status']}>
-            Enable to receive real-time protocol updates.
+            Get alerts on this device. Your browser will ask for permission.
           </p>
-          <button 
+          <button
             className={clsx(styles['notification-manager__action'], styles['notification-manager__action--subscribe'])}
             onClick={subscribeToPush}
             disabled={isProcessing}
           >
-            {isProcessing ? 'Awaiting Signature...' : 'Subscribe'}
+            {isProcessing ? 'Connecting…' : 'Turn on notifications'}
           </button>
         </>
       )}
+      {errorMessage && <p role="alert" className={styles['notification-manager__status--error']}>{errorMessage}</p>}
     </div>
   )
 }

@@ -6,7 +6,6 @@ import { getActiveChain } from '@/lib/communication'
 import hupABI from '@/abi/hup.json'
 import { ArrowsClockwiseIcon, CheckIcon, CopyIcon, EyeIcon, EyeSlashIcon, KeyIcon, ShieldWarningIcon, UploadSimpleIcon } from '@phosphor-icons/react'
 import { ethers } from 'ethers'
-import Balance from '@/app/(user)/[wallet]/_components/balance'
 import { toRelativeTime } from '@/lib/dateHelper'
 import { isSessionActive } from '@/lib/burnerSession'
 import { encryptData, decryptData, isPrivateKeyEncrypted } from '@/lib/cryptoHelper'
@@ -55,7 +54,6 @@ export default function SettingsTab() {
         userAddress: address,
         publicClient,
       })
-      console.log(session)
 
       setSessionActive(session.active)
       setBurnerAddress(session.burnerAddress)
@@ -67,9 +65,12 @@ export default function SettingsTab() {
   }, [address, publicClient])
 
   useEffect(() => {
-    checkStatus()
+    const initial = setTimeout(checkStatus, 0)
     const interval = setInterval(checkStatus, 30000)
-    return () => clearInterval(interval)
+    return () => {
+      clearTimeout(initial)
+      clearInterval(interval)
+    }
   }, [checkStatus])
 
   const triggerAuthorizeFlow = () => {
@@ -225,7 +226,7 @@ export default function SettingsTab() {
                 <ArrowsClockwiseIcon size={18} />
               </button>
             </div>
-            <small>Send a small amount of native token to the burner address to sign transactions automatically in the background.</small>
+            <small>Hup covers gas for supported social actions.</small>
 
             <div className="mt-15">
               <p>Status: {sessionActive ? '🟢 Active' : 'Not Set'}</p>
@@ -233,11 +234,8 @@ export default function SettingsTab() {
               {burnerAddress && (
                 <div className={styles.bgLight}>
                   <p className="m-0 mb-5">
-                    <strong>Burner Address:</strong> <br />
+                    <strong>Session address</strong> <br />
                     <code>{burnerAddress}</code>
-                  </p>
-                  <p className="m-0 mb-5">
-                    <strong>Balance:</strong> <Balance addr={burnerAddress} />
                   </p>
                   {expiresAt && (
                     <p className="m-0">

@@ -5,6 +5,8 @@ import { CopyIcon, EyeIcon, KeyIcon } from '@phosphor-icons/react'
 import { useClientMounted } from '@/hooks/useClientMount'
 import { useConnection, useDisconnect } from 'wagmi'
 import clsx from 'clsx'
+import { forgetSocialSession } from '@/lib/rememberedSession'
+import { clearUnlockedBurners } from '@/lib/burnerStorage'
 import { toast } from '@/components/NextToast'
 import { getEmbeddedAddress, getEmbeddedPrivateKey } from '@/lib/embeddedWallet/connector'
 import { encryptBackup, forgetDeviceShare, loadDeviceShare, saveDeviceShare, serializeKdfParams, splitKey } from '@/lib/embeddedWallet/crypto'
@@ -110,6 +112,8 @@ export default function EmailWallet() {
 
   const forgetDevice = (event) =>
     execute(event, async () => {
+      forgetSocialSession(address)
+      clearUnlockedBurners()
       await forgetDeviceShare(address)
       disconnect()
       toast(`wallet removed from this device`, `success`)
@@ -123,7 +127,7 @@ export default function EmailWallet() {
         </span>
         <div>
           <h4 className={styles.emailWallet__title}>Email wallet</h4>
-          <p className={styles.emailWallet__subtitle}>Recovery password, key export and device controls.</p>
+          <p className={styles.emailWallet__subtitle}>Manage the wallet you use to sign in by email.</p>
         </div>
       </header>
 
@@ -142,7 +146,8 @@ export default function EmailWallet() {
                 className={styles.emailWallet__input}
                 type="password"
                 autoComplete="new-password"
-                placeholder="New recovery password"
+                aria-label="New recovery password"
+                placeholder="New password (at least 8 characters)"
                 minLength={MIN_PASSWORD_LENGTH}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -152,7 +157,8 @@ export default function EmailWallet() {
                 className={styles.emailWallet__input}
                 type="password"
                 autoComplete="new-password"
-                placeholder="Repeat it"
+                aria-label="Confirm recovery password"
+                placeholder="Confirm password"
                 minLength={MIN_PASSWORD_LENGTH}
                 value={passwordConfirm}
                 onChange={(e) => setPasswordConfirm(e.target.value)}
@@ -165,7 +171,7 @@ export default function EmailWallet() {
           </section>
 
           <section className={styles.emailWallet__section}>
-            <h5 className={styles.emailWallet__sectionTitle}>Export / backup</h5>
+            <h5 className={styles.emailWallet__sectionTitle}>Back up your private key</h5>
             <p className={styles.emailWallet__hint}>
               Anyone with this key fully controls the wallet. Import it into MetaMask as your own backup — never paste it into a
               website or chat.
@@ -207,7 +213,7 @@ export default function EmailWallet() {
           <section className={styles.emailWallet__section}>
             <h5 className={styles.emailWallet__sectionTitle}>This device</h5>
             <p className={styles.emailWallet__hint}>
-              Removes the saved key share and disconnects. You&rsquo;ll need your email code (and on a new device, the recovery
+              Removes your saved key share, forgets automatic signing and disconnects. You&rsquo;ll need your email code (and on a new device, the recovery
               password) to get back in.
             </p>
             <button className={clsx(styles.emailWallet__submit, styles['emailWallet__submit--outline'])} type="button" onClick={forgetDevice} disabled={busy}>
@@ -217,7 +223,7 @@ export default function EmailWallet() {
         </>
       )}
 
-      {error && <p className={styles.emailWallet__error}>{error}</p>}
+      {error && <p role="alert" className={styles.emailWallet__error}>{error}</p>}
     </div>
   )
 }

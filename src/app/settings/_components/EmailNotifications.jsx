@@ -118,8 +118,8 @@ export default function EmailNotifications() {
           <EnvelopeSimpleIcon size={22} />
         </span>
         <div>
-          <h4 className={styles.emailNotif__title}>Email notifications</h4>
-          <p className={styles.emailNotif__subtitle}>Get your Hup notifications as email digests.</p>
+          <h4 className={styles.emailNotif__title}>Email digests</h4>
+          <p className={styles.emailNotif__subtitle}>Receive a summary of your Hup notifications by email.</p>
         </div>
       </header>
 
@@ -136,6 +136,7 @@ export default function EmailNotifications() {
             className={styles.emailNotif__input}
             type="email"
             autoComplete="email"
+            aria-label="Email address"
             placeholder="you@example.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -155,6 +156,8 @@ export default function EmailNotifications() {
           <input
             className={clsx(styles.emailNotif__input, styles['emailNotif__input--code'])}
             inputMode="numeric"
+            autoComplete="one-time-code"
+            aria-label="Six-digit verification code"
             pattern="\d{6}"
             maxLength={6}
             placeholder="000000"
@@ -193,7 +196,7 @@ export default function EmailNotifications() {
         </div>
       )}
 
-      {error && <p className={styles.emailNotif__error}>{error}</p>}
+      {error && <p role="alert" className={styles.emailNotif__error}>{error}</p>}
     </div>
   )
 }

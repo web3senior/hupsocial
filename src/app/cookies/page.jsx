@@ -18,6 +18,7 @@ export default function CookiesPage() {
 
         <h2>Local and session storage</h2>
         <p>The app stores preferences, queued interactions, and wallet-related state in your browser. Local storage can remain after you close the browser. Session storage is normally limited to the current tab session. In-app wallet features also use browser storage for encrypted key material and, while unlocked, session signing data.</p>
+        <p>If you choose to remember a browser, Hup saves an encrypted session key for gasless social actions for up to 365 days, ending when the session expires. You can turn this off in Settings under In-app wallet. Only use this option on a private device.</p>
 
         <h2>Connected services</h2>
         <p>Wallet providers and third-party apps or media opened within Hup may use their own cookies or storage. Their behavior depends on the provider and your browser settings.</p>

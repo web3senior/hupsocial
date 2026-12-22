@@ -1,248 +1,97 @@
-// Global structural configurations
-$sidebar-width: 280px;
-$breakpoint-mobile: 768px;
+.settings {
+  display: grid;
+  grid-template-columns: clamp(13rem, 32%, 16rem) minmax(0, 1fr);
+  color: var(--text);
 
-// Theme tokens. Nothing here carries a hardcoded fallback on purpose: --color is defined
-// nowhere in the app, so "var(--color, #1a1a1a)" always won with its near-black fallback,
-// painting every label and icon #1a1a1a onto the dark theme's #191919 surface.
-$color-text-primary: var(--text);
-$color-text-muted: var(--text-muted);
-$color-bg-hover: var(--hover);
-$color-bg-active: var(--surface-muted);
-$color-border: var(--border);
-$border-radius-item: 8px;
-
-.settingsContainer {
-  display: flex;
-  min-height: 600px;
-  // Transparent, not --background: the parent .page__container already paints --surface, and
-  // --background is a step darker in the dark theme, so this drew a #131313 slab inside it.
-  background-color: transparent;
-  color: $color-text-primary;
-  border-radius: 16px;
-  font-family: var(--font-sans);
-  width: 100%;
-  overflow: hidden;
-}
-
-// Sidebar container configuration
-.sidebar {
-  // The settings card is capped at 768px and sits beside the app aside, so between the mobile
-  // breakpoint and a wide desktop a fixed 280px column starves the content pane — at an 824px
-  // viewport it left 182px for the panel. The nav gives ground first instead.
-  width: clamp(200px, 36%, #{$sidebar-width});
-  padding: 12px;
-  border-right: 1px solid $color-border;
-  flex-shrink: 0;
-}
-
-// Navigation collection vertical configuration layout
-.navMenu {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-// Primary navigation interactive item elements
-.navItem {
-  display: flex;
-  align-items: flex-start;
-  width: 100%;
-  padding: 14px 16px;
-  background: transparent;
-  border: none;
-  border-radius: $border-radius-item;
-  cursor: pointer;
-  text-align: left;
-  transition: background-color 0.2s ease, opacity 0.2s ease;
-
-  &:hover:not(:disabled) {
-    background-color: $color-bg-hover;
+  &__nav {
+    padding: 1.25rem 0.75rem;
+    border-inline-end: 1px solid var(--border);
   }
 
-  &.isActive:not(:disabled) {
-    background-color: $color-bg-active;
+  &__group + &__group {
+    margin-top: 1.5rem;
   }
 
-  // Visual treatments for disabled navigation blocks
-  &.isDisabled,
-  &:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-    pointer-events: none;
-  }
-
-  .iconWrapper {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin-right: 14px;
-    color: $color-text-primary;
-    padding-top: 2px;
-    width: 24px; 
-    height: 24px;
-    flex-shrink: 0;
-  }
-
-  .textWrapper {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-width: 0;
-  }
-
-  .label {
-    font-size: 0.95rem;
-    font-weight: 500;
-    color: $color-text-primary;
-    line-height: 1.2;
-  }
-
-  .description {
-    margin-top: 4px;
+  &__label {
+    margin: 0 0 0.5rem;
+    padding-inline: 0.75rem;
+    color: var(--text-muted);
     font-size: 0.75rem;
-    color: $color-text-muted;
-    line-height: 1.4;
-    word-wrap: break-word;
-    overflow-wrap: break-word;
-    white-space: normal;
-  }
-}
-
-// Secondary content detailing panels
-.contentPane {
-  flex-grow: 1;
-  min-width: 0;
-  padding: 24px clamp(16px, 3vw, 32px);
-
-  .subMenuList {
-    display: flex;
-    flex-direction: column;
-    max-width: 650px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
   }
 
-  .subMenuItem {
+  &__link,
+  &__back {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    padding: 16px 12px;
-    background: transparent;
-    border: none;
-    border-radius: 8px;
-    cursor: pointer;
-    transition: background-color 0.15s ease, opacity 0.2s ease;
-
-    &:hover:not(:disabled) {
-      background-color: $color-bg-hover;
-    }
-
-    // Visual treatments for disabled list rows
-    &.isDisabled,
-    &:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-      pointer-events: none;
-    }
-
-    .subMenuLeft {
-      display: flex;
-      align-items: center;
-
-      .subIconWrapper {
-        display: flex;
-        align-items: center;
-        margin-right: 16px;
-        color: $color-text-primary;
-      }
-
-      .subMenuLabel {
-        font-size: 0.95rem;
-        color: $color-text-primary;
-        font-weight: 400;
-      }
-    }
-
-    .subMenuRight {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-
-      .badge {
-        font-size: 0.85rem;
-        color: $color-text-muted;
-      }
-
-      .arrow {
-        color: $color-text-muted;
-      }
-    }
-  }
-
-  .emptyState {
-    padding: 40px 12px;
-    color: $color-text-muted;
+    gap: 0.65rem;
+    min-height: 2.875rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.75rem;
+    color: inherit;
+    text-decoration: none;
     font-size: 0.9rem;
-  }
-}
+    line-height: 1.35;
 
-// Hidden header controls default state for desktop panels
-.mobileHeader {
-  display: none;
-}
-
-// Media rules for smaller device break environments
-@media (max-width: $breakpoint-mobile) {
-  .settingsContainer {
-    min-height: auto;
-    border-radius: 0;
-
-    // Toggle screen displays via local contextual view classes
-    &.menu {
-      .sidebar {
-        display: block;
-        width: 100%;
-      }
-      .contentPane {
-        display: none;
-      }
+    &:hover {
+      background: var(--hover);
     }
 
-    &.detail {
-      .sidebar {
-        display: none;
-      }
-      .contentPane {
-        display: block;
-        width: 100%;
-        padding: 16px;
-      }
+    &:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: -2px;
     }
-  }
 
-  .sidebar {
-    border-right: none;
-  }
+    svg {
+      flex: none;
+    }
 
-  // Header display rules handling explicit back buttons
-  .mobileHeader {
-    display: flex;
-    align-items: center;
-    margin-bottom: 20px;
-    padding-bottom: 12px;
-    border-bottom: 1px solid $color-border;
-
-    .backButton {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      background: transparent;
-      border: none;
-      color: $color-text-primary;
-      font-size: 1rem;
+    &[aria-current='page'] {
+      background: var(--surface-muted);
       font-weight: 600;
-      cursor: pointer;
-      padding: 4px 0;
+    }
+  }
+
+  &__arrow {
+    margin-inline-start: auto;
+    color: var(--text-muted);
+  }
+
+  &__link:not([aria-current]) &__arrow {
+    visibility: hidden;
+  }
+
+  &__back {
+    display: none;
+    width: fit-content;
+    margin: -0.5rem 0 1rem -0.5rem;
+  }
+
+  &__pane {
+    min-width: 0;
+    padding: clamp(1rem, 3cqi, 2rem);
+    overflow-wrap: anywhere;
+  }
+
+  @container settings (max-width: 40rem) {
+    display: block;
+
+    &__nav {
+      border: 0;
+    }
+
+    &__link:not([aria-current]) &__arrow {
+      visibility: visible;
+    }
+
+    &__back {
+      display: flex;
+    }
+
+    &--detail &__nav,
+    &:not(&--detail) &__pane {
+      display: none;
     }
   }
 }

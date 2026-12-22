@@ -353,7 +353,7 @@ export const Like = ({ post, onUpdate }) => {
             console.warn('Session key could not send this heart:', err.message)
           }
         } else {
-          toast('Session key has no gas on this network — sending with your wallet.', 'info')
+          toast('Continue in your wallet. Network fees may apply.', 'info')
         }
       }
 
