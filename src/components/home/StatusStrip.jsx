@@ -82,7 +82,7 @@ const StatusAvatar = ({ status }) => {
   return (
     <>
       <Avatar className={styles.strip__avatar} src={profile?.profileImage ?? status.profile_image} size={52} decorations={profile?.decorations} />
-      <PremiumBadge premium={profile?.premium} className={styles.strip__badge} />
+      <PremiumBadge roles={profile?.roles} premium={profile?.premium} className={styles.strip__badge} />
     </>
   )
 }
@@ -194,7 +194,7 @@ export default function StatusStrip() {
             </span>
             <span className={clsx(styles.strip__ring, !ownHasStatus && styles['strip__ring--idle'])} style={{ '--status-left': ownHasStatus ? remainingShare(ownStatus, now) : 0 }}>
               <Avatar className={styles.strip__avatar} src={viewer ? profile?.profileImage : null} size={52} decorations={profile?.decorations} />
-              {viewer && <PremiumBadge premium={profile?.premium} className={styles.strip__badge} />}
+              {viewer && <PremiumBadge roles={profile?.roles} premium={profile?.premium} className={styles.strip__badge} />}
             </span>
             <span className={styles.strip__name}>You</span>
           </button>

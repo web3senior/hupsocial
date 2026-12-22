@@ -66,12 +66,20 @@ const headersFor = (url) => {
   return { 'x-secret-key': THIRDWEB_RPC_SECRET_KEY }
 }
 
+// Additional server-only fallbacks for networks where the default endpoint
+// can serve wallets but reject server requests. Each must pass canServe().
+const backupRpc = {
+  143: 'https://rpc2.monad.xyz',
+  5042: 'https://arc-rpc.publicnode.com',
+  8453: 'https://base-rpc.publicnode.com',
+}
+
 /** Every endpoint we would consider for a chain, best first. */
 export const serverRpcEndpoints = (chainId) => {
   const id = Number(chainId)
   const chain = appChains.find((entry) => entry.id === id)
 
-  return [process.env[`RPC_URL_${id}`], ...(chain?.rpcUrls?.default?.http ?? [])]
+  return [process.env[`RPC_URL_${id}`], ...(chain?.rpcUrls?.default?.http ?? []), backupRpc[id]]
     .filter((url) => typeof url === 'string' && url.startsWith('http'))
     .filter((url, index, all) => all.indexOf(url) === index)
     .map((url) => ({ url, host: hostOf(url), headers: headersFor(url) }))

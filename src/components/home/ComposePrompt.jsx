@@ -31,7 +31,7 @@ export default function ComposePrompt() {
           posts under it share one avatar column */}
       <span className={styles.prompt__picture}>
         <Avatar className={styles.prompt__avatar} src={isConnected ? profile?.profileImage : null} size={38} />
-        {isConnected && <PremiumBadge premium={profile?.premium} className={styles.prompt__badge} />}
+        {isConnected && <PremiumBadge roles={profile?.roles} premium={profile?.premium} className={styles.prompt__badge} />}
       </span>
       <button type="button" className={styles.prompt__field} onClick={handleCompose}>
         What&apos;s new?

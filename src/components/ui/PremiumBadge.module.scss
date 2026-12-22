@@ -6,3 +6,23 @@
   object-fit: contain;
   vertical-align: middle;
 }
+
+.premiumBadge__trigger {
+  display: inline-flex;
+  background: transparent;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+
+.premiumBadge__panel {
+  max-width: min(260px, 85vw);
+  white-space: normal;
+  padding: 16px;
+  font-size: 14px;
+  line-height: 1.5;
+
+  a {
+    text-decoration: underline;
+  }
+}

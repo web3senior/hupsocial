@@ -13,9 +13,9 @@ import { addressTag, isEvmAddress, shortAddress } from '@/lib/address'
 import { useChatDockStore } from '@/stores/useChatDockStore'
 import { getAddress } from 'viem'
 import AgentBadge from './ui/AgentBadge'
-import AmbassadorBadge from './ui/AmbassadorBadge'
 import Avatar from './ui/Avatar'
 import CopyButton from './ui/CopyButton'
+import { nameLogoPixels } from './ui/nameBadgeSize'
 import PremiumBadge from './ui/PremiumBadge'
 import Shimmer from './ui/Shimmer'
 import { Identicon } from './ui/UniversalIdentity/Identicon'
@@ -27,10 +27,13 @@ import { CaretRightIcon, UsersThreeIcon } from '@phosphor-icons/react'
 import UPlogo from '@/../public/up.png'
 import styles from './Profile.module.scss'
 
-export default function Profile({ creator, createdAt, networkId, variant = 'full', size = 32, hoverCard = true, imageCard = false, fingerprint = true, linkBox = false, onNavigate, className, fallback, tag = null, community = null, showAddress = true, timeHref, onTimeClick, minimal = false, badgeSize = 'sm' }) {
+export default function Profile({ creator, createdAt, networkId, variant = 'full', size = 32, hoverCard = true, imageCard = false, fingerprint = true, linkBox = false, onNavigate, className, fallback, tag = null, community = null, showAddress = true, timeHref, onTimeClick, minimal = false, badgeSize = 'sm', directoryRoles }) {
   // `fallback` is the name and picture a post row already carries (profileFallbackFromRow):
   // the byline paints with it at once and the fetched profile replaces it
   const { profile } = useProfile(creator, fallback)
+  const logoSize = nameLogoPixels(badgeSize)
+  // Use only the roles recognized by this directory when it supplies them.
+  const badgeRoles = directoryRoles ?? profile?.roles
   const [popoverOpened, setPopoverOpened] = useState(false)
   const linkTarget = useLinkTarget()
 
@@ -139,7 +142,7 @@ export default function Profile({ creator, createdAt, networkId, variant = 'full
       }}
     >
       {() => (popoverOpened ? (
-        <ProfileHoverCard creator={creator} profile={profile} displayName={displayName} profileHref={profileHref} />
+        <ProfileHoverCard creator={creator} profile={profile} displayName={displayName} profileHref={profileHref} badgeRoles={badgeRoles} />
       ) : null)}
     </NativePopover>
   )
@@ -187,29 +190,24 @@ export default function Profile({ creator, createdAt, networkId, variant = 'full
         <div className={clsx(styles.nameColumn, 'flex flex-column align-items-start justify-content-center')}>
           <div className={styles.nameRow}>
             {linkBox ? <span className={styles.name}>{displayName}</span> : hoverCard ? withCard(nameLink) : nameLink}
-            {/* Straight after the name, the way a paid mark is read everywhere else. It is a
-                claim about the account, not about the post's chain, so it takes no chain colour. */}
-            <PremiumBadge premium={profile.premium} size={badgeSize} />
-            {/* `minimal` stops here: picture, name and the blue check, for tight rows like a live
+            <PremiumBadge roles={badgeRoles} interactive={!linkBox} premium={profile.premium} size={badgeSize} />
+            {/* `minimal` stops here: picture, name and the account checkmark, for tight rows like a live
                 activity feed where the other marks don't fit */}
             {!minimal && (
             <>
-            {/* Hup's own mark for its ambassadors, given by an admin — beside the paid one, since
-                both are claims Hup makes about the account. */}
             {/* TODO(achievements): byline — include featured achievements in feed payloads first. */}
-            <AmbassadorBadge roles={profile.roles} linked={!linkBox} />
             <CommunityBadge badge={profile.badge} iconOnly linked={!linkBox} />
             {/* The automated mark sits ahead of the chain and Universal Profile glyphs: those two
                 say where a post came from, this one says what published it. */}
             <AgentBadge agent={profile.agent} iconOnly />
             {chainInfo && (
               <div className={styles.badge} title={chainInfo.name}>
-                <img src={chainInfo.iconUrl} alt="" />
+                <img src={chainInfo.iconUrl} alt="" width={logoSize} height={logoSize} />
               </div>
             )}
             {profile.source === `universal_profile` && (
               <div className={clsx(styles.badge, !linkBox && styles['badge--link'])} title={`Universal Profile`} onClick={linkBox ? undefined : handleUniversalProfile}>
-                <Image alt={`Universal Profile`} src={UPlogo} width={14} height={14} />
+                <Image alt={`Universal Profile`} src={UPlogo} width={logoSize} height={logoSize} />
               </div>
             )}
             {/* Where the post was published — "name › community", as Threads bylines a community
@@ -302,7 +300,7 @@ const fetchFollowerTotal = (url) =>
     .then((response) => response.json())
     .then((body) => (body?.success ? Number(body.meta.total) : 0))
 
-const ProfileHoverCard = ({ creator, profile, displayName, profileHref }) => {
+const ProfileHoverCard = ({ creator, profile, displayName, profileHref, badgeRoles }) => {
   const linkTarget = useLinkTarget()
   const {
     data: followerCount,
@@ -343,7 +341,7 @@ const ProfileHoverCard = ({ creator, profile, displayName, profileHref }) => {
             <IntentLink href={profileHref} className={styles.hoverCard__name} {...linkTarget}>
               {cardName}
             </IntentLink>
-            <PremiumBadge premium={profile.premium} />
+            <PremiumBadge roles={badgeRoles} interactive premium={profile.premium} />
           </span>
           {cardHandle && <span className={styles.hoverCard__handle}>{cardHandle}</span>}
           {/* The account itself: its fingerprint, where lookalike accounts get told apart, the

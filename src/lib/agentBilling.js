@@ -61,6 +61,7 @@ export const creditTopUp = async (agent, txHash, chainId = TOP_UP_CHAIN_ID) => {
   const connection = await pool.getConnection()
   try {
     await connection.beginTransaction()
+    await onchain.claimTreasuryReceipt(connection, chain.id, txHash, billing, 'agents').catch(asAgentError)
     const [inserted] = await connection.execute(
       'INSERT IGNORE INTO agent_topups (tx_hash, network_id, agent_address, amount_wei, usd_price, credits) VALUES (?, ?, ?, ?, ?, ?)',
       [txHash.toLowerCase(), chain.id, agent.address, value.toString(), usdPrice, credits],

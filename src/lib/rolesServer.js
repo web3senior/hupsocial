@@ -3,7 +3,7 @@
  * @description Server-only reads and writes for admin-given roles (lib/roles.js), the Hupster
  * applications queue, and the referral ranking. A role is decoration beside a name, so every read
  * degrades to "nothing" — a database that has not run cidex/scripts/add-user-roles.sql or
- * add-hupsters.sql must never 500 a profile or the /hupsters page.
+ * add-hupsters.sql must never 500 a profile or the /patrons page.
  */
 
 import pool from '@/lib/db'
@@ -77,8 +77,8 @@ const notifyGranted = async (wallet, role) => {
   try {
     await pool.execute(
       `INSERT INTO notifications (recipient_wallet_address, action_type, entity_type, title, message, action_url, email_status)
-       VALUES (?, 'role_granted', 'role', ?, ?, '/hupsters', 'skipped')`,
-      [wallet, `You're a ${ROLES[role].label}!`, 'Your mark is live beside your name. Share your link and post your proof on /hupsters.'],
+       VALUES (?, 'role_granted', 'role', ?, ?, '/patrons', 'skipped')`,
+      [wallet, `HUP recognition — ${ROLES[role].label}`, 'Your mark is live beside your name. Explore the checkmark guide on /patrons.'],
     )
   } catch (error) {
     console.warn('[roles] grant notification failed:', error.message)

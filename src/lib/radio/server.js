@@ -13,7 +13,7 @@ import { randomBytes } from 'node:crypto'
 import { ethers } from 'ethers'
 import pool from '@/lib/db'
 import { isEvmAddress, normalizeAddress, sameAddress } from '@/lib/address'
-import { blockTime, coinPrice, isTxHash, paymentChain, readPayment } from '@/lib/onchainPayment'
+import { blockTime, claimTreasuryReceipt, coinPrice, isTxHash, paymentChain, readPayment } from '@/lib/onchainPayment'
 import { deleteStorageAsset } from '@/lib/postStorageServer'
 import { resolveStorageImageUrl, resolveStorageUrl } from '@/lib/storageHelper'
 import { appChains } from '@/config/contracts'
@@ -319,6 +319,7 @@ export async function confirmFrequencyOrder(body) {
   try {
     await connection.beginTransaction()
     const paidAt = now()
+    await claimTreasuryReceipt(connection, chain.id, txHash, to, 'radio')
     const [marked] = await connection.query(
       "UPDATE radio_orders SET tx_hash = ?, paid_at = ?, status = 'paid' WHERE id = ? AND tx_hash IS NULL",
       [txHash, paidAt, order.id],

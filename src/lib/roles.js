@@ -1,16 +1,9 @@
-/**
- * @file lib/roles.js
- * @description Roles an admin gives a wallet by hand — the Hupster ambassador mark first. Shared by
- * the client and the server: the mark, the /hupsters page, the admin tab and the routes all read
- * the catalogue here, so renaming the program is this file and nothing else. The stored value is
- * the slug, never the label.
- */
-
 export const ROLES = {
-  ambassador: {
-    label: 'Hupster',
-    description: 'Hup ambassador',
-  },
+  team: { label: 'HUP Team', color: 'purple', description: 'Official HUP team member' },
+  patron: { label: 'Funding Member', color: 'gold', description: 'Helped fund HUP development' },
+  contributor: { label: 'Contributor', color: 'gold', description: 'Contributed work to HUP' },
+  partner: { label: 'Official Partner', color: 'gold', description: 'Official partner of HUP' },
+  ambassador: { label: 'Hupster', color: 'green', description: 'Community ambassador helping HUP grow' },
 }
 
 export const ROLE_IDS = Object.keys(ROLES)
@@ -23,13 +16,6 @@ export const isRole = (value) => typeof value === 'string' && Object.hasOwn(ROLE
  */
 export const HUPSTER_TAG = 'hupsters'
 
-/** What a Hupster gets. Shown on /hupsters; each is given by the team, not by code. */
-export const HUPSTER_PERKS = [
-  { id: 'mark', title: 'The Hupster mark', body: 'A megaphone beside your name on every post and on your profile.' },
-  { id: 'premium', title: 'Hup Premium, on us', body: 'Complimentary Premium for as long as you are a Hupster.' },
-  { id: 'tips', title: 'Tips for your posts', body: 'Your proof posts are listed where the community can check them and tip.' },
-]
-
 // Applications carry at most this many proof links, and a note of at most this many characters.
 export const APPLICATION_MAX_LINKS = 3
 export const APPLICATION_MESSAGE_MAX = 500
@@ -37,7 +23,7 @@ export const APPLICATION_MESSAGE_MAX = 500
 // How long a declined applicant waits before the form opens again.
 export const REAPPLY_AFTER_DAYS = 14
 
-const ACTION_VERBS = { grant: 'Grant', revoke: 'Revoke', decline: 'Decline' }
+const ACTION_VERBS = { review: 'Review contributions for', grant: 'Grant', revoke: 'Revoke', decline: 'Decline' }
 
 export const isRoleAction = (value) => Object.hasOwn(ACTION_VERBS, value)
 

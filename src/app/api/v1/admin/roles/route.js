@@ -1,17 +1,4 @@
-/**
- * @file api/v1/admin/roles/route.js
- * @description Admin-given roles (lib/roles.js) — the Hupster ambassador mark first.
- *
- * GET lists who holds a role. Unsigned: every holder already wears the mark on their profile, so
- * the list is nothing a stranger could not assemble; the admin page gates who looks.
- *
- * GET also carries the applications waiting on a decision.
- *
- * POST grants, revokes or declines an application, and only for a signature from the admin wallet over roleMessage plus a
- * fresh nonce, burned before anything is written. The wallet may be given as an address or as a
- * handle (`@alice`), since that is how the team knows the people they are picking.
- */
-
+// Public roster reads omit private notes. Administrative operations require signed nonces.
 import { NextResponse } from 'next/server'
 import pool from '@/lib/db'
 import { isWalletAddress, normalizeAddress } from '@/lib/address'
@@ -19,7 +6,7 @@ import { hasColumn } from '@/lib/schema'
 import { readHandleSegment } from '@/lib/username'
 import { verifyWalletSignature } from '@/lib/walletSignature'
 import { isRole, isRoleAction, roleMessage } from '@/lib/roles'
-import { declineApplication, grantRole, listPendingApplications, listRoleHolders, revokeRole, rolesAreMigrated } from '@/lib/rolesServer'
+import { declineApplication, grantRole, listRoleHolders, revokeRole, rolesAreMigrated } from '@/lib/rolesServer'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -47,8 +34,11 @@ export async function GET(request) {
   }
 
   try {
-    const [roster, applications] = await Promise.all([listRoleHolders(role), listPendingApplications(role)])
-    return NextResponse.json({ success: true, data: { ...roster, applications } })
+    const roster = await listRoleHolders(role)
+    const holders = roster.holders.map(({ wallet_address, display_name, profile_image, username, grantedAt }) => ({
+      wallet_address, display_name, profile_image, username, grantedAt,
+    }))
+    return NextResponse.json({ success: true, data: { migrated: roster.migrated, holders } })
   } catch (error) {
     console.error('ADMIN_ROLES_READ_ERROR:', error.message)
     return NextResponse.json({ success: false, error: 'Could not read role holders.' }, { status: 500 })
@@ -77,6 +67,14 @@ export async function POST(request) {
     const [burn] = await pool.execute('DELETE FROM nonces WHERE nonce = ? AND wallet_address = ? AND expires_at > NOW()', [nonce, ADMIN_WALLET])
     if (burn.affectedRows === 0) {
       return NextResponse.json({ success: false, error: 'Invalid or expired nonce' }, { status: 401 })
+    }
+
+    if (action === 'review') {
+      const [payments] = await pool.execute(
+        'SELECT *, SUM(CAST(amount_wei AS DECIMAL(65,0))) OVER (PARTITION BY wallet, network_id) AS total FROM patron_contributions ORDER BY paid_at DESC LIMIT 200',
+      )
+      const [history] = await pool.execute('SELECT * FROM patron_role_history ORDER BY id DESC LIMIT 100')
+      return NextResponse.json({ success: true, data: { payments, history } }, { headers: { 'Cache-Control': 'no-store' } })
     }
 
     if (!(await rolesAreMigrated())) {

@@ -1,0 +1,184 @@
+import Image from 'next/image'
+import Link from 'next/link'
+import clsx from 'clsx'
+import PageTitle from '@/components/PageTitle'
+import Profile from '@/components/Profile'
+import { ROLE_IDS, ROLES } from '@/lib/roles'
+import { listRoleHolders } from '@/lib/rolesServer'
+import { fundingReady, readFunding } from '@/lib/patronsServer'
+import { patronDollars } from '@/lib/patrons'
+import { txExplorerUrl } from '@/lib/explorer'
+import { resolveChain } from '@/lib/chains'
+import { formatRelativeTime } from '@/lib/collectionAuditFormat'
+import Visibility from './Visibility'
+import Support from './Support'
+import styles from './page.module.scss'
+
+export const metadata = {
+  title: 'HUP Patrons',
+  description: 'Meet the people and partners who support HUP and learn what each checkmark means.',
+  alternates: { canonical: '/patrons' },
+}
+export const dynamic = 'force-dynamic'
+
+const patronRoles = ROLE_IDS.filter((id) => ROLES[id].color === 'gold')
+const guide = [
+  ['gold', 'HUP Patrons', 'Funding members, contributors and official partners recognized by HUP.'],
+  ['purple', 'HUP Team', 'The people who build and run HUP.'],
+  ['green', 'Hupsters', 'Community ambassadors who introduce people to HUP and help them get started.'],
+  ['blue', 'HUP Premium', 'Members with an active Premium subscription.'],
+]
+
+async function getPatrons() {
+  const groups = await Promise.all(patronRoles.map(listRoleHolders))
+  const members = new Map()
+  groups.forEach(({ holders }, index) => {
+    for (const { wallet_address: wallet } of holders) {
+      if (!members.has(wallet)) members.set(wallet, [])
+      members.get(wallet).push(patronRoles[index])
+    }
+  })
+  return members
+}
+
+const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 })
+const count = (n, role) => `${n.toLocaleString('en-US')}\u00a0${role}${n === 1 ? '' : 's'}`
+
+function FundingSummary({ funding, members }) {
+  const { raised, goal, supporters } = funding
+  const roles = [...members.values()]
+  const contributors = roles.filter((list) => list.includes('contributor')).length
+  const partners = roles.filter((list) => list.includes('partner')).length
+
+  return (
+    <div className={styles.patrons__summary}>
+      <div>
+        <strong>{patronDollars(raised)}</strong>
+        <span>raised{goal > 0 && ` of ${patronDollars(goal)}`}</span>
+        {goal > 0 && <b>{percent.format(raised / goal)}</b>}
+      </div>
+      {goal > 0 && (
+        <progress
+          aria-label="Funding goal"
+          aria-valuetext={`${patronDollars(raised)} raised toward ${patronDollars(goal)}`}
+          value={Math.min(raised, goal)}
+          max={goal}
+        />
+      )}
+      <p>{count(supporters, 'supporter')} · {count(contributors, 'contributor')} · {count(partners, 'partner')}</p>
+    </div>
+  )
+}
+
+function PatronProfile({ wallet, roles, size }) {
+  return (
+    <Profile
+      creator={wallet}
+      directoryRoles={roles}
+      variant="fullWithoutTime"
+      size={size}
+      fingerprint={false}
+      badgeSize={size === 42 ? 'lg' : 'sm'}
+      minimal
+    />
+  )
+}
+
+function RecentContributions({ payments, members }) {
+  return (
+    <section aria-labelledby="recent">
+      <h2 id="recent" className={styles.patrons__heading}>Recent contributions</h2>
+      <div className={styles.patrons__activity}>
+        {payments.length ? (
+          <ul>
+            {payments.map((row) => {
+              const chain = resolveChain(row.network_id)
+              const explorer = txExplorerUrl({ ...row, explorer_url: chain?.blockExplorers?.default?.url })
+              const date = new Date(Number(row.paid_at) * 1000)
+              return (
+                <li key={`${row.network_id}:${row.tx_hash}`} className={styles.patrons__member}>
+                  <PatronProfile wallet={row.wallet} roles={members.get(row.wallet)} size={36} />
+                  <div className={styles.patrons__receipt}>
+                    <strong>{patronDollars(Number(row.usd_cents))}</strong>
+                    <time dateTime={date.toISOString()}>{formatRelativeTime(date)}</time>
+                    {explorer && (
+                      <a href={explorer} target="_blank" rel="noopener noreferrer">
+                        View on {chain.name} <span aria-hidden="true">↗</span>
+                      </a>
+                    )}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        ) : <p>No public contributions yet. Supporters choose whether to share their amounts and transaction links.</p>}
+        <Visibility />
+      </div>
+    </section>
+  )
+}
+
+export default async function PatronsPage() {
+  const [members, funding] = await Promise.all([
+    getPatrons(),
+    fundingReady().then((ready) => ready ? readFunding() : null),
+  ])
+
+  return (
+    <>
+      <PageTitle name="HUP Patrons" containerWidth="large" />
+      <div className={clsx('__container', styles.patrons)} data-width="large">
+        <section className={styles.patrons__hero}>
+          <div className={styles.patrons__art} aria-hidden="true">
+            <Image src="/icons/gold-checkmark.svg" alt="" width={220} height={220} unoptimized loading="eager" />
+          </div>
+          <h1>HUP <span>Patrons</span></h1>
+          <p>Help build HUP. Your contributions fund new features, keep servers running and support community projects.</p>
+          {funding && <FundingSummary funding={funding} members={members} />}
+          <Support />
+        </section>
+
+        <section aria-labelledby="directory">
+          <h2 id="directory" className={styles.patrons__heading}>
+            Our patrons <span>{members.size.toLocaleString('en-US')}</span>
+          </h2>
+          {members.size ? (
+            <ul className={styles.patrons__members}>
+              {Array.from(members, ([wallet, roles]) => (
+                <li key={wallet} className={styles.patrons__member}>
+                  <PatronProfile wallet={wallet} roles={roles} size={42} />
+                  <div className={styles.patrons__recognition}>
+                    {roles.map((role) => ROLES[role].label).join(' · ')}
+                    {funding?.amounts.has(wallet) && (
+                      <strong>{patronDollars(funding.amounts.get(wallet))} contributed</strong>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : <p>Funding members, contributors and official partners will appear here as HUP recognizes them.</p>}
+        </section>
+
+        {funding && <RecentContributions payments={funding.recent} members={members} />}
+
+        <section id="checkmarks" aria-labelledby="guide">
+          <h2 id="guide" className={styles.patrons__heading}>What the checkmarks mean</h2>
+          <div className={styles.patrons__guide}>
+            {guide.map(([color, title, text]) => (
+              <article className={styles.patrons__entry} key={color}>
+                <Image src={`/icons/${color}-checkmark.svg`} alt={`${color} checkmark`} width={38} height={38} unoptimized />
+                <div>
+                  <h3>{title}</h3>
+                  <p>
+                    {text}
+                    {color === 'blue' && <> <Link href="/premium">Get Premium <span aria-hidden="true">→</span></Link></>}
+                  </p>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      </div>
+    </>
+  )
+}

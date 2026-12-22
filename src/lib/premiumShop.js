@@ -16,7 +16,7 @@
 
 import { randomBytes } from 'node:crypto'
 import { isEvmAddress, normalizeAddress } from '@/lib/address'
-import { blockTime, coinPrice, isTxHash, paymentChain, readPayment } from '@/lib/onchainPayment'
+import { blockTime, claimTreasuryReceipt, coinPrice, isTxHash, paymentChain, readPayment } from '@/lib/onchainPayment'
 import { resolveChain } from '@/lib/chains'
 import {
   NATIVE_TOKEN,
@@ -221,6 +221,7 @@ export async function confirmPremiumOrder(db, body) {
 
   try {
     const expiresAt = await inTransaction(db, async (connection) => {
+      await claimTreasuryReceipt(connection, chain.id, txHash, to, 'premium')
       const [marked] = await connection.execute(
         'UPDATE premium_orders SET tx_hash = ?, paid_at = ? WHERE id = ? AND tx_hash IS NULL',
         [txHash, now(), order.id],

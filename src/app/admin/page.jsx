@@ -126,7 +126,7 @@ const SECTIONS = [
   { id: 'balances', label: 'Balances', icon: '💰', contractKey: null },
   { id: 'relayer', label: 'Relayer', icon: '⛽', contractKey: null },
   { id: 'usernames', label: 'Usernames', icon: '🏷️', contractKey: null, offchain: true },
-  { id: 'hupsters', label: 'Hupsters', icon: '📣', contractKey: null, offchain: true },
+  { id: 'patrons', label: 'Badges & Patrons', icon: '✓', contractKey: null, offchain: true },
   { id: 'achievements', label: 'Achievements', icon: '🏆', contractKey: null, offchain: true },
   { id: 'feedback', label: 'Feedback', icon: '💬', contractKey: null, offchain: true },
   { id: 'reports', label: 'Reports', icon: '🚩', contractKey: null, offchain: true },
@@ -2890,7 +2890,7 @@ export default function Page() {
 
           {activeSection === 'usernames' && <UsernamesSection />}
 
-          {activeSection === 'hupsters' && <RolesSection />}
+          {activeSection === 'patrons' && <RolesSection />}
           {activeSection === 'achievements' && <AchievementsSection />}
 
           {activeSection === 'feedback' && <FeedbackSection adminFetch={adminPass.adminFetch} />}

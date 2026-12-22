@@ -141,15 +141,13 @@ export default function MoreMenu({ trigger, placement }) {
               <>
                 <div className={styles['more-menu__group']}>
                   <Link href="/settings" onClick={close} className={styles['more-menu__row']}>{t('more.settings')}</Link>
-                  {/* The ambassador program, one tap from the top rather than inside Explore: it is
-                      how strangers are recruited, so it should not take a drill-down to find */}
                   <Link
-                    href="/hupsters"
+                    href="/patrons"
                     onClick={close}
-                    className={clsx(styles['more-menu__row'], isActivePath(pathname, '/hupsters') && styles['more-menu__row--active'])}
-                    aria-current={isActivePath(pathname, '/hupsters') ? 'page' : undefined}
+                    className={clsx(styles['more-menu__row'], isActivePath(pathname, '/patrons') && styles['more-menu__row--active'])}
+                    aria-current={isActivePath(pathname, '/patrons') ? 'page' : undefined}
                   >
-                    Hupsters
+                    HUP Patrons
                   </Link>
                   <SubmenuRow id="explore" label={t('more.explore')} onOpen={openSubmenu} />
                   <SubmenuRow id="money" label={t('more.money')} onOpen={openSubmenu} />

@@ -12,7 +12,7 @@
 import { randomBytes } from 'node:crypto'
 import { isEvmAddress, normalizeAddress } from '@/lib/address'
 import { findDecoration, isPaid } from '@/config/decorations'
-import { blockTime, coinPrice, isTxHash, paymentChain, readPayment } from '@/lib/onchainPayment'
+import { blockTime, claimTreasuryReceipt, coinPrice, isTxHash, paymentChain, readPayment } from '@/lib/onchainPayment'
 import { DecorationError } from '@/lib/userDecorations'
 import { readDecorationCatalog } from '@/lib/decorationCatalog'
 
@@ -151,6 +151,7 @@ export async function confirmDecorationOrder(db, body) {
   try {
     await connection.beginTransaction()
     const paidAt = now()
+    await claimTreasuryReceipt(connection, chain.id, txHash, to, 'decorations')
     const [marked] = await connection.execute(
       'UPDATE decoration_orders SET tx_hash = ?, paid_at = ? WHERE id = ? AND tx_hash IS NULL',
       [txHash, paidAt, order.id]

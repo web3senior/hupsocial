@@ -77,3 +77,19 @@ export const blockTime = async (provider, blockNumber) => {
   if (!block) throw new PaymentError(404, 'That transfer is not confirmed yet, try again in a moment')
   return Number(block.timestamp)
 }
+
+// Run inside the same transaction as the purchase. The primary key serializes
+// competing confirmations. Each product still handles its own idempotent retry.
+export async function claimTreasuryReceipt(connection, networkId, hash, recipient, purpose) {
+  if (!sameAddress(recipient, process.env.PATRONS_TREASURY_ADDRESS)) return
+  const key = [networkId, hash.toLowerCase()]
+  await connection.execute(
+    'INSERT INTO treasury_receipts (network_id, tx_hash, purpose) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE purpose = purpose',
+    [...key, purpose],
+  )
+  const [[receipt]] = await connection.execute(
+    'SELECT purpose FROM treasury_receipts WHERE network_id = ? AND tx_hash = ? FOR UPDATE',
+    key,
+  )
+  if (receipt.purpose !== purpose) throw new PaymentError(409, 'This transfer already paid for another HUP service.')
+}

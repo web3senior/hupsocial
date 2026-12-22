@@ -24,7 +24,7 @@ import { addSaleToJackpot, creditShovelLevel, creditShovels, diamondCount, shove
 import { creditBait } from '@/lib/islandFish'
 import { LAYOUT_SIGNATURE_TTL, LayoutError, islandLayoutMessage, normalizeLayout, normalizePlotName, normalizeSound } from '@/lib/islandLayout'
 import { assertShowcaseHeld, markShowcaseHeld } from '@/lib/islandShowcase'
-import { blockTime, coinPrice, isTxHash, paymentChain, readPayment } from '@/lib/onchainPayment'
+import { blockTime, claimTreasuryReceipt, coinPrice, isTxHash, paymentChain, readPayment } from '@/lib/onchainPayment'
 import { FIRST_SELLER } from '@/lib/islandMarket'
 import { grantAd, quoteAd } from '@/lib/islandAds'
 import { readActiveTheme } from '@/lib/islandThemes'
@@ -358,6 +358,7 @@ export async function confirmIslandOrder(db, body) {
   try {
     await connection.beginTransaction()
     const paidAt = now()
+    await claimTreasuryReceipt(connection, chain.id, txHash, to, 'island')
     const [marked] = await connection.execute('UPDATE island_orders SET tx_hash = ?, paid_at = ? WHERE id = ? AND tx_hash IS NULL', [txHash, paidAt, order.id])
     if (!marked.affectedRows) {
       await connection.rollback()

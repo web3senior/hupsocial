@@ -49,10 +49,10 @@ import { useProfile } from '@/hooks/useProfile'
 import { useFollowState } from '@/hooks/useFollowState'
 import { handleBrokenAvatar } from '@/lib/utils'
 import AgentBadge from '@/components/ui/AgentBadge'
-import AmbassadorBadge from '@/components/ui/AmbassadorBadge'
 import AchievementBadge from '@/components/ui/AchievementBadge'
 import AchievementsRow from '@/components/achievements/AchievementsRow'
 import AgentIdentityChip from '@/components/ui/AgentIdentityChip'
+import { nameLogoPixels } from '@/components/ui/nameBadgeSize'
 import PremiumBadge from '@/components/ui/PremiumBadge'
 import Avatar from '@/components/ui/Avatar'
 import UsernameField from '@/components/UsernameField'
@@ -761,8 +761,7 @@ const Profile = ({ addr, provisional = false }) => {
               <h1 className={styles.profile__name}>{profile.name ? profile.name : 'hup-user'}</h1>
 
               {/* Straight after the name, the same marks every post header shows. */}
-              <PremiumBadge premium={profile.premium} size="lg" />
-              <AmbassadorBadge roles={profile.roles} size="lg" />
+              <PremiumBadge roles={profile?.roles} interactive premium={profile.premium} size="lg" />
               <AchievementBadge featured={profile.achievements?.featured} size="lg" />
 
               {/* The worn tag, from the same component every post header uses. Verified
@@ -780,7 +779,7 @@ const Profile = ({ addr, provisional = false }) => {
                   rel="noopener noreferrer"
                   aria-label="Open on Universal Everything"
                 >
-                  <img alt="" src={UPlogo.src} width={14} height={14} />
+                  <img alt="" src={UPlogo.src} width={nameLogoPixels('lg')} height={nameLogoPixels('lg')} />
                 </a>
               )}
             </div>

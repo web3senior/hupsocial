@@ -132,14 +132,11 @@
 }
 
 .badge {
-  width: 14px;
-  height: 14px;
+  display: inline-flex;
   flex-shrink: 0; // A chain glyph never pays for a long name beside it
 
-  svg,
   img {
-    width: inherit;
-    height: inherit;
+    object-fit: contain;
   }
 
   // Only some glyphs in the name row act on a click: the chain mark is a label, the Universal

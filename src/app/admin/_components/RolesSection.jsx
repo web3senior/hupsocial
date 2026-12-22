@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
 import clsx from 'clsx'
 import { useConnection, useSignMessage } from 'wagmi'
 import Profile from '@/components/Profile'
@@ -10,20 +11,79 @@ import { formatRelativeTime } from '@/lib/collectionAuditFormat'
 import { ROLES, roleMessage } from '@/lib/roles'
 import styles from '../page.module.scss'
 
-const ROLE = 'ambassador'
+import { formatUnits } from 'viem'
+import { resolveChain } from '@/lib/chains'
+import { patronDollars } from '@/lib/patrons'
+import PatronGoal from './PatronGoal'
 
-/**
- * Who wears the Hupster mark, and the form that gives or takes it. Roles live in the database,
- * not onchain, so every change is one admin signature and shows on the holder's next profile read.
- */
 export default function RolesSection() {
+  const [role, setRole] = useState('patron')
+  const [recipient, setRecipient] = useState('')
+  const [review, setReview] = useState(null)
+
+  return (
+    <section className={styles['admin-contracts__section']}>
+      <h2>Badges &amp; Patrons</h2>
+      <p>Blue comes from <Link href="/admin/premium">Premium</Link>. Other checkmarks are assigned here.</p>
+      <PatronGoal />
+      <select
+        aria-label="Badge to manage"
+        className={styles['admin-contracts__input']}
+        value={role}
+        onChange={(event) => {
+          setRecipient('')
+          setRole(event.target.value)
+        }}
+      >
+        {Object.entries(ROLES).map(([id, item]) => (
+          <option key={id} value={id}>{item.color} — {item.label}</option>
+        ))}
+      </select>
+      <RoleEditor key={role + recipient} role={role} recipient={recipient} onReview={setReview} />
+      {review && (
+        <div className={styles['admin-contracts__card']}>
+          <h3>Contribution receipts · latest 200</h3>
+          <p>Check the incoming transfer in the treasury before granting gold, especially for smart account transfers.</p>
+          {!review.payments.length && <p>No contributions yet.</p>}
+          {review.payments.map((row) => {
+            const chain = resolveChain(Number(row.network_id))
+            const amount = (wei) => formatUnits(BigInt(wei), chain.nativeCurrency.decimals) + ' ' + chain.nativeCurrency.symbol
+            return (
+              <div key={row.network_id + row.tx_hash} className={styles['admin-contracts__edit-form']}>
+                <Profile creator={row.wallet} variant="fullWithoutTime" />
+                <p>{amount(row.amount_wei)} · {chain.name} · {new Date(row.paid_at * 1000).toLocaleString()}</p>
+                {row.usd_cents != null && <p>Contribution value {patronDollars(Number(row.usd_cents))}</p>}
+                <p>Total on this network {amount(row.total)}</p>
+                <small>{row.wallet}<br />{row.tx_hash}</small>
+                <button
+                  className={styles['admin-contracts__button']}
+                  onClick={() => {
+                    setRole('patron')
+                    setRecipient(row.wallet)
+                    document.getElementById('role-wallet')?.scrollIntoView({ block: 'center' })
+                  }}
+                >Review for gold</button>
+              </div>
+            )
+          })}
+          <h3>Recent badge changes</h3>
+          {review.history.map((row) => (
+            <p key={row.id}>{new Date(row.changed_at).toLocaleString()} · {row.operation} · {row.role_id} · {row.wallet}</p>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function RoleEditor({ role: ROLE, recipient, onReview }) {
   const { address, chainId } = useConnection()
   const { signMessageAsync } = useSignMessage()
 
   const [state, setState] = useState(null)
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(true)
-  const [wallet, setWallet] = useState('')
+  const [wallet, setWallet] = useState(recipient)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(null)
   const [result, setResult] = useState(null)
@@ -41,7 +101,7 @@ export default function RolesSection() {
         })
         .catch((err) => setError(err.message))
         .finally(() => setLoading(false)),
-    [],
+    [ROLE],
   )
 
   useEffect(() => {
@@ -75,6 +135,11 @@ export default function RolesSection() {
       const json = await res.json()
       if (!res.ok || !json.success) throw new Error(json.error || 'Could not update the role')
 
+      if (action === 'review') {
+        onReview(json.data)
+        return
+      }
+
       const done = { grant: `${label} given to`, revoke: `${label} taken from`, decline: 'Application declined for' }[action]
       setResult({ ok: true, text: `${done} ${json.data.wallet}.` })
       if (action === 'grant') {
@@ -94,10 +159,9 @@ export default function RolesSection() {
   return (
     <section className={styles['admin-contracts__section']}>
       <header className={styles['admin-contracts__header']}>
-        <h2 className={styles['admin-contracts__title']}>{label}s</h2>
+        <h2 className={styles['admin-contracts__title']}>{label}</h2>
         <p className={styles['admin-contracts__subtitle']}>
-          {description}s wear a small megaphone beside their name. It is given here by hand and kept in the database, not onchain:
-          taking it away removes the mark on the holder&apos;s next profile load.
+          {description}. Changes appear on the next profile load.
         </p>
         {error && <div className={clsx(styles['admin-contracts__validation'], styles['admin-contracts__validation--error'])}>{error}</div>}
       </header>
@@ -135,7 +199,7 @@ export default function RolesSection() {
                 className={styles['admin-contracts__input']}
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
-                placeholder="Why — e.g. daily posts on X"
+                placeholder="Internal note"
                 maxLength={255}
                 disabled={busy !== null}
               />
@@ -149,6 +213,12 @@ export default function RolesSection() {
               >
                 {busy === `grant:${target}` ? 'Signing…' : `Give ${label}`}
               </button>
+              <button
+                type="button"
+                className={styles['admin-contracts__button']}
+                disabled={!address || busy !== null}
+                onClick={() => submit('review', address)}
+              >View contributions and history</button>
             </div>
             {result && (
               <div
@@ -164,61 +234,7 @@ export default function RolesSection() {
 
           <div className={styles['admin-contracts__card']}>
             <div className={styles['admin-contracts__card-header']}>
-              <h3 className={styles['admin-contracts__card-title']}>Applications</h3>
-              <span className={styles['admin-contracts__badge']}>{state.applications?.length ?? 0}</span>
-            </div>
-
-            {!state.applications?.length ? (
-              <p className={styles['admin-contracts__empty']}>No applications waiting. People apply from /hupsters.</p>
-            ) : (
-              <ul className={styles['admin-contracts__list']}>
-                {state.applications.map((application) => (
-                  <li key={application.wallet_address} className={clsx(styles['admin-contracts__list-row'], styles['admin-contracts__list-row--stacked'])}>
-                    <Profile
-                      creator={application.wallet_address}
-                      variant="fullWithoutTime"
-                      size={32}
-                      hoverCard={false}
-                      fallback={profileFallbackFromRow(application)}
-                    />
-                    {application.message && <p className={styles['admin-contracts__detail-label']}>{application.message}</p>}
-                    <ul className={styles['admin-contracts__links']}>
-                      {application.links.map((link) => (
-                        <li key={link}>
-                          <a href={link} target="_blank" rel="noopener noreferrer nofollow">
-                            {link} ↗
-                          </a>
-                        </li>
-                      ))}
-                    </ul>
-                    <div className={styles['admin-contracts__actions']}>
-                      <span className={styles['admin-contracts__detail-label']}>{formatRelativeTime(application.createdAt) ?? '—'}</span>
-                      <button
-                        type="button"
-                        className={clsx(styles['admin-contracts__button'], styles['admin-contracts__button--primary'])}
-                        onClick={() => submit('grant', application.wallet_address)}
-                        disabled={!address || busy !== null}
-                      >
-                        {busy === `grant:${application.wallet_address}` ? 'Signing…' : 'Approve'}
-                      </button>
-                      <button
-                        type="button"
-                        className={clsx(styles['admin-contracts__button'], styles['admin-contracts__button--secondary'])}
-                        onClick={() => submit('decline', application.wallet_address)}
-                        disabled={!address || busy !== null}
-                      >
-                        {busy === `decline:${application.wallet_address}` ? 'Signing…' : 'Decline'}
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          <div className={styles['admin-contracts__card']}>
-            <div className={styles['admin-contracts__card-header']}>
-              <h3 className={styles['admin-contracts__card-title']}>Current {label}s</h3>
+              <h3 className={styles['admin-contracts__card-title']}>Current holders</h3>
               <span className={styles['admin-contracts__badge']}>{state.holders.length}</span>
             </div>
 
@@ -228,7 +244,14 @@ export default function RolesSection() {
               <ul className={styles['admin-contracts__list']}>
                 {state.holders.map((holder) => (
                   <li key={holder.wallet_address} className={styles['admin-contracts__list-row']}>
-                    <Profile creator={holder.wallet_address} variant="fullWithoutTime" size={32} hoverCard={false} fallback={profileFallbackFromRow(holder)} />
+                    <Profile
+                      creator={holder.wallet_address}
+                      directoryRoles={[ROLE]}
+                      variant="fullWithoutTime"
+                      size={32}
+                      hoverCard={false}
+                      fallback={profileFallbackFromRow(holder)}
+                    />
                     <span className={styles['admin-contracts__detail-label']} title={holder.note ?? undefined}>
                       {holder.note ? `${holder.note} · ` : ''}
                       {formatRelativeTime(holder.grantedAt) ?? '—'}
