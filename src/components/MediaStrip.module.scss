@@ -1,0 +1,46 @@
+.mediaStrip {
+  position: relative;
+
+  /* Snapping fights both the edge scroll and the lifted tile */
+  &[data-dragging] {
+    scroll-snap-type: none;
+    user-select: none;
+  }
+
+  /* Where the lifted tile lands. In the strip's own coordinates, so it scrolls with the tiles */
+  &[data-drop]::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: var(--strip-scrollbar-gap, 0px);
+    left: var(--drop-x);
+    z-index: 3;
+    width: 4px;
+    background: var(--network-color-primary, var(--color-primary));
+    border-radius: 999px;
+    transform: translateX(-50%);
+    pointer-events: none;
+
+    @media (forced-colors: active) {
+      background: Highlight;
+    }
+  }
+
+  /* Shrinks rather than grows: the strip clips anything taller than itself */
+  > [data-dragging] {
+    z-index: 2;
+    opacity: 0.85;
+    scale: 0.95;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+    pointer-events: none;
+  }
+
+  &__status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

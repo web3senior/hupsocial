@@ -387,17 +387,31 @@ dialog.newPost {
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
 
-  &::-webkit-scrollbar {
-    display: none;
+  /* A mouse can't swipe, so it gets a bar to pull. Snapping goes: it would undo a wheel step */
+  @media (hover: hover) and (pointer: fine) {
+    --strip-scrollbar-gap: 8px;
+    padding-bottom: var(--strip-scrollbar-gap);
+    scroll-snap-type: none;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--text-muted) 50%, transparent) transparent;
+  }
+
+  @media not ((hover: hover) and (pointer: fine)) {
+    &::-webkit-scrollbar {
+      display: none;
+    }
   }
 
   &--single {
+    --strip-scrollbar-gap: 0px;
+    padding-bottom: 0;
     overflow: visible;
   }
 }
 
 .mediaItem {
   position: relative;
+  container-type: inline-size;
   flex: 0 0 auto;
   height: 260px;
   aspect-ratio: 4 / 5;
@@ -468,14 +482,16 @@ dialog.newPost {
     pointer-events: none;
   }
 
-  /* Round controls over the media: remove top-right, options bottom-left */
+  /* Round controls over the media, sized off the tile: reorder top-left, remove top-right,
+     options bottom-left */
+  &__handle,
   &__remove,
   &__more {
     position: absolute;
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
+    width: clamp(28px, 18cqi, 36px);
+    height: clamp(28px, 18cqi, 36px);
     padding: 0;
     color: #fff;
     background: rgba(0, 0, 0, 0.55);
@@ -484,6 +500,11 @@ dialog.newPost {
     cursor: pointer;
     backdrop-filter: blur(6px);
     transition: background 0.15s ease;
+
+    > svg {
+      width: 56%;
+      height: 56%;
+    }
 
     &:hover {
       background: rgba(0, 0, 0, 0.75);
@@ -495,14 +516,29 @@ dialog.newPost {
     }
   }
 
+  &__handle {
+    top: clamp(6px, 4cqi, 10px);
+    left: clamp(6px, 4cqi, 10px);
+    cursor: grab;
+    /* Only the handle gives up touch scrolling; the rest of the tile still pans the strip */
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.5;
+    }
+  }
+
   &__remove {
-    top: 10px;
-    right: 10px;
+    top: clamp(6px, 4cqi, 10px);
+    right: clamp(6px, 4cqi, 10px);
   }
 
   &__more {
-    bottom: 10px;
-    left: 10px;
+    bottom: clamp(6px, 4cqi, 10px);
+    left: clamp(6px, 4cqi, 10px);
   }
 
   &__more--retry {
@@ -513,7 +549,8 @@ dialog.newPost {
     }
   }
 
-  /* Percent while uploading, "Upload failed" after — over the media, top-left */
+  /* Percent while uploading, "Upload failed" after — top-left, under the reorder handle when
+     there is one */
   &__badge {
     position: absolute;
     top: 12px;
@@ -527,6 +564,10 @@ dialog.newPost {
     line-height: 1.4;
     font-variant-numeric: tabular-nums;
     backdrop-filter: blur(6px);
+  }
+
+  &:has(&__handle) &__badge {
+    top: 52px;
   }
 
   &__badge--failed {

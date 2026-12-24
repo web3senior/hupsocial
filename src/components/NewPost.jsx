@@ -9,7 +9,7 @@ import { gaslessCooldown, isGaslessEnabled, relayHupAction } from '@/lib/relayGa
 import { formatWait } from '@/config/gasless'
 import HupCommunityABI from '@/abis/HupCommunity'
 import { getCachedIdentityPrivKeyHex, unwrapContentKey, encryptPostContent } from '@/lib/communityVault'
-import { ArrowClockwiseIcon, ArticleIcon, BankIcon, CalendarDotsIcon, CaretDownIcon, CaretRightIcon, UsersThreeIcon, ChartLineUpIcon, CheckIcon, CoinsIcon, DotsThreeIcon, EyeSlashIcon, GifIcon, GlobeHemisphereWestIcon, BagIcon, ImageIcon, ImagesSquareIcon, ListChecksIcon, LockSimpleIcon, MicrophoneIcon, MonitorPlayIcon, PlusIcon, PuzzlePieceIcon, SlidersHorizontalIcon, StorefrontIcon, TextAaIcon, TextBIcon, TextItalicIcon, ToolboxIcon, TrashIcon, WarningIcon, XIcon } from '@phosphor-icons/react'
+import { ArrowClockwiseIcon, ArrowLeftIcon, ArrowRightIcon, ArticleIcon, BankIcon, CalendarDotsIcon, CaretDownIcon, CaretRightIcon, UsersThreeIcon, ChartLineUpIcon, CheckIcon, CoinsIcon, DotsSixVerticalIcon, DotsThreeIcon, EyeSlashIcon, GifIcon, GlobeHemisphereWestIcon, BagIcon, ImageIcon, ImagesSquareIcon, ListChecksIcon, LockSimpleIcon, MicrophoneIcon, MonitorPlayIcon, PlusIcon, PuzzlePieceIcon, SlidersHorizontalIcon, StorefrontIcon, TextAaIcon, TextBIcon, TextItalicIcon, ToolboxIcon, TrashIcon, WarningIcon, XIcon } from '@phosphor-icons/react'
 import abi from '@/abi/post.json'
 import { toast } from '@/components/NextToast'
 import { trackPostPublication } from '@/lib/postPublication'
@@ -69,6 +69,7 @@ import {
 import { SCHEDULE_MIN_LEAD_S } from '@/lib/scheduleSignature'
 import Profile from './Profile'
 import MediaGallery from './Gallery'
+import MediaStrip from './MediaStrip'
 import MentionPicker from './MentionPicker'
 import clsx from 'clsx'
 import { resolveIPFSUrl, resolveIPFSImageUrl, resolveStorageImageUrl } from '@/lib/storageHelper'
@@ -464,6 +465,20 @@ const withMediaItems = (content, update) => ({
     index === 1 ? { ...element, data: { ...element.data, items: update(element.data.items) } } : element
   ),
 })
+
+// Reorders the strip's tiles by their place in it. Audio shares the array but is listed apart, so
+// it keeps its slots and only the images and videos trade theirs.
+const moveVisualItem = (items, from, to) => {
+  const visuals = items.filter((item) => item.type !== 'audio')
+  visuals.splice(to, 0, ...visuals.splice(from, 1))
+  return items.map((item) => (item.type === 'audio' ? item : visuals.shift()))
+}
+
+// A tile follows its media's shape only this far: past it the controls no longer fit over the tile
+const MIN_TILE_RATIO = 0.6
+const MAX_TILE_RATIO = 3
+const getTileRatio = ({ width, height }) =>
+  width && height ? Math.min(Math.max(width / height, MIN_TILE_RATIO), MAX_TILE_RATIO) : undefined
 
 const seedHistory = (editor) => ({ stack: [{ html: editor.innerHTML, caret: getCaretState(editor) }], index: 0, timer: null, restoring: false })
 
@@ -1779,6 +1794,10 @@ function NewPostEditor({ text = '', url = '', seedFiles = null, startWithGif = f
     setPartContent(partId, (prevContent) => withMediaItems(prevContent, (current) => current.filter((_, index) => index !== itemIndex)))
   }
 
+  const handleMoveMedia = (from, to, partId = null) => {
+    setPartContent(partId, (prevContent) => withMediaItems(prevContent, (items) => moveVisualItem(items, from, to)))
+  }
+
   const toggleSpoiler = (itemIndex, partId = null) => {
     setPartContent(partId, (prevContent) =>
       withMediaItems(prevContent, (items) => items.map((item, index) => (index === itemIndex ? { ...item, spoiler: !item.spoiler } : item)))
@@ -2529,174 +2548,207 @@ function NewPostEditor({ text = '', url = '', seedFiles = null, startWithGif = f
   }, [])
 
   // One part's tiles — the first part's or a later one's, so remove and spoiler know which
-  const renderMedia = (items, partId) => (
-    <>
-      {items.some((item) => item.type !== 'audio') && (
-        <div
-          className={clsx(styles.mediaGrid, {
-            [styles['mediaGrid--single']]: items.filter((item) => item.type !== 'audio').length === 1,
-          })}
-        >
-          {items.map((item, index) => {
-            if (item.type === 'audio') return null
-            const mediaSrc = getMediaPreviewSrc(item)
-            const isUploadingItem = isTransferring(item)
-            const isFailedItem = item.status === 'failed'
-            const percent = Math.floor((item.progress || 0) * 100)
-            const aspectRatio = item.width && item.height ? `${item.width} / ${item.height}` : undefined
-            return (
-              <figure
-                key={`${item.uploadId || item.cid || item.localUrl || index}`}
-                className={clsx(styles.mediaItem, {
-                  [styles['mediaItem--uploading']]: isUploadingItem,
-                  [styles['mediaItem--failed']]: isFailedItem,
-                  [styles['mediaItem--spoiler']]: item.spoiler,
-                })}
-                style={aspectRatio ? { aspectRatio } : undefined}
-              >
-                {item.type === 'image' ? (
-                  <img src={mediaSrc} alt={item.alt || ''} className={styles.mediaItem__media} />
-                ) : (
-                  <video src={mediaSrc} controls={!item.spoiler} className={styles.mediaItem__media} />
-                )}
-                {item.spoiler && (
-                  <span className={styles.mediaItem__spoilerLabel}>
-                    <EyeSlashIcon size={16} weight="bold" />
-                    Spoiler
-                  </span>
-                )}
-                {hasCustomAlt(item) && <span className={styles.mediaItem__altBadge}>ALT</span>}
-                {isUploadingItem && (
-                  <span className={styles.mediaItem__badge}>
-                    {item.status === 'optimizing' ? `Optimizing ${percent}%` : `${percent}%`}
-                  </span>
-                )}
-                {isFailedItem && (
-                  <span className={clsx(styles.mediaItem__badge, styles['mediaItem__badge--failed'])}>Upload failed</span>
-                )}
-                {isUploadingItem && (
-                  <div
-                    className={styles.mediaItem__progress}
-                    role="progressbar"
-                    aria-label="Upload progress"
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={percent}
-                  >
-                    <span className={styles.mediaItem__progressBar} style={{ width: `${percent}%` }} />
-                  </div>
-                )}
-                {/* Controls float over the media and are always visible — there is no hover on a phone */}
-                <button
-                  type="button"
-                  className={styles.mediaItem__remove}
-                  onClick={() => handleRemoveMedia(index, partId)}
-                  aria-label={isUploadingItem ? 'Cancel upload' : 'Remove media'}
-                  title={isUploadingItem ? 'Cancel upload' : 'Remove'}
+  const renderMedia = (items, partId) => {
+    const visuals = items.filter((item) => item.type !== 'audio')
+    const canReorder = visuals.length > 1
+    return (
+      <>
+        {visuals.length > 0 && (
+          <MediaStrip
+            className={clsx(styles.mediaGrid, { [styles['mediaGrid--single']]: !canReorder })}
+            disabled={isBusy}
+            onMove={(from, to) => handleMoveMedia(from, to, partId)}
+          >
+            {items.map((item, index) => {
+              if (item.type === 'audio') return null
+              const mediaSrc = getMediaPreviewSrc(item)
+              const isUploadingItem = isTransferring(item)
+              const isFailedItem = item.status === 'failed'
+              const percent = Math.floor((item.progress || 0) * 100)
+              const aspectRatio = getTileRatio(item)
+              const position = visuals.indexOf(item)
+              return (
+                <figure
+                  key={`${item.uploadId || item.cid || item.localUrl || index}`}
+                  className={clsx(styles.mediaItem, {
+                    [styles['mediaItem--uploading']]: isUploadingItem,
+                    [styles['mediaItem--failed']]: isFailedItem,
+                    [styles['mediaItem--spoiler']]: item.spoiler,
+                  })}
+                  style={aspectRatio ? { aspectRatio } : undefined}
                 >
-                  <XIcon size={16} weight="bold" />
-                </button>
-                {isFailedItem ? (
+                  {item.type === 'image' ? (
+                    <img src={mediaSrc} alt={item.alt || ''} className={styles.mediaItem__media} draggable={false} data-drag-surface />
+                  ) : (
+                    <video src={mediaSrc} controls={!item.spoiler} className={styles.mediaItem__media} />
+                  )}
+                  {item.spoiler && (
+                    <span className={styles.mediaItem__spoilerLabel}>
+                      <EyeSlashIcon size={16} weight="bold" />
+                      Spoiler
+                    </span>
+                  )}
+                  {hasCustomAlt(item) && <span className={styles.mediaItem__altBadge}>ALT</span>}
+                  {isUploadingItem && (
+                    <span className={styles.mediaItem__badge}>
+                      {item.status === 'optimizing' ? `Optimizing ${percent}%` : `${percent}%`}
+                    </span>
+                  )}
+                  {isFailedItem && (
+                    <span className={clsx(styles.mediaItem__badge, styles['mediaItem__badge--failed'])}>Upload failed</span>
+                  )}
+                  {isUploadingItem && (
+                    <div
+                      className={styles.mediaItem__progress}
+                      role="progressbar"
+                      aria-label="Upload progress"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={percent}
+                    >
+                      <span className={styles.mediaItem__progressBar} style={{ width: `${percent}%` }} />
+                    </div>
+                  )}
+                  {canReorder && (
+                    <button
+                      type="button"
+                      className={styles.mediaItem__handle}
+                      disabled={isBusy}
+                      data-drag-handle
+                      aria-label={`Reorder ${item.type} ${position + 1} of ${visuals.length}, use the left and right arrow keys`}
+                      title="Drag to reorder"
+                    >
+                      <DotsSixVerticalIcon size={18} weight="bold" />
+                    </button>
+                  )}
+                  {/* Controls float over the media and are always visible — there is no hover on a phone */}
                   <button
                     type="button"
-                    className={clsx(styles.mediaItem__more, styles['mediaItem__more--retry'])}
-                    onClick={() => retryUpload(item.uploadId)}
-                    aria-label="Retry upload"
-                    title="Retry upload"
+                    className={styles.mediaItem__remove}
+                    onClick={() => handleRemoveMedia(index, partId)}
+                    aria-label={isUploadingItem ? 'Cancel upload' : 'Remove media'}
+                    title={isUploadingItem ? 'Cancel upload' : 'Remove'}
                   >
-                    <ArrowClockwiseIcon size={16} weight="bold" />
+                    <XIcon size={16} weight="bold" />
                   </button>
-                ) : (
-                  <NativePopover
-                    placement="top-start"
-                    className={styles.mediaMenu}
-                    trigger={
-                      <button
-                        type="button"
-                        className={styles.mediaItem__more}
-                        onMouseDown={(e) => e.preventDefault()}
-                        aria-label="Media options"
-                        title="Media options"
-                      >
-                        <DotsThreeIcon size={20} weight="bold" />
-                      </button>
-                    }
-                  >
-                    {({ close }) => (
-                      <ul className={styles.mediaMenu__list}>
-                        <li>
-                          <button
-                            type="button"
-                            className={styles.mediaMenu__item}
-                            onClick={() => {
-                              close()
-                              toggleSpoiler(index, partId)
-                            }}
-                          >
-                            <span>{item.spoiler ? 'Remove spoiler' : 'Mark spoiler'}</span>
-                            <EyeSlashIcon size={22} />
-                          </button>
-                        </li>
-                        <li>
-                          <button
-                            type="button"
-                            className={styles.mediaMenu__item}
-                            onClick={() => {
-                              close()
-                              openAltEditor(index, partId, item)
-                            }}
-                          >
-                            <span>{hasCustomAlt(item) ? 'Edit alt text' : 'Add alt text'}</span>
-                            <TextAaIcon size={22} />
-                          </button>
-                        </li>
-                      </ul>
-                    )}
-                  </NativePopover>
-                )}
-              </figure>
-            )
-          })}
-        </div>
-      )}
+                  {isFailedItem ? (
+                    <button
+                      type="button"
+                      className={clsx(styles.mediaItem__more, styles['mediaItem__more--retry'])}
+                      onClick={() => retryUpload(item.uploadId)}
+                      aria-label="Retry upload"
+                      title="Retry upload"
+                    >
+                      <ArrowClockwiseIcon size={16} weight="bold" />
+                    </button>
+                  ) : (
+                    <NativePopover
+                      placement="top-start"
+                      className={styles.mediaMenu}
+                      trigger={
+                        <button
+                          type="button"
+                          className={styles.mediaItem__more}
+                          onMouseDown={(e) => e.preventDefault()}
+                          aria-label="Media options"
+                          title="Media options"
+                        >
+                          <DotsThreeIcon size={20} weight="bold" />
+                        </button>
+                      }
+                    >
+                      {({ close }) => (
+                        <ul className={styles.mediaMenu__list}>
+                          <li>
+                            <button
+                              type="button"
+                              className={styles.mediaMenu__item}
+                              onClick={() => {
+                                close()
+                                toggleSpoiler(index, partId)
+                              }}
+                            >
+                              <span>{item.spoiler ? 'Remove spoiler' : 'Mark spoiler'}</span>
+                              <EyeSlashIcon size={22} />
+                            </button>
+                          </li>
+                          <li>
+                            <button
+                              type="button"
+                              className={styles.mediaMenu__item}
+                              onClick={() => {
+                                close()
+                                openAltEditor(index, partId, item)
+                              }}
+                            >
+                              <span>{hasCustomAlt(item) ? 'Edit alt text' : 'Add alt text'}</span>
+                              <TextAaIcon size={22} />
+                            </button>
+                          </li>
+                          {canReorder && position > 0 && (
+                            <li>
+                              <button type="button" className={styles.mediaMenu__item} data-move={-1} disabled={isBusy} onClick={close}>
+                                <span>Move earlier</span>
+                                <ArrowLeftIcon size={22} />
+                              </button>
+                            </li>
+                          )}
+                          {canReorder && position < visuals.length - 1 && (
+                            <li>
+                              <button type="button" className={styles.mediaMenu__item} data-move={1} disabled={isBusy} onClick={close}>
+                                <span>Move later</span>
+                                <ArrowRightIcon size={22} />
+                              </button>
+                            </li>
+                          )}
+                        </ul>
+                      )}
+                    </NativePopover>
+                  )}
+                </figure>
+              )
+            })}
+          </MediaStrip>
+        )}
 
-      {items.some((item) => item.type === 'audio') && (
-        <div className={styles.audioList}>
-          {items.map((item, index) => {
-            if (item.type !== 'audio') return null
-            const mediaSrc = getMediaPreviewSrc(item)
-            return (
-              <div
-                key={`${item.uploadId || item.cid || item.localUrl || index}`}
-                className={clsx(styles.audioListItem, {
-                  [styles['audioListItem--uploading']]: item.status === 'uploading',
-                  [styles['audioListItem--failed']]: item.status === 'failed',
-                })}
-              >
-                <audio src={mediaSrc} controls />
-                {item.status === 'uploading' && (
-                  <span className={styles.audioListItem__status}>{Math.floor((item.progress || 0) * 100)}%</span>
-                )}
-                {item.status === 'failed' && (
-                  <button type="button" className={styles.audioRemoveButton} onClick={() => retryUpload(item.uploadId)} aria-label="Retry upload">
-                    <ArrowClockwiseIcon size={14} />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className={styles.audioRemoveButton}
-                  onClick={() => handleRemoveMedia(index, partId)}
-                  aria-label={item.status === 'uploading' ? 'Cancel upload' : 'Remove audio'}
+        {items.some((item) => item.type === 'audio') && (
+          <div className={styles.audioList}>
+            {items.map((item, index) => {
+              if (item.type !== 'audio') return null
+              const mediaSrc = getMediaPreviewSrc(item)
+              return (
+                <div
+                  key={`${item.uploadId || item.cid || item.localUrl || index}`}
+                  className={clsx(styles.audioListItem, {
+                    [styles['audioListItem--uploading']]: item.status === 'uploading',
+                    [styles['audioListItem--failed']]: item.status === 'failed',
+                  })}
                 >
-                  <TrashIcon size={14} />
-                </button>
-              </div>
-            )
-          })}
-        </div>
-      )}
-    </>
-  )
+                  <audio src={mediaSrc} controls />
+                  {item.status === 'uploading' && (
+                    <span className={styles.audioListItem__status}>{Math.floor((item.progress || 0) * 100)}%</span>
+                  )}
+                  {item.status === 'failed' && (
+                    <button type="button" className={styles.audioRemoveButton} onClick={() => retryUpload(item.uploadId)} aria-label="Retry upload">
+                      <ArrowClockwiseIcon size={14} />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className={styles.audioRemoveButton}
+                    onClick={() => handleRemoveMedia(index, partId)}
+                    aria-label={item.status === 'uploading' ? 'Cancel upload' : 'Remove audio'}
+                  >
+                    <TrashIcon size={14} />
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </>
+    )
+  }
 
   // The one tool row, drawn under whichever part has the cursor, as in Threads. A part removed
   // while active leaves activeContent on the first part, and the row with it.
