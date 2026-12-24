@@ -147,7 +147,7 @@ export default function MoreMenu({ trigger, placement }) {
                     className={clsx(styles['more-menu__row'], isActivePath(pathname, '/patrons') && styles['more-menu__row--active'])}
                     aria-current={isActivePath(pathname, '/patrons') ? 'page' : undefined}
                   >
-                    HUP Patrons
+                    Hup Patrons
                   </Link>
                   <SubmenuRow id="explore" label={t('more.explore')} onOpen={openSubmenu} />
                   <SubmenuRow id="money" label={t('more.money')} onOpen={openSubmenu} />

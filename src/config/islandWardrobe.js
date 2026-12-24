@@ -145,7 +145,7 @@ export const WARDROBE = [
 
   // Tattoos: one mark, worn wherever its wearer picks (the look's tattooAt)
   { id: 'tatLukso', slot: 'tattoo', name: 'LUKSO tattoo', rarity: 'common', priceUsd: 2, colors: { ink: '#fe005b' }, design: 'lukso' },
-  { id: 'tatHup', slot: 'tattoo', name: 'HUP tattoo', rarity: 'common', priceUsd: 2, colors: { ink: '#1d1a1f' }, design: 'hup' },
+  { id: 'tatHup', slot: 'tattoo', name: 'Hup tattoo', rarity: 'common', priceUsd: 2, colors: { ink: '#1d1a1f' }, design: 'hup' },
   { id: 'tatEth', slot: 'tattoo', name: 'Ethereum tattoo', rarity: 'common', priceUsd: 2, colors: { ink: '#3c3f58' }, design: 'eth' },
   { id: 'tatHeart', slot: 'tattoo', name: 'Heart tattoo', rarity: 'common', priceUsd: 1, colors: { ink: '#e23a3a' }, design: 'heart' },
   { id: 'tatStar', slot: 'tattoo', name: 'Star tattoo', rarity: 'common', priceUsd: 1, colors: { ink: '#1d1a1f' }, design: 'star' },

@@ -18,18 +18,18 @@ import MotionToggle from './MotionToggle'
 import styles from './page.module.scss'
 
 export const metadata = {
-  title: 'HUP Patrons',
-  description: 'Meet the people and partners who support HUP and learn what each checkmark means.',
+  title: 'Hup Patrons',
+  description: 'Meet the people and partners who support Hup and learn what each checkmark means.',
   alternates: { canonical: '/patrons' },
 }
 export const dynamic = 'force-dynamic'
 
 const patronRoles = ROLE_IDS.filter((id) => ROLES[id].color === 'gold')
 const guide = [
-  ['gold', 'HUP Patrons', 'Funding members, contributors and official partners recognized by HUP.'],
-  ['purple', 'HUP Team', 'The people who build and run HUP.'],
-  ['green', 'Hupsters', 'Community ambassadors who introduce people to HUP and help them get started.'],
-  ['blue', 'HUP Premium', 'Members with an active Premium subscription.'],
+  ['gold', 'Hup Patrons', 'Funding members, contributors and official partners recognized by Hup.'],
+  ['purple', 'Hup Team', 'The people who build and run Hup.'],
+  ['green', 'Hupsters', 'Community ambassadors who introduce people to Hup and help them get started.'],
+  ['blue', 'Hup Premium', 'Members with an active Premium subscription.'],
 ]
 
 async function getPatrons() {
@@ -171,15 +171,15 @@ export default async function PatronsPage() {
 
   return (
     <>
-      <PageTitle name="HUP Patrons" containerWidth="large" />
+      <PageTitle name="Hup Patrons" containerWidth="large" />
       <div className={clsx('__container', styles.patrons)} data-width="large">
         <section className={styles.patrons__hero}>
           <div className={styles.patrons__art}>
             <ElixirMachine raised={funding?.raised} goal={funding?.goal} />
           </div>
           <MotionToggle />
-          <h1>HUP <span>Patrons</span></h1>
-          <p>Help build HUP. Your contributions fund new features, keep servers running and support community projects.</p>
+          <h1>Hup <span>Patrons</span></h1>
+          <p>Help build Hup. Your contributions fund new features, keep servers running and support community projects.</p>
           {funding && <FundingSummary funding={funding} members={members} />}
           <Support />
         </section>
@@ -189,7 +189,7 @@ export default async function PatronsPage() {
             Our patrons <span>{members.size.toLocaleString('en-US')}</span>
           </h2>
           <p className={styles.patrons__note}>
-            The HUP team awards gold checkmarks to funding members, people who contribute work and official partners. Contributing money does not add one automatically.
+            The Hup team awards gold checkmarks to funding members, people who contribute work and official partners. Contributing money does not add one automatically.
           </p>
           {members.size ? (
             <ul className={styles.patrons__members}>
@@ -197,7 +197,7 @@ export default async function PatronsPage() {
                 <Member key={wallet} wallet={wallet} roles={roles} gift={funding?.gifts.get(wallet)} />
               ))}
             </ul>
-          ) : <p>Funding members, contributors and official partners will appear here as HUP recognizes them.</p>}
+          ) : <p>Funding members, contributors and official partners will appear here as Hup recognizes them.</p>}
         </section>
 
         {supporters.length > 0 && <Supporters supporters={supporters} />}

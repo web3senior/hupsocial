@@ -91,7 +91,7 @@ const notifyGranted = async (wallet, role) => {
     await pool.execute(
       `INSERT INTO notifications (recipient_wallet_address, action_type, entity_type, title, message, action_url, email_status)
        VALUES (?, 'role_granted', 'role', ?, ?, '/patrons', 'skipped')`,
-      [wallet, `HUP recognition — ${ROLES[role].label}`, 'Your mark is live beside your name. Explore the checkmark guide on /patrons.'],
+      [wallet, `Hup recognition — ${ROLES[role].label}`, 'Your mark is live beside your name. Explore the checkmark guide on /patrons.'],
     )
   } catch (error) {
     console.warn('[roles] grant notification failed:', error.message)

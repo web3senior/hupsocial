@@ -13,7 +13,7 @@ export function patronCents(dollars) {
 
 // The admin signs every field, including the recipient exactly as typed.
 const receiptAction = ({ recipient, networkId, txHash, cents, show }) => [
-  'Credit a HUP contribution.',
+  'Credit a Hup contribution.',
   `Profile: ${recipient}`,
   `Network: ${networkId}`,
   `Transaction: ${txHash}`,
@@ -23,13 +23,13 @@ const receiptAction = ({ recipient, networkId, txHash, cents, show }) => [
 
 export function patronSettingsMessage({ wallet, setting, value, nonce }) {
   if (setting === 'receipt') return `${receiptAction(value)}\nWallet: ${wallet}\nNonce: ${nonce}`
-  if (setting === 'purpose') return `${value ? `Set the HUP Patrons goal purpose to: ${value}` : 'Remove the HUP Patrons goal purpose.'}\nWallet: ${wallet}\nNonce: ${nonce}`
-  if (setting === 'update') return `Post a HUP Patrons update: ${value}\nWallet: ${wallet}\nNonce: ${nonce}`
-  if (setting === 'removeUpdate') return `Remove HUP Patrons update ${value}.\nWallet: ${wallet}\nNonce: ${nonce}`
+  if (setting === 'purpose') return `${value ? `Set the Hup Patrons goal purpose to: ${value}` : 'Remove the Hup Patrons goal purpose.'}\nWallet: ${wallet}\nNonce: ${nonce}`
+  if (setting === 'update') return `Post a Hup Patrons update: ${value}\nWallet: ${wallet}\nNonce: ${nonce}`
+  if (setting === 'removeUpdate') return `Remove Hup Patrons update ${value}.\nWallet: ${wallet}\nNonce: ${nonce}`
   const action = setting === 'goal'
-    ? value ? `Set the HUP Patrons goal to ${patronDollars(value)} USD.` : 'Remove the HUP Patrons goal.'
+    ? value ? `Set the Hup Patrons goal to ${patronDollars(value)} USD.` : 'Remove the Hup Patrons goal.'
     : value
-      ? 'Show my past and future HUP contributions, amounts and transaction links publicly.'
-      : 'Hide my HUP contributions, amounts and transaction links on HUP.'
+      ? 'Show my past and future Hup contributions, amounts and transaction links publicly.'
+      : 'Hide my Hup contributions, amounts and transaction links on Hup.'
   return `${action}\nWallet: ${wallet}\nNonce: ${nonce}`
 }

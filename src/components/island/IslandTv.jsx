@@ -70,7 +70,7 @@ function paint(canvas, screen, still) {
     g.font = '700 34px system-ui, sans-serif'
     g.textAlign = 'center'
     g.textBaseline = 'middle'
-    g.fillText('HUP TV', width / 2, height * 0.86)
+    g.fillText('Hup TV', width / 2, height * 0.86)
   }
   if (screen?.video) {
     g.textAlign = 'left'

@@ -1,9 +1,9 @@
 export const ROLES = {
-  team: { label: 'HUP Team', color: 'purple', description: 'Official HUP team member' },
-  patron: { label: 'Funding Member', color: 'gold', description: 'Helped fund HUP development' },
-  contributor: { label: 'Contributor', color: 'gold', description: 'Contributed work to HUP' },
-  partner: { label: 'Official Partner', color: 'gold', description: 'Official partner of HUP' },
-  ambassador: { label: 'Hupster', color: 'green', description: 'Community ambassador helping HUP grow' },
+  team: { label: 'Hup Team', color: 'purple', description: 'Official Hup team member' },
+  patron: { label: 'Funding Member', color: 'gold', description: 'Helped fund Hup development' },
+  contributor: { label: 'Contributor', color: 'gold', description: 'Contributed work to Hup' },
+  partner: { label: 'Official Partner', color: 'gold', description: 'Official partner of Hup' },
+  ambassador: { label: 'Hupster', color: 'green', description: 'Community ambassador helping Hup grow' },
 }
 
 export const ROLE_IDS = Object.keys(ROLES)

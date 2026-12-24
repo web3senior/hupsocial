@@ -42,7 +42,7 @@ export default function PatronReceipt({ receipt, onSaved, onClose }) {
       <p>
         {receipt
           ? 'Change the profile this transfer counts toward, or correct its USD value.'
-          : 'For donations sent from another wallet. HUP checks that the transfer reached the Patrons treasury, then counts it toward the profile you enter. A transfer that is already recorded moves to that profile.'}
+          : 'For donations sent from another wallet. Hup checks that the transfer reached the Patrons treasury, then counts it toward the profile you enter. A transfer that is already recorded moves to that profile.'}
       </p>
       <label className={styles['admin-contracts__input-group']}>
         Profile to credit

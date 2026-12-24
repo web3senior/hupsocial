@@ -28,7 +28,7 @@ export const LORE_CHAPTERS = [
     numeral: 'I',
     title: 'The Mountain Says Hup',
     text: [
-      'Long ago there was only sea. Then, one night, the water boiled and a mountain pushed up out of the deep, shouting a single word as it broke the surface: HUP!',
+      'Long ago there was only sea. Then, one night, the water boiled and a mountain pushed up out of the deep, shouting a single word as it broke the surface: Hup!',
       'Fire ran down its sides and cooled into black rock. Sparks flew out across the water and became thirty-six little islands, ringed around their mother like children around a fire.',
     ],
   },

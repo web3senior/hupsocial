@@ -133,7 +133,7 @@ export default function Support() {
     setSharing(true)
   }
 
-  const title = contribution ? 'Thank you!' : quote ? 'Review contribution' : 'Support HUP'
+  const title = contribution ? 'Thank you!' : quote ? 'Review contribution' : 'Support Hup'
 
   return (
     <div className={styles.patrons__support} data-contributed={contribution ? true : undefined}>
@@ -147,7 +147,7 @@ export default function Support() {
       ) : chains ? (
         <>
           <button className={styles.patrons__action} disabled={busy} onClick={openSupport}>
-            Support HUP <ArrowRightIcon size={17} weight="bold" aria-hidden="true" />
+            Support Hup <ArrowRightIcon size={17} weight="bold" aria-hidden="true" />
           </button>
           {!chain && <span className={styles.patrons__status}>Contributions paused</span>}
         </>
@@ -173,7 +173,7 @@ export default function Support() {
         ) : quote ? (
           <>
             <strong>{formatUnits(BigInt(quote.value), quote.chain.decimals)} {quote.chain.symbol} on {quote.chain.name}</strong>
-            <p>About {patronDollars(Math.round(quote.usd * 100))} plus network fees. Your wallet sends this amount directly to the HUP Patrons treasury.</p>
+            <p>About {patronDollars(Math.round(quote.usd * 100))} plus network fees. Your wallet sends this amount directly to the Hup Patrons treasury.</p>
             <code>{quote.treasury}</code>
             <button className={styles.patrons__action} disabled={busy || address !== quote.address} onClick={() => run(pay)}>
               Confirm in wallet
@@ -215,8 +215,8 @@ export default function Support() {
                 {chains.map(({ id, name, symbol }) => <option key={id} value={id}>{name} · {symbol}</option>)}
               </select>
             </label>
-            <p>Contributions are voluntary and public onchain. They grant no equity or financial return. The HUP team awards gold checkmarks, so contributing does not add one automatically.</p>
-            <p>{settings.visible ? 'Your amounts and transaction links are visible on HUP.' : 'Your amounts and links stay hidden on HUP unless you choose to share them. You can do that right after you pay.'}</p>
+            <p>Contributions are voluntary and public onchain. They grant no equity or financial return. The Hup team awards gold checkmarks, so contributing does not add one automatically.</p>
+            <p>{settings.visible ? 'Your amounts and transaction links are visible on Hup.' : 'Your amounts and links stay hidden on Hup unless you choose to share them. You can do that right after you pay.'}</p>
             {message && <p role="alert">{message}</p>}
             <button className={styles.patrons__action} type="submit" disabled={busy}>
               {busy ? 'Getting quote…' : address ? 'Review contribution' : 'Connect wallet'}
@@ -224,8 +224,8 @@ export default function Support() {
           </form>
         ) : (
           <>
-            <p>The HUP team awards gold checkmarks to funding members, contributors and official partners. A member can also have other roles, so their profile may show a different checkmark.</p>
-            <p>Contributions are paused. When they open, you can choose an amount and send it directly to the HUP treasury. The total uses the USD quote you confirm.</p>
+            <p>The Hup team awards gold checkmarks to funding members, contributors and official partners. A member can also have other roles, so their profile may show a different checkmark.</p>
+            <p>Contributions are paused. When they open, you can choose an amount and send it directly to the Hup treasury. The total uses the USD quote you confirm.</p>
             <p>Contributions are voluntary and public onchain. They grant no equity, financial return or automatic checkmark.</p>
             <button className={styles.patrons__action} onClick={() => dialog.current.close()}>Got it</button>
           </>
@@ -233,7 +233,7 @@ export default function Support() {
       </NativeDialog>
       {sharing && (
         <NewPost
-          text="I just supported HUP! You can help build it too:"
+          text="I just supported Hup! You can help build it too:"
           url={`${window.location.origin}/patrons`}
           onClose={() => setSharing(false)}
         />

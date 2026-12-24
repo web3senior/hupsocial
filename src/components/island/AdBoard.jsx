@@ -6,7 +6,7 @@
  * turned toward where visitors arrive (terrain's AD_BOARD). A beach-bar sign: two log posts lashed
  * with rope, a plank frame round the face, a thatched palm roof with a straw fringe, warm string
  * lights sagging under each eave, a tiki torch either side, and a little plank hung under the face
- * with Hup's logo and HUP. The bulbs and flames glow faintly by day and brightly as night falls.
+ * with Hup's logo and Hup. The bulbs and flames glow faintly by day and brightly as night falls.
  * Both faces show this week's ad (lib/islandAds.js, approved ads only), or, with no ad running, an
  * invitation to book a week (its price is on the card, not the board). A tap opens its card
  * (IslandAds) to see the ad's link or book a slot. The picture is drawn through Hup's own IPFS
@@ -50,7 +50,7 @@ const BULBS = 13
 const STRING = { y: ROOF.base - 0.14, z: ROOF.d / 2 - 0.14, sag: 0.2 }
 const BULB_DAY = new THREE.Color('#f1e2bc')
 const BULB_NIGHT = new THREE.Color('#ffcf6a')
-// The hung HUP plank under the face
+// The hung Hup plank under the face
 const SIGN = { w: 1.3, h: 0.38, d: 0.06, y: 0.62 }
 // A tiki torch: a bamboo pole, its woven cup and flame
 const TORCH = { h: 2.1, r: 0.045 }
@@ -213,7 +213,7 @@ const drawFringe = (ctx) => {
   }
 }
 
-/** The hung plank: weathered wood, Hup's logo and HUP burnt in dark brown once the logo loads. */
+/** The hung plank: weathered wood, Hup's logo and Hup burnt in dark brown once the logo loads. */
 function drawSign(ctx, logo) {
   const { width, height } = ctx.canvas
   ctx.fillStyle = '#d7a86e'
@@ -232,7 +232,7 @@ function drawSign(ctx, logo) {
   ctx.font = 'bold 104px system-ui'
   ctx.letterSpacing = '14px'
   ctx.textBaseline = 'middle'
-  const text = 'HUP'
+  const text = 'Hup'
   const textWidth = ctx.measureText(text).width
   const mark = logo?.naturalWidth ? { h: height * 0.62, w: (height * 0.62 * logo.naturalWidth) / logo.naturalHeight } : null
   const gap = mark ? 26 : 0

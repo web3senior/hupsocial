@@ -13,7 +13,7 @@ export default function PremiumBadge({ premium, roles, interactive = false, size
   if (!role && !premium?.premium) return null
 
   const { label, color, description } = role ?? {
-    label: 'HUP Premium', color: 'blue', description: 'Active HUP Premium membership',
+    label: 'Hup Premium', color: 'blue', description: 'Active Hup Premium membership',
   }
   const pixels = nameBadgePixels(size)
   const mark = (

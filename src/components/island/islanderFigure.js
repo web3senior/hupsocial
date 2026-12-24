@@ -320,7 +320,7 @@ function drawMark(context, design, ink, size) {
     context.font = `900 ${104 * k}px "Arial Black", Arial, sans-serif`
     context.textAlign = 'center'
     context.textBaseline = 'middle'
-    context.fillText('HUP', c, c + 6 * k)
+    context.fillText('Hup', c, c + 6 * k)
     context.lineWidth = 12 * k
     context.beginPath()
     context.moveTo(44 * k, 196 * k)

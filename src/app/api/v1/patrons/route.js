@@ -64,7 +64,7 @@ export async function PATCH(request) {
       throw new PaymentError(400, 'Invalid wallet or challenge.')
     }
     if (adminSettings.includes(setting) && wallet !== normalizeAddress(process.env.NEXT_PUBLIC_ADMIN_WALLET_ADDRESS)) {
-      throw new PaymentError(403, 'Only the HUP admin can change this.')
+      throw new PaymentError(403, 'Only the Hup admin can change this.')
     }
     if (setting === 'receipt') {
       if (!configured) throw new PaymentError(503, 'Set PATRONS_TREASURY_ADDRESS first.')

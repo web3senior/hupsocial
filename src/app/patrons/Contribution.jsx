@@ -23,7 +23,7 @@ export default function Contribution({ contribution, onShare }) {
     <>
       <p>
         <strong className={styles.patrons__amount}>{patronDollars(contribution.cents)}</strong>
-        Your contribution is confirmed and helps build HUP.
+        Your contribution is confirmed and helps build Hup.
       </p>
       {explorer && (
         <a href={explorer} target="_blank" rel="noopener noreferrer">
@@ -35,14 +35,14 @@ export default function Contribution({ contribution, onShare }) {
       </div>
       {canShow && (
         <>
-          <p>Your amount is hidden on HUP. Showing it lists you on this page and applies to all past and future contributions from this wallet. You can hide them again at any time.</p>
+          <p>Your amount is hidden on Hup. Showing it lists you on this page and applies to all past and future contributions from this wallet. You can hide them again at any time.</p>
           <button type="button" className={styles.patrons__action} disabled={saving} onClick={() => save('visibility', true)}>
             {saving ? 'Signing…' : 'Show my contribution'}
           </button>
         </>
       )}
       {error && <p role="alert">{error}</p>}
-      <button type="button" disabled={saving} onClick={onShare}>Share on HUP</button>
+      <button type="button" disabled={saving} onClick={onShare}>Share on Hup</button>
     </>
   )
 }

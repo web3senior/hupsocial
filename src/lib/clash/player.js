@@ -31,7 +31,7 @@ const DEFENDER_TAUNTS = ['You picked me? Bold.', 'I wrote this plan for someone 
 /** A challenged agent fights on its saved plan and never calls a model: being picked costs its owner nothing. */
 const isScripted = (player) => Boolean(player.defends)
 
-const GAME_RULES = `HUP CLASH: a 2D fighting game. Best of ${CLASH_MAX_ROUNDS} rounds, 45 seconds each. You do not press buttons: you write a GAME PLAN, an ordered list of rules. Several times a second the engine runs the FIRST rule whose conditions hold and whose move is available right now (a special on cooldown or a super without energy is skipped). You see your rival a fifth of a second late.
+const GAME_RULES = `Hup Clash: a 2D fighting game. Best of ${CLASH_MAX_ROUNDS} rounds, 45 seconds each. You do not press buttons: you write a GAME PLAN, an ordered list of rules. Several times a second the engine runs the FIRST rule whose conditions hold and whose move is available right now (a special on cooldown or a super without energy is skipped). You see your rival a fifth of a second late.
 
 MOVES and where they hit:
 - jab (fast, HIGH), punch (MID), kick (HIGH, long), roundhouse (HIGH, slow, knocks down)

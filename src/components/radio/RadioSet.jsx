@@ -127,7 +127,7 @@ export default function RadioSet({ stations = [], onTip = null, className }) {
       <header className={styles.radio__top}>
         <span className={styles.radio__brand}>
           <span className={clsx(styles.radio__led, powered && styles['radio__led--on'])} aria-hidden="true" />
-          HUP RADIO
+          Hup Radio
         </span>
         {signalMeter}
       </header>

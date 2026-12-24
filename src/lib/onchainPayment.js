@@ -91,5 +91,5 @@ export async function claimTreasuryReceipt(connection, networkId, hash, recipien
     'SELECT purpose FROM treasury_receipts WHERE network_id = ? AND tx_hash = ? FOR UPDATE',
     key,
   )
-  if (receipt.purpose !== purpose) throw new PaymentError(409, 'This transfer already paid for another HUP service.')
+  if (receipt.purpose !== purpose) throw new PaymentError(409, 'This transfer already paid for another Hup service.')
 }

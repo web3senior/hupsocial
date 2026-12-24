@@ -5,7 +5,7 @@
  * @description The Hup Club, an open-air nightclub on its own island past the pier (terrain CLUB_ISLAND): the
  * building from clubModel, plus everything that moves or lights up on the music's beat (clubSound):
  * the LED dance floor rippling out from its middle, four moving-head lights on the truss sweeping
- * coloured beams (brighter after dark), the neon HUP CLUB sign, the DJ at the decks in headphones,
+ * coloured beams (brighter after dark), the neon Hup Club sign, the DJ at the decks in headphones,
  * four dancers on podiums with poles, two women in bikinis and two men in swim briefs (clubDance),
  * the fog machines either side of the floor (ClubSteam), and at the gate where the bridge lands its
  * sign, the TICKETS sign on the booth and the barrier (raised: the gate stands open for now). Each frame it also tells clubSound how
@@ -205,13 +205,13 @@ function Signs({ top }) {
   const { gate } = CLUB_SPOTS
   return (
     <>
-      <Sign text="HUP CLUB" wide={1024} width={4.4} position={[0, top + TRUSS_HEIGHT - 0.85, z + 0.2]} />
+      <Sign text="Hup Club" wide={1024} width={4.4} position={[0, top + TRUSS_HEIGHT - 0.85, z + 0.2]} />
       {[-1.6, 1.6].map((x) => (
         <mesh key={x} position={[x, top + TRUSS_HEIGHT - 0.85 + 0.85, z + 0.15]} material={toon('#c9ccd4')}>
           <boxGeometry args={[0.04, 0.6, 0.04]} />
         </mesh>
       ))}
-      <Sign text="HUP CLUB" wide={1024} width={3.6} position={[0, gateGround + GATE_HEIGHT + 0.75, gate.z + 0.05]} />
+      <Sign text="Hup Club" wide={1024} width={3.6} position={[0, gateGround + GATE_HEIGHT + 0.75, gate.z + 0.05]} />
       <Sign text="TICKETS" wide={900} width={1.5} position={[gate.booth.x, boothGround + 2.62, gate.booth.z + 0.6]} />
       <Sign text="BAR" wide={600} width={1.3} position={[CLUB_SPOTS.bar.x - 0.45, top + 2.85, CLUB_SPOTS.bar.z]} rotation={Math.PI / 2} />
     </>

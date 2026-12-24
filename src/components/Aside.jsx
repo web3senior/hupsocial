@@ -418,7 +418,7 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
                     <span className={styles.wordmark__tld}>.social</span>
                   </span>
                 ) : (
-                  <Image src={logo} alt={`${process.env.NEXT_PUBLIC_NAME || 'HUP'} logo`} width={24} height={24} />
+                  <Image src={logo} alt={`${process.env.NEXT_PUBLIC_NAME || 'Hup'} logo`} width={24} height={24} />
                 )}
               </Link>
             </div>
