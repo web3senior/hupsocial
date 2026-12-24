@@ -1,8 +1,7 @@
 /**
  * @file api/v1/islands/layout/route.js
  * @description Saves what stands on a plot, and its name, from the plot owner's signature
- * (lib/islandLayout.js's message). The owner's agent drafts layouts as cards; approving one comes
- * here the same way.
+ * (lib/islandLayout.js's message).
  */
 
 import pool from '@/lib/db'

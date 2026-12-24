@@ -1,7 +1,7 @@
 /**
  * @file lib/islandLayout.js
- * @description What stands on a Hup Island plot, shared by the browser (the editor and agent
- * cards) and the server (lib/islandShop.js): the shape of a layout, the checks it must pass, and
+ * @description What stands on a Hup Island plot, shared by the browser (the editor) and the
+ * server (lib/islandShop.js): the shape of a layout, the checks it must pass, and
  * the exact message its owner signs to save it. Pure: no database, no wallet.
  *
  * A layout is a list of { item, x, z, rotation, scale }: x and z in metres from the plot's centre,
@@ -93,7 +93,7 @@ export const layoutDigest = (objects) =>
 
 /**
  * An island's sound: an ipfs:// or https:// audio link, '' for none, or undefined to keep the saved
- * one (an agent's layout leaves the owner's sound alone).
+ * one.
  */
 export const normalizeSound = (value) => {
   if (value === undefined) return undefined

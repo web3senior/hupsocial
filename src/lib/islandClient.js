@@ -200,7 +200,7 @@ export async function saveLayout({ config, address, chainId, plot, objects, name
     // A frame's NFT, without the world's `held` mark: only what the signature covers
     ...(nft ? { nft: { collection: String(nft.collection).toLowerCase(), tokenId: String(nft.tokenId).toLowerCase() } } : {}),
   }))
-  // undefined keeps the saved sound (an agent's layout), '' clears it
+  // undefined keeps the saved sound, '' clears it
   const cleanSound = normalizeSound(sound)
   // The owner signs with the account their wallet has connected, which must be the island's owner
   const signer = connectedAccount(config, address)

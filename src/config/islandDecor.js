@@ -1,7 +1,7 @@
 /**
  * @file config/islandDecor.js
- * @description The free starter kit for decorating a plot on Hup Island: things every owner (and
- * their agent) can place as many times as they like, drawn by components/island/DecorObject in
+ * @description The free starter kit for decorating a plot on Hup Island: things every owner
+ * can place as many times as they like, drawn by components/island/DecorObject in
  * the island's toon style.
  *
  * `footprint` is the object's radius on the ground in metres, which keeps it inside its plot.
