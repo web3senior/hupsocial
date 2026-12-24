@@ -5,7 +5,7 @@ import PageTitle from '@/components/PageTitle'
 import Profile from '@/components/Profile'
 import { ROLE_IDS, ROLES } from '@/lib/roles'
 import { listRoleHolders } from '@/lib/rolesServer'
-import { fundingReady, readFunding } from '@/lib/patronsServer'
+import { fundingReady, readFunding, readUpdates } from '@/lib/patronsServer'
 import { patronDollars } from '@/lib/patrons'
 import { txExplorerUrl } from '@/lib/explorer'
 import { resolveChain } from '@/lib/chains'
@@ -45,7 +45,7 @@ const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFracti
 const count = (n, role) => `${n.toLocaleString('en-US')}\u00a0${role}${n === 1 ? '' : 's'}`
 
 function FundingSummary({ funding, members }) {
-  const { raised, goal, supporters } = funding
+  const { raised, goal, supporters, purpose } = funding
   const roles = [...members.values()]
   const contributors = roles.filter((list) => list.includes('contributor')).length
   const partners = roles.filter((list) => list.includes('partner')).length
@@ -65,6 +65,7 @@ function FundingSummary({ funding, members }) {
           max={goal}
         />
       )}
+      {goal > 0 && purpose && <p>{purpose}</p>}
       <p>{count(supporters, 'supporter')} · {count(contributors, 'contributor')} · {count(partners, 'partner')}</p>
     </div>
   )
@@ -81,6 +82,46 @@ function PatronProfile({ wallet, roles, size }) {
       badgeSize={size === 42 ? 'lg' : 'sm'}
       minimal
     />
+  )
+}
+
+// Public contributors the team has not given a gold role, so nobody who shares is left out.
+function Supporters({ supporters }) {
+  return (
+    <section aria-labelledby="supporters">
+      <h2 id="supporters" className={styles.patrons__heading}>
+        Supporters <span>{supporters.length.toLocaleString('en-US')}</span>
+      </h2>
+      <ul className={styles.patrons__members}>
+        {supporters.map(([wallet, cents]) => (
+          <li key={wallet} className={styles.patrons__member}>
+            <PatronProfile wallet={wallet} size={42} />
+            <div className={styles.patrons__recognition}>
+              <strong>{patronDollars(cents)} contributed</strong>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function FundingUpdates({ updates }) {
+  return (
+    <section aria-labelledby="updates">
+      <h2 id="updates" className={styles.patrons__heading}>What your support funded</h2>
+      <ul className={styles.patrons__members}>
+        {updates.map(({ id, body, createdAt }) => {
+          const date = new Date(createdAt * 1000)
+          return (
+            <li key={id} className={styles.patrons__update}>
+              <p>{body}</p>
+              <time dateTime={date.toISOString()}>{formatRelativeTime(date)}</time>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }
 
@@ -121,8 +162,13 @@ function RecentContributions({ payments, members }) {
 export default async function PatronsPage() {
   const [members, funding] = await Promise.all([
     getPatrons(),
-    fundingReady().then((ready) => ready ? readFunding() : null),
+    fundingReady().then(async (ready) => {
+      if (!ready) return null
+      const [totals, story] = await Promise.all([readFunding(), readUpdates()])
+      return { ...totals, ...story }
+    }),
   ])
+  const supporters = funding ? [...funding.amounts].filter(([wallet]) => !members.has(wallet)) : []
 
   return (
     <>
@@ -142,6 +188,9 @@ export default async function PatronsPage() {
           <h2 id="directory" className={styles.patrons__heading}>
             Our patrons <span>{members.size.toLocaleString('en-US')}</span>
           </h2>
+          <p className={styles.patrons__note}>
+            The HUP team awards gold checkmarks to funding members, people who contribute work and official partners. Contributing money does not add one automatically.
+          </p>
           {members.size ? (
             <ul className={styles.patrons__members}>
               {Array.from(members, ([wallet, roles]) => (
@@ -158,6 +207,10 @@ export default async function PatronsPage() {
             </ul>
           ) : <p>Funding members, contributors and official partners will appear here as HUP recognizes them.</p>}
         </section>
+
+        {supporters.length > 0 && <Supporters supporters={supporters} />}
+
+        {funding?.updates.length > 0 && <FundingUpdates updates={funding.updates} />}
 
         {funding && <RecentContributions payments={funding.recent} members={members} />}
 

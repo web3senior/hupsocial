@@ -13,6 +13,39 @@ export async function readGoal(db = pool) {
   return Number(row?.goal_cents ?? 0)
 }
 
+export const updatesReady = async () => (await hasColumn('patron_funding', 'purpose')) && hasTable('patron_updates')
+
+const UPDATES_SHOWN = 5
+
+/** What the goal pays for and the latest funding updates; empty until the migration has run. */
+export async function readUpdates(db = pool) {
+  if (!(await updatesReady())) return { updatesReady: false, purpose: '', updates: [] }
+  const [[row]] = await db.execute('SELECT purpose FROM patron_funding WHERE id = 1')
+  const [updates] = await db.execute(
+    `SELECT id, body, created_at FROM patron_updates ORDER BY created_at DESC, id DESC LIMIT ${UPDATES_SHOWN}`,
+  )
+  return {
+    updatesReady: true,
+    purpose: row?.purpose ?? '',
+    updates: updates.map((update) => ({ id: Number(update.id), body: update.body, createdAt: Number(update.created_at) })),
+  }
+}
+
+export async function savePurpose(purpose, db = pool) {
+  await db.execute(
+    'INSERT INTO patron_funding (id, purpose) VALUES (1, ?) ON DUPLICATE KEY UPDATE purpose = VALUES(purpose)',
+    [purpose],
+  )
+}
+
+export async function addUpdate(body, db = pool) {
+  await db.execute('INSERT INTO patron_updates (body, created_at) VALUES (?, ?)', [body, Math.floor(Date.now() / 1000)])
+}
+
+export async function removeUpdate(id, db = pool) {
+  await db.execute('DELETE FROM patron_updates WHERE id = ?', [id])
+}
+
 // Never pass private wallet receipts to a client component, even as hidden rows.
 export async function readFunding(db = pool) {
   const [[totals]] = await db.execute(
@@ -26,7 +59,7 @@ export async function readFunding(db = pool) {
   const [publicTotals] = await db.execute(
     `SELECT c.wallet, SUM(c.usd_cents) AS amount FROM patron_contributions c
        JOIN patron_visibility v ON v.wallet = c.wallet AND v.is_public = 1
-      WHERE c.usd_cents IS NOT NULL GROUP BY c.wallet`,
+      WHERE c.usd_cents IS NOT NULL GROUP BY c.wallet ORDER BY MAX(c.paid_at) DESC, c.wallet`,
   )
   const [recent] = await db.execute(
     `SELECT c.wallet, c.usd_cents, c.tx_hash, c.network_id, c.paid_at FROM patron_contributions c

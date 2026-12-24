@@ -198,6 +198,14 @@
     }
   }
 
+  &__note {
+    max-inline-size: 65ch;
+    margin-block: -0.5rem 1rem;
+    color: color-mix(in srgb, var(--foreground) 70%, var(--surface));
+    font-size: 0.925rem;
+    text-wrap: pretty;
+  }
+
   &__members, &__activity {
     list-style: none;
     padding: 0;
@@ -217,6 +225,28 @@
     & + & {
       border-block-start: 1px solid var(--border);
     }
+  }
+
+  &__update {
+    padding: 1.125rem 1.25rem;
+
+    & + & {
+      border-block-start: 1px solid var(--border);
+    }
+
+    time {
+      color: color-mix(in srgb, var(--foreground) 70%, var(--surface));
+      font-size: 0.875rem;
+    }
+  }
+
+  &__amount {
+    display: block;
+    color: var(--foreground);
+    font-size: 2rem;
+    line-height: 1.2;
+    letter-spacing: -0.035em;
+    font-variant-numeric: tabular-nums;
   }
 
   &__activity {
@@ -365,6 +395,12 @@
 
     p {
       color: color-mix(in srgb, var(--foreground) 78%, var(--surface));
+    }
+
+    a {
+      color: inherit;
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
     }
 
     form, label {

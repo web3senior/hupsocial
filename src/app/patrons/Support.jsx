@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useClientMounted } from '@/hooks/useClientMount'
 import { usePatronSettings } from '@/hooks/usePatronSettings'
+import { normalizeAddress } from '@/lib/address'
 import { patronDollars } from '@/lib/patrons'
 import { useConfig, useConnection } from 'wagmi'
 import { sendTransaction, switchChain, waitForTransactionReceipt } from 'wagmi/actions'
@@ -11,7 +12,9 @@ import { formatUnits } from 'viem'
 import { ArrowRightIcon, XIcon } from '@phosphor-icons/react'
 import { Spinner } from '@/components/Loading'
 import { openConnect } from '@/lib/connectDialog'
+import NewPost from '@/components/NewPost'
 import NativeDialog from '@/components/ui/NativeDialog'
+import Contribution from './Contribution'
 import styles from './page.module.scss'
 
 const key = 'hup:pendingContribution'
@@ -48,6 +51,8 @@ export default function Support() {
   const [quote, setQuote] = useState(null)
   const mounted = useClientMounted()
   const [pending, setPending] = useState(readPending)
+  const [contribution, setContribution] = useState(null)
+  const [sharing, setSharing] = useState(false)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const chain = chains?.find(({ id }) => id === selected) ?? chains?.[0]
@@ -77,7 +82,9 @@ export default function Support() {
     const { cents } = await submit(payment)
     clearPending()
     router.refresh()
-    setMessage(`Thank you! ${patronDollars(cents)} confirmed · ${payment.txHash}`)
+    setQuote(null)
+    setContribution({ cents, chainId: payment.chainId, txHash: payment.txHash, wallet: normalizeAddress(payment.wallet) })
+    dialog.current.open()
   }
 
   async function review() {
@@ -111,11 +118,17 @@ export default function Support() {
 
   function openSupport() {
     setQuote(null)
+    setContribution(null)
     setMessage('')
     dialog.current.open()
   }
 
-  const title = quote ? 'Review contribution' : 'Support HUP'
+  function share() {
+    dialog.current.close()
+    setSharing(true)
+  }
+
+  const title = contribution ? 'Thank you!' : quote ? 'Review contribution' : 'Support HUP'
 
   return (
     <div className={styles.patrons__support}>
@@ -150,7 +163,9 @@ export default function Support() {
             <XIcon size={20} />
           </button>
         </header>
-        {quote ? (
+        {contribution ? (
+          <Contribution contribution={contribution} onShare={share} />
+        ) : quote ? (
           <>
             <strong>{formatUnits(BigInt(quote.value), quote.chain.decimals)} {quote.chain.symbol} on {quote.chain.name}</strong>
             <p>About {patronDollars(Math.round(quote.usd * 100))} plus network fees. Your wallet sends this amount directly to the HUP Patrons treasury.</p>
@@ -195,8 +210,8 @@ export default function Support() {
                 {chains.map(({ id, name, symbol }) => <option key={id} value={id}>{name} · {symbol}</option>)}
               </select>
             </label>
-            <p>Contributions are voluntary and public onchain. They grant no equity, financial return or automatic gold checkmark.</p>
-            <p>{settings.visible ? 'Your amounts and transaction links are visible on HUP.' : 'Your amounts and links stay hidden on HUP unless you choose to share them.'} Change this under Recent contributions.</p>
+            <p>Contributions are voluntary and public onchain. They grant no equity or financial return. The HUP team awards gold checkmarks, so contributing does not add one automatically.</p>
+            <p>{settings.visible ? 'Your amounts and transaction links are visible on HUP.' : 'Your amounts and links stay hidden on HUP unless you choose to share them. You can do that right after you pay.'}</p>
             {message && <p role="alert">{message}</p>}
             <button className={styles.patrons__action} type="submit" disabled={busy}>
               {busy ? 'Getting quote…' : address ? 'Review contribution' : 'Connect wallet'}
@@ -211,6 +226,13 @@ export default function Support() {
           </>
         )}
       </NativeDialog>
+      {sharing && (
+        <NewPost
+          text="I just supported HUP! You can help build it too:"
+          url={`${window.location.origin}/patrons`}
+          onClose={() => setSharing(false)}
+        />
+      )}
     </div>
   )
 }

@@ -16,6 +16,7 @@ import { resolveChain } from '@/lib/chains'
 import { patronDollars } from '@/lib/patrons'
 import PatronGoal from './PatronGoal'
 import PatronReceipt from './PatronReceipt'
+import PatronUpdates from './PatronUpdates'
 
 export default function RolesSection() {
   const [role, setRole] = useState('patron')
@@ -38,6 +39,7 @@ export default function RolesSection() {
       <h2>Badges &amp; Patrons</h2>
       <p>Blue comes from <Link href="/admin/premium">Premium</Link>. Other checkmarks are assigned here.</p>
       <PatronGoal />
+      <PatronUpdates />
       <PatronReceipt key={editing?.clicked ?? 'new'} receipt={editing} onSaved={applyCredit} onClose={() => setEditing(null)} />
       <select
         aria-label="Badge to manage"
