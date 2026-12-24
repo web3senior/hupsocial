@@ -18,6 +18,7 @@ import Contribution from './Contribution'
 import styles from './page.module.scss'
 
 const key = 'hup:pendingContribution'
+const PULSE_MS = 2400
 
 function readPending() {
   if (typeof window === 'undefined') return null
@@ -84,7 +85,11 @@ export default function Support() {
     router.refresh()
     setQuote(null)
     setContribution({ cents, chainId: payment.chainId, txHash: payment.txHash, wallet: normalizeAddress(payment.wallet) })
-    dialog.current.open()
+    // Let the elixir reach the basin before the receipt covers it.
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      await new Promise((resolve) => setTimeout(resolve, PULSE_MS))
+    }
+    dialog.current?.open()
   }
 
   async function review() {
@@ -131,7 +136,7 @@ export default function Support() {
   const title = contribution ? 'Thank you!' : quote ? 'Review contribution' : 'Support HUP'
 
   return (
-    <div className={styles.patrons__support}>
+    <div className={styles.patrons__support} data-contributed={contribution ? true : undefined}>
       {mounted && pending ? (
         <>
           <button className={styles.patrons__action} disabled={busy} onClick={() => run(() => confirm(pending))}>

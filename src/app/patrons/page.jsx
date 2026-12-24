@@ -12,6 +12,9 @@ import { resolveChain } from '@/lib/chains'
 import { formatRelativeTime } from '@/lib/collectionAuditFormat'
 import Visibility from './Visibility'
 import Support from './Support'
+import ElixirMachine from './ElixirMachine'
+import ElixirTube from './ElixirTube'
+import MotionToggle from './MotionToggle'
 import styles from './page.module.scss'
 
 export const metadata = {
@@ -42,6 +45,7 @@ async function getPatrons() {
 }
 
 const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 })
+const list = new Intl.ListFormat('en-US')
 const count = (n, role) => `${n.toLocaleString('en-US')}\u00a0${role}${n === 1 ? '' : 's'}`
 
 function FundingSummary({ funding, members }) {
@@ -71,17 +75,18 @@ function FundingSummary({ funding, members }) {
   )
 }
 
-function PatronProfile({ wallet, roles, size }) {
+/** One row of a directory. Only a gift its giver chose to show has an amount and a vial. */
+function Member({ wallet, roles, gift }) {
+  const networks = gift?.networks.map(({ id }) => resolveChain(id)?.name ?? `Network ${id}`)
   return (
-    <Profile
-      creator={wallet}
-      directoryRoles={roles}
-      variant="fullWithoutTime"
-      size={size}
-      fingerprint={false}
-      badgeSize={size === 42 ? 'lg' : 'sm'}
-      minimal
-    />
+    <li className={styles.patrons__member}>
+      <Profile className={styles.patrons__person} creator={wallet} directoryRoles={roles} variant="fullWithoutTime" minimal />
+      <div className={styles.patrons__recognition}>
+        {roles?.map((role) => ROLES[role].label).join(' · ')}
+        {gift && <strong>{patronDollars(gift.cents)} <span>on {list.format(networks)}</span></strong>}
+      </div>
+      {gift && <ElixirTube networks={gift.networks} />}
+    </li>
   )
 }
 
@@ -93,14 +98,7 @@ function Supporters({ supporters }) {
         Supporters <span>{supporters.length.toLocaleString('en-US')}</span>
       </h2>
       <ul className={styles.patrons__members}>
-        {supporters.map(([wallet, cents]) => (
-          <li key={wallet} className={styles.patrons__member}>
-            <PatronProfile wallet={wallet} size={42} />
-            <div className={styles.patrons__recognition}>
-              <strong>{patronDollars(cents)} contributed</strong>
-            </div>
-          </li>
-        ))}
+        {supporters.map(([wallet, gift]) => <Member key={wallet} wallet={wallet} gift={gift} />)}
       </ul>
     </section>
   )
@@ -138,7 +136,7 @@ function RecentContributions({ payments, members }) {
               const date = new Date(Number(row.paid_at) * 1000)
               return (
                 <li key={`${row.network_id}:${row.tx_hash}`} className={styles.patrons__member}>
-                  <PatronProfile wallet={row.wallet} roles={members.get(row.wallet)} size={36} />
+                  <Profile className={styles.patrons__person} creator={row.wallet} directoryRoles={members.get(row.wallet)} variant="fullWithoutTime" minimal />
                   <div className={styles.patrons__receipt}>
                     <strong>{patronDollars(Number(row.usd_cents))}</strong>
                     <time dateTime={date.toISOString()}>{formatRelativeTime(date)}</time>
@@ -148,6 +146,7 @@ function RecentContributions({ payments, members }) {
                       </a>
                     )}
                   </div>
+                  <ElixirTube networks={[{ id: Number(row.network_id), cents: Number(row.usd_cents) }]} />
                 </li>
               )
             })}
@@ -168,16 +167,17 @@ export default async function PatronsPage() {
       return { ...totals, ...story }
     }),
   ])
-  const supporters = funding ? [...funding.amounts].filter(([wallet]) => !members.has(wallet)) : []
+  const supporters = funding ? [...funding.gifts].filter(([wallet]) => !members.has(wallet)) : []
 
   return (
     <>
       <PageTitle name="HUP Patrons" containerWidth="large" />
       <div className={clsx('__container', styles.patrons)} data-width="large">
         <section className={styles.patrons__hero}>
-          <div className={styles.patrons__art} aria-hidden="true">
-            <Image src="/icons/gold-checkmark.svg" alt="" width={220} height={220} unoptimized loading="eager" />
+          <div className={styles.patrons__art}>
+            <ElixirMachine raised={funding?.raised} goal={funding?.goal} />
           </div>
+          <MotionToggle />
           <h1>HUP <span>Patrons</span></h1>
           <p>Help build HUP. Your contributions fund new features, keep servers running and support community projects.</p>
           {funding && <FundingSummary funding={funding} members={members} />}
@@ -194,15 +194,7 @@ export default async function PatronsPage() {
           {members.size ? (
             <ul className={styles.patrons__members}>
               {Array.from(members, ([wallet, roles]) => (
-                <li key={wallet} className={styles.patrons__member}>
-                  <PatronProfile wallet={wallet} roles={roles} size={42} />
-                  <div className={styles.patrons__recognition}>
-                    {roles.map((role) => ROLES[role].label).join(' · ')}
-                    {funding?.amounts.has(wallet) && (
-                      <strong>{patronDollars(funding.amounts.get(wallet))} contributed</strong>
-                    )}
-                  </div>
-                </li>
+                <Member key={wallet} wallet={wallet} roles={roles} gift={funding?.gifts.get(wallet)} />
               ))}
             </ul>
           ) : <p>Funding members, contributors and official partners will appear here as HUP recognizes them.</p>}

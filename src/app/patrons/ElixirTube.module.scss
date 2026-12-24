@@ -1,0 +1,67 @@
+@use './loop' as *;
+
+.tube {
+  flex: none;
+  display: block;
+  inline-size: 1.375rem;
+  block-size: auto;
+  overflow: visible;
+
+  // What a lit vial throws on its row, in the color of its largest gift.
+  &__glow {
+    @include loop(tube-glow, 6);
+  }
+
+  &__empty {
+    fill: #2c241f;
+  }
+
+  &__band {
+    fill: color-mix(in oklab, var(--elixir), white 10%);
+  }
+
+  &__surface {
+    fill: color-mix(in oklab, var(--elixir), white 52%);
+  }
+
+  &__light {
+    @include loop(tube-light, 6);
+  }
+
+  // Round caps turn each near-zero stroke into a dot.
+  &__bubbles {
+    fill: none;
+    stroke: #ffffffd9;
+    stroke-width: 2.4;
+    stroke-linecap: round;
+
+    @include loop(tube-bubbles, 8, linear);
+  }
+}
+
+// Neighbors run out of step, so a list shimmers instead of blinking.
+:nth-child(3n + 2) > .tube {
+  --ahead: 2;
+}
+
+:nth-child(3n) > .tube {
+  --ahead: 4;
+}
+
+@keyframes tube-glow {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@keyframes tube-light {
+  70%, to {
+    transform: translateY(-58px);
+  }
+}
+
+@keyframes tube-bubbles {
+  to {
+    transform: translateY(-32px);
+  }
+}

@@ -1,0 +1,348 @@
+@use './loop' as *;
+
+.elixir {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  overflow: visible;
+  pointer-events: none;
+
+  // `--fill` runs from 0 to 1, and `--depth` is how far the elixir drops when there is none.
+  &__liquid {
+    transform: translateY(calc((1 - var(--fill)) * var(--depth)));
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: transform 1.6s cubic-bezier(0.25, 1, 0.4, 1);
+
+      @starting-style {
+        transform: translateY(var(--depth));
+      }
+    }
+  }
+
+  // The lit surface seen through the windows thins out as the basin empties.
+  &__surface {
+    transform: translateY(calc(-3px - 13px * var(--fill)));
+    transition: transform 1.6s;
+  }
+
+  // Slides by exactly one wavelength (`--wave`), so the loop has no seam.
+  &__wave {
+    @include loop(elixir-wave, 8, linear);
+  }
+
+  &__slosh {
+    @include loop(elixir-slosh, 8);
+  }
+
+  &__bubbles {
+    fill: #fff3c8;
+    stroke: none;
+
+    @include loop(elixir-bubbles, 15, linear);
+  }
+
+  &__ring {
+    fill: #ffe28a55;
+    stroke: #fff3c4;
+    stroke-width: 1;
+  }
+
+  &__dome {
+    @include loop(elixir-dome, 12, ease-out);
+  }
+
+  &__swirl {
+    @include loop(elixir-turn, 36, linear);
+  }
+
+  &__ripple {
+    stroke: #fff8da;
+    stroke-width: 2;
+    opacity: 0;
+
+    @include loop(elixir-ripple, 9, ease-out);
+  }
+
+  &__glow {
+    opacity: calc(0.3 + 0.7 * var(--fill));
+    transition: opacity 1.6s;
+  }
+
+  &__beam {
+    @include loop(elixir-breathe, 7);
+  }
+
+  &__mote {
+    fill: #ffe9ac;
+    opacity: 0;
+
+    @include loop(elixir-rise, 9, linear);
+  }
+
+  &__pipe {
+    fill: none;
+    stroke-linejoin: round;
+  }
+
+  &__light {
+    opacity: 0;
+    transition: opacity 0.7s;
+
+    &--on {
+      opacity: 1;
+    }
+
+    &--charging {
+      opacity: 0.25;
+
+      @include loop(elixir-charge, 5);
+    }
+  }
+
+  &__flow {
+    @include loop(elixir-flow, 3);
+  }
+
+  // Lit crystals lift out of their socket; the others rest in it.
+  &__gem--lit {
+    @include loop(elixir-bob, 7);
+  }
+
+  &__facet {
+    opacity: 0;
+
+    @include loop(elixir-facet, 6);
+  }
+
+  &__badge {
+    @include loop(elixir-float, 10);
+  }
+
+  &__sheen {
+    transform: translateX(-10px);
+
+    @include loop(elixir-sheen, 10);
+  }
+
+  &__sparkle {
+    fill: #fbdc96;
+
+    @include loop(elixir-twinkle, 6);
+  }
+
+  // One-shot parts of the contribution pulse below.
+  &__drop,
+  &__shock,
+  &__splash,
+  &__flash {
+    opacity: 0;
+  }
+
+  &__drop {
+    fill: none;
+    stroke: #fffbe6;
+    stroke-width: 11;
+    stroke-linecap: round;
+    stroke-dasharray: 14 200;
+  }
+
+  &__shock {
+    stroke: #fff;
+    stroke-width: 8;
+  }
+
+  &__splash {
+    fill: #ffe28a;
+  }
+}
+
+// Support.jsx marks itself once the visitor's own contribution is confirmed: a drop runs down
+// the live pipe, then the basin splashes as its level rises.
+section:has([data-contributed]) .elixir {
+  @media (prefers-reduced-motion: no-preference) {
+    .elixir__liquid {
+      transition-delay: 0.75s;
+    }
+
+    .elixir__drop {
+      animation: elixir-drop 0.8s ease-in;
+    }
+
+    .elixir__shock {
+      animation: elixir-ripple 1s 0.75s ease-out;
+    }
+
+    .elixir__splash {
+      animation: elixir-splash 0.95s 0.75s;
+    }
+
+    .elixir__flash {
+      animation: elixir-flash 1.4s 0.75s ease-out;
+    }
+  }
+}
+
+@keyframes elixir-wave {
+  to {
+    transform: translateX(var(--wave));
+  }
+}
+
+@keyframes elixir-slosh {
+  0%, 100% {
+    transform: rotate(-1.6deg);
+  }
+
+  50% {
+    transform: rotate(1.6deg) translateY(1px);
+  }
+}
+
+@keyframes elixir-bubbles {
+  to {
+    transform: translateY(var(--rise));
+  }
+}
+
+// A bubble swells, sits on the surface, then pops.
+@keyframes elixir-dome {
+  0% {
+    opacity: 0;
+    transform: scale(0.1);
+  }
+
+  14%, 78% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  84%, 100% {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+
+@keyframes elixir-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes elixir-ripple {
+  from {
+    opacity: 0.9;
+    transform: scale(0.12);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
+@keyframes elixir-breathe {
+  50% {
+    opacity: 0.62;
+  }
+}
+
+@keyframes elixir-rise {
+  12% {
+    opacity: 0.95;
+  }
+
+  70% {
+    opacity: 0.8;
+  }
+
+  to {
+    opacity: 0;
+    transform: translate(var(--drift), -104px);
+  }
+}
+
+@keyframes elixir-charge {
+  50% {
+    opacity: 0.7;
+  }
+}
+
+@keyframes elixir-flow {
+  0%, 70%, 100% {
+    opacity: 0;
+  }
+
+  35% {
+    opacity: 1;
+  }
+}
+
+@keyframes elixir-bob {
+  0%, 100% {
+    transform: translateY(-1px);
+  }
+
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes elixir-facet {
+  50% {
+    opacity: 0.7;
+  }
+}
+
+@keyframes elixir-float {
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes elixir-sheen {
+  35%, to {
+    transform: translateX(34px);
+  }
+}
+
+@keyframes elixir-twinkle {
+  50% {
+    opacity: 0.15;
+  }
+}
+
+@keyframes elixir-drop {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 1;
+    stroke-dashoffset: -100;
+  }
+}
+
+@keyframes elixir-splash {
+  from {
+    opacity: 1;
+    transform: translate(0);
+  }
+
+  45% {
+    opacity: 1;
+    transform: translate(calc(var(--x) * 0.6), var(--y));
+    animation-timing-function: ease-in;
+  }
+
+  to {
+    opacity: 0;
+    transform: translate(var(--x), 4px);
+  }
+}
+
+@keyframes elixir-flash {
+  25% {
+    opacity: 1;
+  }
+}

@@ -1,0 +1,15 @@
+// Endless motion for the elixir art: off for reduced motion, and stopped through `--elixir-play`
+// (see MotionToggle).
+//
+// Loops animate only transform and opacity, which run without repainting the art. Each one still
+// wakes the main thread when it starts over, so durations and head starts are whole beats: loops
+// then start over together, and rarely.
+$beat: 0.6s;
+
+@mixin loop($name, $beats, $easing: ease-in-out) {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: $name ($beats * $beat) $easing infinite;
+    animation-delay: calc(var(--ahead, 0) * #{-$beat});
+    animation-play-state: var(--elixir-play, running);
+  }
+}

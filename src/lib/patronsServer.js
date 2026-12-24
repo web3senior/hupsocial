@@ -57,10 +57,19 @@ export async function readFunding(db = pool) {
        FROM patron_contributions WHERE usd_cents IS NOT NULL`,
   )
   const [publicTotals] = await db.execute(
-    `SELECT c.wallet, SUM(c.usd_cents) AS amount FROM patron_contributions c
+    `SELECT c.wallet, c.network_id, SUM(c.usd_cents) AS amount FROM patron_contributions c
        JOIN patron_visibility v ON v.wallet = c.wallet AND v.is_public = 1
-      WHERE c.usd_cents IS NOT NULL GROUP BY c.wallet ORDER BY MAX(c.paid_at) DESC, c.wallet`,
+      WHERE c.usd_cents IS NOT NULL GROUP BY c.wallet, c.network_id ORDER BY MAX(c.paid_at) DESC, c.wallet`,
   )
+  // Wallets stay in the order of their latest payment; each one lists its networks largest first.
+  const gifts = new Map()
+  for (const row of publicTotals) {
+    const gift = gifts.get(row.wallet) ?? { cents: 0, networks: [] }
+    gift.cents += Number(row.amount)
+    gift.networks.push({ id: Number(row.network_id), cents: Number(row.amount) })
+    gifts.set(row.wallet, gift)
+  }
+  for (const { networks } of gifts.values()) networks.sort((a, b) => b.cents - a.cents)
   const [recent] = await db.execute(
     `SELECT c.wallet, c.usd_cents, c.tx_hash, c.network_id, c.paid_at FROM patron_contributions c
        JOIN patron_visibility v ON v.wallet = c.wallet AND v.is_public = 1
@@ -70,7 +79,7 @@ export async function readFunding(db = pool) {
     goal: await readGoal(db),
     raised: Number(totals.raised ?? 0),
     supporters: Number(totals.supporters),
-    amounts: new Map(publicTotals.map((row) => [row.wallet, Number(row.amount)])),
+    gifts,
     recent,
   }
 }
