@@ -21,7 +21,7 @@ export default function RolesSection() {
   const [role, setRole] = useState('patron')
   const [recipient, setRecipient] = useState('')
   const [review, setReview] = useState(null)
-  const [moving, setMoving] = useState(null)
+  const [editing, setEditing] = useState(null)
 
   // The ledger needs a fresh signature to reload, so a saved receipt is updated in place.
   const applyCredit = ({ networkId, txHash, wallet, cents }) =>
@@ -29,7 +29,7 @@ export default function RolesSection() {
       ...current,
       payments: current.payments.map((row) =>
         Number(row.network_id) === networkId && row.tx_hash === txHash.toLowerCase()
-          ? { ...row, wallet, usd_cents: cents, total: null }
+          ? { ...row, wallet, usd_cents: cents, total: row.wallet === wallet ? row.total : null }
           : row),
     })
 
@@ -38,7 +38,7 @@ export default function RolesSection() {
       <h2>Badges &amp; Patrons</h2>
       <p>Blue comes from <Link href="/admin/premium">Premium</Link>. Other checkmarks are assigned here.</p>
       <PatronGoal />
-      <PatronReceipt key={moving?.clicked ?? 'new'} receipt={moving} onSaved={applyCredit} />
+      <PatronReceipt key={editing?.clicked ?? 'new'} receipt={editing} onSaved={applyCredit} onClose={() => setEditing(null)} />
       <select
         aria-label="Badge to manage"
         className={styles['admin-contracts__input']}
@@ -79,10 +79,10 @@ export default function RolesSection() {
                 <button
                   className={styles['admin-contracts__button']}
                   onClick={() => {
-                    setMoving({ ...row, clicked: Date.now() })
+                    setEditing({ ...row, clicked: Date.now() })
                     document.getElementById('patron-receipt')?.scrollIntoView({ block: 'center' })
                   }}
-                >Move to another profile</button>
+                >Edit</button>
               </div>
             )
           })}
