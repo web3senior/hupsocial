@@ -329,6 +329,23 @@
   line-height: 1;
   color: var(--foreground);
 
+  // Christmas hat resting on the "p". A background rather than an <img>, which the dark
+  // themes' logo rule above would invert.
+  &__hat {
+    position: relative;
+
+    &::after {
+      content: '';
+      position: absolute;
+      left: -0.34em;
+      bottom: 0.38em;
+      width: 0.94em;
+      aspect-ratio: 4 / 3;
+      background: url('/xmas.svg') center / contain no-repeat;
+      pointer-events: none;
+    }
+  }
+
   &__tld {
     color: var(--text-muted, #8a96a3);
   }

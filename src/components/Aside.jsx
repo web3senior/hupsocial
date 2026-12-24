@@ -414,7 +414,8 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
                     No `priority`: a 24px mark is never the LCP element. */}
                 {isExpanded ? (
                   <span className={clsx(styles.wordmark, wordmarkFont.className)}>
-                    hup<span className={styles.wordmark__tld}>.social</span>
+                    hu<span className={styles.wordmark__hat}>p</span>
+                    <span className={styles.wordmark__tld}>.social</span>
                   </span>
                 ) : (
                   <Image src={logo} alt={`${process.env.NEXT_PUBLIC_NAME || 'HUP'} logo`} width={24} height={24} />
