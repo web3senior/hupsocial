@@ -3,6 +3,8 @@ import pool from '@/lib/db'
 import { hasColumn, hasTable } from '@/lib/schema'
 import { blockTime, claimTreasuryReceipt, coinPrice, isTxHash, PaymentError, readPayment } from '@/lib/onchainPayment'
 import { patronCents } from '@/lib/patrons'
+import { ROLES } from '@/lib/roles'
+import { readRoles } from '@/lib/rolesServer'
 
 export const fundingReady = async () => (await hasColumn('patron_contributions', 'quote_id')) && hasTable('treasury_receipts')
 
@@ -58,6 +60,65 @@ export async function quoteContribution(chain, payer, treasury, usd, db = pool) 
   // Retain quotes long enough to retry confirmations if a wallet was closed after sending.
   await db.execute('DELETE FROM patron_quotes WHERE created_at < ? LIMIT 100', [created - 90 * 86400])
   return { quoteId, treasury, value, expires: (created + 120) * 1000 }
+}
+
+/**
+ * Credits a treasury transfer to a profile, whichever wallet sent it. A transfer already in the
+ * ledger moves to the new profile, and a value the donor confirmed in a quote never changes.
+ */
+export async function creditContribution(chain, wallet, treasury, { txHash, cents, show }, db = pool) {
+  const hash = txHash.toLowerCase()
+  const find = 'SELECT wallet, usd_cents, quote_id FROM patron_contributions WHERE network_id = ? AND tx_hash = ?'
+  const [[known]] = await db.execute(find, [chain.id, hash])
+  if (!cents && known?.usd_cents == null) throw new PaymentError(400, 'Enter what this transfer was worth in USD when it was sent.')
+
+  let payment = null
+  if (!known) {
+    const { paid, blockNumber, provider } = await readPayment(chain, hash, null, treasury)
+    if (paid <= 0n) {
+      throw new PaymentError(400, `This transaction sent no ${chain.nativeCurrency.symbol} to the Patrons treasury.`)
+    }
+    payment = { paid, time: await blockTime(provider, blockNumber) }
+  }
+
+  const connection = await db.getConnection()
+  try {
+    await connection.beginTransaction()
+    if (payment) {
+      await claimTreasuryReceipt(connection, chain.id, hash, treasury, 'patrons')
+      await connection.execute(
+        `INSERT INTO patron_contributions (network_id, tx_hash, wallet, treasury, amount_wei, paid_at, usd_cents)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [chain.id, hash, wallet, treasury, String(payment.paid), payment.time, cents],
+      )
+    } else {
+      await connection.execute(
+        `UPDATE patron_contributions SET wallet = ?, usd_cents = IF(quote_id IS NULL, COALESCE(?, usd_cents), usd_cents)
+          WHERE network_id = ? AND tx_hash = ?`,
+        [wallet, cents || null, chain.id, hash],
+      )
+    }
+    // IGNORE keeps the choice of a donor who already signed to hide their amounts.
+    if (show) await connection.execute('INSERT IGNORE INTO patron_visibility (wallet, is_public) VALUES (?, 1)', [wallet])
+    await connection.commit()
+  } catch (error) {
+    await connection.rollback()
+    if (error.code === 'ER_DUP_ENTRY') throw new PaymentError(409, 'This transfer was just recorded. Save again to move it.')
+    throw error
+  } finally {
+    connection.release()
+  }
+
+  const [[row]] = await db.execute(find, [chain.id, hash])
+  const [[total]] = await db.execute('SELECT SUM(usd_cents) AS cents FROM patron_contributions WHERE wallet = ?', [wallet])
+  const [[visibility]] = await db.execute('SELECT is_public FROM patron_visibility WHERE wallet = ?', [wallet])
+  return {
+    wallet,
+    cents: Number(row.usd_cents),
+    total: Number(total.cents),
+    visible: Boolean(visibility?.is_public),
+    listed: (await readRoles(wallet)).some((role) => ROLES[role].color === 'gold'),
+  }
 }
 
 export async function confirmContribution(chain, payer, treasury, { txHash, quoteId }, db = pool) {

@@ -1,9 +1,10 @@
 import pool from '@/lib/db'
 import { isEvmAddress, normalizeAddress } from '@/lib/address'
 import { appChains } from '@/config/contracts'
-import { PaymentError } from '@/lib/onchainPayment'
+import { isTxHash, paymentChain, PaymentError } from '@/lib/onchainPayment'
 import { patronSettingsMessage } from '@/lib/patrons'
-import { confirmContribution, fundingReady, quoteContribution, readGoal } from '@/lib/patronsServer'
+import { confirmContribution, creditContribution, fundingReady, quoteContribution, readGoal } from '@/lib/patronsServer'
+import { resolveWallet } from '@/lib/rolesServer'
 import { verifyWalletSignature } from '@/lib/walletSignature'
 
 const treasury = normalizeAddress(process.env.PATRONS_TREASURY_ADDRESS || '')
@@ -52,10 +53,17 @@ export async function PATCH(request) {
     if (!isEvmAddress(wallet) || typeof nonce !== 'string' || !/^[0-9a-f]{32}$/.test(nonce)) {
       throw new PaymentError(400, 'Invalid wallet or challenge.')
     }
-    if (setting === 'goal') {
-      if (wallet !== normalizeAddress(process.env.NEXT_PUBLIC_ADMIN_WALLET_ADDRESS)) {
-        throw new PaymentError(403, 'Only the HUP admin can change the goal.')
+    if ((setting === 'goal' || setting === 'receipt') && wallet !== normalizeAddress(process.env.NEXT_PUBLIC_ADMIN_WALLET_ADDRESS)) {
+      throw new PaymentError(403, 'Only the HUP admin can change this.')
+    }
+    if (setting === 'receipt') {
+      if (!configured) throw new PaymentError(503, 'Set PATRONS_TREASURY_ADDRESS first.')
+      if (typeof value?.recipient !== 'string' || !isTxHash(value.txHash) || typeof value.show !== 'boolean') {
+        throw new PaymentError(400, 'Check the profile and transaction hash.')
       }
+      if (!Number.isSafeInteger(value.cents) || value.cents < 0) throw new PaymentError(400, 'Invalid USD value.')
+      paymentChain(value.networkId)
+    } else if (setting === 'goal') {
       if (!Number.isSafeInteger(value) || value < 0 || Math.round(value / 100 * 100) !== value) {
         throw new PaymentError(400, 'Invalid USD goal.')
       }
@@ -71,6 +79,13 @@ export async function PATCH(request) {
       'DELETE FROM nonces WHERE nonce = ? AND wallet_address = ? AND expires_at > NOW()', [nonce, wallet],
     )
     if (!burn.affectedRows) throw new PaymentError(401, 'Challenge expired. Try signing again.')
+
+    if (setting === 'receipt') {
+      const recipient = await resolveWallet(value.recipient)
+      if (!isEvmAddress(recipient)) throw new PaymentError(404, 'No profile matches that address or handle.')
+      const credited = await creditContribution(paymentChain(value.networkId), recipient, treasury, value)
+      return Response.json({ success: true, ...credited })
+    }
 
     if (setting === 'goal') {
       await pool.execute(

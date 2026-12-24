@@ -15,17 +15,30 @@ import { formatUnits } from 'viem'
 import { resolveChain } from '@/lib/chains'
 import { patronDollars } from '@/lib/patrons'
 import PatronGoal from './PatronGoal'
+import PatronReceipt from './PatronReceipt'
 
 export default function RolesSection() {
   const [role, setRole] = useState('patron')
   const [recipient, setRecipient] = useState('')
   const [review, setReview] = useState(null)
+  const [moving, setMoving] = useState(null)
+
+  // The ledger needs a fresh signature to reload, so a saved receipt is updated in place.
+  const applyCredit = ({ networkId, txHash, wallet, cents }) =>
+    setReview((current) => current && {
+      ...current,
+      payments: current.payments.map((row) =>
+        Number(row.network_id) === networkId && row.tx_hash === txHash.toLowerCase()
+          ? { ...row, wallet, usd_cents: cents, total: null }
+          : row),
+    })
 
   return (
     <section className={styles['admin-contracts__section']}>
       <h2>Badges &amp; Patrons</h2>
       <p>Blue comes from <Link href="/admin/premium">Premium</Link>. Other checkmarks are assigned here.</p>
       <PatronGoal />
+      <PatronReceipt key={moving?.clicked ?? 'new'} receipt={moving} onSaved={applyCredit} />
       <select
         aria-label="Badge to manage"
         className={styles['admin-contracts__input']}
@@ -53,7 +66,7 @@ export default function RolesSection() {
                 <Profile creator={row.wallet} variant="fullWithoutTime" />
                 <p>{amount(row.amount_wei)} · {chain.name} · {new Date(row.paid_at * 1000).toLocaleString()}</p>
                 {row.usd_cents != null && <p>Contribution value {patronDollars(Number(row.usd_cents))}</p>}
-                <p>Total on this network {amount(row.total)}</p>
+                {row.total != null && <p>Total on this network {amount(row.total)}</p>}
                 <small>{row.wallet}<br />{row.tx_hash}</small>
                 <button
                   className={styles['admin-contracts__button']}
@@ -63,6 +76,13 @@ export default function RolesSection() {
                     document.getElementById('role-wallet')?.scrollIntoView({ block: 'center' })
                   }}
                 >Review for gold</button>
+                <button
+                  className={styles['admin-contracts__button']}
+                  onClick={() => {
+                    setMoving({ ...row, clicked: Date.now() })
+                    document.getElementById('patron-receipt')?.scrollIntoView({ block: 'center' })
+                  }}
+                >Move to another profile</button>
               </div>
             )
           })}

@@ -7,9 +7,10 @@
  */
 
 import pool from '@/lib/db'
-import { normalizeAddress } from '@/lib/address'
+import { isWalletAddress, normalizeAddress } from '@/lib/address'
 import { hasColumn, hasTable } from '@/lib/schema'
 import { isRole, REAPPLY_AFTER_DAYS, ROLES } from '@/lib/roles'
+import { readHandleSegment } from '@/lib/username'
 
 const TABLE = 'user_roles'
 const APPLICATIONS = 'role_applications'
@@ -21,6 +22,18 @@ const RANKING_LIMIT = 20
 // A referral counts toward the ranking once the person it brought has posted — a wallet that only
 // connected costs nothing to make, so on its own it proves nothing.
 const ACTIVE_REFERRAL = `EXISTS (SELECT 1 FROM posts p WHERE p.wallet_address = u.wallet_address AND p.is_deleted = 0)`
+
+/** An address, or the wallet behind a handle; null when it is neither. */
+export async function resolveWallet(input) {
+  const raw = String(input ?? '').trim()
+  if (isWalletAddress(raw)) return normalizeAddress(raw)
+
+  const handle = readHandleSegment(raw)
+  if (!handle || !(await hasColumn('users', 'username_key'))) return null
+
+  const [[row]] = await pool.execute('SELECT wallet_address FROM users WHERE username_key = ? LIMIT 1', [handle.key])
+  return row ? normalizeAddress(row.wallet_address) : null
+}
 
 /**
  * The roles one wallet holds, as slugs this build knows — a retired slug still in the table

@@ -1,12 +1,9 @@
 // Public roster reads omit private notes. Administrative operations require signed nonces.
 import { NextResponse } from 'next/server'
 import pool from '@/lib/db'
-import { isWalletAddress, normalizeAddress } from '@/lib/address'
-import { hasColumn } from '@/lib/schema'
-import { readHandleSegment } from '@/lib/username'
 import { verifyWalletSignature } from '@/lib/walletSignature'
 import { isRole, isRoleAction, roleMessage } from '@/lib/roles'
-import { declineApplication, grantRole, listRoleHolders, revokeRole, rolesAreMigrated } from '@/lib/rolesServer'
+import { declineApplication, grantRole, listRoleHolders, resolveWallet, revokeRole, rolesAreMigrated } from '@/lib/rolesServer'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -14,18 +11,6 @@ export const dynamic = 'force-dynamic'
 const ADMIN_WALLET = process.env.NEXT_PUBLIC_ADMIN_WALLET_ADDRESS?.toLowerCase()
 
 const NOTE_MAX = 255
-
-/** An address, or the wallet behind a handle; null when it is neither. */
-async function resolveWallet(input) {
-  const raw = String(input ?? '').trim()
-  if (isWalletAddress(raw)) return normalizeAddress(raw)
-
-  const handle = readHandleSegment(raw)
-  if (!handle || !(await hasColumn('users', 'username_key'))) return null
-
-  const [[row]] = await pool.execute('SELECT wallet_address FROM users WHERE username_key = ? LIMIT 1', [handle.key])
-  return row ? normalizeAddress(row.wallet_address) : null
-}
 
 export async function GET(request) {
   const role = new URL(request.url).searchParams.get('role') ?? 'ambassador'

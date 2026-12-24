@@ -42,7 +42,7 @@ export function usePatronSettings() {
       if (!response.ok || !result.success) throw new Error(result.error || 'Could not save your setting.')
       await mutate()
       router.refresh()
-      return true
+      return result
     } catch (err) {
       setFailure(err.shortMessage || err.message)
       return false

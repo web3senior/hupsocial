@@ -8,7 +8,18 @@ export function patronCents(dollars) {
   return cents
 }
 
+// The admin signs every field, including the recipient exactly as typed.
+const receiptAction = ({ recipient, networkId, txHash, cents, show }) => [
+  'Credit a HUP contribution.',
+  `Profile: ${recipient}`,
+  `Network: ${networkId}`,
+  `Transaction: ${txHash}`,
+  `Value: ${cents ? `${patronDollars(cents)} USD` : 'keep the recorded value'}`,
+  `Show publicly: ${show ? 'yes' : 'no change'}`,
+].join('\n')
+
 export function patronSettingsMessage({ wallet, setting, value, nonce }) {
+  if (setting === 'receipt') return `${receiptAction(value)}\nWallet: ${wallet}\nNonce: ${nonce}`
   const action = setting === 'goal'
     ? value ? `Set the HUP Patrons goal to ${patronDollars(value)} USD.` : 'Remove the HUP Patrons goal.'
     : value
