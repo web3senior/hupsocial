@@ -10,6 +10,7 @@
  */
 import { unstable_cache } from 'next/cache'
 import pool from '@/lib/db'
+import { getPostById } from '@/lib/api'
 import { communityJoin } from '@/lib/communityJoin'
 import { hasColumn } from '@/lib/schema'
 
@@ -34,7 +35,7 @@ function parseContent(content) {
 
 /**
  * The raw row as the query returns it — content still a JSON string, viewer flags as 0/1 — or
- * null when the post does not exist on that network.
+ * null when the post does not exist on that network or its author deleted it.
  *
  * total_reposts merges true reposts and quotes (X-style); quotes are matched via the quoteOf key
  * in their content JSON, so quotes sealed inside encrypted communities cannot be counted.
@@ -89,7 +90,7 @@ export async function readPostRow(networkId, postId, viewerAddress = null) {
     JOIN networks n ON p.network_id = n.id
     LEFT JOIN users u ON p.wallet_address = u.wallet_address
     ${communityJoin()}
-    WHERE p.id = ? AND n.id = ?
+    WHERE p.id = ? AND n.id = ? AND p.is_deleted = 0
     LIMIT 1
   `
 
@@ -139,6 +140,19 @@ const readPageRow = unstable_cache(
 )
 
 /**
+ * Whether the post exists and its author has not deleted it. Asked of the database every time,
+ * because a cached copy cannot tell: Next goes on serving an expired entry while its refresh
+ * fails, and a deleted post's refresh always fails (readPageRow throws, the API answers 404).
+ * @param {string|number} networkId
+ * @param {string|number} postId
+ * @returns {Promise<boolean>}
+ */
+async function isLivePost(networkId, postId) {
+  const [rows] = await pool.execute('SELECT 1 FROM posts WHERE id = ? AND network_id = ? AND is_deleted = 0 LIMIT 1', [postId, networkId])
+  return rows.length > 0
+}
+
+/**
  * The anonymous row the post page renders on the server, or null when there is no such post. No
  * viewer, no chain read, no price lookup — those ride on the client's refresh — so the post can
  * stream with the shell.
@@ -147,10 +161,27 @@ const readPageRow = unstable_cache(
  * @returns {Promise<Object|null>}
  */
 export async function readPostForPage(networkId, postId) {
+  if (!(await isLivePost(networkId, postId))) return null
+
   try {
-    return await readPageRow(String(networkId), String(postId))
+    const post = await readPageRow(String(networkId), String(postId))
+    // A repost outlives the post it frames, and the cached copy still holds that one's words
+    if (post.repost_original && !(await isLivePost(networkId, post.is_repost))) return { ...post, repost_original: null }
+    return post
   } catch (error) {
     if (error?.message === MISSING_ROW) return null
     throw error
   }
+}
+
+/**
+ * The post as the API emits it, for what is drawn from it outside the app: the Markdown version,
+ * the embed, the link-preview image, the article page. Null when there is no such post.
+ * @param {string|number} networkId
+ * @param {string|number} postId
+ * @returns {Promise<Object|null>}
+ */
+export async function readPublicPost(networkId, postId) {
+  if (!(await isLivePost(networkId, postId))) return null
+  return (await getPostById(networkId, postId)).data ?? null
 }

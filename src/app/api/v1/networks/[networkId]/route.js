@@ -37,7 +37,7 @@ export async function GET(request) {
       FROM posts p
       LEFT JOIN users u ON p.wallet_address = u.wallet_address
       JOIN networks n ON p.network_id = n.id
-      WHERE 1=1
+      WHERE p.is_deleted = 0
     `
 
     // Apply dynamic filters using chain_id from the networks table

@@ -1,9 +1,9 @@
 import { cache } from 'react'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
-import { getPostById } from '@/lib/api'
 import { articlePath, fetchArticleBody, isArticle, postIdFromSlug, readingTimeLabel } from '@/lib/article'
 import { renderArticleMarkdown } from '@/lib/markdown'
+import { readPublicPost } from '@/lib/postRows'
 import { resolveIPFSImageUrl } from '@/lib/storageHelper'
 import PageTitle from '@/components/PageTitle'
 import Profile from '@/components/Profile'
@@ -11,7 +11,7 @@ import ArticleOwnerActions from './_components/ArticleOwnerActions'
 import styles from './page.module.scss'
 
 /* Deduplicate the fetch so generateMetadata and Page share one request per render */
-const fetchPost = cache((networkId, postId) => getPostById(networkId, postId, null))
+const fetchPost = cache((networkId, postId) => readPublicPost(networkId, postId))
 
 /**
  * The post behind an article URL, or null when the address resolves to something that is not one.
@@ -23,9 +23,8 @@ const resolveArticle = cache(async (networkId, slug) => {
   if (!postId) return null
 
   try {
-    const response = await fetchPost(networkId, postId)
-    const post = response?.data
-    if (!post || post.is_deleted) return null
+    const post = await fetchPost(networkId, postId)
+    if (!post) return null
 
     const content = typeof post.content === 'string' ? JSON.parse(post.content) : post.content
     if (!isArticle(content)) return null

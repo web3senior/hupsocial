@@ -555,7 +555,7 @@ async function attachRepostOriginals(rows, viewerAddress) {
       LEFT JOIN users u ON p.wallet_address = u.wallet_address
       JOIN networks n ON p.network_id = n.id
       ${COMMUNITY_JOIN}
-      WHERE (p.id, p.network_id) IN (${pairs.map(() => '(?, ?)').join(', ')})
+      WHERE (p.id, p.network_id) IN (${pairs.map(() => '(?, ?)').join(', ')}) AND p.is_deleted = 0
   `
 
   const [origRows] = await pool.execute(query, queryParams)

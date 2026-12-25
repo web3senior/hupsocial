@@ -1,4 +1,5 @@
 import { cache } from 'react'
+import { notFound } from 'next/navigation'
 import { readPostForPage } from '@/lib/postRows'
 import { commentsPageUrl } from '@/lib/commentsRequest'
 import { summarizePost } from '@/lib/postSummary'
@@ -9,9 +10,14 @@ import styles from './page.module.scss'
 
 // Deduplicate the read so generateMetadata and Page share one query per render. Straight from
 // the database rather than over HTTP to our own API: the post is what this page is, so it is
-// rendered here and shipped in the HTML instead of fetched again once the client wakes up. A
-// failed read renders the page without a row and the client fetches as it always could.
-const fetchPost = cache((networkId, postId) => readPostForPage(networkId, postId).catch(() => null))
+// rendered here and shipped in the HTML instead of fetched again once the client wakes up. No
+// such post is a 404. A failed read is not: it renders the page without a row and the client
+// fetches as it always could.
+const fetchPost = cache(async (networkId, postId) => {
+  const post = await readPostForPage(networkId, postId).catch(() => undefined)
+  if (post === null) notFound()
+  return post
+})
 
 /* Long enough to read as a sentence, short enough that no crawler truncates it mid-card */
 const TITLE_MAX = 70
@@ -24,15 +30,14 @@ export async function generateMetadata({ params }, parent) {
   // Extract required parameters for fetching the dynamic post
   const { networkId, postId } = await params
 
-  const notFound = {
-    title: 'Post Not Found',
-    description: parentMetadata.description || 'The requested post was not found.',
-  }
+  // Throws notFound when there is no such post, which puts not-found.jsx's own title in the tab.
+  // The status stays 200 — loading.jsx has started the response by then — so Next adds noindex.
+  const item = await fetchPost(networkId, postId)
+
+  const fallback = { title: 'Post', description: parentMetadata.description }
+  if (!item) return fallback
 
   try {
-    const item = await fetchPost(networkId, postId)
-    if (!item) return notFound
-
     /* summarizePost reads the text element by type rather than by index — an NFT listing or a
        media-only post does not necessarily lead with words — and describes the post when it
        has none of its own */
@@ -73,7 +78,7 @@ export async function generateMetadata({ params }, parent) {
     return metadata
   } catch (error) {
     // Provide safe layout fallbacks if runtime processing encounters failures
-    return notFound
+    return fallback
   }
 }
 

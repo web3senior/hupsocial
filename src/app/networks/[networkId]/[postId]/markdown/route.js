@@ -4,8 +4,8 @@
  * so the "View as markdown" entry and the assistant deep links can point at a stable, public
  * plain-text rendition of the same content the card shows.
  */
-import { getPostById } from '@/lib/api'
 import { postToMarkdown } from '@/lib/postMarkdown'
+import { readPublicPost } from '@/lib/postRows'
 
 export const runtime = 'nodejs'
 
@@ -36,8 +36,7 @@ export async function GET(request, { params }) {
   const origin = getPublicOrigin(request)
 
   try {
-    const post = await getPostById(networkId, postId, null)
-    const item = post?.data
+    const item = await readPublicPost(networkId, postId)
 
     if (!item) {
       return new Response('Post not found\n', { status: 404, headers: TEXT_HEADERS })

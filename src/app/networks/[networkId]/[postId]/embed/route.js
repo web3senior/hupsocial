@@ -10,9 +10,10 @@
  * what it will and will not render is a security boundary: deleted and moderated posts get the
  * fallback card, and sealed community content renders the same lock placeholder the feed shows.
  */
-import { getPostById, getPostThread, getProfile } from '@/lib/api'
+import { getPostThread, getProfile } from '@/lib/api'
 import { previewableLink } from '@/lib/linkPreview'
 import { resolveLinkPreview } from '@/lib/linkPreviewServer'
+import { readPublicPost } from '@/lib/postRows'
 import { isVeiledByReports } from '@/lib/reports'
 import {
   getEmbedBodyText,
@@ -57,7 +58,7 @@ async function loadQuoted(networkId, row) {
   const quoteId = row?.content?.quoteOf
   if (!quoteId) return null
   try {
-    const quoted = (await getPostById(networkId, quoteId, null))?.data
+    const quoted = await readPublicPost(networkId, quoteId)
     return { item: quoted && !isWithheld(quoted) ? quoted : null }
   } catch (error) {
     console.warn('[GET_POST_EMBED_QUOTE]:', networkId, quoteId, error?.message)
@@ -114,15 +115,13 @@ export async function GET(request, { params }) {
     new Response(renderPostEmbedFallback({ origin, theme, message }), { status: 404, headers: HTML_HEADERS })
 
   try {
-    const post = await getPostById(networkId, postId, null)
-    const row = post?.data
-
+    const row = await readPublicPost(networkId, postId)
     if (!row) return unavailable('This post could not be found on Hup.')
 
     // A repost row carries no content of its own — embedding one shows the original, credited,
     // the way the card does.
     const isRepost = Number(row.is_repost || 0) > 0
-    const target = isRepost ? (await getPostById(networkId, row.is_repost, null))?.data : row
+    const target = isRepost ? await readPublicPost(networkId, row.is_repost) : row
 
     if (!target) return unavailable('The original post is no longer available on Hup.')
     if (isWithheld(row) || isWithheld(target)) return unavailable('This post is no longer available on Hup.')

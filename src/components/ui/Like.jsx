@@ -85,9 +85,8 @@ export const Like = ({ post, onUpdate }) => {
   const fetcher = async () => {
     try {
       const res = await getPostById(post.network_id, post.id, actor)
-      const freshPost = Array.isArray(res?.data) ? res.data[0] : res?.data
-
-      if (!freshPost) return null
+      // A post deleted since this card was drawn has no fresh row: the card keeps its own
+      const freshPost = (Array.isArray(res?.data) ? res.data[0] : res?.data) ?? post
 
       // Reading the correct "has_liked" property returned by the Cidex indexer
       const userHasLiked =

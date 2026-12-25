@@ -48,9 +48,8 @@ export const Bookmark = ({ post, variant = 'icon', onAction }) => {
   const fetcher = async () => {
     try {
       const res = await getPostById(post.network_id, post.id, address)
-      const freshPost = Array.isArray(res?.data) ? res.data[0] : res?.data
-
-      if (!freshPost) return null
+      // A post deleted since this card was drawn has no fresh row: the card keeps its own
+      const freshPost = (Array.isArray(res?.data) ? res.data[0] : res?.data) ?? post
 
       return {
         isBookmarked: freshPost.is_bookmarked === true || freshPost.is_bookmarked === 1,

@@ -22,7 +22,8 @@ export default function Loading() {
   const targetId = params?.postId
   // Looked up by the route's own network and id, so it is always the post being navigated to
   const currentPost = usePost(params?.networkId, targetId)
-  const cachedMatchesTarget = Boolean(currentPost)
+  // A post deleted in this session is still in the store, emptied (lib/postDeletion)
+  const cachedMatchesTarget = Boolean(currentPost) && !currentPost.is_deleted
 
   return (
     <>

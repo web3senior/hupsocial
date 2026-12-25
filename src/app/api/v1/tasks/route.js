@@ -91,7 +91,7 @@ export async function GET(request) {
     )
 
     const hasMore = rows.length > limit
-    const data = rows.slice(0, limit).map(({ post_content, ...row }) => ({ ...row, post_text: textOf(post_content).slice(0, 400) }))
+    const data = rows.slice(0, limit).map(({ post_content, ...row }) => ({ ...row, post_text: Number(row.post_deleted) ? '' : textOf(post_content).slice(0, 400) }))
     await fulfillUniversalProfiles(data, pool)
 
     return NextResponse.json({ success: true, data, hasMore })

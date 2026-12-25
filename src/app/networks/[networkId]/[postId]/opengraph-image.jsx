@@ -32,12 +32,12 @@ import makeBlockie from 'ethereum-blockies-base64'
 import { ImageResponse } from 'next/og'
 import pool from '@/lib/db'
 import { isEvmAddress, normalizeAddress, shortAddress } from '@/lib/address'
-import { getPostById } from '@/lib/api'
 import { getChainIconSvg } from '@/lib/chains'
 import { readUniversalProfile } from '@/lib/lukso'
 import { getNftMetadata } from '@/lib/nftMetadataCache'
 import { truncateToRuns, summarizePostContent } from '@/lib/postSummary'
 import { getPostPreviewText } from '@/lib/postPreview'
+import { readPublicPost } from '@/lib/postRows'
 import { OG_FONTS, OG_FONT_FAMILY, resolveArtworkUrl, svgToPngDataUri, toFetchable, toPngDataUri } from '@/lib/ogImage'
 import { resolveAvatarImageUrl } from '@/lib/storageHelper'
 
@@ -447,7 +447,7 @@ export default async function Image({ params }) {
   const baseUrl = process.env.NEXT_PUBLIC_BASE_URL?.replace(/\/$/, '') || 'http://localhost:3000'
 
   try {
-    const post = (await getPostById(networkId, postId, null))?.data
+    const post = await readPublicPost(networkId, postId)
     if (!post) {
       return new Response(await render(() => <FallbackCard />), {
         headers: { 'Content-Type': contentType, 'Cache-Control': CACHE_CONTROL },

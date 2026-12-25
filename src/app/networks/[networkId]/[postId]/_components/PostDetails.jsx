@@ -4,17 +4,18 @@ import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { useConnection } from 'wagmi'
 import clsx from 'clsx'
-import { recordPostView } from '@/lib/api'
+import { getPostById, recordPostView } from '@/lib/api'
 import { useClientMounted } from '@/hooks/useClientMount'
 import Post from '@/components/Post'
 import Comments from '@/components/Comments'
 import PostDetailsSkeleton from './PostDetailsSkeleton'
+import PostNotFound from './PostNotFound'
 import ThreadBar from './ThreadBar'
 import { DEFAULT_COMMENTS_SORT } from '@/lib/commentsRequest'
 import { THREAD_PROGRESS_EVENT } from '@/lib/postPublication'
 import ReplyBar from './ReplyBar'
 import PostTitleRow from './PostTitleRow'
-import { getPost, seedPost, upsertPosts, usePost } from '@/db/posts'
+import { getPost, postKey, seedPost, upsertPosts, usePost } from '@/db/posts'
 import styles from './PostDetails.module.scss'
 
 const sameId = (a, b) => a != null && b != null && String(a) === String(b)
@@ -62,22 +63,26 @@ export default function PostDetails({ networkId, postId, initialPost = null }) {
     setEntryState(seedEntryState(resolvedNetworkId, resolvedPostId, initialPost))
   }
 
+  // The post the API last said does not exist: deleted since the server drew this page, or opened
+  // in place from a feed that still listed it
+  const [missingKey, setMissingKey] = useState(null)
+  const currentKey = postKey({ network_id: resolvedNetworkId, id: resolvedPostId })
+
   useEffect(() => {
     let cancelled = false
     // Always runs, even over a server-rendered row: that row has no viewer flags and no tip or
     // sale dollars, and this is what fills them in. viewer_address makes the server compute
     // is_liked/is_bookmarked for this wallet; address in the deps refetches once wagmi finishes
     // reconnecting, since the first run usually fires before the connection is restored.
-    const viewerQuery = address ? `?viewer_address=${address}` : ''
-    fetch(`/api/v1/networks/${resolvedNetworkId}/${resolvedPostId}${viewerQuery}`)
-      .then((r) => r.json())
-      .then((body) => {
-        if (cancelled || !body?.data) return
-        upsertPosts([{ network_id: resolvedNetworkId, ...body.data }])
+    getPostById(resolvedNetworkId, resolvedPostId, address)
+      .then(({ data }) => {
+        if (cancelled) return
+        setMissingKey(data ? null : currentKey)
+        if (data) upsertPosts([{ network_id: resolvedNetworkId, ...data }])
       })
       .catch(() => {})
     return () => { cancelled = true }
-  }, [resolvedNetworkId, resolvedPostId, address])
+  }, [resolvedNetworkId, resolvedPostId, currentKey, address])
 
   // A comment carries its parent's id — parent_id on current rows, is_comment on
   // legacy rows. Zero means "not a comment" onchain, so it must not count.
@@ -182,6 +187,10 @@ export default function PostDetails({ networkId, postId, initialPost = null }) {
   const isRepost = Number(post?.is_repost) > 0
   // A repost's thread is its original's
   const threadId = isRepost ? post.is_repost : resolvedPostId
+
+  // Set on the stored row by the author's own delete (lib/postDeletion), the moment it lands
+  const isDeleted = Boolean(Number(post?.is_deleted))
+  if (isDeleted || missingKey === currentKey) return <PostNotFound isDeleted={isDeleted} />
 
   return (
     <div ref={pageRef} className={`${styles.post}`}>

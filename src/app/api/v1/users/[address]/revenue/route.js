@@ -139,7 +139,7 @@ async function fetchRows(source, wallet, before, limit, network) {
               s.token, t.symbol, t.decimals, CAST(s.amount - s.fee_amount AS CHAR) AS amount,
               s.tx_hash, s.tipped_at AS at, ${payer}
        FROM tips s
-       LEFT JOIN posts p ON p.id = s.post_id AND p.network_id = s.network_id
+       LEFT JOIN posts p ON p.id = s.post_id AND p.network_id = s.network_id AND p.is_deleted = 0
        LEFT JOIN users u ON u.wallet_address = s.tipper
        LEFT JOIN networks n ON n.id = s.network_id
        LEFT JOIN store_tokens t ON t.network_id = s.network_id AND t.token = s.token
@@ -168,7 +168,7 @@ async function fetchRows(source, wallet, before, limit, network) {
             s.quantity, s.payment_token AS token, t.symbol, t.decimals,
             CAST(s.amount - s.fee_amount AS CHAR) AS amount, s.tx_hash, s.sold_at AS at, ${payer}
      FROM store_sales s
-     LEFT JOIN posts p ON p.id = s.post_id AND p.network_id = s.network_id
+     LEFT JOIN posts p ON p.id = s.post_id AND p.network_id = s.network_id AND p.is_deleted = 0
      LEFT JOIN users u ON u.wallet_address = s.buyer
      LEFT JOIN networks n ON n.id = s.network_id
      LEFT JOIN store_tokens t ON t.network_id = s.network_id AND t.token = s.payment_token

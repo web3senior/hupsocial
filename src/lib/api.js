@@ -570,6 +570,10 @@ export const getStatuses = async (page = 1, limit = 20, networkId = null, viewer
   return response.json()
 }
 
+/**
+ * One post, or `data: null` when it was deleted or never existed. That is an answer, not an error:
+ * thrown, it would have SWR ask for a deleted post again and again.
+ */
 export const getPostById = async (networkId, postId, viewerAddress = null) => {
   // Determine the base URL based on the environment
   const isServer = typeof window === 'undefined'
@@ -582,6 +586,7 @@ export const getPostById = async (networkId, postId, viewerAddress = null) => {
   const url = `${baseUrl}${path}`
 
   const response = await fetch(url, { next: { revalidate: 30 } })
+  if (response.status === 404) return { success: false, data: null }
   if (!response.ok) throw new Error('Post fetch failed')
   const data = await response.json()
   return data
