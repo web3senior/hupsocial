@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react'
 import clsx from 'clsx'
 import { CaretDownIcon, ChatIcon, CheckCircleIcon, MicrophoneIcon, PaperPlaneTiltIcon, QuestionIcon, QuestionIcon as GuestIcon, WarningCircleIcon } from '@phosphor-icons/react'
 import { useConnection } from 'wagmi'
-import { VOICE_GUIDE } from '@/config/voiceCommands'
+import { VOICE_GUIDE, VOICE_NAME } from '@/config/voiceCommands'
 import { getViewerId } from '@/lib/viewer'
 import styles from './HelpCenter.module.scss'
 
@@ -101,9 +101,9 @@ export default function HelpCenter() {
       <header className={styles.header}>
         <h4>Help & Support Center</h4>
         <p>
-          Find answers to common technical protocol questions or file a support request. You can also{' '}
+          Find answers to common technical protocol questions or file a support request. You can also use Hup by voice with{' '}
           <a href="#voice" className={styles.header__link}>
-            talk to Hup
+            {VOICE_NAME}
           </a>
           .
         </p>
@@ -254,8 +254,9 @@ export default function HelpCenter() {
       <section id="voice" className={clsx(styles.section, styles.voice)}>
         <h2>
           <MicrophoneIcon size={22} />
-          Talk to Hup
+          {VOICE_NAME}
         </h2>
+        <p className={styles.voice__intro}>Use Hup by voice: get around, like, reply, write a post, or ask Hupi a question.</p>
 
         <ul className={styles.voice__tips}>
           <li>

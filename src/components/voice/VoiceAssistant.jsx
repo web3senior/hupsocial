@@ -8,6 +8,7 @@ import { ArrowUpIcon, CursorIcon, QuestionIcon, SpeakerHighIcon, SpeakerSlashIco
 import NewPost from '@/components/NewPost'
 import { ThinkingOrb } from '@/components/Loading'
 import { anchorElement } from '@/components/ui/NativePopover'
+import { VOICE_NAME } from '@/config/voiceCommands'
 import { VOICE_PAGES, voicePage } from '@/config/voicePages'
 import { useActiveWallet } from '@/hooks/useActiveWallet'
 import { useChatToken } from '@/hooks/useChatToken'
@@ -49,7 +50,7 @@ const LIKE_MS = 150
 // Kept between the panel, the sphere and the edge of the window
 const PANEL_GAP = 16
 
-const TITLES = { idle: 'Hupi', listening: 'Listening…', thinking: 'Thinking…', speaking: 'Speaking…' }
+const TITLES = { idle: VOICE_NAME, listening: 'Listening…', thinking: 'Thinking…', speaking: 'Speaking…' }
 
 // --- Finding things on the page ---
 
@@ -111,7 +112,7 @@ const placePanel = (panel, sphere) => {
 }
 
 /**
- * Hup by voice. Simple commands run at once in the browser (lib/voice/commands); everything else
+ * Updraft: Hup by voice. Simple commands run at once in the browser (lib/voice/commands); everything else
  * goes to Hupi, whose answer is read aloud. It only presses the app's own buttons, so a like, a
  * wallet or a signature works exactly as it does by hand.
  */
@@ -501,7 +502,7 @@ export default function VoiceAssistant() {
         onMove={placeOpenPanel}
       />
 
-      <Rise show={isOpen} as="section" ref={panelRef} popover="manual" className={styles.voice__panel} aria-label="Voice assistant">
+      <Rise show={isOpen} as="section" ref={panelRef} popover="manual" className={styles.voice__panel} aria-label={VOICE_NAME}>
         <header className={styles.voice__header}>
           <span className={styles.voice__title}>{isGuideOpen ? 'What can I say?' : TITLES[mood]}</span>
           <button
@@ -526,7 +527,7 @@ export default function VoiceAssistant() {
           >
             {isMuted ? <SpeakerSlashIcon size={16} /> : <SpeakerHighIcon size={16} />}
           </button>
-          <button type="button" className={styles.voice__icon} aria-label="Close voice assistant" onClick={close}>
+          <button type="button" className={styles.voice__icon} aria-label={`Close ${VOICE_NAME}`} onClick={close}>
             <XIcon size={16} />
           </button>
         </header>

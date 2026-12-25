@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
+import { VOICE_NAME } from '@/config/voiceCommands'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
 import useStoredChoice from '@/hooks/useStoredChoice'
 import { unlockSpeech } from '@/lib/voice/speech'
@@ -23,7 +24,8 @@ const SNAP_PX = 56
 const CLICK_MS = 500
 
 const ARROWS = { ArrowLeft: [-1, 0, 'left'], ArrowRight: [1, 0, 'right'], ArrowUp: [0, -1, 'up'], ArrowDown: [0, 1, 'down'] }
-const LABELS = { idle: 'Talk to Hupi', listening: 'Stop listening', thinking: 'Talk to Hupi', speaking: 'Stop speaking' }
+const TALK = `Talk to ${VOICE_NAME}`
+const LABELS = { idle: TALK, listening: 'Stop listening', thinking: TALK, speaking: 'Stop speaking' }
 
 // --- Where it sits ---
 
@@ -203,7 +205,7 @@ export default function VoiceSphere({ sphereRef, mood, heard, onTap, onHold, onR
         className={clsx(styles.sphere, isDragging && styles['sphere--dragging'])}
         aria-label={LABELS[mood]}
         aria-keyshortcuts="Alt+V"
-        title="Hold to talk (Alt+V). Drag or use the arrow keys to move."
+        title={`${VOICE_NAME}: hold to talk (Alt+V). Drag or use the arrow keys to move.`}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerCancel={handlePointerCancel}

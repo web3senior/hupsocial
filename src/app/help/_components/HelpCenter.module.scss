@@ -214,6 +214,12 @@
   // Its link lands clear of the fixed header
   scroll-margin-top: calc(var(--header-height) + 1rem);
 
+  &__intro {
+    margin-bottom: 1rem;
+    line-height: 1.6;
+    color: var(--text);
+  }
+
   &__tips {
     display: flex;
     flex-direction: column;

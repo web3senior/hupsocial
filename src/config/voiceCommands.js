@@ -4,6 +4,9 @@
  * the command parser, the model's action tool, the panel's guide and the Help page.
  */
 
+/** What members know the voice assistant as. Hupi is who answers the questions asked through it. */
+export const VOICE_NAME = 'Updraft'
+
 /** Actions with nothing to fill in. The keys are the names the model picks them by. */
 export const VOICE_ACTIONS = {
   like: { type: 'like' },

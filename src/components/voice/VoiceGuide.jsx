@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { VOICE_GUIDE } from '@/config/voiceCommands'
+import { VOICE_GUIDE, VOICE_NAME } from '@/config/voiceCommands'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
 import useStoredChoice from '@/hooks/useStoredChoice'
 import { useVoiceStore } from '@/stores/useVoiceStore'
@@ -29,7 +29,7 @@ export default function VoiceGuide({ onTry, onLeave }) {
 
   return (
     <div className={styles.guide}>
-      <p className={styles.guide__intro}>Hold the dots and talk, or tap them and speak. Drag them anywhere.</p>
+      <p className={styles.guide__intro}>{VOICE_NAME} lets you use Hup by voice. Hold the dots and talk, or tap them and speak. Drag them anywhere.</p>
 
       {VOICE_GUIDE.map(({ title, asksHupi, commands }) => (
         <section key={title} className={styles.guide__group}>

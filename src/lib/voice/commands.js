@@ -11,7 +11,9 @@ import { VOICE_PAGES } from '../../config/voicePages.js'
 const MAX_QUERY_CHARS = 200
 const MAX_DRAFT_CHARS = 2000
 
-const POLITE_START = /^(?:(?:hey|hi|ok|okay)\s+)?(?:hupi|hoopi|hoopy)[\s,.!]+|^(?:please|can you|could you|would you)\s+/i
+// Its name, Updraft, as recognisers spell it
+const NAME = 'up ?dra(?:ft|ught)'
+const POLITE_START = new RegExp(`^(?:(?:hey|hi|ok|okay)\\s+)?(?:hupi|hoopi|hoopy|${NAME})[\\s,.!]+|^(?:please|can you|could you|would you)\\s+`, 'i')
 const POLITE_END = /[\s,]+(?:please|for me|thanks|thank you)$/i
 
 const OPEN = /^(?:open|go to|go|show me|show|take me to|bring me to|navigate to|visit)\s+(?:up\s+)?(.+)$/i
@@ -38,6 +40,7 @@ const FIXED = [
   [whole('(?:go )?back'), VOICE_ACTIONS.back],
   // "Open help" is still the page; on its own the word asks for this
   [whole('what can (?:i|you) (?:say|do|ask)|help(?: me)?|(?:show )?(?:me )?(?:the )?(?:voice )?commands'), VOICE_ACTIONS.guide],
+  [whole(`(?:(?:hey|hi|open|show me|what is|what[’']s) )?${NAME}`), VOICE_ACTIONS.guide],
   [whole('stop(?: reading| talking)?|cancel|never ?mind|close|be quiet|shut up'), { type: 'dismiss' }],
 ]
 

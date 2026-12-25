@@ -83,3 +83,13 @@ test('long text is split without losing words', () => {
 test('replies are read without Markdown', () => {
   assert.equal(toSpeakable('**8 people** liked [your post](/networks/1/42).\n- Top: [Ana](/@ana)'), '8 people liked your post.\nTop: Ana')
 })
+
+test('answers to its name', () => {
+  for (const said of ['Hey Updraft, like this', 'updraft like this', 'Up draft, can you like this post', 'okay updraught like this']) {
+    assert.deepEqual(parseVoiceCommand(said), VOICE_ACTIONS.like, said)
+  }
+  for (const said of ['Updraft', 'Hey Updraft.', 'What is Updraft?', 'what’s updraft', 'open updraft']) {
+    assert.deepEqual(parseVoiceCommand(said), VOICE_ACTIONS.guide, said)
+  }
+  assert.equal(parseVoiceCommand('what do people say about updraft'), null)
+})
