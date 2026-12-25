@@ -49,6 +49,24 @@ export const Menu = () => (
   </svg>
 )
 
+// The sidebar's collapse button. Its chevron points the way the rail will move.
+export const SidebarCaret = ({ isOpen }) => (
+  <svg
+    width="18"
+    height="18"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.75"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <rect x="3" y="3" width="18" height="18" rx="3" />
+    <path d={isOpen ? 'M9 3v18M16 15l-3-3 3-3' : 'M9 3v18M14 9l3 3-3 3'} />
+  </svg>
+)
+
 export const Tunnel = () => (
   <svg width="96" height="96" viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg">
     <path

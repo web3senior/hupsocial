@@ -221,7 +221,7 @@
   display: flex;
   align-items: center;
   width: fit-content;
-  min-height: 36px;
+  min-height: 40px;
   padding-inline-start: 0.5rem;
 
   &__actions {
@@ -255,7 +255,7 @@
   }
 }
 
-// Centered on the rail's right edge, level with the header row (1rem padding + (36px - 24px) / 2).
+// Centered on the rail's right edge, level with the header row (1rem padding + (40px - 28px) / 2).
 // --aside-width is published by Aside.jsx from the rendered rail, so it tracks both widths.
 .railToggle {
   position: fixed;
@@ -263,6 +263,11 @@
   // Half the button's width, so it straddles the rail's edge in both states
   left: calc(var(--aside-width, 220px) - 14px);
   z-index: 4;
+
+  // Inside the header, ending where the rows end (aside 0.5rem + container 0.25rem)
+  &--expanded {
+    left: calc(var(--aside-width, 220px) - 0.75rem - 28px);
+  }
 
   &__button {
     display: flex;
@@ -296,10 +301,6 @@
   transition: transform 0.2s ease;
 }
 
-.logoWrapper img {
-  transition: filter 0.2s ease;
-}
-
 // Combines infinite rotation with a smooth zooming loop
 @keyframes spin-and-zoom {
   0% {
@@ -317,38 +318,12 @@
   }
 }
 
-[data-theme='dark'] .logoWrapper img:first-child,
-[data-theme='terminal'] .logoWrapper img:first-child {
-  filter: invert(1);
-}
-
 .wordmark {
-  font-size: 1.3rem;
+  font-size: 1.5rem;
   font-weight: 700;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.01em;
   line-height: 1;
   color: var(--foreground);
-
-  // Christmas hat resting on the "p". A background rather than an <img>, which the dark
-  // themes' logo rule above would invert.
-  &__hat {
-    position: relative;
-
-    &::after {
-      content: '';
-      position: absolute;
-      left: -0.34em;
-      bottom: 0.38em;
-      width: 0.94em;
-      aspect-ratio: 4 / 3;
-      background: url('/xmas.svg') center / contain no-repeat;
-      pointer-events: none;
-    }
-  }
-
-  &__tld {
-    color: var(--text-muted, #8a96a3);
-  }
 }
 
 .divider {

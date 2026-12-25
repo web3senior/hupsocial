@@ -64,10 +64,10 @@ const withoutStrandedDividers = (items) =>
 const HIDDEN_NAV = new Set(['token'])
 
 export const NAV_ITEMS_SCHEMA = [
+  { id: 'search', name: 'Search', path: '/search', icon: MagnifyingGlassIcon },
   { id: 'foryou', name: 'Home', path: '/', icon: HouseIcon},
   { id: 'shorts', name: 'Shorts', path: '/shorts', icon: PlayCircleIcon },
   { id: 'new-post', name: 'New Post', component: 'new-post', icon: PlusIcon },
-  { id: 'search', name: 'Search', path: '/search', icon: MagnifyingGlassIcon },
   { id: 'notifications', name: 'Notifications', path: '/notifications', icon: BellIcon, hasBadge: true },
   { id: 'divider-primary', type: 'divider' },
   // `badge` keys into NAV_BADGES in Aside.jsx; drop it once the feature has settled in.

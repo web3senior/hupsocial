@@ -2,13 +2,11 @@
 
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import useSWR from 'swr'
-import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useActiveWallet } from '@/hooks/useActiveWallet'
 import clsx from 'clsx'
-import { SidebarSimpleIcon, CircleIcon, EqualsIcon, UserIcon, XIcon } from '@phosphor-icons/react'
-import logo from '@/../public/logo.svg'
+import { CircleIcon, EqualsIcon, UserIcon, XIcon } from '@phosphor-icons/react'
 import NewPost from '@/components/NewPost'
 import { toast } from '@/components/NextToast'
 import { useClientMounted } from '@/hooks/useClientMount'
@@ -23,6 +21,7 @@ import { openConnect } from '@/lib/connectDialog'
 import { wordmarkFont } from '@/lib/wordmarkFont'
 import BatchLikeTrigger from './BatchLikeTrigger'
 import MoreMenu from './MoreMenu'
+import { SidebarCaret } from './Icons'
 import NativeDialog from './ui/NativeDialog'
 import Tooltip from './ui/Tooltip'
 import NavBadge from './ui/NavBadge'
@@ -409,19 +408,12 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
         <div className={styles.navContainer}>
           <header className={styles.header}>
             <div className={styles.logoWrapper}>
-              <Link href="/" className="flex align-items-center gap-025" aria-label={t('nav.foryou')}>
-                {/* Expanded: a text wordmark while the logo mark is being redrawn. Compact: the
-                    64px rail has no room for text (it runs under the rail toggle), so the mark stays.
-                    No `priority`: a 24px mark is never the LCP element. */}
-                {isExpanded ? (
-                  <span className={clsx(styles.wordmark, wordmarkFont.className)}>
-                    hu<span className={styles.wordmark__hat}>p</span>
-                    <span className={styles.wordmark__tld}>.social</span>
-                  </span>
-                ) : (
-                  <Image src={logo} alt={`${process.env.NEXT_PUBLIC_NAME || 'Hup'} logo`} width={24} height={24} />
-                )}
-              </Link>
+              {/* The compact rail has no room for the name, and its Home row goes to the same place */}
+              {!isCompact && (
+                <Link href="/" className={clsx(styles.wordmark, wordmarkFont.className)} aria-label={`Hup, ${t('nav.foryou')}`}>
+                  Hup
+                </Link>
+              )}
             </div>
 
             {isMobileLayout && (
@@ -483,10 +475,11 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
         </div>
       </SidebarSurface>
 
-      {/* Straddles the rail's edge, outside the aside (which clips its overflow), so it sits in the
-          same spot in both widths and never displaces the header's More button */}
+      {/* At the end of the header when open, straddling the edge of the compact rail, which has no
+          room for it. Outside the aside (which clips its overflow) as one element for both, so
+          keyboard focus stays on it across a toggle. */}
       {canToggleRail && (
-        <div className={styles.railToggle}>
+        <div className={clsx(styles.railToggle, isExpanded && styles['railToggle--expanded'])}>
           <Tooltip content={isExpanded ? t('aside.collapse') : t('aside.expand')} placement="right" size="compact" hoverOnly>
             <button
               type="button"
@@ -496,8 +489,7 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
               aria-expanded={isExpanded}
               aria-controls="main-sidebar"
             >
-              {/* One sidebar glyph in both states, mirrored when compact so it points the way the rail will move */}
-              <SidebarSimpleIcon size={16} mirrored={isCompact} aria-hidden="true" />
+              <SidebarCaret isOpen={isExpanded} />
             </button>
           </Tooltip>
         </div>
