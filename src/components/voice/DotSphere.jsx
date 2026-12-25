@@ -11,10 +11,14 @@ const LEAN_SIN = Math.sin(LEAN)
 const LEAN_COS = Math.cos(LEAN)
 // Drawn back to front in a few layers with one fill each, so it can run all day
 const LAYERS = 6
-// The rest between frames. Idle turns so slowly that fewer look the same, and it is the mood that lasts
+// The rest between frames. Idle changes so slowly that fewer look the same, and it is the mood that lasts
 const REST_MS = 16
 const IDLE_REST_MS = 40
 const MAX_PIXEL_RATIO = 3
+// One breath of the idle ball, and how much of its light and size it loses at the bottom of it
+const BREATH_SECONDS = 6
+const BREATH_DIM = 0.4
+const BREATH_SHRINK = 0.04
 // Swept corner to corner across the ball; whoever renders it sets them for each theme
 const COLOURS = ['--dots-1', '--dots-2', '--dots-3']
 
@@ -25,12 +29,13 @@ const POINTS = Array.from({ length: DOTS }, (_, index) => {
   return [ring * Math.cos(index * GOLDEN_ANGLE), y, ring * Math.sin(index * GOLDEN_ANGLE)]
 })
 
-// spin: turns a second. size: share of the canvas. ripple: how far the waves lift the dots. pace: waves a second
+// spin: turns a second. size: share of the canvas. ripple: how far the waves lift the dots. pace: waves a second.
+// calm: how much it breathes. Idle only breathes, because a ball that never stops turning tires the eyes
 const MOODS = {
-  idle: { spin: 0.04, size: 0.8, ripple: 0.015, pace: 0.2 },
-  listening: { spin: 0.1, size: 0.88, ripple: 0.04, pace: 0.8 },
-  thinking: { spin: 0.45, size: 0.7, ripple: 0.03, pace: 1 },
-  speaking: { spin: 0.1, size: 0.82, ripple: 0.08, pace: 1.4 },
+  idle: { spin: 0, size: 0.8, ripple: 0, pace: 0.2, calm: 1 },
+  listening: { spin: 0.1, size: 0.88, ripple: 0.04, pace: 0.8, calm: 0 },
+  thinking: { spin: 0.45, size: 0.7, ripple: 0.03, pace: 1, calm: 0 },
+  speaking: { spin: 0.1, size: 0.82, ripple: 0.08, pace: 1.4, calm: 0 },
 }
 
 const mountSphere = (canvas, isStill) => {
@@ -40,6 +45,7 @@ const mountSphere = (canvas, isStill) => {
   let pixelRatio = 0
   let turn = 0
   let wave = 0
+  let breath = 0
   let beat = 0
   let drawnAt = 0
   let timer = 0
@@ -49,7 +55,10 @@ const mountSphere = (canvas, isStill) => {
 
   const draw = () => {
     const middle = canvas.width / 2
-    const radius = middle * motion.size * (1 + beat * 0.1)
+    // 0 with the lungs full, 1 when empty
+    const exhaled = (motion.calm * (1 - Math.cos(breath))) / 2
+    const light = 1 - BREATH_DIM * exhaled
+    const radius = middle * motion.size * (1 + beat * 0.1) * (1 - BREATH_SHRINK * exhaled)
     const sin = Math.sin(turn)
     const cos = Math.cos(turn)
     for (const dots of layers) dots.length = 0
@@ -67,7 +76,7 @@ const mountSphere = (canvas, isStill) => {
 
     context.clearRect(0, 0, canvas.width, canvas.height)
     layers.forEach((dots, index) => {
-      context.globalAlpha = 0.25 + (0.75 * index) / (LAYERS - 1)
+      context.globalAlpha = light * (0.25 + (0.75 * index) / (LAYERS - 1))
       context.beginPath()
       for (let i = 0; i < dots.length; i += 3) {
         context.moveTo(dots[i] + dots[i + 2], dots[i + 1])
@@ -108,6 +117,7 @@ const mountSphere = (canvas, isStill) => {
     for (const key of Object.keys(motion)) motion[key] += (mood[key] - motion[key]) * Math.min(1, seconds * 5)
     turn += motion.spin * seconds * TURN
     wave += motion.pace * seconds * TURN
+    breath += (seconds / BREATH_SECONDS) * TURN
     beat *= Math.exp(-seconds * 5)
     draw()
     rest()
@@ -138,7 +148,7 @@ const mountSphere = (canvas, isStill) => {
 }
 
 /**
- * A turning ball of dots that shows what the voice assistant is doing by how it moves.
+ * A ball of dots that shows what the voice assistant is doing by how it moves. It breathes until it is used.
  * @param {Object} props
  * @param {'idle'|'listening'|'thinking'|'speaking'} props.mood
  * @param {string} [props.beat] The ball swells each time this changes: the words heard so far.
