@@ -108,6 +108,7 @@
   // The profile page's status bubble at strip scale: up to two lines, the thought-dots
   // trailing down toward the avatar. Pulled over the ring's top edge the way the profile does.
   // Always two lines tall, a one-line status centred in it, so every bubble in the row matches.
+  // `--badge-color` is its owner's checkmark, set on the slot only when they wear one.
   &__bubble {
     position: relative;
     z-index: 1;
@@ -118,7 +119,7 @@
     max-width: 100%;
     margin-bottom: -0.65rem;
     padding: 0.35rem 0.6rem;
-    border: 1px solid var(--border-strong);
+    border: 1px solid var(--badge-color, var(--border-strong));
     border-radius: 11px;
     background-color: var(--surface-muted);
     box-shadow: var(--shadow-md);
@@ -134,7 +135,7 @@
       position: absolute;
       border-radius: 50%;
       background-color: var(--surface-muted);
-      border: 1px solid var(--border-strong);
+      border: inherit;
     }
 
     &::before {
@@ -181,7 +182,7 @@
       position: absolute;
       inset: 0;
       border-radius: 50%;
-      background: conic-gradient(var(--accent-primary) calc(var(--status-left) * 1turn), var(--border-strong) 0);
+      background: conic-gradient(var(--badge-color, var(--accent-primary)) calc(var(--status-left) * 1turn), var(--border-strong) 0);
       mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
     }
 
@@ -224,164 +225,5 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-}
-
-// The tapped status, shown the way the profile page shows it: a large avatar with the bubble
-// sitting over its top edge. Rise brings the avatar in first, then the bubble.
-.viewer {
-  position: relative;
-
-  &__close {
-    position: absolute;
-    top: 0.75rem;
-    right: 0.75rem;
-    z-index: 2;
-    display: grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    border: none;
-    border-radius: 50%;
-    background: transparent;
-    color: var(--text-muted);
-    cursor: pointer;
-
-    &:hover {
-      background: var(--surface-muted);
-      color: var(--foreground);
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--accent-primary);
-      outline-offset: 2px;
-    }
-  }
-
-  &__stage {
-    display: grid;
-    justify-items: center;
-    gap: 0.35rem;
-    padding: 4.5rem var(--dialog-padding, 1.25rem) var(--dialog-padding, 1.25rem);
-    text-align: center;
-  }
-
-  &__figure {
-    position: relative;
-    margin-bottom: 0.65rem;
-  }
-
-  &__ring {
-    --status-left: 1;
-    position: relative;
-    width: 164px;
-    height: 164px;
-    display: grid;
-    place-items: center;
-
-    &::before {
-      content: '';
-      position: absolute;
-      inset: 0;
-      border-radius: 50%;
-      background: conic-gradient(var(--accent-primary) calc(var(--status-left) * 1turn), var(--border-strong) 0);
-      mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
-    }
-  }
-
-  &__avatar {
-    width: 150px;
-    height: 150px;
-    border-radius: 50%;
-    object-fit: cover;
-  }
-
-  // Centred by a full-width slot rather than a transform, so Rise's own transform can't
-  // knock the bubble off-centre while it animates
-  &__bubbleSlot {
-    position: absolute;
-    left: -3rem;
-    right: -3rem;
-    bottom: calc(100% - 1.6rem);
-    z-index: 1;
-    display: flex;
-    justify-content: center;
-    pointer-events: none;
-  }
-
-  &__bubble {
-    position: relative;
-    max-width: 100%;
-    margin: 0;
-    padding: 0.7rem 1rem;
-    border: 1px solid var(--border-strong);
-    border-radius: 14px;
-    background-color: var(--surface-muted);
-    box-shadow: var(--shadow-md);
-    color: var(--text);
-    font-size: 0.9rem;
-    line-height: 1.35;
-    overflow-wrap: anywhere;
-    white-space: pre-wrap;
-    pointer-events: auto;
-
-    // The profile bubble's thought-dots trailing down toward the avatar
-    &::before,
-    &::after {
-      content: '';
-      position: absolute;
-      border-radius: 50%;
-      background-color: var(--surface-muted);
-      border: 1px solid var(--border-strong);
-    }
-
-    &::before {
-      width: 10px;
-      height: 10px;
-      bottom: -7px;
-      left: 38%;
-    }
-
-    &::after {
-      width: 5px;
-      height: 5px;
-      bottom: -14px;
-      left: 42%;
-    }
-  }
-
-  &__name {
-    color: var(--foreground);
-    font-size: 1rem;
-  }
-
-  &__meta {
-    color: var(--text-muted);
-    font-size: 0.75rem;
-  }
-
-  &__profile {
-    justify-self: stretch;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 44px;
-    margin-top: 1rem;
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    color: var(--foreground);
-    font-size: 0.85rem;
-    font-weight: 600;
-    text-decoration: none;
-
-    &:hover {
-      background: var(--surface-muted);
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--accent-primary);
-      outline-offset: 3px;
-    }
   }
 }

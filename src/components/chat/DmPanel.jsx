@@ -809,7 +809,16 @@ function DmThread({ active, me, dmKey, peer, isSelf, peerKeys, lookupStatus, isR
     setAtBottom(true)
   }
 
-  const [replyTarget, setReplyTarget] = useState(null)
+  // What the next message answers: a line picked here, or the status whose Reply opened the
+  // conversation. Whichever was chosen last is the one, so setting either lets go of the other
+  const statusQuote = useChatDockStore((state) => state.dmQuote)
+  const setStatusQuote = useChatDockStore((state) => state.setDmQuote)
+  const [pickedLine, setPickedLine] = useState(null)
+  const replyTarget = statusQuote ?? pickedLine
+  const setReplyTarget = (target) => {
+    setStatusQuote(target?.status ? target : null)
+    setPickedLine(target?.status ? null : target)
+  }
   const [viewed, setViewed] = useState(null)
   const [editingId, setEditingId] = useState(null)
   const [foundId, setFoundId] = useState(0)
@@ -881,6 +890,7 @@ function DmThread({ active, me, dmKey, peer, isSelf, peerKeys, lookupStatus, isR
     const quoted = replyTarget
       ? {
           id: replyTarget.id,
+          status: replyTarget.status,
           sender: replyTarget.sender,
           body: replyTarget.body,
           gif: replyTarget.gif ?? null,
@@ -932,7 +942,8 @@ function DmThread({ active, me, dmKey, peer, isSelf, peerKeys, lookupStatus, isR
       return true
     } catch (error) {
       setLines((existing) => (existing ?? []).filter((entry) => entry.id !== tempId))
-      setReplyTarget(previousTarget)
+      // Not after moving on: the store's quote belongs to whichever conversation is open now
+      if (useChatDockStore.getState().dmPeer === peer) setReplyTarget(previousTarget)
       toast(error?.message || 'Could not send the message', 'error')
       return false
     }

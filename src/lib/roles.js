@@ -10,6 +10,19 @@ export const ROLE_IDS = Object.keys(ROLES)
 
 export const isRole = (value) => typeof value === 'string' && Object.hasOwn(ROLES, value)
 
+const PREMIUM_BADGE = { label: 'Hup Premium', color: 'blue', description: 'Active Hup Premium membership' }
+
+/**
+ * The one checkmark a profile wears: its highest role, else Premium, else none. Anything coloured
+ * to go with a badge asks here too, so it never picks a different one than PremiumBadge draws.
+ * @param {{ roles?: string[], premium?: { premium?: boolean } }} [profile]
+ * @returns {{ label: string, color: 'purple'|'gold'|'green'|'blue', description: string }|null}
+ */
+export const badgeFor = (profile) => {
+  const role = ROLES[ROLE_IDS.find((id) => profile?.roles?.includes(id))]
+  return role ?? (profile?.premium?.premium ? PREMIUM_BADGE : null)
+}
+
 /**
  * The tag a Hupster puts on the Hup post that links to what they published elsewhere. Posts by
  * Hupsters carrying it make up the /hupsters proof feed, where anyone can check the link and tip.

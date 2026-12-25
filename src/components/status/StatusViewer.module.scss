@@ -1,0 +1,327 @@
+// An opened status, shown the way the profile page shows it: a large picture with the bubble
+// sitting over its top edge. Every status in the row is one full-width slide of a snapping
+// scroller, with the buttons in a row of their own underneath.
+.viewer {
+  --ring-size: 164px;
+  --arrow-size: 40px;
+  // The name and the line under it. A set height, so the arrows can be centred on the picture above
+  --caption-height: 2.75rem;
+  --caption-gap: 1rem;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  // On a screen shorter than the sheet the row gives way and scrolls; the buttons stay in view
+  min-height: 0;
+
+  &__close {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+
+    &:hover {
+      background: var(--surface-muted);
+      color: var(--foreground);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--accent-primary);
+      outline-offset: 2px;
+    }
+  }
+
+  &__track {
+    display: grid;
+    // One column a person; the component says how many
+    grid-template-columns: repeat(var(--count), 100%);
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    touch-action: manipulation;
+    outline: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      scroll-behavior: smooth;
+    }
+
+    // Chrome reads a finger pulling a row past its end as "go back a page", whatever
+    // overscroll-behavior says, so at an end the finger may only pull the way the row can go
+    // (pan-right is the finger moving left). A scroller allows every direction again, hence the
+    // text as well. Safari knows neither value and keeps its bounce
+    &--first,
+    &--first .viewer__text {
+      touch-action: pan-right pan-y pinch-zoom;
+    }
+
+    &--last,
+    &--last .viewer__text {
+      touch-action: pan-left pan-y pinch-zoom;
+    }
+
+    &--first.viewer__track--last,
+    &--first.viewer__track--last .viewer__text {
+      touch-action: pan-y pinch-zoom;
+    }
+  }
+
+  // One slide wide and pinned to the row's edge while the people go by. It spans every column
+  // because an element only sticks within its own grid area
+  &__arrows {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    grid-area: 1 / 1 / 2 / -1;
+    width: calc(100% / var(--count));
+    pointer-events: none;
+  }
+
+  // Beside the picture on every screen: they are the way through without a swipe, and what shows
+  // that there is somebody next
+  &__arrow {
+    position: absolute;
+    bottom: calc(var(--caption-height) + var(--caption-gap) + (var(--ring-size) - var(--arrow-size)) / 2);
+    display: grid;
+    place-items: center;
+    width: var(--arrow-size);
+    height: var(--arrow-size);
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background-color: var(--surface);
+    color: var(--text);
+    cursor: pointer;
+    pointer-events: auto;
+    transition: border-color 0.18s ease, background-color 0.18s ease, opacity 0.18s ease;
+
+    // Pointers only: a touch screen keeps :hover on whatever was tapped last
+    @media (hover: hover) {
+      &:hover {
+        border-color: var(--text-muted);
+        background-color: var(--surface-muted);
+      }
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--accent-primary);
+      outline-offset: 2px;
+    }
+
+    &--previous {
+      left: var(--dialog-padding, 1.25rem);
+    }
+
+    &--next {
+      right: var(--dialog-padding, 1.25rem);
+    }
+
+    // Nobody further that way
+    &[aria-disabled='true'] {
+      border-color: var(--border);
+      background-color: transparent;
+      opacity: 0.35;
+      cursor: default;
+    }
+  }
+
+  // As tall as the longest status in the row, with the picture at the bottom, so nothing jumps
+  // from one person to the next
+  &__slide {
+    grid-row: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--caption-gap);
+    // Clears the close button, which a wide bubble would otherwise run under
+    padding: 3.25rem var(--dialog-padding, 1.25rem) 0;
+    scroll-snap-align: start;
+    // One swipe, one person. Chrome still lets a very hard throw carry on to a second
+    scroll-snap-stop: always;
+    text-align: center;
+  }
+
+  &__figure {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    max-width: 100%;
+  }
+
+  &__ring {
+    --status-left: 1;
+    position: relative;
+    width: var(--ring-size);
+    height: var(--ring-size);
+    display: grid;
+    place-items: center;
+
+    // Drains as the status nears its clear time, as in the strip
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: conic-gradient(var(--badge-color, var(--accent-primary)) calc(var(--status-left) * 1turn), var(--border-strong) 0);
+      mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+    }
+  }
+
+  &__avatar {
+    width: 150px;
+    height: 150px;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+
+  // Pulled over the ring's top edge. In the flow above it, so a long status makes room for itself
+  &__bubble {
+    position: relative;
+    z-index: 1;
+    max-width: min(18.75rem, 100%);
+    margin: 0 0 -1.6rem;
+    padding: 0.7rem 1rem;
+    border: 1px solid var(--badge-color, var(--border-strong));
+    border-radius: 14px;
+    background-color: var(--surface-muted);
+    box-shadow: var(--shadow-md);
+    color: var(--text);
+    font-size: 0.9rem;
+    line-height: 1.35;
+
+    // The profile bubble's thought-dots trailing down toward the avatar
+    &::before,
+    &::after {
+      content: '';
+      position: absolute;
+      border-radius: 50%;
+      background-color: var(--surface-muted);
+      border: inherit;
+    }
+
+    &::before {
+      width: 10px;
+      height: 10px;
+      bottom: -7px;
+      left: 38%;
+    }
+
+    &::after {
+      width: 5px;
+      height: 5px;
+      bottom: -14px;
+      left: 42%;
+    }
+  }
+
+  // A full-length status takes about six lines. Only one stretched with blank lines goes past
+  // eight, and it scrolls instead of growing the sheet for everybody else. Inside the bubble
+  // rather than on it, so the clip can't take the dots
+  &__text {
+    display: block;
+    max-height: calc(8 * 1.35em);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  &__caption {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    max-width: 100%;
+    height: var(--caption-height);
+  }
+
+  &__name {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    color: var(--foreground);
+    font-size: 1rem;
+    line-height: 1.5rem;
+  }
+
+  &__nameText {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__meta {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+
+  &__actions {
+    display: flex;
+    flex-shrink: 0;
+    gap: 0.7rem;
+    padding: 1.1rem var(--dialog-padding, 1.25rem) var(--dialog-padding, 1.25rem);
+  }
+
+  &__button {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: transparent;
+    color: var(--foreground);
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--surface-muted);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--accent-primary);
+      outline-offset: 3px;
+    }
+
+    &--primary,
+    &--primary:hover {
+      border-color: transparent;
+      background: var(--accent-primary);
+      color: var(--app-accent-text);
+    }
+  }
+
+  // Read out, never seen. The global .sr-only is display: none, which hides it from readers too
+  &__announcer {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

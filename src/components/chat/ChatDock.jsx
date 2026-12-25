@@ -2092,8 +2092,9 @@ function ReactionChip({ reaction, onReact }) {
   )
 }
 
-/** The first words of a quoted line, mentions collapsed to their handle. */
+/** The first words of a quoted line, mentions collapsed to their handle, or of a quoted status. */
 const quoteText = (reply) => {
+  if (reply?.status) return `Status: ${reply.body}`
   const sticker = stickerFromBody(reply?.body)
   if (sticker) return stickerCaption(reply.body) || `Sticker: ${sticker.label}`
   const { text } = toEditable(reply?.body || '')
@@ -2113,19 +2114,22 @@ function Quote({ reply, onJump }) {
     )
   }
   const jump = () => onJump?.(reply.id)
+  // A status is not a line of the conversation, so its quote has nowhere to jump to
+  const jumpProps = reply.status
+    ? null
+    : {
+        role: 'button',
+        tabIndex: 0,
+        onClick: jump,
+        onKeyDown: (event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            jump()
+          }
+        },
+      }
   return (
-    <div
-      className={styles.quote}
-      role="button"
-      tabIndex={0}
-      onClick={jump}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault()
-          jump()
-        }
-      }}
-    >
+    <div className={clsx(styles.quote, reply.status && styles['quote--status'])} {...jumpProps}>
       <Profile
         creator={reply.sender}
         variant="fullWithoutTime"

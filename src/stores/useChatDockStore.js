@@ -6,6 +6,7 @@ import { persist, createJSONStorage } from 'zustand/middleware'
 const prefix = process.env.NEXT_PUBLIC_LOCALSTORAGE_PREFIX || ''
 
 /** @typedef {'minimized'|'open'|'expanded'} ChatDockMode */
+/** @typedef {{status: true, sender: string, body: string}} StatusQuote A Hup status being answered: whose it is and what it says. */
 
 /**
  * The chat dock's mode (a pill, a card, or a taller card) and the newest room message the
@@ -36,9 +37,13 @@ export const useChatDockStore = create(
       setTab: (tab) => set({ tab }),
       // The wallet whose private conversation is open, null for the list. Not persisted
       dmPeer: null,
-      setDmPeer: (dmPeer) => set({ dmPeer }),
-      // Opens the card on a private conversation, from a profile's Message button
-      openDm: (wallet) => set((state) => ({ tab: 'dm', dmPeer: wallet, mode: state.mode === 'minimized' ? 'open' : state.mode })),
+      setDmPeer: (dmPeer) => set({ dmPeer, dmQuote: null }),
+      // The status of theirs the next message there answers (StatusQuote). It waits here because
+      // messages may have to be unlocked first, and goes when the conversation is left. Not persisted
+      dmQuote: null,
+      setDmQuote: (dmQuote) => set({ dmQuote }),
+      // Opens the card on a private conversation, from a profile's Message button or a status's Reply
+      openDm: (wallet, dmQuote = null) => set((state) => ({ tab: 'dm', dmPeer: wallet, dmQuote, mode: state.mode === 'minimized' ? 'open' : state.mode })),
       // Unread private messages, counted by the Messages tab. Not persisted
       dmUnread: 0,
       setDmUnread: (dmUnread) => set({ dmUnread }),

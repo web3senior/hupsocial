@@ -1116,14 +1116,19 @@ $app-toolbar-clearance: 5.25rem;
     overflow-wrap: anywhere;
   }
 
-  &--gone {
-    font-style: italic;
+  // Neither a deleted line nor a status can be jumped to
+  &--gone,
+  &--status {
     cursor: default;
-    border-inline-start-color: var(--dock-text-muted);
 
     &:hover {
       background-color: var(--dock-raised);
     }
+  }
+
+  &--gone {
+    font-style: italic;
+    border-inline-start-color: var(--dock-text-muted);
   }
 }
 

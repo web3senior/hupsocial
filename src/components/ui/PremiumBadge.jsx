@@ -5,16 +5,14 @@ import Image from 'next/image'
 import styles from './PremiumBadge.module.scss'
 import { nameBadgePixels } from '@/components/ui/nameBadgeSize'
 import NativePopover from './NativePopover'
-import { ROLE_IDS, ROLES } from '@/lib/roles'
+import { badgeFor } from '@/lib/roles'
 import Link from 'next/link'
 
 export default function PremiumBadge({ premium, roles, interactive = false, size = 'sm', className }) {
-  const role = ROLES[ROLE_IDS.find((id) => roles?.includes(id))]
-  if (!role && !premium?.premium) return null
+  const badge = badgeFor({ roles, premium })
+  if (!badge) return null
 
-  const { label, color, description } = role ?? {
-    label: 'Hup Premium', color: 'blue', description: 'Active Hup Premium membership',
-  }
+  const { label, color, description } = badge
   const pixels = nameBadgePixels(size)
   const mark = (
     <Image

@@ -8,6 +8,10 @@
  *   { v, senderKey, body, gif, file: { key, iv, kind, name, mime, size, width, height, durationMs,
  *     waveform }, replyTo: { id, from: 'self'|'peer', body, gif, file: { name, image, voice } } }
  *
+ * A message can also answer a Hup status, which is no line of the conversation and so has no id:
+ *   replyTo: { status: true, from, body }
+ * A client from before status replies looks for the id, so it drops the quote and shows the message.
+ *
  * A reaction is a row of its own, sealed the same way, so the server cannot tell it from a message:
  *   { v: 2, senderKey, react: { id, emoji, quote } }
  * It is version 2 on purpose: a client from before reactions opens only version 1 and skips these
@@ -103,14 +107,18 @@ export async function saveDmFile(file, contentSeed) {
 // --- Lines ---
 
 const quoteFrom = (raw, mine, me, peer) => {
+  // 'self' is whoever wrote the line that carries the quote
+  const fromWriter = raw?.from === 'self'
+  const sender = fromWriter === mine ? me : peer
+  const body = typeof raw?.body === 'string' ? raw.body.slice(0, QUOTE_MAX_CHARS) : ''
+  // A status is nothing but its words, so one that arrives without them is no quote at all
+  if (raw?.status === true) return body ? { id: null, status: true, sender, body, gif: null, file: null, deleted: false } : null
   const id = Number(raw?.id)
   if (!Number.isSafeInteger(id) || id <= 0) return null
-  // 'self' is whoever wrote the line that carries the quote
-  const fromWriter = raw.from === 'self'
   return {
     id,
-    sender: fromWriter === mine ? me : peer,
-    body: typeof raw.body === 'string' ? raw.body.slice(0, QUOTE_MAX_CHARS) : '',
+    sender,
+    body,
     gif: typeof raw.gif === 'string' && isGifUrl(raw.gif) ? raw.gif : null,
     file: raw.file ? { name: cleanFileName(raw.file.name) || 'file', image: Boolean(raw.file.image), voice: Boolean(raw.file.voice) } : null,
     deleted: false,
@@ -271,6 +279,20 @@ export const lineSummary = (line) => {
   return ''
 }
 
+/** What a message carries of the line or status it answers, enough to draw the quote on its own. */
+const sealedQuote = (replyTo, me) => {
+  const from = String(replyTo.sender).toLowerCase() === String(me).toLowerCase() ? 'self' : 'peer'
+  const body = (replyTo.body || '').slice(0, QUOTE_MAX_CHARS)
+  if (replyTo.status) return { status: true, from, body }
+  return {
+    id: replyTo.id,
+    from,
+    body,
+    gif: replyTo.gif ?? null,
+    file: replyTo.file ? { name: replyTo.file.name, image: Boolean(replyTo.file.image || replyTo.file.kind === 'image'), voice: Boolean(replyTo.file.voice || replyTo.file.kind === 'voice') } : null,
+  }
+}
+
 /**
  * The payload for a new line.
  * @param {object} parts
@@ -278,7 +300,8 @@ export const lineSummary = (line) => {
  * @param {string} [parts.body]
  * @param {string|null} [parts.gif]
  * @param {object|null} [parts.file] `{key, iv, kind, name, mime, size, width, height, durationMs, waveform}`
- * @param {object|null} [parts.replyTo] The line being answered, as the dock holds it.
+ * @param {object|null} [parts.replyTo] The line being answered, as the dock holds it, or a status
+ *   as `{status: true, sender, body}`.
  * @param {string} parts.me The writer's wallet.
  */
 export const buildPayload = ({ senderKey, body = '', gif = null, file = null, replyTo = null, me }) => ({
@@ -287,13 +310,5 @@ export const buildPayload = ({ senderKey, body = '', gif = null, file = null, re
   body,
   gif,
   file,
-  replyTo: replyTo
-    ? {
-        id: replyTo.id,
-        from: String(replyTo.sender).toLowerCase() === String(me).toLowerCase() ? 'self' : 'peer',
-        body: (replyTo.body || '').slice(0, QUOTE_MAX_CHARS),
-        gif: replyTo.gif ?? null,
-        file: replyTo.file ? { name: replyTo.file.name, image: Boolean(replyTo.file.image || replyTo.file.kind === 'image'), voice: Boolean(replyTo.file.voice || replyTo.file.kind === 'voice') } : null,
-      }
-    : null,
+  replyTo: replyTo ? sealedQuote(replyTo, me) : null,
 })
