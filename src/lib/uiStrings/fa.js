@@ -62,10 +62,10 @@ const fa = {
   'more.install': 'نصب {name}',
   'more.terms': 'شرایط استفاده',
   'more.privacy': 'حریم خصوصی',
-  'theme.system': 'خودکار',
+  'theme.system': 'سیستم',
   'theme.light': 'روشن',
   'theme.dark': 'تیره',
-  'theme.terminal': 'ترمینال',
+  'theme.clock': 'خودکار',
 
   'aside.mainMenu': 'منوی اصلی',
   'aside.primary': 'ناوبری اصلی',

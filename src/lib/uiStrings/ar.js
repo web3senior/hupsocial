@@ -60,10 +60,10 @@ const ar = {
   'more.install': 'تثبيت {name}',
   'more.terms': 'شروط الاستخدام',
   'more.privacy': 'سياسة الخصوصية',
-  'theme.system': 'تلقائي',
+  'theme.system': 'النظام',
   'theme.light': 'فاتح',
   'theme.dark': 'داكن',
-  'theme.terminal': 'الطرفية',
+  'theme.clock': 'تلقائي',
 
   'aside.mainMenu': 'القائمة الرئيسية',
   'aside.primary': 'التنقل الرئيسي',

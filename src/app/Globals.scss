@@ -50,8 +50,8 @@
   --hover: #f3f4f6;
   --tag: var(--gray-50, #f3f4f6);
   // Sweeps DARKER than the base here — a white glint over a #f7f7f8 surface lands
-  // ~5 values above it, so the animation read as a static grey block. Dark themes
-  // keep a light glint, which contrasts against their own base just fine.
+  // ~5 values above it, so the animation read as a static grey block. The dark theme
+  // keeps a light glint, which contrasts against its own base just fine.
   --shimmer-glint: rgba(15, 23, 42, 0.07);
   --liked-color: #ff007a;
   --batch-like-color: #facc15;
@@ -70,12 +70,12 @@
   --trend-down: #d1383d;
   // Money earned (the tip pill, drop earnings): one flat green that clears 7:1 on every surface
   --tip-earned-color: #21c95e;
-  // Floor-line hue (collection floor chart). Passes on all three surfaces, so the dark and
-  // terminal blocks below inherit it rather than restating it.
+  // Floor-line hue (collection floor chart). Passes on both surfaces, so the dark
+  // block below inherits it rather than restating it.
   --chart-line: #8b5cf6;
   // Settled-sale markers over that line. Amber clears the line hue by ΔE 32.9 under protanopia
   // — pink was the runner-up at 15.4 — and is the only candidate that held the lightness band
-  // on all three surfaces, so it too is declared once. It sits ΔE 14.1 from --trend-down, which
+  // on both surfaces, so it too is declared once. It sits ΔE 14.1 from --trend-down, which
   // is close, but the two never share a region: the sale is a diamond inside the plot, the
   // trend hue is a caret in the header, and both carry a shape and a label besides.
   --chart-sale: #d97706;
@@ -190,63 +190,6 @@
   --accent-primary: var(--app-accent);
   --accent-press: var(--accent-primary);
   accent-color: var(--accent-primary);
-  color-scheme: dark;
-}
-
-[data-theme='terminal'] {
-  --background: #07110b;
-  --foreground: #a3ffad;
-
-  --dim: #5fbf72;
-  --muted: #3f8a4f;
-  --up: #22c55e;
-  --down: #ef4444;
-  // Ink for a filled --up/--down surface. This theme's pair are bright enough that white sinks
-  // into them (2.3:1 on --up), so a near-black carries the label instead.
-  --on-up: #06160c;
-  --on-down: #1a0708;
-  --lime: #c6e814;
-  --lime-deep: #a5c603;
-  --on-lime: #12160a;
-  --lime-ink: var(--lime);
-
-  --surface: #07110b;
-  // Chart direction — contrast 8.42:1 / 5.10:1 on #07110b
-  --chart-up: var(--up);
-  --chart-down: var(--down);
-  --surface-muted: #0d1c12;
-  --text: #a3ffad;
-  --text-muted: #6ee77d;
-  --status-success: #4ade80;
-  --status-warning: #fbbf24;
-  --status-error: #f87171;
-  --border: var(--green-500, #1f7a3a);
-  --hover: #12301c;
-  --tag: var(--black-800);
-  --shimmer-glint: rgba(163, 255, 173, 0.16);
-  --shimmer-bg: #12301c;
-  // Blue is off-palette here — a saturated green still reads apart from the body text.
-  --cashtag-color: #4ade80;
-
-  --scrollbarBG: #0d2117;
-  --thumbBG: #2f6b45;
-  --thumbBG-hover: #4ade80;
-  --scrollbar-arrow-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 3L9 7H1z' fill='%232f6b45'/%3E%3C/svg%3E");
-  --scrollbar-arrow-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 7L9 3H1z' fill='%232f6b45'/%3E%3C/svg%3E");
-
-  --fingerprint-border: var(--surface-muted);
-  --beta-badge-background: var(--green-400);
-  --beta-badge-color: var(--white);
-  --new-badge-background: var(--lime-400);
-  --new-badge-color: var(--lime-900);
-  --new-orange-badge-background: var(--orange-400);
-  --new-orange-badge-color: var(--orange-900);
-
-  --footer-link-color: #6ee77d;
-  --color-icon-muted: #4ade80;
-  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none'%3E%3Cpath d='M4 6l4 4 4-4' stroke='%236ee77d' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-
-  accent-color: #a3ffad;
   color-scheme: dark;
 }
 

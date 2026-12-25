@@ -28,7 +28,7 @@
       border-color: var(--status-error);
     }
 
-    // Dimmed rather than filled: --surface-muted is *lighter* than --surface in the dark themes,
+    // Dimmed rather than filled: --surface-muted is *lighter* than --surface in the dark theme,
     // so a filled disabled box read as the loudest field on the form
     &[data-disabled] {
       cursor: not-allowed;

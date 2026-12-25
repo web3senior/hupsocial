@@ -2,6 +2,7 @@ import { Geist_Mono } from 'next/font/google'
 import { GoogleAnalytics, GoogleTagManager } from '@next/third-parties/google'
 import { GA_ID, GTM_ID } from '@/config/analytics'
 import { getDeploymentId } from '@/config/deployment.mjs'
+import { THEME_CLOCK_SCRIPT } from '@/lib/dayNightTheme'
 import ClientLayout from '../components/ClientLayout'
 import ServiceWorkerRegistry from '../components/ServiceWorkerRegistry'
 import AppUpdate from '../components/AppUpdate'
@@ -125,6 +126,9 @@ export const viewport = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en" className={geistMono.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_CLOCK_SCRIPT }} />
+      </head>
       {ANALYTICS && <GoogleTagManager gtmId={GTM_ID} />}
       <body>
         <ServiceWorkerRegistry />

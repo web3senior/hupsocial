@@ -13,12 +13,6 @@
     --dots-3: #c3a6ff;
   }
 
-  :global([data-theme='terminal']) & {
-    --dots-1: #5fe373;
-    --dots-2: #d9ffde;
-    --dots-3: #8cf29a;
-  }
-
   display: block;
   width: 4.5rem;
   height: 4.5rem;

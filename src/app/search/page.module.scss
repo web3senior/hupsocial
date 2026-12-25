@@ -61,12 +61,6 @@
   }
 }
 
-:global([data-theme='terminal']) {
-  .search {
-    --search-bg: #12301c;
-  }
-}
-
 // Search box and result tabs. Sticks under the app header so both stay in reach down a long list.
 .toolbar {
   position: sticky;

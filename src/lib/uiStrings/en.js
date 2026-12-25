@@ -65,10 +65,10 @@ const en = {
   'more.install': 'Install {name}',
   'more.terms': 'Terms of use',
   'more.privacy': 'Privacy Policy',
-  'theme.system': 'Auto',
+  'theme.system': 'System',
   'theme.light': 'Light',
   'theme.dark': 'Dark',
-  'theme.terminal': 'Terminal',
+  'theme.clock': 'Auto',
 
   // Sidebar chrome and accessible names
   'aside.mainMenu': 'Main menu',

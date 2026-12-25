@@ -93,8 +93,7 @@
   }
 }
 
-:global([data-theme='dark']) .badge,
-:global([data-theme='terminal']) .badge {
+:global([data-theme='dark']) .badge {
   --status-pending-bg: #422d16;
   --status-pending-fg: #f58300;
   --status-review-bg: #132f44;

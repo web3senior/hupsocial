@@ -222,12 +222,6 @@
   }
 }
 
-:global([data-theme='terminal']) {
-  .search {
-    --search-bg: #12301c;
-  }
-}
-
 // Search, network and visibility on one row (wrapping on narrow screens), categories under it
 .toolbar {
   display: flex;

@@ -1,6 +1,7 @@
 'use client'
 
 import { ThemeProvider } from 'next-themes'
+import { useThemeClock } from '@/hooks/useThemeChoice'
 
 export function Providers({ children }) {
   return (
@@ -8,10 +9,16 @@ export function Providers({ children }) {
       attribute="data-theme"
       defaultTheme="system"
       enableSystem
-      themes={['light', 'dark', 'terminal']}
       disableTransitionOnChange
     >
+      <ThemeClock />
       {children}
     </ThemeProvider>
   )
+}
+
+// A component only because the clock has to read the provider's own context
+function ThemeClock() {
+  useThemeClock()
+  return null
 }

@@ -4,12 +4,13 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useTheme } from 'next-themes'
 import { useDisconnect } from 'wagmi'
 import clsx from 'clsx'
-import { ArrowLeftIcon, ArrowsLeftRightIcon, ArticleIcon, BookIcon, BridgeIcon, CalendarDotsIcon, CaretRightIcon, ChatCenteredDotsIcon, DownloadSimpleIcon, FadersHorizontalIcon, GasPumpIcon, HardDrivesIcon, HeadCircuitIcon, HeartIcon, MoonIcon, QuestionIcon, RobotIcon, ScrollIcon, SealCheckIcon, ShieldCheckIcon, StackIcon, SunIcon, TerminalWindowIcon } from '@phosphor-icons/react'
+import { ArrowLeftIcon, ArrowsLeftRightIcon, ArticleIcon, BookIcon, BridgeIcon, CalendarDotsIcon, CaretRightIcon, ChatCenteredDotsIcon, DownloadSimpleIcon, FadersHorizontalIcon, GasPumpIcon, HardDrivesIcon, HeadCircuitIcon, HeartIcon, MoonIcon, QuestionIcon, RobotIcon, ScrollIcon, SealCheckIcon, ShieldCheckIcon, StackIcon, SunHorizonIcon, SunIcon } from '@phosphor-icons/react'
 import { useActiveWallet } from '@/hooks/useActiveWallet'
+import useThemeChoice from '@/hooks/useThemeChoice'
 import { useUiLanguage } from '@/hooks/useUiLanguage'
+import { CLOCK_THEME } from '@/lib/dayNightTheme'
 import { MORE_NAV_ITEMS_SCHEMA } from '@/stores/useSidebarStore'
 import { useSolanaWalletStore } from '@/stores/useSolanaWalletStore'
 import NativePopover from './ui/NativePopover'
@@ -17,11 +18,12 @@ import SwitchAccountDialog from './SwitchAccountDialog'
 import { GitHub } from './Icons'
 import styles from './MoreMenu.module.scss'
 
+// System follows the device's own setting; Auto follows the clock, light by day and dark by night
 const THEME_OPTIONS = [
-  { id: 'system', label: 'Auto', icon: FadersHorizontalIcon },
+  { id: 'system', label: 'System', icon: FadersHorizontalIcon },
   { id: 'light', label: 'Light', icon: SunIcon },
   { id: 'dark', label: 'Dark', icon: MoonIcon },
-  { id: 'terminal', label: 'Terminal', icon: TerminalWindowIcon },
+  { id: CLOCK_THEME, label: 'Auto', icon: SunHorizonIcon },
 ]
 
 // Sub-pages reachable from the root menu. Link lists render as rows; Appearance is custom.
@@ -86,7 +88,7 @@ const isActivePath = (pathname, path) => Boolean(path) && (pathname === path || 
  */
 export default function MoreMenu({ trigger, placement }) {
   const pathname = usePathname()
-  const { theme, setTheme } = useTheme()
+  const { choice: theme, choose: chooseTheme } = useThemeChoice()
   const { isConnected, kind } = useActiveWallet()
   const { disconnect: disconnectEvm } = useDisconnect()
   const disconnectSolana = useSolanaWalletStore((state) => state.disconnect)
@@ -209,7 +211,7 @@ export default function MoreMenu({ trigger, placement }) {
                         type="button"
                         aria-pressed={theme === id}
                         className={clsx(styles['more-menu__theme'], theme === id && styles['more-menu__theme--active'])}
-                        onClick={() => setTheme(id)}
+                        onClick={() => chooseTheme(id)}
                       >
                         <Icon size={18} />
                         <span>{t(`theme.${id}`, null, label)}</span>

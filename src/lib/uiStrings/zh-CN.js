@@ -60,10 +60,10 @@ const zhCN = {
   'more.install': '安装 {name}',
   'more.terms': '使用条款',
   'more.privacy': '隐私政策',
-  'theme.system': '自动',
+  'theme.system': '系统',
   'theme.light': '浅色',
   'theme.dark': '深色',
-  'theme.terminal': '终端',
+  'theme.clock': '自动',
 
   'aside.mainMenu': '主菜单',
   'aside.primary': '主导航',

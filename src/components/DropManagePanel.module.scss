@@ -127,7 +127,7 @@
     flex-direction: column;
     gap: 0.15rem;
     border-radius: var(--global-border-radius);
-    // --background equals --surface in the light and terminal themes, so a nested block needs --surface-muted
+    // --background equals --surface in the light theme, so a nested block needs --surface-muted
     background: var(--surface-muted);
     padding: 0.7rem 0.8rem;
 
@@ -324,7 +324,7 @@
       align-items: center;
       gap: 0.35rem;
       border-radius: 999px;
-      // --background equals --surface in the light and terminal themes, so a nested block needs --surface-muted
+      // --background equals --surface in the light theme, so a nested block needs --surface-muted
       background: var(--surface-muted);
       padding: 0.25rem 0.6rem;
       font-size: var(--font-size-12);

@@ -62,8 +62,7 @@
       display: block;
 
       // The mark is a black-filled SVG served as <img>, so it can't read currentColor
-      :global([data-theme='dark']) &,
-      :global([data-theme='terminal']) & {
+      :global([data-theme='dark']) & {
         filter: invert(100%);
       }
     }

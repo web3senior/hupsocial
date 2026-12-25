@@ -34,11 +34,6 @@
     :global([data-theme='dark']) & {
       filter: invert(1);
     }
-
-    :global([data-theme='terminal']) & {
-      // invert to white, then shift to the terminal green (#a3ffad)
-      filter: invert(1) sepia(1) saturate(3) hue-rotate(95deg);
-    }
   }
 
   &__footer {
@@ -56,10 +51,6 @@
 
     :global([data-theme='dark']) & {
       color: var(--text-muted, #a1a1aa);
-    }
-
-    :global([data-theme='terminal']) & {
-      color: var(--footer-link-color, #6ee77d);
     }
   }
 

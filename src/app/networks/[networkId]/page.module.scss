@@ -22,7 +22,7 @@
 
   a {
     // --blue-600 is a fixed palette step; --cashtag-color is declared per theme and clears
-    // contrast on all three surfaces
+    // contrast on both surfaces
     color: var(--cashtag-color);
     overflow-wrap: anywhere;
   }

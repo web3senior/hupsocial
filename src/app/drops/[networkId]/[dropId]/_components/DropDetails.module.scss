@@ -38,7 +38,7 @@
 
     border: 1px solid var(--border);
     border-radius: 24px;
-    // --background equals --surface in the light and terminal themes, so a block nested on a
+    // --background equals --surface in the light theme, so a block nested on a
     // surface steps in with --surface-muted to stay visible
     background: var(--surface-muted);
 

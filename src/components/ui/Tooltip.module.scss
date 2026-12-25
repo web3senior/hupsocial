@@ -62,13 +62,6 @@
   --tooltip-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
 }
 
-:global([data-theme='terminal']) .tooltip {
-  --tooltip-background: #0d1c12;
-  --tooltip-color: #a3ffad;
-  --tooltip-border: var(--green-500, #1f7a3a);
-  --tooltip-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
-}
-
 /* Compact: the sidebar rail's name pill, for icon-only controls whose label is a word or
    two. Same surface as the bubble above, just tightened — nowrap, since a one-word label
    that wraps has been given the wrong shape, not the wrong width. */

@@ -16,8 +16,7 @@
   --chainlink-ink: #375bd2;
   --uniswap-ink: #ff37c7;
 
-  :global([data-theme='dark']) &,
-  :global([data-theme='terminal']) & {
+  :global([data-theme='dark']) & {
     --chainlink-ink: #6f95ff;
     --uniswap-ink: #ff5fd2;
   }

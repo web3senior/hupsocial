@@ -38,9 +38,6 @@
   --tag-bg: #20232a;
 }
 
-:global([data-theme='terminal']) .page {
-  --tag-bg: #20232a;
-}
 .badge {
   display: inline-flex;
   cursor: pointer;

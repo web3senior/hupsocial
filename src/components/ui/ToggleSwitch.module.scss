@@ -8,7 +8,7 @@ $tick-size: 13px;
 
 // The palette lives with the switch, not with a consumer — a screen that renders one without
 // the Settings stylesheet loaded used to get an invisible track. Each theme carries its own
-// set: light keeps a white knob, dark and terminal a near-black one on their own ground.
+// set: light keeps a white knob, dark a near-black one on its own ground.
 // Explicitly listed selectors keep the CSS module pure.
 :global(:root),
 :global([data-theme='light']) {
@@ -30,16 +30,6 @@ $tick-size: 13px;
   --toggle-active-border: #93d02c;
   --toggle-knob: #17181b;
   --toggle-tick: #ffffff;
-}
-
-:global([data-theme='terminal']) {
-  --toggle-inactive: #0d1c12;
-  // 3.0:1 on the terminal ground
-  --toggle-track-border: #1c6d34;
-  --toggle-active: #a3ffad;
-  --toggle-active-border: #a3ffad;
-  --toggle-knob: #07110b;
-  --toggle-tick: #a3ffad;
 }
 
 .toggle {

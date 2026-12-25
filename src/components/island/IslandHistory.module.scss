@@ -142,9 +142,8 @@
   }
 }
 
-// The dark surfaces take the lighter steps of the same two hues
-:global([data-theme='dark']) .history,
-:global([data-theme='terminal']) .history {
+// The dark surface takes the lighter steps of the same two hues
+:global([data-theme='dark']) .history {
   --deal-lagoon: #338ced;
   --deal-reef: #e76624;
 }

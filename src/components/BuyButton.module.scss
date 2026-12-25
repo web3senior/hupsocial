@@ -76,7 +76,7 @@
   font-size: var(--font-size-12);
   font-weight: 600;
   // --up, not --success-500: the latter is a single static value, while --up carries a
-  // per-theme one (light #16a34a, dark #22fe6b, terminal #22c55e).
+  // per-theme one (light #16a34a, dark #4ade80).
   color: var(--up, #16a34a);
 }
 

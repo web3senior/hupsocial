@@ -5,8 +5,7 @@
   --stock-chart-ink: #6b7280;
   --stock-chart-grid: #eceef1;
 
-  :global([data-theme='dark']) &,
-  :global([data-theme='terminal']) & {
+  :global([data-theme='dark']) & {
     --stock-chart-up: #22c55e;
     --stock-chart-down: #ef4444;
     --stock-chart-ink: #9ca3af;

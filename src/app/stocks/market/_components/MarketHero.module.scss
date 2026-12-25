@@ -138,8 +138,7 @@
       6px 0 0 color-mix(in srgb, var(--app-accent) 55%, #000 10%),
       0 14px 26px rgb(0 0 0 / 22%);
 
-    :global([data-theme='dark']) &,
-    :global([data-theme='terminal']) & {
+    :global([data-theme='dark']) & {
       background: radial-gradient(circle at 35% 30%, #2b2f36, #16191e 72%);
       box-shadow:
         inset 0 0 0 3px color-mix(in srgb, var(--app-accent) 45%, #000),

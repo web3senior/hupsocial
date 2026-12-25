@@ -43,7 +43,7 @@
       gap: 0.5rem;
       border-radius: var(--global-border-radius);
       // Nested on a surface, so the muted tone — --background is identical to --surface in the
-      // light and terminal themes and would render this invisible
+      // light theme and would render this invisible
       background: var(--surface-muted);
       padding: 0.5rem 0.65rem;
       font-size: var(--font-size-12);

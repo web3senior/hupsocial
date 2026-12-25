@@ -328,9 +328,8 @@
   svg { margin-top: 0; }
 }
 
-// Dark themes trade on a black panel, as on a trading terminal, with faint solid price levels
-:global([data-theme='dark']) .chart__stage,
-:global([data-theme='terminal']) .chart__stage {
+// The dark theme trades on a black panel, as on a trading terminal, with faint solid price levels
+:global([data-theme='dark']) .chart__stage {
   --chart-bg: #000;
   --chart-grid: rgb(255 255 255 / 7%);
 }

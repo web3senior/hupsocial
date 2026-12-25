@@ -18,8 +18,7 @@
   --s8: #e34948;
   --cash: #9ca3af;
 
-  :global([data-theme='dark']) &,
-  :global([data-theme='terminal']) & {
+  :global([data-theme='dark']) & {
     --s1: #3987e5;
     --s2: #d95926;
     --s3: #199e70;

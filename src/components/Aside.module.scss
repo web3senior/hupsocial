@@ -318,14 +318,13 @@
   }
 }
 
-// The logo is drawn in black, so the dark themes flip it. The margin centers its 24px over the
+// The logo is drawn in black, so the dark theme flips it. The margin centers its 24px over the
 // column of 20px row icons below.
 .logoMark {
   display: flex;
   margin-inline-start: -2px;
 
-  [data-theme='dark'] &,
-  [data-theme='terminal'] & {
+  [data-theme='dark'] & {
     filter: invert(1);
   }
 }

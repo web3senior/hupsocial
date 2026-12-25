@@ -242,7 +242,7 @@
 
   // Set through a CSS rule rather than Sparkline's own from/to props: a var() inside a
   // presentation attribute is not reliably substituted, and the stroke has to follow the
-  // theme's validated step on all three surfaces.
+  // theme's validated step on both surfaces.
   &__spark {
     flex-shrink: 0;
     width: 62px;

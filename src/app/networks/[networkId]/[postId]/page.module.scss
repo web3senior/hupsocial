@@ -44,12 +44,6 @@
   --page-shadow: 0 14px 40px rgba(0, 0, 0, 0.35);
 }
 
-:global([data-theme='terminal']) .page {
-  --page-overlay: rgba(0, 8, 0, 0.78);
-  --page-control-hover: #12301c;
-  --page-shadow: 0 14px 40px rgba(0, 255, 100, 0.08);
-}
-
 .post {
   -webkit-tap-highlight-color: transparent;
   position: relative;

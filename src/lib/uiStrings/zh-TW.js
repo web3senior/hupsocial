@@ -60,10 +60,10 @@ const zhTW = {
   'more.install': '安裝 {name}',
   'more.terms': '使用條款',
   'more.privacy': '隱私權政策',
-  'theme.system': '自動',
+  'theme.system': '系統',
   'theme.light': '淺色',
   'theme.dark': '深色',
-  'theme.terminal': '終端機',
+  'theme.clock': '自動',
 
   'aside.mainMenu': '主選單',
   'aside.primary': '主要導覽',

@@ -8,8 +8,7 @@
   --updown-chart-grid: #f1f2f4;
   --updown-chart-cross: #c9cdd3;
 
-  :global([data-theme='dark']) &,
-  :global([data-theme='terminal']) & {
+  :global([data-theme='dark']) & {
     --updown-chart-ink: #7b8190;
     --updown-chart-grid: rgb(255 255 255 / 6%);
     --updown-chart-cross: rgb(255 255 255 / 22%);

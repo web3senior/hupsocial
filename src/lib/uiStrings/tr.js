@@ -60,10 +60,10 @@ const tr = {
   'more.install': '{name} uygulamasını yükle',
   'more.terms': 'Kullanım koşulları',
   'more.privacy': 'Gizlilik Politikası',
-  'theme.system': 'Otomatik',
+  'theme.system': 'Sistem',
   'theme.light': 'Açık',
   'theme.dark': 'Koyu',
-  'theme.terminal': 'Terminal',
+  'theme.clock': 'Otomatik',
 
   'aside.mainMenu': 'Ana menü',
   'aside.primary': 'Ana gezinme',

@@ -213,8 +213,8 @@
 }
 
 // Icon tint per variant — the card itself stays neutral. Success follows the
-// theme foreground: near-black on light (per the mock), inverting on dark and
-// terminal so it keeps contrast against --surface.
+// theme foreground: near-black on light (per the mock), inverting on dark
+// so it keeps contrast against --surface.
 .success .toast__icon {
   color: var(--foreground, #141414);
 }

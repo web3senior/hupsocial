@@ -60,10 +60,10 @@ const es = {
   'more.install': 'Instalar {name}',
   'more.terms': 'Términos de uso',
   'more.privacy': 'Política de privacidad',
-  'theme.system': 'Automático',
+  'theme.system': 'Sistema',
   'theme.light': 'Claro',
   'theme.dark': 'Oscuro',
-  'theme.terminal': 'Terminal',
+  'theme.clock': 'Automático',
 
   'aside.mainMenu': 'Menú principal',
   'aside.primary': 'Navegación principal',

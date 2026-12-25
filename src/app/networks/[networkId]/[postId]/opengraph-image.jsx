@@ -104,7 +104,7 @@ const COLORS = {
   text: '#F2F5F3',
   muted: '#7E847F',
   accent: '#A4A9A5',
-  /* --fingerprint-border resolves to --surface-muted in both dark themes */
+  /* --fingerprint-border resolves to --surface in the dark theme */
   fingerprint: '#2A2A2A',
 }
 

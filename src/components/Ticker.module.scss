@@ -4,7 +4,7 @@
   gap: 12px;
   padding: 8px 16px;
   // --white/--black are fixed palette values, not theme tokens — the card has to
-  // read from --surface/--border/--text or it stays white in the dark themes.
+  // read from --surface/--border/--text or it stays white in the dark theme.
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);

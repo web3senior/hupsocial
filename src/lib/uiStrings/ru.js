@@ -60,10 +60,10 @@ const ru = {
   'more.install': 'Установить {name}',
   'more.terms': 'Условия использования',
   'more.privacy': 'Политика конфиденциальности',
-  'theme.system': 'Авто',
+  'theme.system': 'Системная',
   'theme.light': 'Светлая',
   'theme.dark': 'Тёмная',
-  'theme.terminal': 'Терминал',
+  'theme.clock': 'Авто',
 
   'aside.mainMenu': 'Главное меню',
   'aside.primary': 'Основная навигация',

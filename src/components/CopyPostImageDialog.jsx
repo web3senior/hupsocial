@@ -15,8 +15,7 @@ import ToggleSwitch from './ui/ToggleSwitch'
 import styles from './CopyPostImageDialog.module.scss'
 
 /* Auto leaves the sheet on whatever the reader is using, so a copy made in the dark reads like
-   the app they made it from. Terminal is left out on purpose: it is a novelty for the person
-   running the app, not a look to hand to someone who has never seen it. */
+   the app they made it from. */
 const THEMES = [
   { id: 'auto', label: 'Auto' },
   { id: 'light', label: 'Light' },
