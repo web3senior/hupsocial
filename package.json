@@ -15,6 +15,7 @@
     "skills:test": "node --import ./src/tests/personal-vault/loader.mjs --test src/tests/skills/*.test.mjs",
     "stocks:test": "node --import ./src/tests/personal-vault/loader.mjs --test src/tests/stocks/*.test.mjs",
     "tokenize:test": "node --import ./src/tests/personal-vault/loader.mjs --test src/tests/tokenize/*.test.mjs",
+    "swap:test": "node --import ./src/tests/personal-vault/loader.mjs --test src/tests/swap/*.test.mjs",
     "voice:test": "node --import ./src/tests/personal-vault/loader.mjs --test src/tests/voice/*.test.mjs",
     "vault:test": "node --import ./src/tests/personal-vault/loader.mjs --test src/tests/personal-vault/*.test.mjs",
     "dev:webpack": "next dev --webpack",

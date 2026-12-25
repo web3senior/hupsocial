@@ -1,8 +1,13 @@
+import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { Rise } from 'cube-motion/react'
-import { BriefcaseIcon, CalendarDotsIcon, ChartBarIcon, ChatCircleIcon, EyeIcon, HeartIcon, TrendUpIcon } from '@phosphor-icons/react'
+import { ArrowsLeftRightIcon, BriefcaseIcon, CalendarDotsIcon, ChartBarIcon, ChatCircleIcon, EyeIcon, HeartIcon, TrendUpIcon } from '@phosphor-icons/react'
 import Avatar from '@/components/ui/Avatar'
+import { ContentSpinner } from '@/components/Loading'
 import styles from './HupiCards.module.scss'
+
+// The swap form is only needed once someone asks to swap
+const SwapPanel = dynamic(() => import('@/components/swap/SwapPanel'), { ssr: false, loading: () => <ContentSpinner /> })
 
 /**
  * @file components/hupi/HupiCards.jsx
@@ -18,6 +23,7 @@ const ITEM_KINDS = {
   prediction: { label: 'Prediction', icon: TrendUpIcon },
   event: { label: 'Event', icon: CalendarDotsIcon },
   task: { label: 'Task', icon: BriefcaseIcon },
+  swap: { label: 'Swap', icon: ArrowsLeftRightIcon },
 }
 
 const STATS = [
@@ -77,14 +83,18 @@ function ItemCard({ card }) {
 /**
  * @param {Object} props
  * @param {Array<{kind: string, link: string}>} props.cards
+ * @param {boolean} [props.isLatest] Only the latest reply shows a live swap form. Older ones, whose
+ * price is long gone, link to the swap page instead.
  */
-export default function HupiCards({ cards }) {
+export default function HupiCards({ cards, isLatest = false }) {
   const known = cards.filter((card) => card.kind === 'post' || card.kind === 'profile' || ITEM_KINDS[card.kind])
   if (known.length === 0) return null
 
   return (
     <Rise targets="children" className={styles.cards}>
-      {known.map((card) => (
+      {known.map((card) => card.kind === 'swap' && isLatest ? (
+        <SwapPanel key={card.link} from={card.from} amount={card.amount} compact />
+      ) : (
         <Link key={card.link} href={card.link} className={styles.cards__card}>
           {card.kind === 'post' ? <PostCard card={card} /> : card.kind === 'profile' ? <ProfileCard card={card} /> : <ItemCard card={card} />}
         </Link>

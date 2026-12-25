@@ -49,6 +49,7 @@ const ar = {
   'more.liked': 'الإعجابات',
   'more.scheduled': 'المنشورات المجدولة',
   'more.write': 'كتابة مقال',
+  'more.swap': 'تبديل العملات',
   'more.gas': 'خزان الغاز',
   'more.premium': 'بريميوم',
   'more.help': 'المساعدة',

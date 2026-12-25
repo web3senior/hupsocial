@@ -49,6 +49,7 @@ const es = {
   'more.liked': 'Me gusta',
   'more.scheduled': 'Publicaciones programadas',
   'more.write': 'Escribir un artículo',
+  'more.swap': 'Intercambiar',
   'more.gas': 'Depósito de gas',
   'more.premium': 'Premium',
   'more.help': 'Ayuda',

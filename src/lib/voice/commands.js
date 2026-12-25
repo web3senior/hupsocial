@@ -7,6 +7,7 @@
 
 import { VOICE_ACTIONS } from '../../config/voiceCommands.js'
 import { VOICE_PAGES } from '../../config/voicePages.js'
+import { readSwapIntent } from '../swapIntent.js'
 
 const MAX_QUERY_CHARS = 200
 const MAX_DRAFT_CHARS = 2000
@@ -19,6 +20,7 @@ const POLITE_END = /[\s,]+(?:please|for me|thanks|thank you)$/i
 const OPEN = /^(?:open|go to|go|show me|show|take me to|bring me to|navigate to|visit)\s+(?:up\s+)?(.+)$/i
 const SEARCH = /^(?:search|look|find)\s+(?:for\s+|up\s+)?(.+)$/i
 const DRAFT = /^(?:write|draft|create|make|compose|start|new)\s+(?:(?:a|an|the)\s+)?(?:new\s+)?post(?:\s+(?:saying|that says|with the text)\s*[:,]?\s*(.+))?$/i
+const SWAP = /^(?:swap|exchange|convert|trade)\s+(?:(\d[\d.,]*)\s+)?(?:my\s+)?(\$?[a-z]+)\s+(?:to|for|into)\s+(\$?[a-z]+)$/i
 const POST_THIS = /^post\s*[:,]\s*(.+)$/i
 
 const whole = (pattern) => new RegExp(`^(?:${pattern})$`, 'i')
@@ -79,6 +81,14 @@ export const parseVoiceCommand = (text, labels = {}) => {
 
   const page = findPage(spoken.match(OPEN)?.[1] ?? spoken, labels)
   if (page) return { type: 'open', page: page.id }
+
+  const swap = spoken.match(SWAP)
+  if (swap) {
+    const [, amount, from, to] = swap
+    const intent = readSwapIntent({ from, to, amount })
+    // A coin it does not know is a question for Hupi, not a dead end
+    if (!intent.error) return { type: 'swap', ...intent }
+  }
 
   const search = spoken.match(SEARCH)
   if (search) return { type: 'search', query: search[1].slice(0, MAX_QUERY_CHARS) }

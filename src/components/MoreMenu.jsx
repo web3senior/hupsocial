@@ -7,7 +7,7 @@ import { usePathname } from 'next/navigation'
 import { useTheme } from 'next-themes'
 import { useDisconnect } from 'wagmi'
 import clsx from 'clsx'
-import { ArrowLeftIcon, ArticleIcon, BookIcon, BridgeIcon, CalendarDotsIcon, CaretRightIcon, ChatCenteredDotsIcon, DownloadSimpleIcon, FadersHorizontalIcon, GasPumpIcon, HardDrivesIcon, HeadCircuitIcon, HeartIcon, MoonIcon, QuestionIcon, RobotIcon, ScrollIcon, SealCheckIcon, ShieldCheckIcon, StackIcon, SunIcon, TerminalWindowIcon } from '@phosphor-icons/react'
+import { ArrowLeftIcon, ArrowsLeftRightIcon, ArticleIcon, BookIcon, BridgeIcon, CalendarDotsIcon, CaretRightIcon, ChatCenteredDotsIcon, DownloadSimpleIcon, FadersHorizontalIcon, GasPumpIcon, HardDrivesIcon, HeadCircuitIcon, HeartIcon, MoonIcon, QuestionIcon, RobotIcon, ScrollIcon, SealCheckIcon, ShieldCheckIcon, StackIcon, SunIcon, TerminalWindowIcon } from '@phosphor-icons/react'
 import { useActiveWallet } from '@/hooks/useActiveWallet'
 import { useUiLanguage } from '@/hooks/useUiLanguage'
 import { MORE_NAV_ITEMS_SCHEMA } from '@/stores/useSidebarStore'
@@ -42,7 +42,7 @@ const SUBMENUS = {
   },
   money: {
     title: 'more.money',
-    items: [...schemaRows('money'), { id: 'gas', name: 'Gas tank', path: '/gas', icon: GasPumpIcon }],
+    items: [...schemaRows('money'), { id: 'swap', name: 'Swap', path: '/swap', icon: ArrowsLeftRightIcon }, { id: 'gas', name: 'Gas tank', path: '/gas', icon: GasPumpIcon }],
   },
   activity: {
     title: 'more.activity',

@@ -41,6 +41,7 @@ export const VOICE_PAGES = [
   { id: 'scheduled', label: 'Scheduled posts', path: '/scheduled', names: ['scheduled', 'scheduled posts'] },
   { id: 'gas', label: 'Gas tank', path: '/gas', names: ['gas', 'gas tank'] },
   { id: 'bridge', label: 'Bridge', path: '/bridge', names: ['bridge'] },
+  { id: 'swap', label: 'Swap', path: '/swap', names: ['swap', 'swap tokens', 'token swap'] },
   { id: 'patrons', label: 'Patrons', path: '/patrons', names: ['patrons'] },
   { id: 'settings', label: 'Settings', path: '/settings', names: ['settings', 'preferences'] },
   { id: 'help', label: 'Help', path: '/help', names: ['help'] },

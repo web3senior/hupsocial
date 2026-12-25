@@ -51,6 +51,7 @@ const fa = {
   'more.liked': 'پسندیده‌ها',
   'more.scheduled': 'پست‌های زمان‌بندی‌شده',
   'more.write': 'نوشتن مقاله',
+  'more.swap': 'تبدیل توکن',
   'more.gas': 'مخزن گس',
   'more.premium': 'پریمیوم',
   'more.help': 'راهنما',

@@ -43,6 +43,7 @@ const STATIC_ROUTES = [
   { path: '/communities', priority: 0.7, changeFrequency: 'daily' },
   { path: '/drops', priority: 0.7, changeFrequency: 'daily' },
   { path: '/events', priority: 0.7, changeFrequency: 'daily' },
+  { path: '/swap', priority: 0.6, changeFrequency: 'monthly' },
   { path: '/leaderboard', priority: 0.6, changeFrequency: 'daily' },
   { path: '/achievements', priority: 0.6, changeFrequency: 'daily' },
   { path: '/nfts', priority: 0.7, changeFrequency: 'daily' },

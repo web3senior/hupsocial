@@ -21,6 +21,7 @@ import { openConnect } from '@/lib/connectDialog'
 import { streamHupi } from '@/lib/hupiClient'
 import { renderMarkdown } from '@/lib/markdown'
 import { profilePath } from '@/lib/username'
+import { swapPath } from '@/lib/swapIntent'
 import { parseVoiceCommand, toSpeakable } from '@/lib/voice/commands'
 import {
   canListen,
@@ -248,6 +249,9 @@ export default function VoiceAssistant() {
       case 'search':
         done(`Searching for “${action.query}”`)
         return router.push(`/search?q=${encodeURIComponent(action.query)}`)
+      case 'swap':
+        done('Your swap is filled in. Check the price, then confirm it yourself.')
+        return router.push(swapPath(action))
       case 'draft':
         if (!canCompose) {
           openConnect()

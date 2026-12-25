@@ -267,7 +267,7 @@ function Conversation({ wallet, token, onBusyChange }) {
                 <Rise className={clsx(styles.hupi__bubble, styles['hupi__bubble--hupi'])} onClick={handleReplyClick}>
                   <div className={styles.hupi__markdown} dangerouslySetInnerHTML={{ __html: renderMarkdown(message.content, { linkPostPaths: true }) }} />
                 </Rise>
-                {message.cards?.length > 0 && <HupiCards cards={message.cards} />}
+                {message.cards?.length > 0 && <HupiCards cards={message.cards} isLatest={message === lastMessage} />}
               </Fragment>
             ),
           )

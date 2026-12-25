@@ -38,6 +38,7 @@ import styles from './page.module.scss'
 import ScheduleForwarderSection from './_components/ScheduleForwarderSection'
 import UpDownSection from './_components/UpDownSection'
 import RelayerSweepSection from './_components/RelayerSweepSection'
+import SwapFeeSection from './_components/SwapFeeSection'
 import UsernamesSection from './_components/UsernamesSection'
 import RolesSection from './_components/RolesSection'
 import AchievementsSection from './_components/AchievementsSection'
@@ -149,6 +150,7 @@ const SECTIONS = [
   // HupUpDown on LUKSO. Not keyed to CONTRACTS so it shows right after a deploy, before the
   // address is in config: the section takes a pasted address until then.
   { id: 'updown', label: 'Up or Down', icon: '🔺', contractKey: null },
+  { id: 'swap-fee', label: 'Swap Fee', icon: '🔁', contractKey: null, offchain: true },
   { id: 'email', label: 'Email', icon: '✉️', contractKey: null, offchain: true },
 ]
 
@@ -2800,6 +2802,8 @@ export default function Page() {
 
 
           {activeSection === 'updown' && <UpDownSection />}
+
+          {activeSection === 'swap-fee' && <SwapFeeSection adminFetch={adminPass.adminFetch} pass={adminPass.pass} />}
 
           {activeSection === 'forwarders' && (
             <section className={styles['admin-contracts__section']}>

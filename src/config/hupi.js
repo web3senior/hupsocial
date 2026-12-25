@@ -45,4 +45,5 @@ export const HUPI_SUGGESTIONS = [
   'How many users joined today?',
   "Who's top of the leaderboard this week?",
   "What's trending right now?",
+  'Swap 0.1 ETH to LYX',
 ]

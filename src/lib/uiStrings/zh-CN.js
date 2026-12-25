@@ -49,6 +49,7 @@ const zhCN = {
   'more.liked': '已赞',
   'more.scheduled': '定时帖子',
   'more.write': '写文章',
+  'more.swap': '兑换',
   'more.gas': 'Gas 油箱',
   'more.premium': '高级会员',
   'more.help': '帮助',

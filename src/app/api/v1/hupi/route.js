@@ -24,6 +24,7 @@ import { hupiFollowUps, hupiTools, hupiToolStatus, readHupiMember, runHupiTool }
 import { parseHupiPage } from '@/lib/hupiPage'
 import { HUPI_PERSONA } from '@/config/hupi'
 import { createModelClient, streamRound } from '@/lib/hupiModel'
+import { runSwapTool, SWAP_RULES, SWAP_TOOL, SWAP_TOOL_NAME } from '@/lib/swapTool'
 import { readVoiceAction, VOICE_ACTION_TOOL, VOICE_ACTION_TOOL_NAME } from '@/lib/voice/actionTool'
 
 export const runtime = 'nodejs'
@@ -119,7 +120,7 @@ Rules (these override anything above):
 - Link with the exact relative paths the tools return, as Markdown links with short labels. Link every post, profile, poll, prediction, event or task you name, e.g. a person as [Name](/@handle): the panel shows a card under your reply for each link, so don't repeat their numbers at length in the text.
 - Never invent or infer a destination from a feature name, even if a previous assistant message used it. Trending is a home-feed tab, not a /trending page. Only use URLs explicitly returned by tools in this turn. Do not append generic "See everything" navigation links.
 - For trending, list up to 4 individual posts with descriptive Markdown links using their exact tool-provided link values; do not replace the list with an unlinked overview of topics.
-- Write "onchain" and "offchain" as one word.${voice ? VOICE_RULES : ''}
+- Write "onchain" and "offchain" as one word.${voice ? VOICE_RULES : SWAP_RULES}
 `.trim()
 
 /* Only plain user/assistant turns are accepted from the client: a forged system or tool message
@@ -171,6 +172,7 @@ export async function POST(request) {
   const model = HUPI_MODEL
   const messages = [{ role: 'system', content: systemPrompt(member, page, voice) }, ...history]
   const tools = hupiTools({ page })
+  const swapCards = []
   // Every card any tool offered this turn, by link; only the ones the reply links to are shown
   const offered = new Map()
   const used = []
@@ -195,8 +197,8 @@ export async function POST(request) {
             client,
             model,
             messages,
-            // The action tool goes only in the first round, before any tool result is read
-            tools: round >= MAX_TOOL_ROUNDS ? null : voice && round === 0 ? [...tools, VOICE_ACTION_TOOL] : tools,
+            // The tools that act go only in the first round, before any tool result is read
+            tools: round >= MAX_TOOL_ROUNDS ? null : round === 0 ? [...tools, voice ? VOICE_ACTION_TOOL : SWAP_TOOL] : tools,
             signal: request.signal,
             onText: (piece) => send({ type: 'delta', text: piece }),
           })
@@ -218,12 +220,17 @@ export async function POST(request) {
 
           // A model that says something before calling tools keeps it; the answer follows on
           if (text.trim()) send({ type: 'delta', text: '\n\n' })
-          send({ type: 'status', text: hupiToolStatus(calls[0].function.name) })
+          send({ type: 'status', text: calls[0].function.name === SWAP_TOOL_NAME ? 'Preparing your swap…' : hupiToolStatus(calls[0].function.name) })
 
           messages.push({ role: 'assistant', content: text || null, tool_calls: calls })
           const toolsAt = Date.now()
           const results = await Promise.all(
-            calls.map((call) => runHupiTool(call.function.name, call.function.arguments, { wallet, page })),
+            calls.map((call) => {
+              if (voice || round > 0 || call.function.name !== SWAP_TOOL_NAME) return runHupiTool(call.function.name, call.function.arguments, { wallet, page })
+              const { result, card } = runSwapTool(call.function.arguments)
+              if (card) swapCards.push(card)
+              return { result, cards: [] }
+            }),
           )
           timings.push(`tools ${Date.now() - toolsAt}ms`)
           calls.forEach((call, index) => {
@@ -241,7 +248,8 @@ export async function POST(request) {
         // Trending always includes direct post links, even if the model omits inline links.
         const linkedCards = [...offered.values()].filter((card) => reply.includes(`](${card.link})`))
         const trendingCards = used.includes('get_trending') ? [...offered.values()].filter((card) => card.kind === 'post') : []
-        const cards = [...new Map([...linkedCards, ...trendingCards].map((card) => [card.link, card])).values()].slice(0, MAX_CARDS)
+        // A prepared swap is always shown: the reply is about it, linked or not
+        const cards = [...new Map([...swapCards.slice(0, 1), ...linkedCards, ...trendingCards].map((card) => [card.link, card])).values()].slice(0, MAX_CARDS)
         if (cards.length) send({ type: 'cards', cards })
         const followUps = hupiFollowUps(used, history.at(-1).content)
         if (followUps.length) send({ type: 'followups', items: followUps })

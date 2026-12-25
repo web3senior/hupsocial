@@ -49,6 +49,7 @@ const ru = {
   'more.liked': 'Понравившееся',
   'more.scheduled': 'Отложенные посты',
   'more.write': 'Написать статью',
+  'more.swap': 'Обмен',
   'more.gas': 'Газ-баланс',
   'more.premium': 'Премиум',
   'more.help': 'Помощь',

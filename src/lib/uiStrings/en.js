@@ -54,6 +54,7 @@ const en = {
   'more.liked': 'Liked',
   'more.scheduled': 'Scheduled posts',
   'more.write': 'Write an article',
+  'more.swap': 'Swap',
   'more.gas': 'Gas tank',
   'more.premium': 'Premium',
   'more.help': 'Help',

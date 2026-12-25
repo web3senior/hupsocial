@@ -1,0 +1,304 @@
+.swap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  min-width: 0;
+
+  &__form {
+    display: flex;
+    flex-direction: column;
+    gap: inherit;
+    min-width: 0;
+  }
+
+  // The flip button overlaps the seam between the two legs
+  &__legs {
+    display: flex;
+    flex-direction: column;
+  }
+
+  &__leg {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.875rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--global-border-radius);
+    background: var(--surface-muted);
+
+    &:focus-within { border-color: var(--text-muted); }
+  }
+
+  &__label {
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  &__amount {
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    outline: none; // The leg around it shows the focus
+    background: transparent;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 1.75rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &::placeholder,
+    &--empty { color: var(--text-muted); }
+  }
+
+  &__loading {
+    display: block;
+    width: 7rem;
+    max-width: 100%;
+    height: 1.75rem;
+    border-radius: 0.5rem;
+  }
+
+  &__token {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--text);
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+
+  &__coin {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.25;
+  }
+
+  &__network {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 500;
+  }
+
+  &__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 1.5rem;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__balance {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+
+    &--short { color: var(--status-error); }
+  }
+
+  &__max {
+    padding: 0.125rem 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 0.75rem;
+    font-weight: 700;
+    cursor: pointer;
+
+    &:hover:not(:disabled) { background: var(--hover); }
+  }
+
+  &__flip {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    align-self: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    margin: -0.875rem 0;
+    border: 4px solid var(--surface);
+    border-radius: 50%;
+    background: var(--surface-muted);
+    color: var(--text);
+    cursor: pointer;
+
+    &:hover:not(:disabled) { background: var(--hover); }
+    &:disabled { cursor: not-allowed; }
+  }
+
+  &__summary {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0 0.25rem;
+    font-size: 0.8125rem;
+
+    div {
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    dt { color: var(--text-muted); }
+
+    dd {
+      margin: 0;
+      color: var(--text);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      text-align: end;
+    }
+
+    &--warn dd { color: var(--status-warning); }
+  }
+
+  &__notice {
+    margin: 0;
+    padding: 0.625rem 0.875rem;
+    border-radius: var(--global-border-radius);
+    background: var(--surface-muted);
+    color: var(--text);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+
+    a {
+      color: inherit;
+      text-decoration: underline;
+    }
+
+    &--warn { background: color-mix(in srgb, var(--status-warning) 12%, transparent); }
+    &--error { background: color-mix(in srgb, var(--status-error) 12%, transparent); }
+    &--done { background: color-mix(in srgb, var(--status-success, #16a34a) 12%, transparent); }
+  }
+
+  &__moves {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__move,
+  &__finish {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.875rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--global-border-radius);
+  }
+
+  &__finish { gap: 0.75rem; }
+
+  &__moveHead {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.875rem;
+
+    strong {
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  &__moveRemove {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+
+    &:hover { background: var(--hover); }
+  }
+
+  &__moveNote {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+
+    a {
+      color: inherit;
+      text-decoration: underline;
+    }
+  }
+
+  &__finishTitle {
+    margin: 0;
+    color: var(--text);
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+
+  &__finishActions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    gap: 0.5rem;
+  }
+
+  &__submit {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 48px;
+    padding: 0.75rem 1rem;
+    border: 0;
+    border-radius: var(--global-border-radius);
+    background: var(--text);
+    color: var(--surface);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover:not(:disabled) { opacity: 0.9; }
+    &:disabled { cursor: not-allowed; opacity: 0.5; }
+
+    &--quiet {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+    }
+  }
+
+  // Inside a chat bubble's column
+  &--compact {
+    gap: 0.625rem;
+    padding: 0.625rem;
+    border: 1px solid var(--border);
+    border-radius: var(--global-border-radius);
+    background: var(--surface);
+  }
+
+  &--compact &__leg { padding: 0.625rem 0.75rem; }
+  &--compact &__amount { font-size: 1.375rem; }
+}

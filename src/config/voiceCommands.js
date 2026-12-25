@@ -52,6 +52,10 @@ export const VOICE_GUIDE = [
     commands: [{ say: 'Write a post saying good morning', does: 'Fills in a draft. You check it and post it yourself.' }],
   },
   {
+    title: 'Swap',
+    commands: [{ say: 'Swap 0.1 ETH to LYX', does: 'Opens the swap form filled in. You check the price and confirm it yourself.' }],
+  },
+  {
     title: 'Radio',
     commands: [
       { say: 'Play the radio', does: 'Turns Hup Radio on.' },

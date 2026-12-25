@@ -49,6 +49,7 @@ const zhTW = {
   'more.liked': '已按讚',
   'more.scheduled': '排程貼文',
   'more.write': '撰寫文章',
+  'more.swap': '兌換',
   'more.gas': 'Gas 油箱',
   'more.premium': '進階會員',
   'more.help': '說明',

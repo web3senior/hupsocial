@@ -49,6 +49,7 @@ const tr = {
   'more.liked': 'Beğenilenler',
   'more.scheduled': 'Zamanlanmış gönderiler',
   'more.write': 'Makale yaz',
+  'more.swap': 'Takas',
   'more.gas': 'Gas deposu',
   'more.premium': 'Premium',
   'more.help': 'Yardım',
