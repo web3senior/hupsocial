@@ -12,6 +12,7 @@ import DialogSheet from '@/components/ui/DialogSheet'
 import Avatar from '@/components/ui/Avatar'
 import { DECORATION_ART } from './Decorations'
 import { requestAuthNonce } from '@/lib/api'
+import { serverNow } from '@/lib/serverClock'
 import { normalizeAddress } from '@/lib/address'
 import { DECORATION_SLOTS, decorationLabel, isPaid, isProfileOnly, normalizeDecorations, SLOT_LABELS } from '@/config/decorations'
 import { useDecorationCatalog } from '@/hooks/useDecorationCatalog'
@@ -172,7 +173,7 @@ const DecorationsSheet = forwardRef(function DecorationsSheet({ decorations, pro
       const owner = normalizeAddress(address)
       const nonce = await requestAuthNonce(owner)
       if (!nonce) throw new Error('Could not start wallet verification')
-      const signed = { address: owner, equipped: draft, nonce, issuedAt: Date.now(), chainId: chain?.id }
+      const signed = { address: owner, equipped: draft, nonce, issuedAt: serverNow(), chainId: chain?.id }
       const signature = await signMessageAsync({ account: address, message: userDecorationsMessage(signed) })
       const result = await postJson('/api/v1/users/decorations', { ...signed, signature })
       if (!result.ok) throw new Error(result.error || 'Failed to save decorations')

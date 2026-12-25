@@ -2,6 +2,7 @@ import { getViewerId } from './viewer'
 import { normalizeAddress } from './address'
 import { profileUpdateMessage } from './profileSignature'
 import { readReferral } from './referral'
+import { noteServerTime, serverNow } from './serverClock'
 
 const achievementRequest = async (path, options = {}) => {
   const response = await fetch(path, { cache: 'no-store', ...options })
@@ -702,7 +703,7 @@ export const claimUsername = async (claim) => {
 }
 
 /**
- * A single-use challenge for a wallet to sign.
+ * A single-use challenge for a wallet to sign. Date the message with serverNow(), which this sets.
  * @param {string} address
  * @returns {Promise<string|null>} The nonce, or null when the server would not issue one.
  */
@@ -714,6 +715,7 @@ export const requestAuthNonce = async (address) => {
       body: JSON.stringify({ wallet_address: address }),
     })
     const data = await response.json()
+    noteServerTime(data?.now)
     return data?.nonce ?? null
   } catch {
     return null
@@ -779,7 +781,7 @@ export const updateProfile = async (formData, address, signMessage, chainId) => 
     const nonce = await requestAuthNonce(address)
     if (!nonce) return { success: false, error: 'Could not start a signed save — try again' }
 
-    const issuedAt = Date.now()
+    const issuedAt = serverNow()
 
     let signature
     try {

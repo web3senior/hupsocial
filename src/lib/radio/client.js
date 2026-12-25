@@ -5,6 +5,7 @@
  */
 
 import { requestAuthNonce } from '@/lib/api'
+import { serverNow } from '@/lib/serverClock'
 import { normalizeAddress } from '@/lib/address'
 import { radioSessionMessage } from '@/lib/radio/shared'
 
@@ -58,7 +59,7 @@ export const ensureRadioSession = async (address, signMessageAsync, chainId) => 
 
   const nonce = await requestAuthNonce(address)
   if (!nonce) throw new Error('Could not start the sign-in')
-  const issuedAt = Date.now()
+  const issuedAt = serverNow()
   const signature = await signMessageAsync({ message: radioSessionMessage({ address, nonce, issuedAt }) })
 
   const response = await fetch('/api/v1/radio/session', {

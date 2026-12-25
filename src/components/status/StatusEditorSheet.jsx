@@ -10,6 +10,7 @@ import DialogSheet from '@/components/ui/DialogSheet'
 import TextField from '@/components/ui/TextField'
 import Avatar from '@/components/ui/Avatar'
 import { requestAuthNonce } from '@/lib/api'
+import { serverNow } from '@/lib/serverClock'
 import { normalizeAddress } from '@/lib/address'
 import { STATUS_MAX_LENGTH, STATUS_PERIODS, userStatusMessage } from '@/lib/userStatus'
 import styles from './StatusEditorSheet.module.scss'
@@ -88,7 +89,7 @@ const StatusEditorSheet = forwardRef(function StatusEditorSheet({ status, profil
       const owner = normalizeAddress(address)
       const nonce = await requestAuthNonce(owner)
       if (!nonce) throw new Error('Could not start wallet verification')
-      const signed = { ...claim, address: owner, nonce, issuedAt: Date.now(), chainId: chain?.id }
+      const signed = { ...claim, address: owner, nonce, issuedAt: serverNow(), chainId: chain?.id }
       const signature = await signMessageAsync({ account: address, message: userStatusMessage(signed) })
       const response = await fetch('/api/v1/users/status', {
         method: 'POST',

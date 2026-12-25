@@ -38,6 +38,8 @@ export async function POST(request) {
     return NextResponse.json({
       success: true,
       nonce,
+      /* What the message is dated with, so a device with a wrong clock can still sign (lib/serverClock.js) */
+      now: Date.now(),
       message: `Sign this message to verify ownership of this wallet for ${process.env.NEXT_PUBLIC_NAME}.`,
     })
   } catch (error) {

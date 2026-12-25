@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useState } from 'react'
 import { useChainId, useSignMessage } from 'wagmi'
 import { CheckCircleIcon, WarningCircleIcon } from '@phosphor-icons/react'
 import { checkUsername, claimUsername, requestAuthNonce } from '@/lib/api'
+import { serverNow } from '@/lib/serverClock'
 import { USERNAME_MAX_LENGTH, usernameClaimMessage, usernameKey, validateUsername } from '@/lib/username'
 import { toast } from '@/components/NextToast'
 import clsx from 'clsx'
@@ -82,7 +83,7 @@ export default function UsernameField({
       const nonce = await requestAuthNonce(address)
       if (!nonce) throw new Error('Could not start the claim')
 
-      const issuedAt = Date.now()
+      const issuedAt = serverNow()
       const signature = await signMessageAsync({
         message: usernameClaimMessage({ username: shape.key, address, nonce, issuedAt }),
       })

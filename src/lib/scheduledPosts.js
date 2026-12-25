@@ -14,6 +14,7 @@ import { encodeFunctionData, hashTypedData } from 'viem'
 import hupAbi from '@/abi/post.json'
 import { CONTRACTS } from '@/config/contracts'
 import { requestAuthNonce } from '@/lib/api'
+import { serverNow } from '@/lib/serverClock'
 import { normalizeAddress } from '@/lib/address'
 import { ContentType } from '@/lib/content'
 import { scheduleSessionMessage, SCHEDULE_DELIVERY_WINDOW_S } from '@/lib/scheduleSignature'
@@ -84,7 +85,7 @@ export const ensureScheduleSession = async (address, signMessageAsync, chainId) 
 
   const nonce = await requestAuthNonce(address)
   if (!nonce) throw new Error('Could not start the sign-in')
-  const issuedAt = Date.now()
+  const issuedAt = serverNow()
   const signature = await signMessageAsync({ message: scheduleSessionMessage({ address, nonce, issuedAt }) })
 
   const response = await fetch('/api/v1/posts/scheduled/session', {

@@ -12,6 +12,7 @@ import { toast } from '@/components/NextToast'
 import { useClientMounted } from '@/hooks/useClientMount'
 import { getWhitelistStatus, joinWhitelist, requestAuthNonce } from '@/lib/api'
 import { openConnect } from '@/lib/connectDialog'
+import { serverNow } from '@/lib/serverClock'
 import { whitelistJoinMessage } from '@/lib/whitelist'
 import styles from './WhitelistJoin.module.scss'
 
@@ -44,7 +45,7 @@ export default function WhitelistJoin() {
       const nonce = await requestAuthNonce(wallet)
       if (!nonce) throw new Error('Could not start the sign-up — try again')
 
-      const issuedAt = Date.now()
+      const issuedAt = serverNow()
       const signature = await signMessageAsync({ message: whitelistJoinMessage({ address: wallet, nonce, issuedAt }) })
 
       const result = await joinWhitelist({ address: wallet, nonce, issuedAt, signature, chainId })

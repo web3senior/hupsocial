@@ -1318,7 +1318,10 @@ const ProfileModal = ({ profile, setShowProfileModal, getActiveChain, mutate, is
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    if (!isConnected) return
+    if (!isConnected) {
+      setError('Your wallet is not connected. Connect it and save again.')
+      return
+    }
 
     setIsPending(true)
     setError(null)
@@ -2120,11 +2123,16 @@ const ProfileModal = ({ profile, setShowProfileModal, getActiveChain, mutate, is
                 Message on your profile opens a Tunnel chat with this account. Paste its address, its Readable number, or the link from My QR code in Tunnel. Leave it empty to use this wallet.
               </small>
             </div>
-
-            {error && <p className={styles.profileModal__error}>{error}</p>}
           </main>
 
           <footer className={styles.profileModal__footer}>
+            {/* Beside the button, not at the end of the scrolling fields: from the top of the form
+                a failed save looked like a button that did nothing. */}
+            {error && (
+              <p className={styles.profileModal__error} role="alert">
+                {error}
+              </p>
+            )}
             <button type="submit" className={styles.profileModal__submitBtn} disabled={isPending}>
               {isSigning ? 'Sign in your wallet…' : isPending ? 'Saving…' : 'Save changes'}
             </button>

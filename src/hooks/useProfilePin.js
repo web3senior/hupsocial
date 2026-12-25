@@ -6,6 +6,7 @@ import bs58 from 'bs58'
 import { useActiveWallet } from '@/hooks/useActiveWallet'
 import { useSolanaWallet } from '@/hooks/useSolanaWallet'
 import { requestAuthNonce } from '@/lib/api'
+import { serverNow } from '@/lib/serverClock'
 import { normalizeAddress, sameAddress } from '@/lib/address'
 import { profilePinMessage } from '@/lib/profilePin'
 import { toast } from '@/components/NextToast'
@@ -29,7 +30,7 @@ export function useProfilePin(wallet, feed) {
       const pinned = feed.pinnedPostKey !== `${item.network_id}:${item.id}`
       const claim = {
         address: owner, networkId: item.network_id, postId: item.id, pinned,
-        nonce, issuedAt: Date.now(), chainId: chain?.id,
+        nonce, issuedAt: serverNow(), chainId: chain?.id,
       }
       const message = profilePinMessage(claim)
       let signature

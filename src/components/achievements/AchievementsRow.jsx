@@ -8,6 +8,7 @@ import useAchievementCatalog from '@/hooks/useAchievementCatalog'
 import { sameAddress, isEvmAddress } from '@/lib/address'
 import { featuredAchievementMessage } from '@/lib/achievements'
 import { getAchievementCatalog, requestAuthNonce, setFeaturedAchievement } from '@/lib/api'
+import { serverNow } from '@/lib/serverClock'
 import AchievementMarks from './AchievementMarks'
 import AchievementDialog from './AchievementDialog'
 import styles from './AchievementsRow.module.scss'
@@ -39,7 +40,7 @@ export default function AchievementsRow({ achievements, address: wallet, owner =
     try {
       const nonce = await requestAuthNonce(address)
       if (!nonce) throw new Error('Could not get a nonce')
-      const claim = { address, achievementId: row?.id ?? null, scope: row?.scope ?? '', nonce, issuedAt: Date.now(), chainId }
+      const claim = { address, achievementId: row?.id ?? null, scope: row?.scope ?? '', nonce, issuedAt: serverNow(), chainId }
       const signature = await signMessageAsync({ message: featuredAchievementMessage(claim) })
       const { featured } = await setFeaturedAchievement({ ...claim, signature })
       onSaved?.({ ...achievements, featured })

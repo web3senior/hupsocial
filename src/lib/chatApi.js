@@ -5,6 +5,7 @@
  */
 
 import { requestAuthNonce } from '@/lib/api'
+import { serverNow } from '@/lib/serverClock'
 import { normalizeAddress } from '@/lib/address'
 import { chatSessionMessage } from '@/lib/chatSignature'
 
@@ -67,7 +68,7 @@ export const ensureChatSession = async (address, signMessageAsync, chainId, purp
 
   const nonce = await requestAuthNonce(address)
   if (!nonce) throw new Error('Could not start the sign-in')
-  const issuedAt = Date.now()
+  const issuedAt = serverNow()
   const signature = await signMessageAsync({ message: chatSessionMessage({ address, nonce, issuedAt, purpose }) })
 
   const response = await fetch('/api/v1/chat/session', {

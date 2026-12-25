@@ -7,6 +7,7 @@ import bs58 from 'bs58'
 import { useActiveWallet } from '@/hooks/useActiveWallet'
 import { useSolanaWallet } from '@/hooks/useSolanaWallet'
 import { requestAuthNonce } from '@/lib/api'
+import { serverNow } from '@/lib/serverClock'
 import { blockUserMessage } from '@/lib/blockUsers'
 import { normalizeAddress, sameAddress } from '@/lib/address'
 import { toast } from '@/components/NextToast'
@@ -42,7 +43,7 @@ export function useBlockedUsers() {
       if (!data || error) throw new Error('Wait for your blocked users to load, then try again')
       const nonce = await requestAuthNonce(owner)
       if (!nonce) throw new Error('Could not start wallet verification')
-      const claim = { address: owner, target: normalizeAddress(target), blocked: !isBlocked(target), nonce, issuedAt: Date.now(), chainId: chain?.id }
+      const claim = { address: owner, target: normalizeAddress(target), blocked: !isBlocked(target), nonce, issuedAt: serverNow(), chainId: chain?.id }
       const message = blockUserMessage(claim)
       let signature
       if (kind === 'solana') {
