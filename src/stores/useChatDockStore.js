@@ -17,6 +17,8 @@ export const useChatDockStore = create(
   persist(
     (set) => ({
       mode: 'minimized',
+      // The size the card had when it was last minimized, which is the size it opens at again
+      openMode: 'open',
       lastSeenId: 0,
       // Where the open card was dragged to, as a shift from its corner seat
       offset: { x: 0, y: 0 },
@@ -25,8 +27,8 @@ export const useChatDockStore = create(
       lastAddress: null,
       setLastAddress: (lastAddress) => set({ lastAddress }),
       setMode: (mode) => set({ mode }),
-      minimize: () => set({ mode: 'minimized' }),
-      open: () => set({ mode: 'open' }),
+      minimize: () => set((state) => (state.mode === 'minimized' ? {} : { mode: 'minimized', openMode: state.mode })),
+      open: () => set((state) => (state.mode === 'minimized' ? { mode: state.openMode } : {})),
       toggleExpanded: () => set((state) => ({ mode: state.mode === 'expanded' ? 'open' : 'expanded' })),
       markSeen: (id) => set((state) => (id > state.lastSeenId ? { lastSeenId: id } : {})),
       // The pill's unread count, mirrored for the mobile tab bar's Chat tab. Not persisted
@@ -43,7 +45,7 @@ export const useChatDockStore = create(
       dmQuote: null,
       setDmQuote: (dmQuote) => set({ dmQuote }),
       // Opens the card on a private conversation, from a profile's Message button or a status's Reply
-      openDm: (wallet, dmQuote = null) => set((state) => ({ tab: 'dm', dmPeer: wallet, dmQuote, mode: state.mode === 'minimized' ? 'open' : state.mode })),
+      openDm: (wallet, dmQuote = null) => set((state) => ({ tab: 'dm', dmPeer: wallet, dmQuote, mode: state.mode === 'minimized' ? state.openMode : state.mode })),
       // Unread private messages, counted by the Messages tab. Not persisted
       dmUnread: 0,
       setDmUnread: (dmUnread) => set({ dmUnread }),
@@ -56,10 +58,11 @@ export const useChatDockStore = create(
       name: `${prefix}chat-dock`,
       version: 2,
       storage: createJSONStorage(() => localStorage),
-      partialize: (state) => ({ mode: state.mode, lastSeenId: state.lastSeenId, offset: state.offset, lastAddress: state.lastAddress, tab: state.tab }),
+      partialize: (state) => ({ mode: state.mode, openMode: state.openMode, lastSeenId: state.lastSeenId, offset: state.offset, lastAddress: state.lastAddress, tab: state.tab }),
       migrate: (persisted) => ({
         tab: persisted?.tab === 'dm' ? 'dm' : 'room',
         mode: persisted?.mode ?? (persisted?.isOpen ? 'open' : 'minimized'),
+        openMode: persisted?.openMode ?? 'open',
         lastSeenId: persisted?.lastSeenId ?? 0,
         offset: persisted?.offset ?? { x: 0, y: 0 },
         lastAddress: persisted?.lastAddress ?? null,
