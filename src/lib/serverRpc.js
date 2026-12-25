@@ -68,10 +68,14 @@ const headersFor = (url) => {
 
 // Additional server-only fallbacks for networks where the default endpoint
 // can serve wallets but reject server requests. Each must pass canServe().
+// BSC's, Base's and Arbitrum's are for receipts: publicnode serves no Arbitrum receipt without an
+// account, and answers for a transaction that isn't mined yet with a refusal instead of "not found".
 const backupRpc = {
-  143: 'https://rpc2.monad.xyz',
-  5042: 'https://arc-rpc.publicnode.com',
-  8453: 'https://base-rpc.publicnode.com',
+  56: ['https://bsc-dataseed.bnbchain.org'],
+  143: ['https://rpc2.monad.xyz'],
+  5042: ['https://arc-rpc.publicnode.com'],
+  8453: ['https://base-rpc.publicnode.com', 'https://base.drpc.org'],
+  42161: ['https://arbitrum.drpc.org', 'https://1rpc.io/arb'],
 }
 
 /** Every endpoint we would consider for a chain, best first. */
@@ -79,7 +83,7 @@ export const serverRpcEndpoints = (chainId) => {
   const id = Number(chainId)
   const chain = appChains.find((entry) => entry.id === id)
 
-  return [process.env[`RPC_URL_${id}`], ...(chain?.rpcUrls?.default?.http ?? []), backupRpc[id]]
+  return [process.env[`RPC_URL_${id}`], ...(chain?.rpcUrls?.default?.http ?? []), ...(backupRpc[id] ?? [])]
     .filter((url) => typeof url === 'string' && url.startsWith('http'))
     .filter((url, index, all) => all.indexOf(url) === index)
     .map((url) => ({ url, host: hostOf(url), headers: headersFor(url) }))
