@@ -14,7 +14,7 @@ import Avatar from '@/components/ui/Avatar'
 import PremiumBadge from '@/components/ui/PremiumBadge'
 import StatusEditorSheet, { describeStatus } from '@/components/status/StatusEditorSheet'
 import StatusViewer from '@/components/status/StatusViewer'
-import { badgeStyle, displayName, remainingShare } from '@/components/status/statusLook'
+import { displayName, remainingShare } from '@/components/status/statusLook'
 import styles from './StatusStrip.module.scss'
 
 const STRIP_SIZE = 20
@@ -61,6 +61,10 @@ const markSeen = (viewer, status) => {
   }
 }
 
+/* The ring slot sits exactly where the status ring does and hid whether a status was new, so the
+   strip leaves that one out. Every other decoration is drawn as anywhere else. */
+const withoutRing = (decorations) => (decorations?.ring ? { ...decorations, ring: undefined } : decorations)
+
 const isSeen = (status, seen) => Number(seen[status.wallet_address.toLowerCase()]) >= Number(status.updated_at)
 
 /** A followed wallet's slot: its bubble, its picture with avatar decorations, and its name. The
@@ -72,12 +76,12 @@ const StatusItem = ({ status, seen, now, onOpen }) => {
   const { profile } = useProfile(status.wallet_address, profileFallbackFromRow(status))
   return (
     <li>
-      <button type="button" className={styles.strip__item} style={badgeStyle(profile)} onClick={() => onOpen(status)} title={describeStatus(status)}>
-        <span className={styles.strip__bubble}>
+      <button type="button" className={styles.strip__item} onClick={() => onOpen(status)} title={describeStatus(status)}>
+        <span className={clsx(styles.strip__bubble, seen && styles['strip__bubble--seen'])}>
           <span className={styles.strip__text}>{status.content}</span>
         </span>
         <span className={clsx(styles.strip__ring, seen && styles['strip__ring--seen'])} style={{ '--status-left': remainingShare(status, now) }}>
-          <Avatar className={styles.strip__avatar} src={profile?.profileImage ?? status.profile_image} size={52} decorations={profile?.decorations} />
+          <Avatar className={styles.strip__avatar} src={profile?.profileImage ?? status.profile_image} size={52} decorations={withoutRing(profile?.decorations)} />
           <PremiumBadge roles={profile?.roles} premium={profile?.premium} className={styles.strip__badge} />
         </span>
         <span className={styles.strip__name}>{displayName(status)}</span>
@@ -99,8 +103,9 @@ const StatusItem = ({ status, seen, now, onOpen }) => {
  * strip loads, so opening one greys its ring but does not reshuffle the row under the viewer's
  * finger; it moves back on the next load.
  *
- * Someone wearing a checkmark has it all in that mark's colour. The bubble says who they are and
- * the ring whether it is new, so an opened status keeps its coloured bubble over a grey ring.
+ * Each colour has one job. The accent ring says a status is new, the checkmark says who somebody
+ * is, and the bubble stays neutral because it is there to be read. An opened status also dims its
+ * words, so new and opened are told apart by more than the ring.
  */
 export default function StatusStrip() {
   const { address, isConnected, kind } = useActiveWallet()
@@ -184,14 +189,17 @@ export default function StatusStrip() {
         </button>
       )}
 
-      <ul ref={trackRef} className={styles.strip__track}>
+      <ul
+        ref={trackRef}
+        className={clsx(styles.strip__track, canScrollLeft && styles['strip__track--more-left'], canScrollRight && styles['strip__track--more-right'])}
+      >
         <li>
-          <button type="button" className={styles.strip__item} style={badgeStyle(profile)} onClick={openOwn} title={ownHasStatus ? describeStatus(ownStatus) : 'Share a status'}>
+          <button type="button" className={styles.strip__item} onClick={openOwn} title={ownHasStatus ? describeStatus(ownStatus) : 'Share a status'}>
             <span className={clsx(styles.strip__bubble, !ownHasStatus && styles['strip__bubble--add'])}>
               <span className={styles.strip__text}>{ownHasStatus ? ownStatus.content : '+ Share'}</span>
             </span>
             <span className={clsx(styles.strip__ring, !ownHasStatus && styles['strip__ring--idle'])} style={{ '--status-left': ownHasStatus ? remainingShare(ownStatus, now) : 0 }}>
-              <Avatar className={styles.strip__avatar} src={viewer ? profile?.profileImage : null} size={52} decorations={profile?.decorations} />
+              <Avatar className={styles.strip__avatar} src={viewer ? profile?.profileImage : null} size={52} decorations={withoutRing(profile?.decorations)} />
               {viewer && <PremiumBadge roles={profile?.roles} premium={profile?.premium} className={styles.strip__badge} />}
             </span>
             <span className={styles.strip__name}>You</span>

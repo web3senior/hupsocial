@@ -7,6 +7,9 @@
   // The name and the line under it. A set height, so the arrows can be centred on the picture above
   --caption-height: 2.75rem;
   --caption-gap: 1rem;
+  // The bubble's outline and the grey of a ring. Not --border-strong alone: the light theme
+  // declares it with a dark theme's value, which is white on white
+  --line: light-dark(var(--gray-300), var(--border-strong));
 
   position: relative;
   display: flex;
@@ -179,7 +182,7 @@
       position: absolute;
       inset: 0;
       border-radius: 50%;
-      background: conic-gradient(var(--badge-color, var(--accent-primary)) calc(var(--status-left) * 1turn), var(--border-strong) 0);
+      background: conic-gradient(var(--accent-primary) calc(var(--status-left) * 1turn), var(--line) 0);
       mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
     }
   }
@@ -198,7 +201,7 @@
     max-width: min(18.75rem, 100%);
     margin: 0 0 -1.6rem;
     padding: 0.7rem 1rem;
-    border: 1px solid var(--badge-color, var(--border-strong));
+    border: 1px solid var(--line);
     border-radius: 14px;
     background-color: var(--surface-muted);
     box-shadow: var(--shadow-md);

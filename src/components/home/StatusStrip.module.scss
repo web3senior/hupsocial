@@ -1,6 +1,10 @@
 // A row of avatars with status bubbles over the feed. Same inset and rule as ComposePrompt,
 // so the two read as one header block above the posts.
 .strip {
+  // The bubble's outline and the grey of a ring. Not --border-strong alone: the light theme
+  // declares it with a dark theme's value, which is white on white
+  --line: light-dark(var(--gray-300), var(--border-strong));
+
   position: relative;
   // Keeps the bubbles' and arrows' z-indexes local, so they never paint over the
   // feed's floating "Show N posts" pill, which shares the page's z-index scale.
@@ -64,13 +68,29 @@
     overflow-x: auto;
     scrollbar-width: none;
     scroll-snap-type: x proximity;
+    // The row's own inset, or snapping to the first slot scrolls it away
+    scroll-padding-inline: 20px;
 
     &::-webkit-scrollbar {
       display: none;
     }
 
+    // Beside the arrows the row ends mid-page rather than at the card's edge, so whoever is cut
+    // off there fades out instead of being sliced. Only on a side with more to scroll to
     @media (hover: hover) {
+      --fade: 24px;
       padding-inline: 0;
+      // A snapped or focused slot stops clear of the fade
+      scroll-padding-inline: var(--fade);
+      mask-image: linear-gradient(to right, transparent, #000 var(--fade-left, 0px), #000 calc(100% - var(--fade-right, 0px)), transparent);
+
+      &--more-left {
+        --fade-left: var(--fade);
+      }
+
+      &--more-right {
+        --fade-right: var(--fade);
+      }
     }
 
     > li {
@@ -108,7 +128,6 @@
   // The profile page's status bubble at strip scale: up to two lines, the thought-dots
   // trailing down toward the avatar. Pulled over the ring's top edge the way the profile does.
   // Always two lines tall, a one-line status centred in it, so every bubble in the row matches.
-  // `--badge-color` is its owner's checkmark, set on the slot only when they wear one.
   &__bubble {
     position: relative;
     z-index: 1;
@@ -119,7 +138,7 @@
     max-width: 100%;
     margin-bottom: -0.65rem;
     padding: 0.35rem 0.6rem;
-    border: 1px solid var(--badge-color, var(--border-strong));
+    border: 1px solid var(--line);
     border-radius: 11px;
     background-color: var(--surface-muted);
     box-shadow: var(--shadow-md);
@@ -156,6 +175,10 @@
       color: var(--accent-primary);
       font-weight: 600;
     }
+
+    &--seen {
+      color: var(--text-muted);
+    }
   }
 
   // Clamped inside the bubble rather than on it, so the clamp's overflow can't clip the dots
@@ -182,17 +205,17 @@
       position: absolute;
       inset: 0;
       border-radius: 50%;
-      background: conic-gradient(var(--badge-color, var(--accent-primary)) calc(var(--status-left) * 1turn), var(--border-strong) 0);
+      background: conic-gradient(var(--accent-primary) calc(var(--status-left) * 1turn), var(--line) 0);
       mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
     }
 
     &--idle::before {
-      background: var(--border-strong);
+      background: var(--line);
     }
 
     // Already opened, the way Instagram greys a watched story: thinner and without the drain
     &--seen::before {
-      background: var(--border-strong);
+      background: var(--line);
       mask: radial-gradient(farthest-side, transparent calc(100% - 1.5px), #000 calc(100% - 1px));
     }
   }

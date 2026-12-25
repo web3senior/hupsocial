@@ -12,7 +12,7 @@ import DialogSheet from '@/components/ui/DialogSheet'
 import IntentLink from '@/components/ui/IntentLink'
 import PremiumBadge from '@/components/ui/PremiumBadge'
 import { describeStatus } from '@/components/status/StatusEditorSheet'
-import { badgeStyle, displayName, remainingShare } from '@/components/status/statusLook'
+import { displayName, remainingShare } from '@/components/status/statusLook'
 import styles from './StatusViewer.module.scss'
 
 // How long the row has to hold still before the status in it counts as opened. Long enough that
@@ -34,7 +34,7 @@ function Slide({ status, at, count, now, near, entrance }) {
     <div
       ref={entrance ? stageRef : null}
       className={styles.viewer__slide}
-      style={{ gridColumn: at + 1, ...badgeStyle(profile) }}
+      style={{ gridColumn: at + 1 }}
       role="group"
       aria-roledescription="slide"
       aria-label={`${at + 1} of ${count}`}
@@ -49,7 +49,6 @@ function Slide({ status, at, count, now, near, entrance }) {
         </span>
       </div>
       <div className={styles.viewer__caption}>
-        {/* The mark itself, so the colour around the picture is never left unexplained */}
         <strong className={styles.viewer__name}>
           <span className={styles.viewer__nameText}>{displayName(status)}</span>
           <PremiumBadge roles={profile?.roles} premium={profile?.premium} />

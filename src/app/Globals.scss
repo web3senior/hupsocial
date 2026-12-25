@@ -100,14 +100,6 @@
   --new-orange-badge-background: var(--orange-500);
   --new-orange-badge-color: var(--white);
 
-  // The checkmarks' own colours (public/icons/*-checkmark.svg), for a ring or border that goes
-  // with the badge. Their bright faces drop to 2:1 on white, so light takes a deeper step of each
-  // hue, 3:1 or better; light-dark() follows each theme's color-scheme, terminal included.
-  --checkmark-purple: light-dark(#8741cf, #a462f6);
-  --checkmark-gold: light-dark(#b8860b, #e2b719);
-  --checkmark-green: light-dark(#0da366, #20c884);
-  --checkmark-blue: light-dark(#0675d1, #159df9);
-
   --footer-link-color: var(--white);
   --color-icon-muted: #4b5563;
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none'%3E%3Cpath d='M4 6l4 4 4-4' stroke='%23666666' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
