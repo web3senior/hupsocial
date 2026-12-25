@@ -25,8 +25,6 @@
   padding: 0;
   border: none;
   border-radius: 50%;
-  // Over the radio (89), which can be left in the same place
-  z-index: 90;
   // Fades the page out behind the dots, so they stay clear over a post or a picture
   background: radial-gradient(closest-side, var(--background) 60%, transparent);
   cursor: pointer;

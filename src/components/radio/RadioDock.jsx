@@ -9,6 +9,7 @@ import { RADIO_FREQ_MAX, RADIO_FREQ_MIN, RADIO_FREQ_STEP } from '@/config/radio'
 import { freqLabel } from '@/lib/radio/shared'
 import { useRadioDial } from '@/hooks/useRadio'
 import { DOCK_TOP_CLEARANCE, useRadioStore } from '@/stores/useRadioStore'
+import { useVoiceStore } from '@/stores/useVoiceStore'
 import { Spinner } from '@/components/Loading'
 import { seekStation, statusLine } from './RadioSet'
 import styles from './RadioDock.module.scss'
@@ -50,6 +51,7 @@ function DockedRadio({ pathname }) {
   const setPosition = useRadioStore((state) => state.setDockPosition)
   const mini = useRadioStore((state) => state.dockStyle === 'mini')
   const setDockStyle = useRadioStore((state) => state.setDockStyle)
+  const isVoiceHome = useVoiceStore((state) => state.position === null)
 
   const dockRef = useRef(null)
   const probeRef = useRef(null)
@@ -121,6 +123,14 @@ function DockedRadio({ pathname }) {
     return clamp(rect.right - dock.offsetWidth, Math.max(rect.bottom, clearance) + HEADER_GAP)
   }, [clamp])
 
+  /** The bottom-left spot: in the corner, or on top of the voice assistant's dots where they would cover it. */
+  const inBottomLeft = useCallback(() => {
+    const dock = dockRef.current
+    const dots = document.querySelector('[data-voice-home] > button')?.getBoundingClientRect()
+    const isCovered = dock && dots && dots.left + dots.width / 2 < EDGE + dock.offsetWidth
+    return clamp(EDGE, isCovered ? dots.top - EDGE - dock.offsetHeight : Infinity)
+  }, [clamp])
+
   /** Where a saved spot lands in this window, kept on screen. Older x/y saves still read. */
   const resolve = useCallback(
     (saved) => {
@@ -130,12 +140,13 @@ function DockedRadio({ pathname }) {
         const under = underHeader()
         if (under) return under
       }
+      if (saved.corner === 'bottom-left') return inBottomLeft()
       if (!saved.h) return clamp(saved.x, saved.y)
       const x = saved.h === 'left' ? saved.dx : window.innerWidth - dock.offsetWidth - saved.dx
       const y = saved.v === 'top' ? saved.dy : window.innerHeight - dock.offsetHeight - saved.dy
       return clamp(x, y)
     },
-    [clamp, underHeader],
+    [clamp, underHeader, inBottomLeft],
   )
 
   // A saved spot is laid out against this window before paint, so it never opens off screen
@@ -160,16 +171,19 @@ function DockedRadio({ pathname }) {
     if (controls) observer.observe(controls)
     const clearance = document.querySelector('[data-radio-clearance]')
     if (clearance) observer.observe(clearance)
+    // The dots in the bottom-left move with the sidebar's width
+    const sidebar = document.getElementById('main-sidebar')
+    if (sidebar) observer.observe(sidebar)
     window.addEventListener('resize', refit)
     return () => {
       observer.disconnect()
       window.removeEventListener('resize', refit)
     }
-  }, [pathname, position, resolve, place])
+  }, [pathname, position, isVoiceHome, resolve, place])
 
   const cornerPosition = (corner) => {
     const far = clamp(Infinity, Infinity)
-    if (corner === 'bottom-left') return { x: EDGE, y: far.y }
+    if (corner === 'bottom-left') return inBottomLeft()
     if (corner === 'top-left') return { x: EDGE, y: EDGE }
     // Top-right sits under the header's buttons so it never covers Deposit, "+" or the account button
     return underHeader() ?? { x: far.x, y: Math.min(DOCK_TOP_CLEARANCE, far.y) }

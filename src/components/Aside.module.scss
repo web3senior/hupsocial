@@ -481,6 +481,19 @@
     }
   }
 
+  // Without a like heart the chat pill takes the corner (ChatDock), so the radio stands above it
+  @include md-up {
+    &:not(.floatingActions--left):not(:has([data-floating-action])) {
+      padding-bottom: 3.75rem;
+    }
+  }
+
+  // Beside the sidebar, never over its links
+  &--left {
+    right: auto;
+    left: calc(var(--aside-width, 0px) + 1rem);
+  }
+
   // Element: Shared layout base for all actions
   &__button {
     pointer-events: auto; // Re-enables pointer interactions for buttons
