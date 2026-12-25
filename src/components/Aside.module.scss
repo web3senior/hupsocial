@@ -336,6 +336,23 @@
   letter-spacing: -0.01em;
   line-height: 1;
   color: var(--foreground);
+
+  // Christmas hat resting on the "p". Placed with `left`, not a logical inset: the name reads
+  // left to right in every language.
+  &__hat {
+    position: relative;
+
+    &::after {
+      content: '';
+      position: absolute;
+      left: -0.15em;
+      bottom: 0.565em;
+      width: 0.61em;
+      aspect-ratio: 4 / 3;
+      background: url('/xmas.svg') center / contain no-repeat;
+      pointer-events: none;
+    }
+  }
 }
 
 // The keys that open a row, at its far end. Mixed from the text color rather than a surface token,

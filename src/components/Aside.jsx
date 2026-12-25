@@ -437,7 +437,13 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
                 className={clsx(isExpanded ? [styles.wordmark, wordmarkFont.className] : styles.logoMark)}
                 aria-label={`Hup, ${t('nav.foryou')}`}
               >
-                {isExpanded ? 'Hup' : <Image src={logo} alt="" width={24} height={24} />}
+                {isExpanded ? (
+                  <>
+                    Hu<span className={styles.wordmark__hat}>p</span>
+                  </>
+                ) : (
+                  <Image src={logo} alt="" width={24} height={24} />
+                )}
               </Link>
             </div>
 
