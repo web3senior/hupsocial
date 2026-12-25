@@ -1,0 +1,78 @@
+@use '@/styles/components/responsive' as *;
+
+.sphere {
+  // The dots' colours, swept from the top left to the bottom right. Plain colours, one set per
+  // theme: the canvas reads these, and it cannot resolve light-dark()
+  --dots-1: #3d5afe;
+  --dots-2: #20264d;
+  --dots-3: #8b46f0;
+
+  :global([data-theme='dark']) & {
+    --dots-1: #9cc2ff;
+    --dots-2: #ffffff;
+    --dots-3: #c3a6ff;
+  }
+
+  :global([data-theme='terminal']) & {
+    --dots-1: #5fe373;
+    --dots-2: #d9ffde;
+    --dots-3: #8cf29a;
+  }
+
+  display: block;
+  width: 4.5rem;
+  height: 4.5rem;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  // Over the radio (89), which can be left in the same place
+  z-index: 90;
+  // Fades the page out behind the dots, so they stay clear over a post or a picture
+  background: radial-gradient(closest-side, var(--background) 60%, transparent);
+  cursor: pointer;
+  // A held finger talks or drags; it must not scroll, select or open a menu
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+
+  // Read by the script, to keep the sphere out from behind the phone's tab bar
+  @include md-down() {
+    scroll-margin-bottom: var(--bottom-nav-space);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+  }
+
+  &--dragging {
+    cursor: grabbing;
+  }
+
+  &__dots {
+    display: block;
+    width: 100%;
+    height: 100%;
+    transition: scale 0.2s ease;
+
+    @media (hover: hover) {
+      .sphere:hover & {
+        scale: 1.06;
+      }
+    }
+
+    .sphere:active & {
+      scale: 0.96;
+    }
+  }
+
+  &__live {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

@@ -27,6 +27,7 @@ import NativeDialog from './ui/NativeDialog'
 import Tooltip from './ui/Tooltip'
 import NavBadge from './ui/NavBadge'
 import Avatar from './ui/Avatar'
+import VoiceAssistant from '@/components/voice/VoiceAssistant'
 import RadioDock from '@/components/radio/RadioDock'
 import styles from './Aside.module.scss'
 
@@ -511,6 +512,9 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
           <RadioDock />
 
           {!isAgentsPage && <BatchLikeTrigger className={styles.floatingActions__button} badgeClassName={styles.floatingActions__badge} />}
+
+          {/* Hup by voice. Closest to the corner, so the others coming and going never move it */}
+          <VoiceAssistant />
         </div>
       )}
     </>

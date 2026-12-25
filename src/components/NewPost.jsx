@@ -520,7 +520,7 @@ export default function NewPost(props) {
   return <NewPostEditor {...props} />
 }
 
-function NewPostEditor({ text = '', url = '', seedFiles = null, startWithGif = false, close, onClose, existingPost = null, actionType = 'post', replyTarget = null, quoteTarget = null, communityTarget: communityTargetProp = null, onConfirmed, restoreState = null, article: articleSeed = null, proposal: proposalSeed = null }) {
+function NewPostEditor({ persistDraft = true, text = '', url = '', seedFiles = null, startWithGif = false, close, onClose, existingPost = null, actionType = 'post', replyTarget = null, quoteTarget = null, communityTarget: communityTargetProp = null, onConfirmed, restoreState = null, article: articleSeed = null, proposal: proposalSeed = null }) {
   const mounted = useClientMounted()
   // Raises this composer's video ceiling; the presign route enforces the same number.
   const { isPremium, live: premiumLive, refresh: refreshPremium } = usePremium()
@@ -541,7 +541,8 @@ function NewPostEditor({ text = '', url = '', seedFiles = null, startWithGif = f
   // pinned, which already carries every attachment reference, plus the settings it was sent with
   const restoredContent = restoreState?.content ?? null
   const draftScope = actionType === 'comment' ? ':comment' : ''
-  const canPersistDraft = actionType === 'post' || (actionType === 'comment' && Boolean(draftScope))
+  // persistDraft={false}: a composer opened with its own text, which must not replace a saved draft
+  const canPersistDraft = persistDraft && (actionType === 'post' || (actionType === 'comment' && Boolean(draftScope)))
 
   const initialPostContent = useMemo(
     () => getInitialPostContent(text, url, actionType, existingPost, restoredContent, draftScope),

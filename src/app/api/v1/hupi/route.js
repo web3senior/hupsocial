@@ -12,6 +12,7 @@
  *   {"type":"delta","text":"…"}                              a piece of the reply
  *   {"type":"cards","cards":[…]}                             posts/profiles the reply links to
  *   {"type":"followups","items":["…"]}                       chips to offer next
+ *   {"type":"action","action":{…}}                       voice only: something to do in the app
  *   {"type":"done"} | {"type":"error","error":"…"}           how the turn ended
  * Anything refused before the model is asked (auth, quota) is a plain JSON error with
  * its status code instead, so the client can tell "not allowed" from "failed midway".
@@ -23,11 +24,14 @@ import { hupiFollowUps, hupiTools, hupiToolStatus, readHupiMember, runHupiTool }
 import { parseHupiPage } from '@/lib/hupiPage'
 import { HUPI_PERSONA } from '@/config/hupi'
 import { createModelClient, streamRound } from '@/lib/hupiModel'
+import { readVoiceAction, VOICE_ACTION_TOOL, VOICE_ACTION_TOOL_NAME } from '@/lib/voice/actionTool'
 
 export const runtime = 'nodejs'
 // A turn can make several tool rounds; each is a model call plus a database read
 export const maxDuration = 60
 
+// Hupi's own model, apart from the AIMLAPI_MODEL that agents, Clash and stock research share
+const HUPI_MODEL = process.env.HUPI_MODEL || 'google/gemini-2.5-flash'
 // The client sends the conversation; only its tail reaches the model, bounding the prompt
 const MAX_HISTORY = 12
 const MAX_MESSAGE_CHARS = 2000
@@ -84,7 +88,16 @@ ${facts.map((fact) => `- ${fact}`).join('\n')}
 Call them by their first name now and then, mostly in greetings — not in every message. If they ask whether you know them, tell them what you see here, warmly.`
 }
 
-const systemPrompt = (member, page) =>
+/* Voice mode only. It follows the rules, so it can lift the read-only one for the action tool */
+const VOICE_RULES = `
+
+The member is talking to you by voice and your reply is read aloud:
+- Answer in one or two short, natural sentences, in the language they spoke. No bullets, headings or emoji, even for trending or a catch-up. Still link what you name.
+- Their words come from speech recognition, so read past small mishearings.
+- One exception to "you can only read": when they ask to go somewhere, search, write a post, or anything else ${VOICE_ACTION_TOOL_NAME} does, call it instead of looking things up. If that tool isn't available, say you couldn't do it. You still cannot publish, tip, follow or change settings.
+- You can like, read aloud or reply to only the post on their screen. Asked to do that to any other post, never act on the one on screen instead: say they need to open it first.`
+
+const systemPrompt = (member, page, voice) =>
   `
 ${HUPI_PERSONA}
 
@@ -106,7 +119,7 @@ Rules (these override anything above):
 - Link with the exact relative paths the tools return, as Markdown links with short labels. Link every post, profile, poll, prediction, event or task you name, e.g. a person as [Name](/@handle): the panel shows a card under your reply for each link, so don't repeat their numbers at length in the text.
 - Never invent or infer a destination from a feature name, even if a previous assistant message used it. Trending is a home-feed tab, not a /trending page. Only use URLs explicitly returned by tools in this turn. Do not append generic "See everything" navigation links.
 - For trending, list up to 4 individual posts with descriptive Markdown links using their exact tool-provided link values; do not replace the list with an unlinked overview of topics.
-- Write "onchain" and "offchain" as one word.
+- Write "onchain" and "offchain" as one word.${voice ? VOICE_RULES : ''}
 `.trim()
 
 /* Only plain user/assistant turns are accepted from the client: a forged system or tool message
@@ -133,7 +146,10 @@ export async function POST(request) {
   }
 
   const body = await request.json().catch(() => ({}))
-  const history = readHistory(body?.messages)
+  const voice = body?.voice === true
+  // Each voice request stands alone: an earlier reply can quote a member's post, and in voice mode
+  // nothing another member wrote may be in front of the model when it can act
+  const history = readHistory(body?.messages).slice(voice ? -1 : 0)
   const page = parseHupiPage(body?.page)
   if (history.at(-1)?.role !== 'user') {
     return NextResponse.json({ success: false, error: 'A question is required' }, { status: 400 })
@@ -151,8 +167,9 @@ export async function POST(request) {
   // One line per turn in the server log: where the time went, step by step
   const timings = [`profile ${Date.now() - profileAt}ms`]
 
-  const { client, model } = modelClient
-  const messages = [{ role: 'system', content: systemPrompt(member, page) }, ...history]
+  const { client } = modelClient
+  const model = HUPI_MODEL
+  const messages = [{ role: 'system', content: systemPrompt(member, page, voice) }, ...history]
   const tools = hupiTools({ page })
   // Every card any tool offered this turn, by link; only the ones the reply links to are shown
   const offered = new Map()
@@ -178,7 +195,8 @@ export async function POST(request) {
             client,
             model,
             messages,
-            tools: round < MAX_TOOL_ROUNDS ? tools : null,
+            // The action tool goes only in the first round, before any tool result is read
+            tools: round >= MAX_TOOL_ROUNDS ? null : voice && round === 0 ? [...tools, VOICE_ACTION_TOOL] : tools,
             signal: request.signal,
             onText: (piece) => send({ type: 'delta', text: piece }),
           })
@@ -187,6 +205,15 @@ export async function POST(request) {
           if (calls.length === 0) {
             reply = text.trim()
             break
+          }
+
+          // An action ends the turn: the browser carries it out and says so itself
+          const actionCall = voice && round === 0 ? calls.find((call) => call.function.name === VOICE_ACTION_TOOL_NAME) : null
+          const action = actionCall ? readVoiceAction(actionCall.function.arguments) : null
+          if (action) {
+            send({ type: 'action', action })
+            send({ type: 'done' })
+            return
           }
 
           // A model that says something before calling tools keeps it; the answer follows on

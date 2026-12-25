@@ -1,0 +1,191 @@
+@use '../chat/theme' as chat;
+
+.voice {
+  --voice-accent: #{chat.$chat-accent};
+  --voice-accent-text: #{chat.$chat-accent-text};
+
+  // No box of its own: the sphere is what takes part in the floating column, which ignores the
+  // pointer; its children opt back in
+  display: contents;
+  pointer-events: auto;
+
+  // --- Panel ---
+
+  // A popover, placed beside the sphere by script (anchorElement). The browser's own popover styles
+  // center it with auto margins, so those go
+  &__panel {
+    margin: 0;
+    flex-direction: column;
+    gap: 0.625rem;
+    width: min(20rem, calc(100vw - 1rem));
+    max-height: min(30rem, var(--voice-room, 30rem));
+    overflow: hidden;
+    padding: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 1.25rem;
+    color: var(--text);
+    background-color: var(--surface);
+    box-shadow: var(--shadow-md);
+    font-size: 0.9rem;
+    line-height: 1.45;
+
+    &:popover-open {
+      display: flex;
+    }
+  }
+
+  &__header {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  &__title {
+    flex: 1;
+    font-weight: 600;
+  }
+
+  &__icon {
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border: none;
+    border-radius: 50%;
+    color: var(--text-muted);
+    background: none;
+    cursor: pointer;
+
+    &[aria-pressed='true'] {
+      color: var(--text);
+      background-color: var(--hover);
+    }
+
+    @media (hover: hover) {
+      &:hover {
+        color: var(--text);
+        background-color: var(--hover);
+      }
+    }
+  }
+
+  // The part that scrolls; the header and the field stay put
+  &__body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+  }
+
+  &__heard,
+  &__hint {
+    color: var(--text-muted);
+  }
+
+  &__more {
+    padding: 0;
+    border: none;
+    font: inherit;
+    color: var(--voice-accent);
+    background: none;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  &__reply {
+    &:empty {
+      display: none;
+    }
+
+    :global(a) {
+      color: var(--voice-accent);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+  }
+
+  &__status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--text-muted);
+  }
+
+  &__signIn {
+    align-self: flex-start;
+    min-height: 2.25rem;
+    padding: 0 1rem;
+    border: none;
+    border-radius: 9999px;
+    font: inherit;
+    font-weight: 600;
+    color: var(--voice-accent-text);
+    background-color: var(--voice-accent);
+    cursor: pointer;
+  }
+
+  &__form {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  &__input {
+    flex: 1;
+    min-width: 0;
+    height: 2.25rem;
+    padding: 0 0.875rem;
+    border: 1px solid var(--border);
+    border-radius: 9999px;
+    font: inherit;
+    color: var(--text);
+    background-color: var(--background);
+
+    &:focus {
+      outline: none;
+      border-color: var(--voice-accent);
+    }
+  }
+
+  &__send {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 2.25rem;
+    height: 2.25rem;
+    border: none;
+    border-radius: 50%;
+    color: var(--voice-accent-text);
+    background-color: var(--voice-accent);
+
+    &:disabled {
+      opacity: 0.4;
+    }
+  }
+
+  // --- Cursor ---
+
+  // Shown only while it glides, on top of everything
+  &__cursor {
+    inset: 0 auto auto 0;
+    margin: 0;
+    padding: 0;
+    border: none;
+    overflow: visible;
+    pointer-events: none;
+    color: #000000;
+    background: none;
+
+    svg {
+      display: block;
+      stroke: #ffffff;
+      stroke-width: 12px;
+      paint-order: stroke;
+      filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.3));
+    }
+  }
+}

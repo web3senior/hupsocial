@@ -1,9 +1,11 @@
 'use client'
 
 import { Spinner } from '@/components/Loading'
-import { useState, useCallback } from 'react'
-import { CaretDownIcon, ChatIcon, CheckCircleIcon, PaperPlaneTiltIcon, QuestionIcon, QuestionIcon as GuestIcon, WarningCircleIcon } from '@phosphor-icons/react'
+import { useCallback, useEffect, useState } from 'react'
+import clsx from 'clsx'
+import { CaretDownIcon, ChatIcon, CheckCircleIcon, MicrophoneIcon, PaperPlaneTiltIcon, QuestionIcon, QuestionIcon as GuestIcon, WarningCircleIcon } from '@phosphor-icons/react'
 import { useConnection } from 'wagmi'
+import { VOICE_GUIDE } from '@/config/voiceCommands'
 import { getViewerId } from '@/lib/viewer'
 import styles from './HelpCenter.module.scss'
 
@@ -42,6 +44,11 @@ export default function HelpCenter() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitStatus, setSubmitStatus] = useState(null)
   const [errorMessage, setErrorMessage] = useState('')
+
+  // Coming from inside Hup, the router looks for the linked section before this page has loaded
+  useEffect(() => {
+    if (window.location.hash === '#voice') document.getElementById('voice').scrollIntoView()
+  }, [])
 
   const toggleFaq = useCallback((id) => {
     setOpenFaqId((current) => (current === id ? null : id))
@@ -93,7 +100,13 @@ export default function HelpCenter() {
     <div className={styles.container}>
       <header className={styles.header}>
         <h4>Help & Support Center</h4>
-        <p>Find answers to common technical protocol questions or file a support request.</p>
+        <p>
+          Find answers to common technical protocol questions or file a support request. You can also{' '}
+          <a href="#voice" className={styles.header__link}>
+            talk to Hup
+          </a>
+          .
+        </p>
       </header>
 
       <section className={styles.section}>
@@ -235,6 +248,49 @@ export default function HelpCenter() {
             )}
           </button>
         </form>
+      </section>
+
+      {/* Linked from the voice assistant's own guide */}
+      <section id="voice" className={clsx(styles.section, styles.voice)}>
+        <h2>
+          <MicrophoneIcon size={22} />
+          Talk to Hup
+        </h2>
+
+        <ul className={styles.voice__tips}>
+          <li>
+            <strong>Hold</strong> the ball of dots, talk, then let go. Or <strong>tap</strong> it once and speak.
+          </li>
+          <li>
+            <strong>Drag</strong> it anywhere. It stays where you leave it.
+          </li>
+          <li>
+            On a keyboard, hold <kbd>Alt</kbd> + <kbd>V</kbd> on any page (<kbd>Option</kbd> + <kbd>V</kbd> on a Mac). The arrow keys move the dots
+            while they are selected.
+          </li>
+          <li>
+            It listens in the language Hup is set to. In a language other than English, or in your own words, Hupi works out what you mean. That
+            needs you to sign in once.
+          </li>
+          <li>It never publishes, tips, follows or changes a setting for you.</li>
+          <li>Your browser turns your speech into text, and some browsers do that on their own servers. Hup only gets the words.</li>
+        </ul>
+
+        <div className={styles.voice__groups}>
+          {VOICE_GUIDE.map(({ title, commands }) => (
+            <div key={title} className={styles.voice__group}>
+              <h3 className={styles.voice__title}>{title}</h3>
+              <dl className={styles.voice__commands}>
+                {commands.map(({ say, does }) => (
+                  <div key={say}>
+                    <dt>“{say}”</dt>
+                    <dd>{does}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ))}
+        </div>
       </section>
     </div>
   )

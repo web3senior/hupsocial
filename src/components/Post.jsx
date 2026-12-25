@@ -20,6 +20,8 @@ import { CommentIcon, ShareIcon } from '@/components/Icons'
 import { openConnect } from '@/lib/connectDialog'
 import MediaGallery from './Gallery'
 import {
+  SpeakerHighIcon,
+  StopIcon,
   CaretDownIcon,
   ChartLineDownIcon,
   ClipboardTextIcon,
@@ -79,6 +81,9 @@ import LinkPreview from './LinkPreview'
 import NewPost from './NewPost'
 import { shouldOfferTranslation } from '@/lib/languageHelper'
 import { usePreferredLanguage } from '@/hooks/usePreferredLanguage'
+import { useReadAloud } from '@/hooks/useReadAloud'
+import { toSpeakable } from '@/lib/voice/commands'
+import { speechLocaleFor } from '@/lib/voice/speech'
 import Like from './ui/Like'
 import { isSolanaNetworkId } from '@/config/solana'
 import { useSolanaWallet } from '@/hooks/useSolanaWallet'
@@ -1499,6 +1504,9 @@ function hasClampedContent(el) {
   return contentBottom > boxBottom + 1
 }
 
+// A shorter post is quicker to read than to start; by voice, "read this post" works on any length
+const LISTEN_MIN_CHARS = 140
+
 export function PostText({ sourceText, postId, styles, renderMarkdown, isCollapsible = false, baseClassName }) {
   const router = useRouter()
   const { address: readerAddress } = useActiveWallet()
@@ -1564,6 +1572,18 @@ export function PostText({ sourceText, postId, styles, renderMarkdown, isCollaps
 
   const renderedContentText = showTranslation && translatedText ? translatedText : sourceText
 
+  // Reads what is on screen: the translation while it is showing
+  const readKey = useId()
+  const { isSupported: canRead, isReading, read, stop } = useReadAloud(readKey)
+  const speakable = useMemo(() => toSpeakable(renderedContentText), [renderedContentText])
+  const canListen = canRead && (isReading || speakable.length >= LISTEN_MIN_CHARS)
+
+  const handleToggleReading = (e) => {
+    e.stopPropagation()
+    if (isReading) stop()
+    else read(speakable, speechLocaleFor(speakable, preferredLanguage))
+  }
+
   return (
     <div className="flex flex-column w-100">
       <div
@@ -1574,6 +1594,8 @@ export function PostText({ sourceText, postId, styles, renderMarkdown, isCollaps
         )}
         id={`post${postId}`}
         dir="auto"
+        // How the voice assistant finds "this post" to read it
+        data-read-key={readKey}
         // Marks the clamp for anything that has to undo it — a copy of this post as a picture
         // shows all of the words, because a picture has nothing to expand (lib/postCaptureSheet.js)
         data-collapsed={isCollapsible && !isExpanded ? 'true' : undefined}
@@ -1599,26 +1621,40 @@ export function PostText({ sourceText, postId, styles, renderMarkdown, isCollaps
       )}
 
       {/* Conditionally suppress translation controls if the post already reads in the chosen language */}
-      {canTranslate && (
+      {(canTranslate || canListen) && (
         <div className="flex align-items-center mt-2" onClick={(e) => e.stopPropagation()}>
-          <button
-            type="button"
-            className={clsx(styles.post__translateTrigger, 'pointer border-none bg-transparent p-0 text-sm font-medium text-muted')}
-            style={{ fontSize: '0.8rem', opacity: 0.8 }}
-            onClick={handleToggleTranslation}
-            disabled={isTranslating}
-          >
-            {isTranslating
-              ? 'Translating...'
-              : showTranslation && translationError
-                ? // The allowance refusal is a different thing from a provider failing, and retrying it is pointless
-                  translationError.premiumRequired
-                  ? 'Daily limit reached'
-                  : 'Translation unavailable — retry'
-                : showTranslation && translatedText
-                  ? 'See original'
-                  : 'Translate'}
-          </button>
+          {canTranslate && (
+            <button
+              type="button"
+              className={clsx(styles.post__translateTrigger, 'pointer border-none bg-transparent p-0 text-sm font-medium text-muted')}
+              style={{ fontSize: '0.8rem', opacity: 0.8 }}
+              onClick={handleToggleTranslation}
+              disabled={isTranslating}
+            >
+              {isTranslating
+                ? 'Translating...'
+                : showTranslation && translationError
+                  ? // The allowance refusal is a different thing from a provider failing, and retrying it is pointless
+                    translationError.premiumRequired
+                    ? 'Daily limit reached'
+                    : 'Translation unavailable — retry'
+                  : showTranslation && translatedText
+                    ? 'See original'
+                    : 'Translate'}
+            </button>
+          )}
+          {canListen && (
+            <button
+              type="button"
+              className={styles.post__listen}
+              data-capture-ignore
+              aria-label={isReading ? 'Stop reading this post' : 'Listen to this post'}
+              onClick={handleToggleReading}
+            >
+              {isReading ? <StopIcon size={14} weight="fill" /> : <SpeakerHighIcon size={14} />}
+              {isReading ? 'Stop' : 'Listen'}
+            </button>
+          )}
         </div>
       )}
     </div>
