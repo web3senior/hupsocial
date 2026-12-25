@@ -7,6 +7,7 @@
  * Chrome's recogniser sends the audio to Google; nothing reaches Hup but the finished text.
  */
 
+import { isIosAppWebView } from '@/lib/inAppBrowser'
 import { checkIsEnglish } from '@/lib/languageHelper'
 import { splitSpeech } from './commands'
 
@@ -62,11 +63,17 @@ export const canListen = () => Boolean(recognitionClass())
 
 const LISTEN_ERRORS = {
   'not-allowed': 'Microphone access is blocked. Allow it for this site, or type instead.',
-  'service-not-allowed': 'This browser has speech recognition turned off. You can type instead.',
   'audio-capture': 'No microphone was found. You can type instead.',
   network: 'Speech recognition could not be reached. You can type instead.',
   'language-not-supported': 'Speech recognition does not know this language yet. You can type instead.',
 }
+
+// On iPhone only Safari may use Apple's recogniser, and only with Siri or Dictation on. Other apps'
+// browsers still expose the API, so canListen() passes there and starting it is what fails.
+const serviceBlockedMessage = () =>
+  isIosAppWebView()
+    ? 'Voice doesn’t work inside this app. Open Hup in Safari, or type instead.'
+    : 'Voice isn’t available in this browser. Try Chrome, or on iPhone, Safari with Dictation turned on. You can also type.'
 
 /**
  * Listen for one sentence. Ends by itself at a pause, or on stop().
@@ -99,7 +106,7 @@ export const listen = ({ locale, onText, onDone, onError }) => {
   }
   // "no-speech" and "aborted" are not failures: the end event reports them as an empty sentence
   recognition.onerror = (event) => {
-    const message = LISTEN_ERRORS[event.error]
+    const message = event.error === 'service-not-allowed' ? serviceBlockedMessage() : LISTEN_ERRORS[event.error]
     if (message) settle(onError, message)
   }
   // Safari can end without ever marking a result final, so the last text heard is the answer
