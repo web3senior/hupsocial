@@ -60,6 +60,7 @@ import clsx from 'clsx'
 import StatusEditorSheet, { describeStatus } from '@/components/status/StatusEditorSheet'
 import ProfileMenu from './ProfileMenu'
 import FollowListDialog from './FollowListDialog'
+import ReplyContext from '@/components/ReplyContext'
 import ProfileLinks from './ProfileLinks'
 import PremiumNudge from './PremiumNudge'
 import ActivityHeatmap from './ActivityHeatmap'
@@ -485,18 +486,7 @@ const PostFeed = ({ feed, profilePin, emptyLabel, cardStyle, onPostClick, onPost
                   Pinned
                 </div>
               )}
-              {item.reply_parent && (
-                <p className={styles.replyContext}>
-                  Replying to{' '}
-                  <Link
-                    href={`/${item.reply_parent.wallet_address}`}
-                    className={styles.replyContext__author}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    {item.reply_parent.display_name || shortAddress(item.reply_parent.wallet_address)}
-                  </Link>
-                </p>
-              )}
+              <ReplyContext parent={item.reply_parent} />
               <PostCard
                 item={item}
                 profilePin={profilePin}

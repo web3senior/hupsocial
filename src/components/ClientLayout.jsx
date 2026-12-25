@@ -22,6 +22,7 @@ import LiveNotifications from './LiveNotifications'
 import ChatDock from './chat/ChatDock'
 import RadioHost from './radio/RadioHost'
 import PostOverlayHost from './PostOverlayHost'
+import SearchDialog from './search/SearchDialog'
 import { WalletConnectDialog } from './ConnectWallet'
 import OfflineBanner from './ui/OfflineBanner'
 import OrientationKeeper from './OrientationKeeper'
@@ -83,6 +84,8 @@ export default function ClientLayout({ children }) {
         {/* Email embedded wallet surfaces: the login flow and its extension-popup stand-in */}
         <EmailLoginDialog />
         <EmbeddedTxConfirm />
+        {/* Opened by the sidebar's Search row, the phone's Search tab and Ctrl+K (lib/searchDialog.js) */}
+        <SearchDialog />
         {/* Session-key writes reach this when the vault is closed — the one PIN surface
             outside Settings, so a locked vault is never a dead end mid-action */}
         <VaultUnlockDialog />

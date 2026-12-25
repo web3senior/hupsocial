@@ -1,5 +1,7 @@
 .page {
   &__container {
+    // PostCard's own gutters, so the field, the headings and every row start on the posts' line
+    --gutter: 24px;
     position: relative;
     top: 0rem;
     min-height: 100svh;
@@ -9,7 +11,11 @@
     // clip, not hidden: hidden makes this a scroll container and the sticky toolbar would never stick
     overflow: clip;
     isolation: isolate;
-    padding: 2rem;
+
+    @media (max-width: 640px) {
+      --gutter: 16px;
+    }
+
     @media (max-width: 600px) {
       border: none;
       filter: none;
@@ -22,18 +28,26 @@
 .search {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.75rem;
   padding: 0.7rem 1.2rem;
   background-color: var(--search-bg, var(--surface-muted));
   border: 1px solid var(--border);
+  border-radius: 9999px;
   color: var(--text-muted);
   width: 100%;
+
+  &:focus-within {
+    border-color: var(--app-accent);
+  }
 }
 
 :global([data-theme='light']) {
   .search {
     --search-bg: var(--gray-050);
-    --border: var(--gray-200);
+
+    &:not(:focus-within) {
+      border-color: var(--gray-200);
+    }
 
     svg {
       color: var(--gray-400);
@@ -53,215 +67,318 @@
   }
 }
 
-// Search box and result tabs. Sticks under the app header so the tabs stay a tap away down a
-// long list; the bleed margins pull it to the container's edges so the rule spans the column.
+// Search box and result tabs. Sticks under the app header so both stay in reach down a long list.
 .toolbar {
   position: sticky;
   top: var(--app-header-clearance, calc(1.4rem + 38px));
   z-index: 2;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 0.75rem;
-  margin: -2rem -2rem 1.5rem;
-  padding: 2rem 2rem 1rem;
+  padding: 1.25rem var(--gutter) 0.875rem;
   background-color: var(--surface);
   border-bottom: 1px solid var(--border);
 
-  @media (max-width: 600px) {
-    margin: -2rem -2rem 1rem;
-    padding: 1rem 2rem 0.75rem;
-  }
-
-  &__tabs {
-    align-self: flex-start;
+  @media (max-width: 640px) {
+    padding-block: 0.875rem 0.75rem;
   }
 }
 
-.divider {
-  border: 0;
-  border-top: 1px solid var(--border);
-  margin: 1.5rem 0;
-}
-
-.post {
-  -webkit-tap-highlight-color: transparent;
-  cursor: pointer;
-}
-
-.sectionTitle {
-  margin: 0 0 1rem;
-  font-size: 0.8rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-
-.section {
-  &__header {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 1rem;
-
-    .sectionTitle {
-      margin-bottom: 0.75rem;
-    }
-  }
-
-  &__action {
-    margin-right: -0.5rem;
-    padding: 0.25rem 0.5rem;
-    border: 0;
-    border-radius: 999px;
-    background: transparent;
-    color: var(--primary, var(--foreground));
-    font-size: 0.85rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background-color 0.15s ease;
-
-    &:hover {
-      background-color: var(--surface-muted);
-    }
+.results {
+  // Painted over the words by useMarkedWords; only colours and decorations work in here. The
+  // underline does the marking: a tint strong enough to do it alone looks like selected text.
+  ::highlight(search-match) {
+    background-color: color-mix(in srgb, var(--app-accent) 14%, transparent);
+    color: var(--foreground);
+    text-decoration: underline 2px var(--app-accent);
   }
 }
 
-.people {
-  margin-bottom: 1.5rem;
-  padding-bottom: 1.5rem;
-  border-bottom: 1px solid var(--border);
-
-  &--full {
-    border-bottom: 0;
-  }
-
-  &__list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    margin: 0 -0.75rem;
-    padding: 0;
-    list-style: none;
-  }
-}
-
-.person {
+// Pages of the site by this name, and Hupi, in one scrolling line so the results stay high
+.shortcuts {
   display: flex;
+  gap: 0.5rem;
+  padding: 0.875rem var(--gutter) 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.chip {
+  display: inline-flex;
+  flex: none;
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  min-width: 0;
-  padding: 0.5rem 0.75rem;
-  border-radius: 12px;
-  cursor: pointer;
-  transition: background-color 0.15s ease;
+  gap: 0.5rem;
+  max-width: 18rem;
+  height: 36px;
+  padding: 0 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
 
   &:hover {
-    background-color: var(--surface-muted);
+    background-color: var(--hover);
   }
 
-  &__ens {
-    flex-shrink: 1;
-    min-width: 0;
+  &:focus-visible {
+    outline: 2px solid var(--app-accent);
+    outline-offset: -2px;
+  }
+
+  svg {
+    flex: none;
+  }
+
+  &__label {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 0.75rem;
-    color: var(--text-muted);
   }
 }
 
-.personSkeleton {
+.section {
+  padding: 1rem var(--gutter) 0.625rem;
+
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    // As tall as the order switch, so every heading sits the same whether or not it has a control
+    min-height: 28px;
+  }
+
+  &__title {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  &__action {
+    margin-inline-end: -0.625rem;
+    padding: 0.25rem 0.625rem;
+    border: 0;
+    border-radius: 9999px;
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.25;
+    cursor: pointer;
+
+    &:hover {
+      background-color: var(--hover);
+      color: var(--text);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--app-accent);
+    }
+  }
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+// People, communities and recent searches. The rounded hover reaches past the text on both sides,
+// so what is inside still starts on the gutter.
+.row {
+  // Also Profile's own gap between picture and name. With it every name starts where the words of
+  // the posts below do: those have a 36px picture and a 12px gap, these a 32px one.
+  --profile-picture-gap: 1rem;
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: var(--profile-picture-gap);
+  min-height: 48px;
+  margin-inline: -0.75rem;
   padding: 0.5rem 0.75rem;
+  border-radius: 12px;
+  color: var(--text);
 
-  &__avatar {
+  &:hover {
+    background-color: var(--hover);
+  }
+
+  &:has(.row__main:focus-visible) {
+    outline: 2px solid var(--app-accent);
+    outline-offset: -2px;
+  }
+
+  &--skeleton:hover {
+    background-color: transparent;
+  }
+
+  &__main {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: var(--profile-picture-gap);
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    text-decoration: none;
+    cursor: pointer;
+
+    // The whole row is the target, not only the words in it
+    &::after {
+      position: absolute;
+      inset: 0;
+      content: '';
+    }
+  }
+
+  &__icon {
     flex: none;
-    width: 40px;
-    height: 40px;
+    // The icon's middle under the pictures' middle
+    margin-inline: 6px;
+    color: var(--text-muted);
+  }
+
+  &__body {
+    display: grid;
+    min-width: 0;
+    line-height: 1.35;
+  }
+
+  &__label,
+  &__name,
+  &__detail,
+  &__about,
+  &__meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__name {
+    font-weight: 600;
+  }
+
+  &__detail,
+  &__meta {
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+  }
+
+  &__about {
+    font-size: 0.875rem;
+  }
+
+  &__meta {
+    flex: 0 1 auto;
+    max-width: 45%;
+  }
+
+  &__remove {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+
+    &:hover {
+      background-color: var(--border);
+      color: var(--text);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--app-accent);
+    }
+  }
+
+  &__picture {
+    flex: none;
+    width: 32px;
+    height: 32px;
     border-radius: 50%;
   }
 
   &__bar {
     width: 40%;
-    height: 0.85rem;
-    border-radius: 999px;
+    height: 0.875rem;
+    border-radius: 9999px;
   }
 }
 
-.recent {
-  &__list {
-    display: flex;
-    flex-direction: column;
-    margin: 0 -0.75rem;
-    padding: 0;
-    list-style: none;
+.posts {
+  // The heading keeps to the gutter; the cards bring their own and run edge to edge
+  > .section__header {
+    padding: 1rem var(--gutter) 0;
   }
 
-  &__item {
-    display: flex;
-    align-items: center;
-    border-radius: 12px;
-    transition: background-color 0.15s ease;
-
-    &:hover {
-      background-color: var(--surface-muted);
-    }
+  // Under All, a line across the page closes off what comes before the posts
+  .section + & {
+    border-top: 1px solid var(--border);
   }
 
-  &__query {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    min-width: 0;
-    padding: 0.7rem 0.75rem;
-    border: 0;
-    background: transparent;
-    color: var(--foreground);
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-
-    svg {
-      flex: none;
-      color: var(--text-muted);
-    }
-
-    span {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-  }
-
-  &__remove {
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    margin-right: 0.5rem;
-    border: 0;
-    border-radius: 50%;
-    background: transparent;
-    color: var(--text-muted);
-    cursor: pointer;
-    transition:
-      color 0.15s ease,
-      background-color 0.15s ease;
-
-    &:hover {
-      color: var(--foreground);
-      background-color: var(--border);
-    }
+  &__more {
+    display: grid;
+    min-height: 72px;
+    place-items: center;
   }
 }
 
-.emptyState {
-  padding: 4rem 1rem;
+.post {
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+
+  & + & {
+    border-top: 0.5px solid color-mix(in srgb, var(--border) 60%, transparent);
+  }
+
+  // Offscreen cards wait to be laid out until they are near; the height is a typical card's, and
+  // only counts until the real one has been seen
+  &--deferred {
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto 280px;
+  }
+}
+
+.start {
+  // The suggestions end with a rule for whatever follows them in a feed; nothing does here
+  > hr:last-child {
+    display: none;
+  }
+}
+
+.empty {
+  padding: 4rem var(--gutter);
+}
+
+// Read out, never drawn
+.status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

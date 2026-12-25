@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import clsx from 'clsx'
 import { Rise } from 'cube-motion/react'
@@ -16,6 +16,7 @@ import { renderMarkdown } from '@/lib/markdown'
 import { streamHupi } from '@/lib/hupiClient'
 import { parseHupiPage } from '@/lib/hupiPage'
 import { HUPI_PAGE_SUGGESTIONS, HUPI_SUGGESTIONS } from '@/config/hupi'
+import { useHupiStore } from '@/stores/useHupiStore'
 import HupiFace from './HupiFace'
 import HupiCards from './HupiCards'
 import styles from './Hupi.module.scss'
@@ -216,6 +217,19 @@ function Conversation({ wallet, token, onBusyChange }) {
       inputRef.current?.focus()
     }
   }
+
+  // A question from the search popup, sent once the conversation is free to take it
+  const hasQuestion = useHupiStore((state) => Boolean(state.question))
+  const answerQuestion = useEffectEvent(() => {
+    const question = useHupiStore.getState().takeQuestion()
+    if (question) send(question)
+  })
+
+  useEffect(() => {
+    if (!hasQuestion || isBusy) return undefined
+    const timer = setTimeout(() => answerQuestion(), 0)
+    return () => clearTimeout(timer)
+  }, [hasQuestion, isBusy])
 
   const lastMessage = messages.at(-1)
 

@@ -72,6 +72,11 @@ const SUBMENUS = {
   },
 }
 
+/** Every in-app page the menu lists, for the search popup to jump to. */
+export const MENU_PAGES = Object.values(SUBMENUS)
+  .flatMap(({ items = [] }) => items)
+  .filter(({ path }) => path)
+
 const isActivePath = (pathname, path) => Boolean(path) && (pathname === path || pathname?.startsWith(`${path}/`))
 
 /**

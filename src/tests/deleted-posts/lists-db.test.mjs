@@ -95,6 +95,13 @@ test('no read gives out the words of a deleted post', { skip: process.env.DELETE
     assert.equal(byId.get(REPOST_OF_DELETED).repost_original ?? null, null)
   })
 
+  await t.test('search, in both orders', async () => {
+    for (const order of ['', '&sort=top']) {
+      const rows = rowsOf(await get('api/v1/search', `q=words${order}`))
+      assert.deepEqual(rows.map((row) => Number(row.id)), [LIVE])
+    }
+  })
+
   await t.test('tips and sales, which stay in the record without the words', async () => {
     for (const source of ['tips', 'bazaar']) {
       const rows = rowsOf(await get('api/v1/users/[address]/revenue', `source=${source}`, { address: AUTHOR }))

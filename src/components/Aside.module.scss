@@ -326,6 +326,36 @@
   color: var(--foreground);
 }
 
+// The keys that open a row, at its far end. Mixed from the text color rather than a surface token,
+// so the caps still show on a hovered or active row.
+.shortcut {
+  display: flex;
+  gap: 3px;
+  margin-inline-start: auto;
+
+  // Nothing to press them with on a touch screen
+  @media (hover: none) {
+    display: none;
+  }
+
+  &__key {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 22px;
+    box-sizing: border-box;
+    padding-inline: 5px;
+    border-radius: 6px;
+    background-color: color-mix(in srgb, var(--text) 8%, transparent);
+    color: var(--text-muted);
+    font-family: inherit;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1;
+  }
+}
+
 .divider {
   border: none;
   margin: 0.125rem 0;

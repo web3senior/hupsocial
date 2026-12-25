@@ -33,6 +33,7 @@ import { useSidebarStore } from '@/stores/useSidebarStore'
 import { usePostStore } from '@/stores/usePostStore'
 import { useChatDockStore } from '@/stores/useChatDockStore'
 import { openConnect } from '@/lib/connectDialog'
+import { openSearchFromLink } from '@/lib/searchDialog'
 import { shortAddress } from '@/lib/address'
 import { profilePath } from '@/lib/username'
 import { hidesBottomNav } from '@/lib/postRoute'
@@ -202,10 +203,12 @@ export default function Footer() {
         className={className}
         aria-current={isActive ? 'page' : undefined}
         aria-label={label}
+        aria-haspopup={item.path === '/search' ? 'dialog' : undefined}
         tabIndex={isFolded ? -1 : undefined}
         onClick={(event) => {
           closeChatOnNavigate()
           if (item.path === '/') handleHomeLinkClick(event)
+          if (item.path === '/search') openSearchFromLink(event)
         }}
       >
         {content}

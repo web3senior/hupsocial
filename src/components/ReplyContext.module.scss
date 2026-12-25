@@ -1,0 +1,21 @@
+// The inline padding matches Post's 24px/16px gutter
+.reply {
+  margin: 0;
+  padding: 12px 24px 0;
+  color: var(--gray-500);
+  font-size: 14px;
+
+  @media (max-width: 640px) {
+    padding-inline: 16px;
+  }
+
+  &__author {
+    color: var(--network-color-primary);
+    font-weight: 500;
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}

@@ -1,0 +1,16 @@
+.logo {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  object-fit: cover;
+
+  &--letter {
+    display: grid;
+    place-items: center;
+    background-color: color-mix(in srgb, var(--text) 8%, transparent);
+    color: var(--text-muted);
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+}
