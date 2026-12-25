@@ -35,8 +35,17 @@
       opacity: 0.55;
     }
 
-    &:has(select) {
+    // The select fills the box and the label lies over it. The padding keeps the value where a
+    // text field's is: under one line of label, or on its own when there is none.
+    &--select {
+      --label-space: 0rem;
+
+      padding: 0;
       cursor: pointer;
+
+      &:has(.field__label) {
+        --label-space: calc(0.78rem * 1.3 + 0.1rem);
+      }
     }
   }
 
@@ -74,7 +83,7 @@
     min-width: 0;
     padding: 0;
     border: 0;
-    background: transparent;
+    background-color: transparent;
     color: var(--text);
     font-family: inherit;
     font-size: 1rem;
@@ -110,9 +119,53 @@
     }
   }
 
+  &__box--select &__body {
+    display: grid;
+
+    > * {
+      grid-area: 1 / 1;
+    }
+  }
+
+  &__box--select &__label,
+  &__icon {
+    z-index: 1;
+    justify-self: start;
+    pointer-events: none;
+  }
+
+  &__box--select &__label {
+    align-self: start;
+    margin: 0.5rem 0.9rem 0;
+  }
+
+  // The chosen option's icon, on the line of the value
+  &__icon {
+    display: grid;
+    place-items: center;
+    align-self: end;
+    width: 1.25rem;
+    height: 1.25rem;
+    margin: 0 0 calc(0.5rem + 0.075rem) 0.9rem;
+
+    img {
+      width: 100%;
+      height: 100%;
+      border-radius: 999px;
+      object-fit: contain;
+    }
+  }
+
   &__select {
-    appearance: none;
+    padding: calc(0.5rem + var(--label-space)) 2.4rem 0.5rem 0.9rem;
+    background-position: right 0.9rem center;
+    border-radius: inherit;
+    text-overflow: ellipsis;
     cursor: pointer;
+  }
+
+  &__icon + &__select {
+    padding-inline-start: 2.65rem;
   }
 
   &__error {

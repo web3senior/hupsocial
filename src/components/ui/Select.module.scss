@@ -1,0 +1,121 @@
+// The list a select opens. The control itself is styled by whoever renders it, and draws its arrow
+// from the global select styles (styles/components/_select.scss).
+//
+// Only for a mouse or trackpad: on a phone the system's own picker is the better one, and asking
+// for a styled list would replace it.
+@media (hover: hover) and (pointer: fine) {
+  @supports (appearance: base-select) {
+    .select {
+      &,
+      &::picker(select) {
+        appearance: base-select;
+      }
+
+      // Styled selects lay their text out at the top of the box instead of in its middle
+      align-items: center;
+
+      // The global arrow is already there
+      &::picker-icon {
+        display: none;
+      }
+
+      &::picker(select) {
+        max-block-size: min(21rem, 60svh);
+        margin-block: 0.4rem;
+        padding: 0.35rem;
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        background: var(--surface);
+        color: var(--text);
+        box-shadow: 0 10px 24px rgb(15 23 42 / 16%);
+        scrollbar-width: thin;
+        scrollbar-color: color-mix(in srgb, var(--text) 18%, transparent) transparent;
+
+        // The same short settle as NativePopover, so every menu in the app opens alike
+        opacity: 0;
+        translate: 0 -2px;
+        // allow-discrete stays in the shorthand: minifying moves transition-behavior above it, which
+        // undoes it. Every browser that gets this far knows the shorthand form.
+        transition:
+          opacity 0.13s ease,
+          translate 0.13s ease,
+          overlay 0.13s ease allow-discrete,
+          display 0.13s ease allow-discrete;
+      }
+
+      &:open::picker(select) {
+        opacity: 1;
+        translate: 0 0;
+
+        @starting-style {
+          opacity: 0;
+          translate: 0 -2px;
+        }
+      }
+
+      option:not([hidden]) {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        min-block-size: 2.4rem;
+        padding: 0.4rem 0.65rem;
+        border-radius: 11px;
+        font-size: var(--font-size-14, 0.875rem);
+        font-weight: 500;
+        line-height: 1.35;
+        cursor: pointer;
+
+        &:hover,
+        &:focus-visible {
+          outline: none;
+          background: var(--hover);
+        }
+
+        // Said twice, in weight and by the tick, so it never rests on colour alone
+        &:checked {
+          font-weight: 700;
+        }
+
+        &:disabled {
+          opacity: 0.5;
+          cursor: default;
+        }
+
+        &::checkmark {
+          order: 1;
+          margin-inline-start: auto;
+          color: var(--network-color-primary);
+          font-size: 0.8rem;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        &::picker(select) {
+          transition: none;
+        }
+      }
+    }
+  }
+}
+
+.select {
+  &__icon {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 1.25rem;
+    height: 1.25rem;
+
+    img {
+      width: 100%;
+      height: 100%;
+      border-radius: 999px;
+      object-fit: contain;
+    }
+  }
+
+  &__note {
+    color: var(--text-muted);
+    font-weight: 500;
+  }
+}
