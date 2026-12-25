@@ -2,11 +2,13 @@
 
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import useSWR from 'swr'
+import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useActiveWallet } from '@/hooks/useActiveWallet'
 import clsx from 'clsx'
 import { CircleIcon, EqualsIcon, UserIcon, XIcon } from '@phosphor-icons/react'
+import logo from '@/../public/logo.svg'
 import NewPost from '@/components/NewPost'
 import { toast } from '@/components/NextToast'
 import { useClientMounted } from '@/hooks/useClientMount'
@@ -429,12 +431,14 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
         <div className={styles.navContainer}>
           <header className={styles.header}>
             <div className={styles.logoWrapper}>
-              {/* The compact rail has no room for the name, and its Home row goes to the same place */}
-              {!isCompact && (
-                <Link href="/" className={clsx(styles.wordmark, wordmarkFont.className)} aria-label={`Hup, ${t('nav.foryou')}`}>
-                  Hup
-                </Link>
-              )}
+              {/* The name when open; the compact rail only has room for the logo */}
+              <Link
+                href="/"
+                className={clsx(isExpanded ? [styles.wordmark, wordmarkFont.className] : styles.logoMark)}
+                aria-label={`Hup, ${t('nav.foryou')}`}
+              >
+                {isExpanded ? 'Hup' : <Image src={logo} alt="" width={24} height={24} />}
+              </Link>
             </div>
 
             {isMobileLayout && (

@@ -318,6 +318,18 @@
   }
 }
 
+// The logo is drawn in black, so the dark themes flip it. The margin centers its 24px over the
+// column of 20px row icons below.
+.logoMark {
+  display: flex;
+  margin-inline-start: -2px;
+
+  [data-theme='dark'] &,
+  [data-theme='terminal'] & {
+    filter: invert(1);
+  }
+}
+
 .wordmark {
   font-size: 1.5rem;
   font-weight: 700;
