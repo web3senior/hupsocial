@@ -105,7 +105,7 @@ export function internalPathOf(href) {
  * @returns {string} Sanitized HTML.
  */
 export function renderMarkdown(markdown, { linkPostPaths = false } = {}) {
-  const html = renderSafeMarkdown(markdown, { breaks: true, linkPostPaths })
+  const html = renderSafeMarkdown(markdown, { breaks: true, linkPostPaths, flatHeadings: true })
   if (typeof window === 'undefined') return html
 
   return DOMPurify.sanitize(html, {
@@ -184,9 +184,11 @@ export const renderArticleMarkdown = (markdown) => renderSafeMarkdown(markdown, 
  * @param {Object} [options]
  * @param {boolean} [options.breaks] Whether a single newline becomes a <br>: true for a post,
  *   where every newline is deliberate; false for an article, where it is a wrapped editor line.
+ * @param {boolean} [options.flatHeadings] Whether headings render as a bold line at body size:
+ *   true for a post, which has no big headings; false for an article, which is structured by them.
  * @returns {string} Sanitized HTML.
  */
-function renderSafeMarkdown(markdown, { breaks = false, linkPostPaths = false } = {}) {
+function renderSafeMarkdown(markdown, { breaks = false, linkPostPaths = false, flatHeadings = false } = {}) {
   const source = typeof markdown === 'string' ? markdown.trim() : ''
   if (!source) return ''
 
@@ -234,6 +236,12 @@ function renderSafeMarkdown(markdown, { breaks = false, linkPostPaths = false } 
     const target = isInternalHref(href) ? '' : ' rel="noopener noreferrer" target="_blank"'
 
     return `<a href="${escapeAttr(href)}"${mentionAttrs(token)}${title}${target}>${text}</a>`
+  }
+
+  if (flatHeadings) {
+    renderer.heading = function (token) {
+      return `<p><strong>${this.parser.parseInline(token.tokens)}</strong></p>\n`
+    }
   }
 
   renderer.image = (token) => {
