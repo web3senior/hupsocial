@@ -612,7 +612,7 @@ export function useTokenSwap({
       fee: best.fees[0],
       // Anything the router has to hand on itself — an unwrap, a fee sweep — lands there first
       recipient: takesFee || unwraps ? ROUTER_ADDRESS_THIS : account,
-      spendAmountIn,
+      amountIn: spendAmountIn,
       amountOutMinimum: minOut,
       sqrtPriceLimitX96: 0n,
     }
