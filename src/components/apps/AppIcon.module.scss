@@ -1,0 +1,23 @@
+.icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: var(--app-icon-size);
+  height: var(--app-icon-size);
+  border-radius: calc(var(--app-icon-size) * 0.24);
+  background: var(--surface-muted);
+  // Drawn over the picture's edge, so a white icon still has a shape on a white card
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--text-muted);
+  font-size: calc(var(--app-icon-size) * 0.44);
+  font-weight: 700;
+  line-height: 1;
+  text-transform: uppercase;
+  overflow: hidden;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}

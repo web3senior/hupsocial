@@ -10,6 +10,15 @@ export const ROLE_IDS = Object.keys(ROLES)
 
 export const isRole = (value) => typeof value === 'string' && Object.hasOwn(ROLES, value)
 
+/** Given and taken like a role and kept in the same table, but a permission: no mark comes with it. */
+export const APP_REVIEWER = 'app_moderator'
+
+export const PERMISSIONS = {
+  [APP_REVIEWER]: { label: 'App reviewer', description: 'Decides which apps run inside Hup, and can hide or feature an app' },
+}
+
+export const isGrantable = (value) => isRole(value) || (typeof value === 'string' && Object.hasOwn(PERMISSIONS, value))
+
 const PREMIUM_BADGE = { label: 'Hup Premium', color: 'blue', description: 'Active Hup Premium membership' }
 
 /**

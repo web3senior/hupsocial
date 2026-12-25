@@ -2,7 +2,7 @@
 import { NextResponse } from 'next/server'
 import pool from '@/lib/db'
 import { verifyWalletSignature } from '@/lib/walletSignature'
-import { isRole, isRoleAction, roleMessage } from '@/lib/roles'
+import { isGrantable, isRoleAction, roleMessage } from '@/lib/roles'
 import { declineApplication, grantRole, listRoleHolders, resolveWallet, revokeRole, rolesAreMigrated } from '@/lib/rolesServer'
 
 export const runtime = 'nodejs'
@@ -14,7 +14,7 @@ const NOTE_MAX = 255
 
 export async function GET(request) {
   const role = new URL(request.url).searchParams.get('role') ?? 'ambassador'
-  if (!isRole(role)) {
+  if (!isGrantable(role)) {
     return NextResponse.json({ success: false, error: 'Unknown role' }, { status: 400 })
   }
 
@@ -38,7 +38,7 @@ export async function POST(request) {
   try {
     const { action, wallet: input, role, note, signature, nonce, chainId } = await request.json()
 
-    if (!isRoleAction(action) || !isRole(role) || !signature || !nonce) {
+    if (!isRoleAction(action) || !isGrantable(role) || !signature || !nonce) {
       return NextResponse.json({ success: false, error: 'action, wallet, role, signature and nonce are required.' }, { status: 400 })
     }
 

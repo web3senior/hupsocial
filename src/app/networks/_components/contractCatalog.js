@@ -30,7 +30,7 @@ const FEATURE_CONTRACTS = [
   { key: 'offers', label: 'HupOffers', description: 'Offers on NFTs' },
   { key: 'events', label: 'HupEvents', description: 'Paid onchain events directory' },
   { key: 'predict', label: 'HupPredict', description: 'Prediction markets' },
-  { key: 'apps', label: 'HupApps', description: 'Mini app registry' },
+  { key: 'apps', label: 'HupApps', description: 'Retired app registry' },
   { key: 'polls', label: 'HupPolls', description: 'Onchain polls' },
   { key: 'drops', label: 'HupDrops', description: 'NFT drop launchpad engine' },
   { key: 'miner', label: 'HupMiner', description: 'Daily onchain mini game' },

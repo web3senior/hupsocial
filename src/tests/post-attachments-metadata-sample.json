@@ -45,7 +45,7 @@
     "image": "ipfs://bafybei...drop-cover"
   },
 
-  "miniApp": { "appId": "4", "chainId": 10143 },
+  "miniApp": { "appId": 20 },
 
   "poll": { "pollId": "9", "chainId": 42 },
 

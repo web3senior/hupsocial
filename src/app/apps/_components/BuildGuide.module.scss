@@ -1,0 +1,120 @@
+.sheet {
+  @media (min-width: 640px) {
+    // Doubled so it wins over the shared sheet's own width whatever order the files load in
+    &.sheet {
+      --dialog-width: min(520px, calc(100vw - 28px));
+    }
+  }
+}
+
+.guide {
+  gap: 1.1rem;
+
+  &__intro {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--font-size-14, 0.875rem);
+    line-height: 1.5;
+    text-align: center;
+    text-wrap: balance;
+  }
+
+  &__steps {
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: step;
+
+    // The number beside its step, so the three read as one list however long each is
+    > li {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      min-width: 0;
+      padding-inline-start: 2.4rem;
+      counter-increment: step;
+
+      &::before {
+        content: counter(step);
+        position: absolute;
+        inset: 0 auto auto 0;
+        display: grid;
+        place-items: center;
+        width: 1.6rem;
+        height: 1.6rem;
+        border-radius: 999px;
+        background: var(--surface-muted);
+        font-size: var(--font-size-13, 0.8125rem);
+        font-weight: 700;
+      }
+    }
+
+    strong {
+      font-size: var(--font-size-16, 1rem);
+      line-height: 1.6rem;
+    }
+
+    p {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: var(--font-size-14, 0.875rem);
+      line-height: 1.5;
+    }
+  }
+
+  &__command {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    padding: 0.35rem 0.4rem 0.35rem 0.75rem;
+    border-radius: 12px;
+    background: var(--surface-muted);
+
+    code {
+      flex: 1;
+      min-width: 0;
+      padding: 0;
+      background: none;
+      color: var(--text);
+      font-size: 0.78rem;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  &__links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.3rem 1rem;
+    margin: 0;
+    padding: 0.9rem 0 0;
+    border-block-start: 1px solid var(--border);
+    list-style: none;
+
+    a {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      padding-block: 0.3rem;
+      color: var(--text);
+      font-size: var(--font-size-13, 0.8125rem);
+      font-weight: 600;
+      text-decoration: none;
+
+      &:hover {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+
+      svg {
+        color: var(--text-muted);
+      }
+    }
+  }
+}

@@ -2,26 +2,19 @@
 
 import { Spinner } from '@/components/Loading'
 import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import useSWR from 'swr'
-import { MagnifyingGlassIcon, PuzzlePieceIcon, XIcon } from '@phosphor-icons/react'
-import clsx from 'clsx'
+import { MagnifyingGlassIcon, XIcon } from '@phosphor-icons/react'
+import { useAppsDirectory } from '@/hooks/useApps'
+import AppIcon from './apps/AppIcon'
 import NativeDialog from './ui/NativeDialog'
 import styles from './AttachMiniAppDialog.module.scss'
 
-const fetcher = async (url) => {
-  const res = await fetch(url)
-  const json = await res.json()
-  if (!res.ok || !json.success) throw new Error(json.error || 'Apps failed to load')
-  return json
-}
-
 /**
- * Picker for attaching a registered mini app to a post.
+ * Picker for attaching a listed mini app to a post.
  *
- * Only apps a moderator has marked embeddable are offered. The composer stores a thin reference
- * ({ appId, chainId }) rather than a URL, matching how nftListing and predictMarket work — so a
- * later revocation takes effect everywhere at once instead of being frozen into every post that
- * ever embedded the app.
+ * Only apps a reviewer has approved are offered. The composer stores a thin reference
+ * ({ appId }, the listing's id) rather than a URL, matching how nftListing and predictMarket
+ * work — so a later revocation takes effect everywhere at once instead of being frozen into
+ * every post that ever embedded the app.
  */
 const AttachMiniAppDialog = forwardRef(function AttachMiniAppDialog({ onAttached }, ref) {
   const dialogRef = useRef(null)
@@ -32,18 +25,17 @@ const AttachMiniAppDialog = forwardRef(function AttachMiniAppDialog({ onAttached
     close: () => dialogRef.current?.close(),
   }))
 
-  const { data, error, isLoading } = useSWR('/api/v1/apps', fetcher)
+  const { apps, error, isLoading } = useAppsDirectory()
 
   const embeddableApps = useMemo(() => {
-    const all = data?.data || []
     const search = query.trim().toLowerCase()
-    return all
-      .filter((app) => app.embeddable && app.source === 'onchain' && app.appId)
-      .filter((app) => !search || [app.name, app.description, app.category?.name].filter(Boolean).join(' ').toLowerCase().includes(search))
-  }, [data, query])
+    return apps
+      .filter((app) => app.embeddable)
+      .filter((app) => !search || [app.name, app.description, app.category.name, ...app.tags].join(' ').toLowerCase().includes(search))
+  }, [apps, query])
 
   const attach = (app) => {
-    onAttached?.({ appId: app.appId, chainId: app.network.id })
+    onAttached?.({ appId: app.id })
     dialogRef.current?.close()
   }
 
@@ -81,15 +73,9 @@ const AttachMiniAppDialog = forwardRef(function AttachMiniAppDialog({ onAttached
         ) : (
           <ul className={styles.attachDialog__list}>
             {embeddableApps.map((app) => (
-              <li key={`${app.network.id}-${app.appId}`}>
+              <li key={app.id}>
                 <button type="button" className={styles.attachDialog__item} onClick={() => attach(app)}>
-                  {app.logo ? (
-                    <img className={styles.attachDialog__logo} src={app.logo} alt="" loading="lazy" />
-                  ) : (
-                    <span className={clsx(styles.attachDialog__logo, styles.attachDialog__logoFallback)} aria-hidden="true">
-                      <PuzzlePieceIcon size={16} weight="fill" />
-                    </span>
-                  )}
+                  <AppIcon name={app.name} logo={app.logo} size={32} />
                   <span className={styles.attachDialog__meta}>
                     <strong>{app.name}</strong>
                     <small>{app.description || app.category?.name}</small>

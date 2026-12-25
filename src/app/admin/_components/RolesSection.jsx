@@ -8,7 +8,7 @@ import Profile from '@/components/Profile'
 import { PageLoader } from '@/components/Loading'
 import { profileFallbackFromRow } from '@/hooks/useProfile'
 import { formatRelativeTime } from '@/lib/collectionAuditFormat'
-import { ROLES, roleMessage } from '@/lib/roles'
+import { isRole, PERMISSIONS, ROLES, roleMessage } from '@/lib/roles'
 import styles from '../page.module.scss'
 
 import { formatUnits } from 'viem'
@@ -98,7 +98,13 @@ export default function RolesSection() {
   )
 }
 
-function RoleEditor({ role: ROLE, recipient, onReview }) {
+/**
+ * Gives one role, or one permission, and lists who has it.
+ * @param {string} props.role
+ * @param {string} [props.recipient] Fills in the wallet.
+ * @param {(ledger: object) => void} [props.onReview] Offers the contribution ledger beside it.
+ */
+export function RoleEditor({ role: ROLE, recipient = '', onReview }) {
   const { address, chainId } = useConnection()
   const { signMessageAsync } = useSignMessage()
 
@@ -110,7 +116,9 @@ function RoleEditor({ role: ROLE, recipient, onReview }) {
   const [busy, setBusy] = useState(null)
   const [result, setResult] = useState(null)
 
-  const { label, description } = ROLES[ROLE]
+  // A permission is kept like a role, but nobody sees it on a profile
+  const isMark = isRole(ROLE)
+  const { label, description } = isMark ? ROLES[ROLE] : PERMISSIONS[ROLE]
 
   const read = useCallback(
     () =>
@@ -183,7 +191,7 @@ function RoleEditor({ role: ROLE, recipient, onReview }) {
       <header className={styles['admin-contracts__header']}>
         <h2 className={styles['admin-contracts__title']}>{label}</h2>
         <p className={styles['admin-contracts__subtitle']}>
-          {description}. Changes appear on the next profile load.
+          {description}.{isMark && ' Changes appear on the next profile load.'}
         </p>
         {error && <div className={clsx(styles['admin-contracts__validation'], styles['admin-contracts__validation--error'])}>{error}</div>}
       </header>
@@ -235,12 +243,14 @@ function RoleEditor({ role: ROLE, recipient, onReview }) {
               >
                 {busy === `grant:${target}` ? 'Signing…' : `Give ${label}`}
               </button>
-              <button
-                type="button"
-                className={styles['admin-contracts__button']}
-                disabled={!address || busy !== null}
-                onClick={() => submit('review', address)}
-              >View contributions and history</button>
+              {onReview && (
+                <button
+                  type="button"
+                  className={styles['admin-contracts__button']}
+                  disabled={!address || busy !== null}
+                  onClick={() => submit('review', address)}
+                >View contributions and history</button>
+              )}
             </div>
             {result && (
               <div
@@ -261,11 +271,11 @@ function RoleEditor({ role: ROLE, recipient, onReview }) {
             </div>
 
             {state.holders.length === 0 ? (
-              <p className={styles['admin-contracts__empty']}>Nobody has the mark yet.</p>
+              <p className={styles['admin-contracts__empty']}>{isMark ? 'Nobody has the mark yet.' : 'Nobody yet.'}</p>
             ) : (
               <ul className={styles['admin-contracts__list']}>
                 {state.holders.map((holder) => (
-                  <li key={holder.wallet_address} className={styles['admin-contracts__list-row']}>
+                  <li key={holder.wallet_address} className={clsx(styles['admin-contracts__list-row'], styles['admin-contracts__list-row--wraps'])}>
                     <Profile
                       creator={holder.wallet_address}
                       directoryRoles={[ROLE]}

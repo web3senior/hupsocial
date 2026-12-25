@@ -1,4 +1,6 @@
 import pool from '@/lib/db'
+import { appPath } from '@/lib/apps'
+import { readDirectory } from '@/lib/appsServer'
 import { articlePath } from '@/lib/article'
 
 /**
@@ -8,8 +10,8 @@ import { articlePath } from '@/lib/article'
  * every article, and every static route added since, was invisible to crawlers. A file under
  * public/ would shadow this route, which is why that one had to go rather than sit alongside it.
  *
- * Articles are the only dynamic entries here for now: they are the pages written to be found in
- * search. Posts, profiles and markets are addressable too, but they number in the hundreds of
+ * Articles and reviewed apps are the only dynamic entries here for now: they are the pages written
+ * to be found in search. Posts, profiles and markets are addressable too, but they number in the hundreds of
  * thousands and belong in their own paginated sitemaps (generateSitemaps) rather than bloating
  * this one past the 50,000-URL limit the protocol sets.
  */
@@ -81,9 +83,19 @@ async function fetchArticles() {
   }
 }
 
+/** Listed apps a reviewer has looked at; until then their pages ask search engines to stay away. */
+async function fetchApps() {
+  try {
+    return (await readDirectory()).apps.filter((app) => app.reviewedAt)
+  } catch (error) {
+    console.error('[sitemap] could not list apps:', error.message)
+    return []
+  }
+}
+
 export default async function sitemap() {
   const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || 'https://hup.social').replace(/\/$/, '')
-  const articles = await fetchArticles()
+  const [articles, apps] = await Promise.all([fetchArticles(), fetchApps()])
 
   return [
     ...STATIC_ROUTES.map(({ path, priority, changeFrequency }) => ({
@@ -97,6 +109,12 @@ export default async function sitemap() {
       changeFrequency: 'monthly',
       /* Above the section indexes: an article is a destination, a listing page is a doorway */
       priority: 0.8,
+    })),
+    ...apps.map((app) => ({
+      url: `${baseUrl}${appPath(app.id)}`,
+      lastModified: new Date((app.updatedAt ?? app.reviewedAt) * 1000),
+      changeFrequency: 'monthly',
+      priority: 0.6,
     })),
   ]
 }

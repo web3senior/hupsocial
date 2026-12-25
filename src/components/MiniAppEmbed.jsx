@@ -1,19 +1,21 @@
 'use client'
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import useSWR from 'swr'
 import { useConnection, usePublicClient, useSendTransaction, useSignMessage, useSignTypedData, useSwitchChain } from 'wagmi'
 import { getChainId } from 'wagmi/actions'
 import { lukso } from 'wagmi/chains'
 import { config } from '@/config/wagmi'
 import { appChains, SESSION_CALL_ALLOWLIST } from '@/config/contracts'
+import { useMiniApp } from '@/hooks/useApps'
+import { miniAppUrl } from '@/lib/apps'
 import { createMiniAppBridge, pushSessionUpdate } from '@/lib/miniAppBridge'
 import { createUpProviderBridge } from '@/lib/upProviderBridge'
 import { getBurnerVersion, sendRawWithBurnerSession, unlockBurnerWithMaster } from '@/lib/burnerSession'
 import { requestVaultUnlock } from '@/lib/vaultUnlockBus'
 import { clearMasterSecret, unlockMaster } from '@/lib/securityVault'
-import { ArrowClockwiseIcon, ArrowSquareOutIcon, CornersInIcon, CornersOutIcon, PlayIcon, PuzzlePieceIcon, WarningIcon } from '@phosphor-icons/react'
+import { ArrowClockwiseIcon, ArrowSquareOutIcon, CornersInIcon, CornersOutIcon, PlayIcon, WarningIcon } from '@phosphor-icons/react'
 import clsx from 'clsx'
+import AppIcon from './apps/AppIcon'
 import MiniAppTxDialog from './MiniAppTxDialog'
 import MiniAppSessionDialog from './MiniAppSessionDialog'
 import MiniAppVaultUnlockDialog from './MiniAppVaultUnlockDialog'
@@ -27,21 +29,8 @@ const SESSION_CALL_MAX_PER_WINDOW = 10
 
 const subscribeNever = () => () => {}
 
-const fetcher = async (url) => {
-  const res = await fetch(url)
-  // A proxy or crash can answer with HTML, and a SyntaxError here would read as a network fault
-  const json = await res.json().catch(() => ({}))
-  if (!res.ok || !json.success) {
-    const error = new Error(json.error || 'App unavailable')
-    // The retry policy below reads this to tell a verdict apart from bad luck
-    error.status = res.status
-    throw error
-  }
-  return json.data
-}
-
 /**
- * Renders a registered mini app inside a post.
+ * Renders a listed mini app inside a post, or on the app's own page.
  *
  * The frame is sandboxed WITHOUT allow-same-origin, so it gets an opaque origin and cannot reach
  * Hup's cookies, storage, or DOM. That also means no wallet extension will inject into it — which
@@ -57,9 +46,6 @@ const fetcher = async (url) => {
  * semantics for "the profile hosting this widget".
  */
 export default function MiniAppEmbed({ reference, contextAddress }) {
-  const appId = Number(reference?.appId)
-  const chainId = Number(reference?.chainId)
-
   const iframeRef = useRef(null)
   const upBridgeRef = useRef(null)
   const txDialogRef = useRef(null)
@@ -71,6 +57,11 @@ export default function MiniAppEmbed({ reference, contextAddress }) {
   const [reloadKey, setReloadKey] = useState(0)
   const [isFullscreen, setIsFullscreen] = useState(false)
 
+  // Only answers for apps that are up and reviewed — a revoked app 404s here and the embed
+  // degrades to the unavailable state on the next load.
+  const { data: app, error, isLoading } = useMiniApp(reference)
+  const { appId, chainId } = app ?? {}
+
   const { address, isConnected, chain: walletChain } = useConnection()
   const publicClient = usePublicClient({ chainId })
   const { switchChainAsync } = useSwitchChain({ config })
@@ -78,30 +69,11 @@ export default function MiniAppEmbed({ reference, contextAddress }) {
   const { signMessageAsync } = useSignMessage()
   const { signTypedDataAsync } = useSignTypedData()
 
-  const valid = Number.isSafeInteger(appId) && Number.isSafeInteger(chainId) && appId > 0 && chainId > 0
-
-  // The endpoint only returns apps that are embeddable, unhidden, and not delisted — a revoked
-  // app 404s here and the embed degrades to the unavailable state on the next load.
-  const {
-    data: app,
-    error,
-    isLoading,
-  } = useSWR(valid ? `/api/v1/apps/${chainId}/${appId}` : null, fetcher, {
-    // A 4xx is a verdict — the app is hidden, delisted, or was never granted embedding, and no
-    // amount of retrying changes that. Only server faults are worth a second look.
-    shouldRetryOnError: (err) => !(err?.status >= 400 && err?.status < 500),
-    errorRetryCount: 2,
-    // A registry row is near-static, and a feed can mount a dozen of these — refetching them all
-    // on every tab focus buys nothing
-    revalidateOnFocus: false,
-  })
-
   const chainInfo = useMemo(() => appChains.find((c) => c.id === chainId), [chainId])
 
-  // The up-provider protocol is the LUKSO Grid SDK, so its side of the bridge serves LUKSO —
-  // the registry only records where an app is LISTED (Monad testnet), which is not the chain
-  // Grid apps run against. Reads, the client's eth_call short-circuit, and transactions on
-  // this protocol are all LUKSO-bound; the Hup SDK side keeps the registry chain.
+  // The up-provider protocol is the LUKSO Grid SDK, so its side of the bridge serves LUKSO,
+  // whatever network the app is listed on. Reads, the client's eth_call short-circuit, and
+  // transactions on this protocol are all LUKSO-bound; the Hup SDK side keeps the listing's chain.
   const upChainInfo = useMemo(() => appChains.find((c) => c.id === lukso.id), [])
   const upPublicClient = usePublicClient({ chainId: lukso.id })
 
@@ -111,7 +83,7 @@ export default function MiniAppEmbed({ reference, contextAddress }) {
   const getSession = useEffectEvent(() => ({ address, chainId: walletChain?.id ?? chainId, isConnected }))
 
   // Signing is chain-parameterized because the two protocols served to a frame target
-  // different networks: the Hup SDK transacts on the registry chain, up-provider on LUKSO
+  // different networks: the Hup SDK transacts on the listing's chain, up-provider on LUKSO
   const confirmAndSign = ({ method, params, app: requestingApp }, targetChainId, targetChainInfo) =>
     txDialogRef.current.confirm({
       method,
@@ -196,7 +168,7 @@ export default function MiniAppEmbed({ reference, contextAddress }) {
       throw err
     }
 
-    const consentKey = `${STORAGE_PREFIX}miniapp_session_consent_${chainId}_${appId}`
+    const consentKey = `${STORAGE_PREFIX}miniapp_session_consent_app_${appId}`
     if (localStorage.getItem(consentKey) !== 'granted') {
       // Rejects with code 4001 on decline, which aborts the call before anything signs
       await sessionDialogRef.current.confirm({ app, to: call.to })
@@ -308,7 +280,7 @@ export default function MiniAppEmbed({ reference, contextAddress }) {
     })
   }
 
-  if (!valid) return null
+  if (!miniAppUrl(reference)) return null
 
   const [ratioW, ratioH] = (app?.aspectRatio || '1:1').split(':').map(Number)
   const aspectRatio = ratioW > 0 && ratioH > 0 ? `${ratioW} / ${ratioH}` : '1 / 1'
@@ -330,13 +302,7 @@ export default function MiniAppEmbed({ reference, contextAddress }) {
   return (
     <div ref={containerRef} className={styles.embed} onClick={(e) => e.stopPropagation()}>
       <header className={styles.embed__header}>
-        {app.logo ? (
-          <img className={styles.embed__logo} src={app.logo} alt="" loading="lazy" />
-        ) : (
-          <span className={styles.embed__logoFallback} aria-hidden="true">
-            <PuzzlePieceIcon size={14} weight="fill" />
-          </span>
-        )}
+        <AppIcon name={app.name} logo={app.logo} size={26} />
         <div className={styles.embed__meta}>
           <strong>{app.name}</strong>
           <small>{app.origin || app.network}</small>

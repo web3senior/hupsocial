@@ -44,6 +44,7 @@ import AttachMarketModal from '@/components/AttachMarketModal'
 import AttachDropModal from '@/components/AttachDropModal'
 import DropCard from '@/components/DropCard'
 import AttachMiniAppDialog from '@/components/AttachMiniAppDialog'
+import { useMiniApp } from '@/hooks/useApps'
 import AttachTokenTradeDialog from '@/components/AttachTokenTradeDialog'
 import CreatePollDialog from '@/components/CreatePollDialog'
 import AttachPollDialog from '@/components/AttachPollDialog'
@@ -520,7 +521,7 @@ export default function NewPost(props) {
   return <NewPostEditor {...props} />
 }
 
-function NewPostEditor({ persistDraft = true, text = '', url = '', seedFiles = null, startWithGif = false, close, onClose, existingPost = null, actionType = 'post', replyTarget = null, quoteTarget = null, communityTarget: communityTargetProp = null, onConfirmed, restoreState = null, article: articleSeed = null, proposal: proposalSeed = null }) {
+function NewPostEditor({ persistDraft = true, text = '', url = '', seedFiles = null, startWithGif = false, close, onClose, existingPost = null, actionType = 'post', replyTarget = null, quoteTarget = null, communityTarget: communityTargetProp = null, onConfirmed, restoreState = null, article: articleSeed = null, proposal: proposalSeed = null, miniApp: miniAppSeed = null }) {
   const mounted = useClientMounted()
   // Raises this composer's video ceiling; the presign route enforces the same number.
   const { isPremium, live: premiumLive, refresh: refreshPremium } = usePremium()
@@ -622,8 +623,9 @@ function NewPostEditor({ persistDraft = true, text = '', url = '', seedFiles = n
   // Mini apps travel the same way: a thin { appId, chainId } reference, never the frame URL, so
   // a moderator revoking an app takes effect in every post that embedded it
   const [miniApp, setMiniApp] = useState(
-    () => restoredContent?.miniApp ?? (actionType === 'edit' ? getContentPayload(existingPost)?.miniApp ?? null : null)
+    () => restoredContent?.miniApp ?? miniAppSeed ?? (actionType === 'edit' ? getContentPayload(existingPost)?.miniApp ?? null : null)
   )
+  const { data: attachedApp } = useMiniApp(miniApp)
   const attachMiniAppRef = useRef(null)
   // Polls travel like every other attachment: a { pollId, chainId } reference the PollCard
   // resolves live, so the tally in a post is the tally onchain rather than a frozen snapshot.
@@ -3088,7 +3090,7 @@ function NewPostEditor({ persistDraft = true, text = '', url = '', seedFiles = n
               {miniApp && (
                 <div className={styles.nftAttachment}>
                   <PuzzlePieceIcon size={16} />
-                  <span>Mini app attached (app #{miniApp.appId})</span>
+                  <span>Mini app attached{attachedApp ? ` — ${attachedApp.name}` : ''}</span>
                   <button type="button" onClick={() => setMiniApp(null)} aria-label="Detach mini app" disabled={isBusy}>
                     <XIcon size={14} />
                   </button>

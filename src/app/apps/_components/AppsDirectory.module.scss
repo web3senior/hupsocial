@@ -1,0 +1,311 @@
+.apps {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+
+  &__views {
+    align-self: flex-start;
+    max-width: 100%;
+  }
+
+  &__panel {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+  }
+}
+
+.toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+
+  &__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+  }
+
+  &__select {
+    height: 2.75rem;
+    padding: 0 2rem 0 1rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background-color: var(--surface-muted);
+    color: var(--text);
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--network-color-primary);
+      outline-offset: 1px;
+    }
+
+    @media (min-width: 640px) {
+      font-size: var(--font-size-14, 0.875rem);
+    }
+  }
+
+}
+
+.search {
+  display: flex;
+  flex: 1 1 10rem;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  height: 2.75rem;
+  padding: 0 0.5rem 0 1rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background-color: var(--surface-muted);
+  color: var(--text-muted);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+
+  &:focus-within {
+    border-color: var(--foreground);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--foreground) 10%, transparent);
+  }
+
+  &--filled &__icon,
+  &:focus-within &__icon {
+    color: var(--text);
+  }
+
+  &__icon {
+    flex-shrink: 0;
+    transition: color 0.15s ease;
+  }
+
+  &__input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--text);
+    // Below 1rem iOS zooms the page in on focus
+    font-size: 1rem;
+
+    // The button beside it replaces the browser's own, which differs in every engine
+    &::-webkit-search-cancel-button {
+      display: none;
+    }
+  }
+
+  &__clear {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text-muted) 16%, transparent);
+    color: var(--text);
+    cursor: pointer;
+
+    &:hover {
+      background: color-mix(in srgb, var(--text-muted) 28%, transparent);
+    }
+  }
+}
+
+.rail {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+
+  &__track {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    gap: 0.4rem;
+    padding: 0.15rem 0;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+
+    // The side with more topics fades out, measured the same way as the arrows
+    --fade-left: 0px;
+    --fade-right: 0px;
+    mask-image: linear-gradient(to right, transparent, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent);
+
+    &--moreLeft {
+      --fade-left: 2rem;
+    }
+
+    &--moreRight {
+      --fade-right: 2rem;
+    }
+  }
+
+  &__chip {
+    flex: 0 0 auto;
+    padding: 0.4rem 0.85rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text-muted);
+    font-size: 0.82rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    scroll-snap-align: start;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+
+    &:hover {
+      border-color: var(--foreground);
+      color: var(--text);
+    }
+
+    &--active {
+      border-color: var(--foreground);
+      background: var(--foreground);
+      color: var(--background);
+
+      &:hover {
+        color: var(--background);
+      }
+    }
+  }
+
+  &__arrows {
+    display: flex;
+    flex-shrink: 0;
+    gap: 0.3rem;
+
+    button {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background-color: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+
+      &:hover:not(:disabled) {
+        background-color: var(--surface-muted);
+      }
+
+      &:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+    }
+  }
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+
+  h2 {
+    margin: 0;
+    font-size: var(--font-size-16, 1rem);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  &__link {
+    flex-shrink: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-muted);
+    font-size: var(--font-size-13, 0.8125rem);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--text);
+    }
+  }
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17.5rem), 1fr));
+  gap: 0.9rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  // A phone shows the next featured app at the edge instead of stacking them all above the rest
+  &--featured {
+    @media (max-width: 639px) {
+      grid-auto-flow: column;
+      grid-template-columns: none;
+      grid-auto-columns: min(84%, 20rem);
+      margin-inline: -1rem;
+      padding-inline: 1rem;
+      overflow-x: auto;
+      scroll-padding-inline: 1rem;
+      scroll-snap-type: x mandatory;
+      scrollbar-width: none;
+
+      &::-webkit-scrollbar {
+        display: none;
+      }
+
+      > li {
+        min-width: 0;
+        scroll-snap-align: start;
+      }
+    }
+  }
+
+  > #{&}__blank {
+    height: 11rem;
+    border-radius: 22px;
+  }
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 3rem 1rem;
+  border: 1px dashed var(--border);
+  border-radius: 22px;
+  text-align: center;
+
+  p {
+    margin: 0;
+    max-width: 36ch;
+    color: var(--text-muted);
+    font-size: var(--font-size-14, 0.875rem);
+  }
+
+  &__icon {
+    display: grid;
+    place-items: center;
+    width: 3.25rem;
+    height: 3.25rem;
+    margin-block-end: 0.35rem;
+    border-radius: 999px;
+    background: var(--surface-muted);
+    color: var(--text-muted);
+  }
+}

@@ -1,0 +1,183 @@
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  height: 100%;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--background);
+  overflow: hidden;
+  // Its own layer, so the featured band can go behind the text and still over the background
+  isolation: isolate;
+  transition: border-color 0.15s ease;
+
+  // The name's link covers the card, so the card is what lights up for it
+  &:has(#{&}__link:hover) {
+    border-color: var(--network-color-primary);
+  }
+
+  &:has(#{&}__link:focus-visible) {
+    outline: 2px solid var(--network-color-primary);
+    outline-offset: 2px;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    min-width: 0;
+  }
+
+  &__title {
+    min-width: 0;
+
+    h3 {
+      margin: 0;
+      font-size: var(--font-size-16, 1rem);
+      font-weight: 700;
+      line-height: 1.3;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    p {
+      margin: 0.1rem 0 0;
+      color: var(--text-muted);
+      font-size: var(--font-size-13, 0.8125rem);
+      line-height: 1.35;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  &__link {
+    color: var(--text);
+    text-decoration: none;
+    outline: none;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+    }
+  }
+
+  // Two lines always, so the bottom rows of a line of cards sit level
+  &__text {
+    margin: 0;
+    min-height: 2.9em;
+    color: var(--text-muted);
+    font-size: var(--font-size-14, 0.875rem);
+    line-height: 1.45;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+
+  &__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-block-start: auto;
+    min-height: 1.75rem;
+    font-size: var(--font-size-13, 0.8125rem);
+  }
+
+  // Only the links and buttons come above the card's own link; the space around them still
+  // belongs to it
+  &__maker {
+    display: flex;
+    min-width: 0;
+
+    :is(a, button) {
+      position: relative;
+      z-index: 1;
+    }
+  }
+
+  &__runs,
+  &__visit {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    flex-shrink: 0;
+    font-size: 0.78rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  &__runs {
+    padding: 0.28rem 0.65rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--network-color-primary) 12%, transparent);
+    // Pulled toward the text colour: the accent alone is too light to read at this size on white
+    color: color-mix(in srgb, var(--network-color-primary) 72%, var(--text));
+  }
+
+  &__visit {
+    position: relative;
+    z-index: 1;
+    max-width: 55%;
+    padding-block: 0.35rem;
+    color: var(--text-muted);
+    text-decoration: none;
+
+    span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    svg {
+      flex-shrink: 0;
+    }
+
+    &:hover {
+      color: var(--text);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+
+  // --- Featured: the icon's own colours, blurred into a band behind it ---
+
+  &__band {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: -1;
+    height: 3.9rem;
+    background: color-mix(in srgb, var(--network-color-primary) 22%, var(--surface-muted));
+    overflow: hidden;
+    pointer-events: none;
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      filter: blur(26px) saturate(1.5);
+      // Past the edges, where a blur fades into the background
+      transform: scale(1.8);
+    }
+  }
+
+  &--featured {
+    padding-block-start: 2.9rem;
+  }
+
+  // Straddles the band's lower edge, with a ring of the card's own colour around it
+  &--featured &__icon {
+    box-shadow: 0 0 0 4px var(--background);
+  }
+
+  &--featured &__title {
+    align-self: flex-end;
+    padding-block-end: 0.1rem;
+  }
+}

@@ -244,6 +244,17 @@
       border-top: 0;
     }
 
+    // Goes onto a second line on a narrow screen instead of squeezing what is in it
+    &--wraps {
+      flex-wrap: wrap;
+      gap: 0.5rem 1rem;
+      overflow-wrap: anywhere;
+
+      > :last-child {
+        margin-inline-start: auto;
+      }
+    }
+
     // A row with more to read than one line holds — a Hupster application
     &--stacked {
       flex-direction: column;

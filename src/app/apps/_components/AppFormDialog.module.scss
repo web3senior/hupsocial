@@ -1,0 +1,217 @@
+.sheet {
+  @media (min-width: 640px) {
+    // Doubled so it wins over the shared sheet's own width whatever order the files load in
+    &.sheet {
+      --dialog-width: min(540px, calc(100vw - 28px));
+    }
+  }
+
+  &__body {
+    padding-block-start: 1.1rem;
+  }
+
+  &__footer {
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+    border-block-start: 1px solid var(--border);
+
+    p {
+      margin: 0;
+    }
+  }
+
+  &__submit {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    width: 100%;
+    min-height: 3rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--network-color-primary);
+    color: var(--network-color-text);
+    font-size: var(--font-size-16, 1rem);
+    font-weight: 700;
+    cursor: pointer;
+    transition: opacity 0.15s ease;
+
+    &:hover:not(:disabled) {
+      opacity: 0.9;
+    }
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--network-color-primary);
+      outline-offset: 2px;
+    }
+  }
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+
+  &__identity {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+  }
+
+  &__name {
+    flex: 1;
+  }
+
+  &__pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: 0.9rem;
+    align-items: start;
+  }
+
+  &__error {
+    margin: 0;
+    color: var(--status-error);
+    font-size: 0.8rem;
+  }
+
+  &__remove {
+    align-self: center;
+    padding: 0.4rem 0.6rem;
+    border: 0;
+    background: none;
+    color: var(--status-error);
+    font-size: var(--font-size-14, 0.875rem);
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+}
+
+.icon {
+  position: relative;
+  flex-shrink: 0;
+  border-radius: 18px;
+  cursor: pointer;
+
+  &__badge {
+    position: absolute;
+    inset: auto -0.35rem -0.35rem auto;
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border: 2px solid var(--surface);
+    border-radius: 50%;
+    background: var(--foreground);
+    color: var(--background);
+  }
+
+  // Over the whole tile, invisible: the real control takes the click, the drop and the focus
+  &__input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  &:focus-within {
+    outline: 2px solid var(--network-color-primary);
+    outline-offset: 3px;
+  }
+
+  &[data-busy] {
+    cursor: progress;
+  }
+}
+
+.shapes {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  legend {
+    padding: 0;
+    margin-block-end: 0.45rem;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+  }
+
+  &__row {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.45rem;
+  }
+
+  &__option {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.7rem 0.2rem 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.12s ease, color 0.12s ease;
+
+    &:hover {
+      color: var(--text);
+    }
+
+    &:has(input:checked) {
+      border-color: var(--network-color-primary);
+      background: color-mix(in srgb, var(--network-color-primary) 8%, transparent);
+      color: var(--text);
+    }
+
+    &:has(input:focus-visible) {
+      outline: 2px solid var(--network-color-primary);
+      outline-offset: 2px;
+    }
+
+    input {
+      position: absolute;
+      inset: 0;
+      margin: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+  }
+
+  // Each shape drawn in the same small square, so the row compares them at one scale
+  &__stage {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+
+    span {
+      width: 100%;
+      border: 2px solid currentColor;
+      border-radius: 4px;
+
+      &[data-tall] {
+        width: auto;
+        height: 100%;
+      }
+    }
+  }
+}

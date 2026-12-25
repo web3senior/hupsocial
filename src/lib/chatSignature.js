@@ -19,6 +19,7 @@ const SESSION_HEADINGS = {
   stocks: 'Sign in to your Hup stock baskets',
   tokenize: 'Sign in to manage your Hup tokens',
   games: 'Sign in to save your Hup game scores',
+  apps: 'Sign in to manage your Hup apps',
 }
 
 export const sessionPurpose = (value) => (Object.hasOwn(SESSION_HEADINGS, value) ? value : 'chat')

@@ -18,7 +18,7 @@ import { monadTestnet } from 'wagmi/chains'
 import pool from '@/lib/db'
 import { CONTRACTS } from '@/config/contracts'
 
-// Hup Miner lives on Monad testnet alongside the HupApps registry
+// Hup Miner lives on Monad testnet
 const FAUCET_CHAIN = monadTestnet
 const HUP_CORE = CONTRACTS[`chain${FAUCET_CHAIN.id}`]?.hup
 

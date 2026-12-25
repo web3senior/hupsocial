@@ -74,7 +74,7 @@ thing: nothing was claimed.
 | `predictMarket` | `marketId, chainId` |
 | `tokenLaunch` | `launchId, token, chainId` |
 | `nftDrop` | `dropId, chainId, collection, standardId, name, symbol, image` |
-| `miniApp` | `appId, chainId` |
+| `miniApp` | `appId`, the app's listing id. Older posts also carry `chainId`, and their `appId` is the id on that chain's HupApps contract |
 | `poll` | `pollId, chainId` |
 | `article` | the card, built by `makeArticleRef` — the body lives under its own CID |
 
@@ -109,7 +109,7 @@ fetches it — the card in the post payload carries everything a feed needs.
 | [market-metadata-sample.json](market-metadata-sample.json) | [../components/CreateMarketDialog.jsx](../components/CreateMarketDialog.jsx), re-pinned on edit by [EditMarketDialog.jsx](../app/predict/%5BnetworkId%5D/%5BmarketId%5D/_components/EditMarketDialog.jsx) |
 | [launch-metadata-sample.json](launch-metadata-sample.json) | [../components/CreateLaunchDialog.jsx](../components/CreateLaunchDialog.jsx) |
 | [event-metadata-sample.json](event-metadata-sample.json) | [../components/ListEventDialog.jsx](../components/ListEventDialog.jsx) |
-| [app-metadata-sample.json](app-metadata-sample.json) | [../components/ListAppDialog.jsx](../components/ListAppDialog.jsx) |
+| [app-metadata-sample.json](app-metadata-sample.json) | Nothing any more. This is what a HupApps listing pinned |
 
 A poll publishes its `allowlist` in full when it has one: the Merkle root is already onchain, so
 listing the members reveals nothing new and saves a voter hunting for the set to build a proof

@@ -9,7 +9,7 @@ here.
 
 - A normal web page, hosted anywhere, served over **https** (http only for localhost testing).
 - Hup renders it inside `<iframe sandbox="allow-scripts allow-same-origin allow-forms allow-popups">`
-  at a fixed aspect ratio chosen at registration.
+  at a fixed aspect ratio chosen when the app is listed.
 - It gets a wallet **only** through the Hup SDK — a `postMessage` bridge to the host page. The
   viewer is already connected to Hup; the app inherits that session. Never bundle your own
   connector (wagmi connectors, WalletConnect, RainbowKit): a self-connecting app opens a second
@@ -83,7 +83,7 @@ session exactly as it would to the Grid host. Semantics inside Hup:
   Hup's equivalent of the Grid owner.
 - `chainId` — **LUKSO (42)**, the Grid's home chain, with LUKSO RPC URLs supplied so client-side
   `eth_call` short-circuiting works. Transactions submitted over this protocol are LUKSO-bound.
-  (The Hup SDK surface, by contrast, serves the chain the app was registered on.)
+  (The Hup SDK surface, by contrast, serves the network the app is listed under.)
 - The same wallet method policy applies as for the Hup SDK: signatures and transactions are
   user-confirmed in Hup's UI, `eth_sign` is refused, `from` spoofing is rejected.
 
@@ -133,7 +133,7 @@ mapping, the way `HupMiner.play(owner)` does, so activity credits the viewer's p
 ## Rules that differ from a normal dapp
 
 1. **No connector code.** The provider from the SDK is the only wallet path.
-2. **Design to your registered aspect ratio** — `1:1`, `4:3`, `16:9`, `3:4`, or `9:16`. The
+2. **Design to the aspect ratio you list with** — `1:1`, `4:3`, `16:9`, `3:4`, or `9:16`. The
    container is fixed; overflow scrolls inside your frame. Ratios wider than 3:1 are rejected.
 3. **Your server must allow framing.** Remove `X-Frame-Options` and any `frame-ancestors`
    restriction, or the embed renders an empty box.
@@ -147,7 +147,8 @@ mapping, the way `HupMiner.play(owner)` does, so activity credits the viewer's p
 
 - **Standalone** (your dev server, Live Server, etc.): the SDK loads but `ready()` rejects with
   "not embedded in a host frame". Correct behavior — UI should degrade gracefully.
-- **Inside Hup**: register the app (below), have a moderator grant embedding, attach it to a post.
+- **Inside Hup**: list the app (below) and wait for a reviewer to approve it. Then it runs on its own
+  page, `https://hup.social/apps/<id>`, and inside any post it is attached to.
 - Reference implementations (live, view-source friendly):
   https://hup.social/examples/miniapp-demo.html — a diagnostic page that exercises connect, sign,
   send, and verifies `eth_sign` is refused; https://hup.social/examples/grid-demo.html — the same
@@ -155,17 +156,21 @@ mapping, the way `HupMiner.play(owner)` does, so activity credits the viewer's p
 
 ## Listing your app
 
-1. On https://hup.social/apps press **List your app**.
-2. Fill name, description, **App URL** (this exact URL is loaded in the frame — its origin is
-   pinned; messages from any other origin are dropped), category, embed shape, icon, tags.
-3. Pay the listing fee (if configured) — one onchain transaction on the registry chain
-   (currently Monad Testnet). The listing appears in the directory as soon as the indexer syncs.
-4. **Embedding is a separate, human step**: a Hup moderator reviews the app and grants
-   `embeddable`. Until then the app is listed but cannot run inside posts.
-5. **Every edit pauses embedding** until re-review — the onchain registry clears the grant when
-   the metadata changes, so an approved URL cannot be silently swapped. Plan updates accordingly.
-6. Owners can edit from their card on /apps (Edit appears when the registering wallet is
-   connected).
+Listing is free: the wallet signs in to Hup, and no transaction is sent.
+
+1. On https://hup.social/apps connect a wallet and press **List your app**. One wallet can list up to
+   10 apps.
+2. Fill in the name, the **link** (https only; this exact URL is loaded in the frame, and messages
+   from any other origin are dropped), what the app does, a category, the network its transactions go
+   to, and its shape. An icon, tags and a link to the source code are optional.
+3. The app appears in the directory right away, as a link to its own site.
+4. **Running inside Hup is a separate, human step**: a reviewer opens the app and approves it. Until
+   then it cannot run on its page or inside posts.
+5. **A new name, icon, link or network pauses that** until a reviewer has looked again, so an approved
+   app cannot be swapped for another. Every other edit is live at once. Plan updates accordingly.
+6. The wallet that listed an app edits or removes it under **Your apps** on /apps.
+7. Optional: the owner of a reviewed app can feature it at the top of /apps for 30 days. It costs $5,
+   paid once in the coin of any mainnet Hup supports, and nothing renews by itself.
 
 ## Common failures
 
@@ -174,7 +179,7 @@ mapping, the way `HupMiner.play(owner)` does, so activity credits the viewer's p
 | `SDK: no host` / `ready()` rejects | Opened standalone, or the parent page is not Hup. |
 | SDK script 404 | Load it from the host: `https://hup.social/miniapp-sdk.js`, not a relative path. |
 | Empty embed box | Your server sends `X-Frame-Options` / `frame-ancestors` denying the frame. |
-| Messages ignored, handshake times out | Frame URL origin doesn't match the registered App URL origin. |
-| "App is not available for embedding" | Not yet granted `embeddable`, or paused by an edit — ask for (re-)review. |
+| Messages ignored, handshake times out | The page redirected to another origin than the link the app is listed with. |
+| "This mini app is no longer available" | Not reviewed yet, waiting for another review after an edit, or taken down. |
 | Error 4200 | You called a refused method (`eth_sign` etc.) — use `personal_sign` / typed data. |
 | Error 4100 | `from` doesn't match the viewer's connected account. |

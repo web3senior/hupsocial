@@ -1,0 +1,216 @@
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  container-type: inline-size;
+
+  &__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+  }
+
+  &__title {
+    // Wide enough that a phone gives the buttons a row of their own rather than squeezing the name
+    flex: 1 1 11rem;
+    min-width: 0;
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.35rem, 5cqi, 1.75rem);
+      line-height: 1.2;
+      overflow-wrap: anywhere;
+      text-wrap: balance;
+    }
+
+    p {
+      margin: 0.2rem 0 0;
+      color: var(--text-muted);
+      font-size: var(--font-size-14, 0.875rem);
+    }
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  &__columns {
+    display: grid;
+    gap: 1.25rem;
+
+    @container (min-width: 46rem) {
+      grid-template-columns: minmax(0, 1fr) 17rem;
+      gap: 1.75rem;
+    }
+  }
+
+  &__stage {
+    min-width: 0;
+
+    // The embed spaces itself from the text of a post; here the column does that
+    > * {
+      margin-block-start: 0;
+    }
+  }
+}
+
+.manage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 18px;
+  background: var(--surface-muted);
+
+  &__state {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem 0.7rem;
+
+    span {
+      font-size: var(--font-size-13, 0.8125rem);
+    }
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+}
+
+// A reviewer's decisions, stacked in the menu behind "Review"
+.review {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 12rem;
+}
+
+.outside {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 16rem;
+  padding: 1.5rem;
+  border: 1px dashed var(--border);
+  border-radius: 22px;
+  text-align: center;
+
+  svg {
+    color: var(--status-warning);
+  }
+
+  p {
+    margin: 0;
+    max-width: 44ch;
+    color: var(--text-muted);
+    font-size: var(--font-size-14, 0.875rem);
+    line-height: 1.5;
+  }
+
+  code {
+    padding: 0.35rem 0.75rem;
+    border-radius: 999px;
+    background: var(--surface-muted);
+    color: var(--text);
+    font-size: var(--font-size-13, 0.8125rem);
+    overflow-wrap: anywhere;
+  }
+}
+
+.about {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+
+  &__text {
+    margin: 0;
+    color: var(--text);
+    font-size: var(--font-size-14, 0.875rem);
+    line-height: 1.6;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+
+  dl {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    margin: 0;
+  }
+
+  dt {
+    margin-block-end: 0.3rem;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+  }
+
+  dd {
+    margin: 0;
+    font-size: var(--font-size-14, 0.875rem);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+
+  &__reviewed {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+
+    svg {
+      flex-shrink: 0;
+      color: var(--status-success);
+    }
+  }
+
+  &__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1rem;
+
+    a {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      color: var(--text);
+      font-weight: 600;
+      text-decoration: none;
+
+      &:hover {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+    }
+  }
+}
+
+.more {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-block-start: 0.5rem;
+
+  h2 {
+    margin: 0;
+    font-size: var(--font-size-16, 1rem);
+  }
+
+  ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+    gap: 0.9rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+}

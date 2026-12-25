@@ -1,0 +1,74 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+
+  &__failure {
+    margin: 0;
+    color: var(--status-error);
+    font-size: 0.8rem;
+    line-height: 1.45;
+  }
+
+  &__pay {
+    width: 100%;
+    min-height: 3rem;
+    font-size: var(--font-size-16, 1rem);
+    font-weight: 700;
+  }
+
+  &__note {
+    margin: -0.25rem 0 0;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    text-align: center;
+  }
+}
+
+// What is being bought, laid out like the line on a receipt
+.spot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.8rem;
+  border-radius: 18px;
+  background: var(--surface-muted);
+
+  strong {
+    display: block;
+    line-height: 1.3;
+  }
+
+  &__what {
+    min-width: 0;
+
+    strong {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    p {
+      margin: 0.1rem 0 0;
+      color: var(--text-muted);
+      font-size: var(--font-size-13, 0.8125rem);
+      line-height: 1.4;
+    }
+  }
+
+  &__price {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+
+    strong {
+      font-size: 1.25rem;
+    }
+
+    span {
+      color: var(--text-muted);
+      font-size: var(--font-size-13, 0.8125rem);
+      white-space: nowrap;
+    }
+  }
+}

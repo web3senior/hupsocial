@@ -56,7 +56,11 @@
   }
 
   &__action {
+    display: flex;
     flex-shrink: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
 
     // The caller passes a link or a button; the band decides how it looks
     a,
@@ -82,6 +86,19 @@
       &:disabled {
         opacity: 0.45;
         cursor: not-allowed;
+      }
+
+      &[data-quiet] {
+        background: transparent;
+        color: inherit;
+        padding-inline: 1rem;
+        // Its words, not its invisible edge, line up with the copy when the two stack
+        margin-inline-start: -1rem;
+
+        &:hover {
+          background: rgb(255 255 255 / 10%);
+          opacity: 1;
+        }
       }
     }
   }

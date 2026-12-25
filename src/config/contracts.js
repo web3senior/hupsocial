@@ -619,11 +619,11 @@ export const CONTRACTS = {
   },
 }
 
-// Contracts an embedded mini app may call through hup_sessionCall, keyed by chainId then
-// registry appId. Host-owned and explicit: an app absent here cannot session-call.
+// Contracts an embedded mini app may call through hup_sessionCall, keyed by chainId then the
+// app's listing id (/apps/<id>). Host-owned and explicit: an app absent here cannot session-call.
 export const SESSION_CALL_ALLOWLIST = {
   10143: {
-    // Hup Miner — its own registry listing (frame served from localhost/hupminer).
-    // 4: [CONTRACTS.chain10143.miner],
+    // Hup Miner — its own listing (frame served from localhost/hupminer).
+    // 1: [CONTRACTS.chain10143.miner],
   },
 }

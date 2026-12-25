@@ -50,6 +50,20 @@ export const readRoles = async (address) => {
 }
 
 /**
+ * Whether a wallet holds one role or permission, whatever this build shows for it.
+ * @param {string|null} address
+ * @param {string} role
+ * @returns {Promise<boolean>}
+ */
+export const holdsRole = async (address, role) => {
+  const wallet = normalizeAddress(address)
+  if (!wallet || !(await hasTable(TABLE))) return false
+
+  const [rows] = await pool.execute(`SELECT 1 FROM ${TABLE} WHERE wallet_address = ? AND role = ? LIMIT 1`, [wallet, role])
+  return rows.length > 0
+}
+
+/**
  * Everyone holding a role, newest first, shaped like a post row so a list can hand it to
  * profileFallbackFromRow as is.
  * @param {string} role
@@ -122,8 +136,9 @@ export const grantRole = async ({ wallet, role, grantedBy, note = null }) => {
     )
   }
 
-  // MariaDB reports 1 for an insert and 2 for the update branch: only a first grant notifies
-  if (result.affectedRows === 1) await notifyGranted(holder, role)
+  // MariaDB reports 1 for an insert and 2 for the update branch: only a first grant notifies.
+  // The notice is about the mark beside a name, which a permission doesn't have.
+  if (result.affectedRows === 1 && isRole(role)) await notifyGranted(holder, role)
 }
 
 /**
