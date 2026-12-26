@@ -1,3 +1,5 @@
+@use './../styles/components/responsive' as *;
+
 .connect {
 
   button {
@@ -36,6 +38,12 @@ button.btnConnect {
 
   &:active {
     transform: scale(0.95);
+  }
+}
+
+.account {
+  @include md-up() {
+    display: none;
   }
 }
 

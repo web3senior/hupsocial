@@ -6,7 +6,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { ConnectWallet } from '@/components/ConnectWallet'
-import HeaderActions from '@/components/HeaderActions'
+import HeaderSearch from '@/components/HeaderSearch'
 import BackLink from '@/components/ui/BackLink'
 import { useScrollDim } from '@/hooks/useScrollDim'
 import { useScrollChrome } from '@/hooks/useScrollChrome'
@@ -74,7 +74,7 @@ const useTitleCell = (isActive, pathname, controlsRef) => {
     // <main> resizes as the page's content arrives, which is also when a late shell mounts
     const observer = new ResizeObserver(measure)
     observer.observe(main)
-    // The controls widen once the balance loads, and narrow on sign-out
+    // The controls follow the sidebar and widen when Connect joins them
     if (controlsRef.current) observer.observe(controlsRef.current)
     window.addEventListener('resize', measure)
 
@@ -98,8 +98,8 @@ export default function Header() {
   const isMobileMenuOpen = useSidebarStore((state) => state.isMobileMenuOpen)
   const openMobileMenu = useSidebarStore((state) => state.openMobileMenu)
 
-  // The feed's own heading row is home's top bar, so there the header is just Connect floating over
-  // it. A post page is the same: its title row (PostTitleRow) sits in the header's strip on a
+  // The feed's own heading row is home's top bar, so there the header is just search and Connect floating
+  // over it. A post page is the same: its title row (PostTitleRow) sits in the header's strip on a
   // desktop and needs the clicks. Matched by path so a post opened in place gets it too. Activity
   // titles itself the same way (ActivityHeader).
   const isPost = isPostRoute(pathname)
@@ -178,7 +178,7 @@ export default function Header() {
       {cell ? createPortal(titleBar, document.body) : titleBar}
 
       <div ref={controlsRef} data-header-controls className={clsx(styles.connectWallet, 'flex justify-content-end align-items-center gap-050')}>
-        <HeaderActions />
+        <HeaderSearch />
         <ConnectWallet />
       </div>
     </header>

@@ -1,6 +1,6 @@
 /**
  * @file lib/searchDialog.js
- * @description Opens the search popup from anywhere: the sidebar row, the phone's tab bar, Ctrl+K.
+ * @description Opens the search popup from anywhere: the header's field, the phone's tab bar, Ctrl+K.
  * Same bus shape as lib/connectDialog.js. The handler runs inside the caller's own tap, which is
  * the only time iOS raises its keyboard for a field that code focuses.
  */

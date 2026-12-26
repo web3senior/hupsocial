@@ -111,7 +111,7 @@ function DockedRadio({ pathname }) {
   }, [])
 
   /**
-   * The top-right spot: right edge lined up with the header's buttons (Deposit … account) and just
+   * The top-right spot: right edge lined up with the header's controls (search, Connect) and just
    * below them, so it never covers them. Null when the header has no buttons on this page.
    */
   const underHeader = useCallback(() => {
@@ -166,7 +166,7 @@ function DockedRadio({ pathname }) {
     }
     const observer = new ResizeObserver(refit)
     if (dockRef.current) observer.observe(dockRef.current)
-    // The header's buttons change width as the balance and wallet load, which moves the top-right spot
+    // The header's controls change width with the sidebar and the wallet, which moves the top-right spot
     const controls = document.querySelector('[data-header-controls]')
     if (controls) observer.observe(controls)
     const clearance = document.querySelector('[data-radio-clearance]')
@@ -185,7 +185,7 @@ function DockedRadio({ pathname }) {
     const far = clamp(Infinity, Infinity)
     if (corner === 'bottom-left') return inBottomLeft()
     if (corner === 'top-left') return { x: EDGE, y: EDGE }
-    // Top-right sits under the header's buttons so it never covers Deposit, "+" or the account button
+    // Top-right sits under the header's controls so it never covers search or Connect
     return underHeader() ?? { x: far.x, y: Math.min(DOCK_TOP_CLEARANCE, far.y) }
   }
 

@@ -32,7 +32,7 @@ const CHAIN_BUDGET_MS = 6_000
 // Enough that a busy feed reuses nearly every read, small enough to never be the leak
 const MAX_CACHE_ENTRIES = 500
 
-// The header's balance panel lists this many positions; the rest only count toward the total
+// The reply lists this many positions; the rest only count toward the total
 const MAX_HOLDINGS = 8
 
 const SOLANA_TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'

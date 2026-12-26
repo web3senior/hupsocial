@@ -15,7 +15,6 @@ import { useClientMounted } from '@/hooks/useClientMount'
 import { useFaviconBadge } from '@/hooks/useFaviconBadge'
 import { useTitleBadge } from '@/hooks/useTitleBadge'
 import { useProfile } from '@/hooks/useProfile'
-import { getSearchShortcut, useSearchShortcut } from '@/hooks/useSearchShortcut'
 import { useUiLanguage } from '@/hooks/useUiLanguage'
 import { profilePath } from '@/lib/username'
 import { MORE_NAV_ITEMS_SCHEMA, useSidebarStore } from '@/stores/useSidebarStore'
@@ -114,7 +113,7 @@ const normalizeNavItem = (item) => {
 
 // `item.name` stays English — it is the row's identity (data-icon, notification match) — while
 // `label` is what the reader sees in their interface language
-const NavLink = ({ item, label, unreadText, isActive, isCompact, showTooltip, unreadCount, shortcut, onNavigate, onLinkClick }) => {
+const NavLink = ({ item, label, unreadText, isActive, isCompact, showTooltip, unreadCount, onNavigate, onLinkClick }) => {
   const setIsComponentOpen = useSidebarStore((state) => state.setIsComponentOpen)
   // The wallet for the active network: a Solana wallet on a Solana cluster, EVM elsewhere
   const { isConnected: canCompose } = useActiveWallet()
@@ -150,17 +149,6 @@ const NavLink = ({ item, label, unreadText, isActive, isCompact, showTooltip, un
       {!isCompact && <span className={styles.linkText}>{label}</span>}
 
       {badge && !isCompact && <NavBadge label={badge.label} background={badge.background} color={badge.color} />}
-
-      {/* Drawn for the eye only: the link announces the same keys through aria-keyshortcuts */}
-      {shortcut && !isCompact && (
-        <span className={styles.shortcut} aria-hidden="true">
-          {shortcut.keys.map((key) => (
-            <kbd key={key} className={styles.shortcut__key}>
-              {key}
-            </kbd>
-          ))}
-        </span>
-      )}
 
       {/* Render full numeric indicator tag layout when sidebar is wide/expanded */}
       {isNotificationItem && !isCompact && unreadCount > 0 && (
@@ -206,7 +194,6 @@ const NavLink = ({ item, label, unreadText, isActive, isCompact, showTooltip, un
         className={clsx(styles.link, isActive && styles.linkActive)}
         aria-label={accessibleName}
         aria-current={isActive ? 'page' : undefined}
-        aria-keyshortcuts={shortcut?.aria}
         aria-haspopup={item.id === 'search' ? 'dialog' : undefined}
         onClick={(event) => {
           onLinkClick?.(event)
@@ -274,11 +261,20 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
   const isWideScreen = viewport !== 'mobile'
   const isTablet = viewport === 'tablet'
   const drawerRef = useRef(null)
+  // drawerOnly (Hup Island's full-window world): no rail at any width, just the drawer its own
+  // menu button opens
+  const isMobileLayout = !isWideScreen || drawerOnly
 
+  // Beside the rail, search is the header's own field (HeaderSearch); the drawer keeps its row
   const navLinks = useMemo(
     () =>
-      navItems.map(normalizeNavItem).filter((item) => item.id !== 'profile' && (item.type === 'divider' || item.path || item.component)),
-    [navItems]
+      navItems
+        .map(normalizeNavItem)
+        .filter(
+          (item) =>
+            item.id !== 'profile' && (isMobileLayout || item.id !== 'search') && (item.type === 'divider' || item.path || item.component)
+        ),
+    [navItems, isMobileLayout]
   )
   const hasWallet = Boolean(isConnected && address)
   const { profile } = useProfile(hasWallet ? address : null)
@@ -299,9 +295,6 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
     return last ? [...groups.slice(0, -1), { ...last, items: [...last.items, profileItem] }] : [{ id: 'primary', items: [profileItem] }]
   }, [navLinks, profileItem])
 
-  // drawerOnly (Hup Island's full-window world): no rail at any width, just the drawer its own
-  // menu button opens
-  const isMobileLayout = !isWideScreen || drawerOnly
   const isExpanded = isMobileLayout || (!isTablet && isMenuOpen)
   const isCompact = !isExpanded
   // Only the desktop rail is the viewer's choice: tablet is always compact and mobile is the drawer.
@@ -309,9 +302,6 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
   const canToggleRail = !isMobileLayout && !isTablet
   const shouldShowMobileMenu = isMobileLayout && isMobileMenuOpen
   const closeSidebar = closeMobileMenu
-
-  // The drawer has no keyboard to speak of, so the keys work exactly where the rail shows them
-  useSearchShortcut(!isMobileLayout)
 
   useEffect(() => {
     closeMobileMenu()
@@ -394,7 +384,6 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
 
   const unreadText = t('aside.unread', { count: unreadCount > 99 ? '99+' : unreadCount })
   const moreLabel = t('nav.more')
-  const searchShortcut = isMobileLayout ? undefined : getSearchShortcut()
   // Rows that do more than go to their page
   const linkClickHandlers = { foryou: handleHomeLinkClick, search: openSearchFromLink }
 
@@ -473,7 +462,6 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
                         isCompact={isCompact}
                         showTooltip={tooltipReady}
                         unreadCount={unreadCount}
-                        shortcut={item.id === 'search' ? searchShortcut : undefined}
                         onNavigate={isMobileLayout ? closeSidebar : undefined}
                         onLinkClick={linkClickHandlers[item.id]}
                       />

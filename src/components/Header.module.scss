@@ -236,6 +236,17 @@
 }
 
 .connectWallet {
+  // The empty column beside a small (640px) feed: whichever is less, an even share of the free
+  // space or what the sidebar leaves (the track sizes in ClientLayout.module.scss). 45rem is that
+  // feed, its two gaps and the page scrollbar; the last 1rem is this header's own padding.
+  --header-search-room: calc(min((100vw - 45rem) / 2, 100vw - 45rem - var(--aside-width, 220px)) - 1rem);
+  --header-search-width: clamp(38px, var(--header-search-room) - var(--connect-space, 0px), 20rem);
+
+  // Signed out, Connect shares the row
+  &:has(> button) {
+    --connect-space: 6rem;
+  }
+
   // The one flex child in the row on most routes, so it has to push itself to the end
   flex: none;
   margin-inline-start: auto;

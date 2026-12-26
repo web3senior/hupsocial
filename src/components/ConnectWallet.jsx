@@ -191,7 +191,12 @@ export const ConnectWallet = () => {
 
   return !mounted ? null : (
     <>
-      {isConnected && <Profile addr={address} />}
+      {/* Phones only: a desktop has the same picture and link on the sidebar's Profile row */}
+      {isConnected && (
+        <div className={styles.account}>
+          <Profile addr={address} />
+        </div>
+      )}
 
       {!isConnected && (
         <>

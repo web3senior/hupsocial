@@ -1,0 +1,99 @@
+@use './../styles/components/responsive' as *;
+
+// As wide as the column beside the feed allows. Header.module.scss works that out and sets
+// --header-search-width; the field inside answers to this box, not to the window.
+.search {
+  display: none;
+
+  @include md-up() {
+    display: block;
+    flex: none;
+    width: var(--header-search-width, 38px);
+    container-type: inline-size;
+  }
+
+  // Too little room for the word: a round button at the row's end
+  &__field {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    width: 38px;
+    height: 38px;
+    box-sizing: border-box;
+    margin-inline-start: auto;
+    border: 1px solid var(--border);
+    border-radius: 9999px;
+    background-color: var(--surface-muted);
+    color: var(--text-muted);
+    font-size: var(--font-size-15);
+    text-decoration: none;
+    transition: background-color 0.15s ease;
+
+    &:hover {
+      background-color: var(--hover);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--app-accent);
+      outline-offset: 2px;
+    }
+
+    @container (min-width: 7rem) {
+      justify-content: flex-start;
+      width: 100%;
+      height: 44px;
+      padding-inline: 1rem 0.75rem;
+    }
+  }
+
+  &__glyph {
+    flex: none;
+  }
+
+  &__label {
+    display: none;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    @container (min-width: 7rem) {
+      display: block;
+    }
+  }
+
+  &__keys {
+    display: none;
+    flex: none;
+    gap: 3px;
+    margin-inline-start: auto;
+
+    @container (min-width: 12rem) {
+      display: flex;
+    }
+
+    // Nothing to press them with on a touch screen
+    @media (hover: none) {
+      display: none;
+    }
+  }
+
+  // Mixed from the text color rather than a surface token, so the caps still show on hover
+  &__key {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 22px;
+    box-sizing: border-box;
+    padding-inline: 5px;
+    border-radius: 6px;
+    background-color: color-mix(in srgb, var(--text) 8%, transparent);
+    color: var(--text-muted);
+    font-family: inherit;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1;
+  }
+}
