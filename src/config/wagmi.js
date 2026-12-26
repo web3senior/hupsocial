@@ -14,7 +14,6 @@ import {
   monad,
   optimismSepolia,
   polygon,
-  sepolia,
   somniaTestnet,
   unichainSepolia,
   soneium,
@@ -102,10 +101,6 @@ bsc.textColor = `#fff`
 mainnet.primaryColor = `#627EEA`
 mainnet.textColor = `#fff`
 
-// Sepolia
-sepolia.primaryColor = `#627EEA`
-sepolia.textColor = `#fff`
-
 arbitrum.primaryColor = `#12AAFF`
 arbitrum.textColor = `#fff`
 
@@ -138,7 +133,6 @@ hyperEvm.isNew = true
 // data-URI so <img> renders it in its own isolated SVG document.
 const iconChains = [
   mainnet,
-  sepolia,
   lukso,
   baseSepolia,
   celo,

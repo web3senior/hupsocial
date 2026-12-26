@@ -16,7 +16,7 @@ const TESTNET = {
   reputation: '0x8004B663056A597Dffe9eCcC1965A193B7388713',
 }
 
-const TESTNET_IDS = new Set([84532, 4201, 10143, 11155111])
+const TESTNET_IDS = new Set([84532, 4201, 10143])
 
 /** The registry pair for a chain id. */
 export const erc8004For = (chainId) => (TESTNET_IDS.has(Number(chainId)) ? TESTNET : MAINNET)

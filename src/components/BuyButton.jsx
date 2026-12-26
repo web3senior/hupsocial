@@ -1,7 +1,7 @@
 'use client'
 
 import { erc20Abi, formatEther, formatUnits, zeroAddress } from 'viem'
-import { lukso, celo, sepolia, base, monad, bsc, monadTestnet, arbitrumSepolia, somniaTestnet, unichainSepolia, optimismSepolia /* , baseSepolia */ } from 'wagmi/chains'
+import { lukso, celo, base, monad, bsc, monadTestnet, arbitrumSepolia, somniaTestnet, unichainSepolia, optimismSepolia /* , baseSepolia */ } from 'wagmi/chains'
 import { useChainId, useConnection, useReadContract, useSwitchChain, useWaitForTransactionReceipt, useWriteContract } from 'wagmi'
 import { useEffect, useRef } from 'react'
 import { CONTRACTS } from '@/config/wagmi'
@@ -14,7 +14,7 @@ import { KeyIcon, SparkleIcon, TrendUpIcon } from '@phosphor-icons/react'
 import RevealGatedContent from './RevealGatedContent'
 import styles from './BuyButton.module.scss'
 
-const CHAINS = [lukso, celo, sepolia, base, monad, bsc, monadTestnet, arbitrumSepolia, somniaTestnet, unichainSepolia, optimismSepolia /* , baseSepolia */]
+const CHAINS = [lukso, celo, base, monad, bsc, monadTestnet, arbitrumSepolia, somniaTestnet, unichainSepolia, optimismSepolia /* , baseSepolia */]
 
 const compact = (n) => new Intl.NumberFormat(undefined, { notation: 'compact' }).format(n)
 

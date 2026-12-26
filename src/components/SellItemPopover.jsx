@@ -3,7 +3,7 @@
 import { Spinner } from '@/components/Loading'
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { erc20Abi, formatEther, formatUnits, isAddress, parseEther, parseUnits, zeroAddress } from 'viem'
-import { lukso, celo, sepolia, base, monad, bsc, monadTestnet, arbitrumSepolia, somniaTestnet, unichainSepolia, optimismSepolia /* , baseSepolia */ } from 'wagmi/chains'
+import { lukso, celo, base, monad, bsc, monadTestnet, arbitrumSepolia, somniaTestnet, unichainSepolia, optimismSepolia /* , baseSepolia */ } from 'wagmi/chains'
 import { useChainId, useConnection, usePublicClient, useReadContract, useSwitchChain, useWaitForTransactionReceipt, useWriteContract } from 'wagmi'
 import { CONTRACTS, config } from '@/config/wagmi'
 import { USDC } from '@/lib/tokens'
@@ -33,7 +33,7 @@ const CONTRACT_READ_PAGE = 50
 // Matches HupSell.sol's MAX_BATCH_SIZE — one grantAccessBatch can settle this many buyers.
 const GRANT_BATCH_LIMIT = 50
 const FEE_DENOMINATOR = 10_000 // matches HupSell.sol's FEE_DENOMINATOR constant (buyFeeBps is in basis points)
-const CHAINS = [lukso, celo, sepolia, base, monad, bsc, monadTestnet, arbitrumSepolia, somniaTestnet, unichainSepolia, optimismSepolia /* , baseSepolia */]
+const CHAINS = [lukso, celo, base, monad, bsc, monadTestnet, arbitrumSepolia, somniaTestnet, unichainSepolia, optimismSepolia /* , baseSepolia */]
 const LUKSO_CHAIN_IDS = [42]
 
 // Reconstructs a File from the base64 payload decrypt returns, so previously uploaded content
