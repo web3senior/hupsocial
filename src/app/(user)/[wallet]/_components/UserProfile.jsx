@@ -8,6 +8,7 @@ import { useProfilePin } from '@/hooks/useProfilePin'
 import { useSolanaWalletStore } from '@/stores/useSolanaWalletStore'
 import { SOLANA_DEVNET_ID, solanaExplorerUrl } from '@/config/solana'
 import { useEffect, useState, useCallback, useMemo, lazy, useRef, useId } from 'react'
+import useSWR from 'swr'
 import { useParams, useRouter } from 'next/navigation'
 import { updateProfile, subscribeUser, unsubscribeUser, sendNotification, getPosts, getPostCount, recordProfileView, getUserBadges, getCountries } from '@/lib/api'
 import { ORIGIN_OPTIONS } from '@/config/originOptions'
@@ -63,6 +64,7 @@ import FollowListDialog from './FollowListDialog'
 import ReplyContext from '@/components/ReplyContext'
 import ProfileLinks from './ProfileLinks'
 import PremiumNudge from './PremiumNudge'
+import ProfileSetup from './ProfileSetup'
 import ActivityHeatmap from './ActivityHeatmap'
 import BirthdayConfetti from '@/components/ui/BirthdayConfetti'
 import { CakeIcon, MapPinIcon, PushPinIcon, SparkleIcon } from '@phosphor-icons/react'
@@ -97,6 +99,13 @@ const POSTS_PAGE_SIZE = 20
 
 // Follower, view and tab counts, e.g. 47.7K
 const compactNumber = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
+
+/** The total a paginated list says it has, for lists whose rows are not wanted yet. */
+const readTotal = async (url) => {
+  const answer = await (await fetch(url)).json()
+  if (!answer.success) throw new Error(answer.error || 'Request failed')
+  return answer.meta.total
+}
 
 /**
  * Posts, Replies and Reposts are the same wallet-scoped feed under a different post_type filter,
@@ -280,6 +289,12 @@ export default function UserProfile({ address: routeAddress, provisional = false
   const [activeTab, setActiveTab] = useState(initialPageCache?.activeTab ?? 'posts')
   const containerRef = useRef(null)
 
+  const [isEditingProfile, setIsEditingProfile] = useState(false)
+  // The steps are saved with an EVM wallet's signature, so only its owner gets them
+  const canSetUp = Boolean(isConnected && isEvmAddress(profileAddress) && sameAddress(address, profileAddress))
+  // Keyed by its URL, so anything else on the page showing this number shares the one request
+  const { data: followingCount } = useSWR(canSetUp ? `/api/v1/users/${profileAddress}/following?limit=1` : null, readTotal, { revalidateOnFocus: false })
+
   const feedProps = (tab, postType) => ({ wallet: profileAddress, viewer: address, postType, enabled: activeTab === tab })
   const postsFeed = useProfileFeed(feedProps('posts', 'original'))
   const profilePin = useProfilePin(profileAddress, postsFeed)
@@ -372,7 +387,12 @@ export default function UserProfile({ address: routeAddress, provisional = false
       <div className={`${styles.page} ms-motion-slideDownIn`}>
         <div className={`__container ${styles.page__container}`} data-width={`small`} ref={containerRef} style={containerStyle}>
           <div className={`${styles.profileWrapper}`}>
-            <Profile addr={profileAddress} provisional={provisional} />
+            <Profile
+              addr={profileAddress}
+              provisional={provisional}
+              showProfileModal={isEditingProfile}
+              setShowProfileModal={setIsEditingProfile}
+            />
 
           </div>
 
@@ -396,6 +416,15 @@ export default function UserProfile({ address: routeAddress, provisional = false
 
           {activeTab === 'posts' && (
             <div className={`${styles.tabContent} ${styles.postTab} relative`}>
+              {canSetUp && (
+                <ProfileSetup
+                  key={profileAddress}
+                  address={profileAddress}
+                  followingCount={followingCount}
+                  onEditProfile={() => setIsEditingProfile(true)}
+                  onPosted={postsFeed.refresh}
+                />
+              )}
               <PostFeed feed={postsFeed} profilePin={profilePin} emptyLabel="posts" cardStyle={cardStyle} onPostClick={handlePostClick} onPostPrefetch={handlePostPrefetch} />
             </div>
           )}
@@ -600,10 +629,14 @@ const ProfileSkeleton = () => (
 /**
  * Detailed Profile View Layer
  * Handles data mapping for local profiles and native LUKSO Universal Profiles.
+ * @param {Object} props
+ * @param {string} props.addr
+ * @param {boolean} [props.provisional]
+ * @param {boolean} props.showProfileModal Whether the editor is open; held by the page, whose setup steps open it too.
+ * @param {(open: boolean) => void} props.setShowProfileModal
  */
-const Profile = ({ addr, provisional = false }) => {
+const Profile = ({ addr, provisional = false, showProfileModal, setShowProfileModal }) => {
   const [data, setData] = useState(null)
-  const [showProfileModal, setShowProfileModal] = useState(false)
   const [isItUp, setIsItUp] = useState(false)
   const [viewCount, setViewCount] = useState(null)
   const [birthdayBurstKey, setBirthdayBurstKey] = useState(0) // bumped to replay the confetti burst on tap

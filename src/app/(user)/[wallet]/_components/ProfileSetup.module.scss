@@ -1,0 +1,169 @@
+@use '@/styles/components/responsive';
+
+.setup {
+  // The profile's own gutter (.profileWrapper), so the row starts under the name above it
+  --setup-gutter: 2rem;
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  padding-block: 1.25rem;
+  border-bottom: 1px solid var(--border);
+  color: var(--foreground);
+
+  @include responsive.md-down {
+    --setup-gutter: 1rem;
+  }
+
+  &__header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 1.75rem;
+    padding-inline: var(--setup-gutter);
+  }
+
+  &__title {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  &__left {
+    color: var(--text-muted);
+    font-size: 0.9375rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__arrows {
+    display: flex;
+    gap: 0.25rem;
+
+    // A finger swipes
+    @media (hover: none) {
+      display: none;
+    }
+  }
+
+  &__tool {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 999px;
+    background-color: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      background-color: var(--hover);
+      color: var(--foreground);
+    }
+
+    &:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--foreground);
+      outline-offset: 2px;
+    }
+  }
+
+  &__rail {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 12.5rem;
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0 var(--setup-gutter);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: var(--setup-gutter);
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    list-style: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  &__card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 1rem 0.75rem 0.75rem;
+    border-radius: 16px;
+    background-color: var(--surface-muted);
+    text-align: center;
+    scroll-snap-align: start;
+  }
+
+  &__icon {
+    display: grid;
+    place-items: center;
+    width: 60px;
+    height: 60px;
+    margin-bottom: 0.875rem;
+    border-radius: 50%;
+    background-color: var(--surface);
+  }
+
+  &__name {
+    margin: 0;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  &__text {
+    margin: 0.25rem 0 1rem;
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+  }
+
+  // On the cards' shared floor, however long the words above it are
+  &__action {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    min-height: 36px;
+    margin-top: auto;
+    padding: 0 0.75rem;
+    border-radius: 10px;
+    background-color: var(--foreground);
+    color: var(--background);
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    transition: opacity 0.15s ease;
+
+    &:hover {
+      opacity: 0.85;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--foreground);
+      outline-offset: 2px;
+    }
+
+    &--done {
+      background-color: transparent;
+      box-shadow: inset 0 0 0 1px var(--border-strong, var(--border));
+      color: var(--text-muted);
+      cursor: default;
+
+      &:hover {
+        opacity: 1;
+      }
+    }
+  }
+}
