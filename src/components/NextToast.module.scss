@@ -119,6 +119,14 @@
   }
 }
 
+button.toast__message--link {
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
 .toast:has(.toast__message--link) {
   cursor: pointer;
 }
@@ -183,7 +191,8 @@
 
 // Hovered stack fans out into a list: every toast slides to its measured row
 // offset at full scale, and buried layers become visible again.
-.next-toast--expanded {
+.next-toast--expanded,
+.next-toast:focus-within {
   .toast {
     --y: var(--expand-offset, 0px);
     --s: 1;
@@ -244,6 +253,10 @@
 
 .toast--reply {
   --toast-tone: #1d9bf0;
+}
+
+.toast--message {
+  --toast-tone: var(--notification-badge);
 }
 
 .toast--repost {

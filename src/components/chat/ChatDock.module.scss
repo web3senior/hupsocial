@@ -26,7 +26,7 @@ $app-toolbar-clearance: 5.25rem;
   --dock-text: var(--text);
   --dock-text-muted: var(--text-muted);
   --dock-glint: var(--foreground);
-  --dock-badge: var(--status-error);
+  --dock-badge: var(--notification-badge);
   --dock-accent: #{chat.$chat-accent};
   --dock-accent-text: #{chat.$chat-accent-text};
   --dock-online: #{chat.$chat-online};
@@ -264,7 +264,7 @@ $app-toolbar-clearance: 5.25rem;
     justify-content: center;
     width: 18px;
     height: 18px;
-    color: var(--dock-badge);
+    color: var(--status-error);
   }
 
   // Which widget script the host page runs; only a framed room has one to show
@@ -406,8 +406,9 @@ $app-toolbar-clearance: 5.25rem;
 
   .pill__icon & {
     position: absolute;
-    top: 8px;
-    left: 8px;
+    top: 50%;
+    right: -0.5rem;
+    box-shadow: 0 0 0 2px var(--dock-surface);
   }
 
   // The reader was mentioned: an @ in place of the count

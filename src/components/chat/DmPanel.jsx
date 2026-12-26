@@ -10,6 +10,7 @@ import EmptyState from '@/components/ui/EmptyState'
 import { Spinner } from '@/components/Loading'
 import ChatSkeleton from './ChatSkeleton'
 import { toast } from '@/components/NextToast'
+import { showMessageToast } from '@/components/NotificationToast'
 import { useProfile } from '@/hooks/useProfile'
 import { isEvmAddress, sameAddress, shortAddress } from '@/lib/address'
 import { BODY_MAX_CHARS } from '@/lib/chatRows'
@@ -33,6 +34,7 @@ import { dropReplays, openRequest, sealBytes, sealPayload, sealRequest } from '@
 import { confirmPublished, getOpenDmKey, lookupDmKey, lookupDmKeys, restoreDmKey, unlockDmKey } from '@/lib/dm/dmIdentity'
 import { buildPayload, buildReactionPayload, foldReactions, lineSummary, openDmMedia, openRow, openRows, rememberDmMedia, saveDmFile, toLine, toReactionLine } from '@/lib/dm/dmLines'
 import { DM_ATTACHMENT_MAX_BYTES } from '@/lib/dm/dmSignature'
+import { incomingDmSenders } from '@/lib/dm/dmNotifications'
 import { useChatDockStore } from '@/stores/useChatDockStore'
 import { useDmStore } from '@/stores/useDmStore'
 import { playCue } from '@/lib/uiSounds'
@@ -40,9 +42,8 @@ import ImageViewer from './ImageViewer'
 import dock from './ChatDock.module.scss'
 import styles from './DmPanel.module.scss'
 
-// Every poll is a billed function call; a hidden card or a background tab never polls
-const HEADS_OPEN_MS = 15_000
-const HEADS_AWAY_MS = 180_000
+// Only visible tabs check the inbox. The open thread has its own faster poll.
+const HEADS_EVERY_MS = 15_000
 const THREAD_POLL_MS = 5_000
 // One read of the requests filed for this wallet, which comes back empty when nothing is new
 const REQUESTS_EVERY_MS = 20_000
@@ -181,12 +182,18 @@ export default function DmPanel({ active, me, parts, onConnect }) {
   // --- Requests: people who wrote first ---
 
   const [candidates, setCandidates] = useState([])
+  const requestCursor = useRef(null)
   useEffect(() => {
-    if (!dmKey || !stored || !active || !pageVisible) return undefined
+    if (!dmKey || !stored || !pageVisible) return undefined
     let cancelled = false
+    let scanning = false
     const scan = async () => {
+      if (scanning) return
+      scanning = true
       try {
-        const { requests } = await fetchDmRequests(me)
+        const after = requestCursor.current
+        const { requests } = await fetchDmRequests(me, after ?? 0)
+        if (cancelled) return
         const claimed = new Set()
         for (const request of requests) {
           const sender = await openRequest(dmKey, request.payload)
@@ -195,9 +202,21 @@ export default function DmPanel({ active, me, parts, onConnect }) {
         const known = new Set([...storedRef.current.book.contacts.map((contact) => contact.address), ...storedRef.current.book.ignored])
         const fresh = [...claimed].filter((address) => !known.has(address))
         const keys = fresh.length ? await lookupDmKeys(fresh) : new Map()
-        if (!cancelled) setCandidates(fresh.filter((address) => keys.has(address)).map((address) => ({ address, keys: [keys.get(address)] })))
+        if (cancelled) return
+        requestCursor.current = requests.at(-1)?.id ?? after ?? 0
+        if (keys.size) {
+          setCandidates((current) => {
+            const byAddress = new Map(current.map((entry) => [entry.address, entry]))
+            for (const [address, key] of keys) {
+              byAddress.set(address, { address, keys: [key], newRequest: after !== null && !byAddress.has(address) })
+            }
+            return [...byAddress.values()]
+          })
+        }
       } catch {
         /* The next scan tries again */
+      } finally {
+        scanning = false
       }
     }
     scan()
@@ -206,8 +225,7 @@ export default function DmPanel({ active, me, parts, onConnect }) {
       cancelled = true
       clearInterval(timer)
     }
-    // Back on the list, look again at once: that is where a new request shows
-  }, [dmKey, stored, active, pageVisible, me, peer])
+  }, [dmKey, stored, pageVisible, me])
 
   // --- Each conversation's newest line and unread count ---
 
@@ -225,41 +243,49 @@ export default function DmPanel({ active, me, parts, onConnect }) {
   useEffect(() => {
     readsRef.current = reads
   }, [reads])
-  const topicsKey = conversations.flatMap((entry) => entry.rooms.map((room) => room.topic)).join(',')
-  const conversationsRef = useRef(conversations)
-  const headsRef = useRef(null)
-  const peerRef = useRef(peer)
+  const headsRef = useRef(new Map())
+  const activePeer = active ? peer : null
   useEffect(() => {
-    peerRef.current = peer
-  }, [peer])
-  useEffect(() => {
-    conversationsRef.current = conversations
-  }, [conversations])
-  const refreshHeads = useCallback(async () => {
-    const asked = conversationsRef.current.flatMap((entry) =>
-      entry.rooms.map((room) => ({ topic: room.topic, after: readsRef.current[room.topic] ?? 0, not: room.sender.address }))
-    )
-    if (!asked.length) return
-    const answered = await fetchDmHeads(asked)
-    // A conversation's unread count growing is a new message from the other side. The open thread
-    // chimes from its own poll, and a conversation's first count is only what was already waiting
-    const before = headsRef.current
-    const open = new Set(
-      conversationsRef.current.filter((entry) => entry.address === peerRef.current).flatMap((entry) => entry.rooms.map((room) => room.topic))
-    )
-    const grew = (head) => !open.has(head.topic) && before?.has(head.topic) && head.unread > before.get(head.topic).unread
-    if (answered.some(grew)) playCue('receive')
-    const next = new Map(answered.map((head) => [head.topic, head]))
-    headsRef.current = next
-    setHeads(next)
-  }, [])
-  useEffect(() => {
-    if (!topicsKey || !pageVisible) return undefined
-    const tick = () => refreshHeads().catch(() => {})
+    if (!conversations.length || !pageVisible) return undefined
+    let cancelled = false
+    let checking = false
+    let card
+    const tick = async () => {
+      if (checking) return
+      checking = true
+      try {
+        const asked = conversations.flatMap((entry) =>
+          entry.rooms.map((room) => ({ topic: room.topic, after: readsRef.current[room.topic] ?? 0, not: room.sender.address }))
+        )
+        if (!asked.length) return
+        const answered = await fetchDmHeads(asked)
+        if (cancelled) return
+        const next = new Map(answered.map((head) => [head.topic, head]))
+        const senders = await incomingDmSenders({ conversations, before: headsRef.current, heads: next, reads: readsRef.current, me, activePeer })
+        if (cancelled) return
+        headsRef.current = next
+        setHeads(next)
+        if (!senders.length) return
+        playCue('receive')
+        card = showMessageToast({
+          address: senders[0],
+          others: senders.length - 1,
+          onAction: () => useChatDockStore.getState().openDm(senders.length === 1 ? senders[0] : null),
+        })
+      } catch {
+        /* The next tick tries again */
+      } finally {
+        checking = false
+      }
+    }
     tick()
-    const timer = setInterval(tick, active && !peer ? HEADS_OPEN_MS : HEADS_AWAY_MS)
-    return () => clearInterval(timer)
-  }, [topicsKey, pageVisible, active, peer, refreshHeads])
+    const timer = setInterval(tick, HEADS_EVERY_MS)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+      card?.dismiss()
+    }
+  }, [conversations, pageVisible, activePeer, me])
 
   const listed = useMemo(() => {
     const rows = conversations.map((entry) => {
@@ -408,10 +434,7 @@ export default function DmPanel({ active, me, parts, onConnect }) {
             setCandidates((current) => current.filter((entry) => entry.address !== peer))
             changeBook(withoutContact(peer)).catch(() => toast('Could not update your contacts', 'error'))
           }}
-          onBack={() => {
-            setPeer(null)
-            refreshHeads().catch(() => {})
-          }}
+          onBack={() => setPeer(null)}
           parts={parts}
         />
       </div>

@@ -6,8 +6,8 @@ import { useEffect } from 'react'
 const ICON_SIZE = 64
 // The SVG rasterises crisply at any size; the PNG is the fallback if it ever fails to decode
 const BASE_ICON_SOURCES = ['/favicon.svg', '/favicon-96x96.png']
-// Telegram-style unread dot; canvas can't read CSS tokens
-const BADGE_COLOR = '#ef4444'
+// Match --notification-badge when drawing on canvas
+const BADGE_COLOR = '#ff3040'
 const BADGE_RING_COLOR = '#ffffff'
 // Any rel a browser does not recognise parks the app's own icons while the badge is up
 const IDLE_REL = 'hup-idle-icon'

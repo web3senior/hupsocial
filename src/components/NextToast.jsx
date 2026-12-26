@@ -63,12 +63,6 @@ export const toast = (message = `Default message`, type, options) => {
   let duration = resolveDuration(opts, resolvedType)
   if (POSITIONS.has(opts.position)) container.dataset.position = opts.position
 
-  // [popover] elements render in the browser's top layer, above regular z-index
-  // stacking — re-showing moves the container to the front of that top-layer
-  // order, so toasts stay above any NativePopover already open.
-  if (container.matches(`:popover-open`)) container.hidePopover()
-  container.showPopover()
-
   // Hovering anywhere on the stack fans it out row by row; enter/leave fire on
   // the container via its hit-testable children even though the container
   // itself is pointer-events: none.
@@ -92,9 +86,10 @@ export const toast = (message = `Default message`, type, options) => {
 
   // With `href` the message is a real anchor stretched over the whole card, so
   // InternalLinkRouter routes it client-side and middle-click still opens a tab.
-  const text = document.createElement(opts.href ? `a` : `span`)
-  text.className = clsx(styles['toast__message'], opts.href && styles['toast__message--link'])
+  const text = document.createElement(opts.href ? 'a' : opts.onAction ? 'button' : 'span')
+  text.className = clsx(styles['toast__message'], (opts.href || opts.onAction) && styles['toast__message--link'])
   if (opts.href) text.setAttribute(`href`, opts.href)
+  if (opts.onAction) text.type = 'button'
 
   // A React element message (a sentence that fills in a name once its profile loads) gets its
   // own root; a string stays plain text.
@@ -115,8 +110,6 @@ export const toast = (message = `Default message`, type, options) => {
       text.textContent = nextMessage
     }
   }
-
-  applyMessage(message)
 
   // Also the update() path: swaps the variant class and inserts/removes the icon in place,
   // which is what lets a `loading` toast morph into a success/danger one without remounting.
@@ -173,20 +166,17 @@ export const toast = (message = `Default message`, type, options) => {
 
   applyFooter(opts.footer)
 
-  container.appendChild(div)
-  restack(container)
-  // React roots commit after this frame, so measure the stack again once their content is in
-  if (messageRoot || loadingRoot) window.requestAnimationFrame(() => restack(container))
-
   let timer
   let dismissed = false
+  let priorFocus = null
 
   const pause = () => window.clearTimeout(timer)
 
   const arm = () => {
     // Infinite duration (the `loading` default) never self-dismisses — and never reaches
     // setTimeout, which would coerce Infinity to 0 and fire immediately
-    if (!Number.isFinite(duration)) return
+    pause()
+    if (!Number.isFinite(duration) || dismissed || !div.isConnected || container.matches(':hover, :focus-within')) return
     timer = window.setTimeout(dismiss, duration)
   }
 
@@ -194,8 +184,17 @@ export const toast = (message = `Default message`, type, options) => {
     if (dismissed) return
     dismissed = true
     window.clearTimeout(timer)
+    if (!div.isConnected) {
+      queueMicrotask(() => {
+        clearLoading()
+        clearMessageRoot()
+      })
+      return
+    }
     container.removeEventListener(`mouseenter`, pause)
     container.removeEventListener(`mouseleave`, arm)
+    container.removeEventListener('focusin', pause)
+    container.removeEventListener('focusout', resumeAfterFocus)
     div.classList.add(styles['toast--exit'])
     div.addEventListener(
       `animationend`,
@@ -221,25 +220,69 @@ export const toast = (message = `Default message`, type, options) => {
     applyType(nextType)
     if (nextOpts.footer !== undefined) applyFooter(nextOpts.footer)
     restack(container)
-    pause()
-    // Matches the hover-pause behavior: never restart the countdown under the reader's cursor
-    if (!container.matches(`:hover`)) arm()
+    arm()
     return true
   }
 
-  close.addEventListener(`click`, dismiss)
+  div.addEventListener('focusin', (event) => {
+    if (!div.contains(event.relatedTarget)) priorFocus = event.relatedTarget
+  })
+  close.addEventListener('click', () => {
+    dismiss()
+    if (div.contains(document.activeElement)) priorFocus?.focus({ preventScroll: true })
+  })
+  if (opts.onAction) {
+    text.addEventListener('click', () => {
+      if (dismissed) return
+      dismiss()
+      opts.onAction()
+    })
+  }
   // Following the link is the reader acting on the toast, so it goes away with the navigation
   if (opts.href) text.addEventListener(`click`, dismiss)
-  // Hovering the (possibly expanded) stack pauses every toast's timer, not
-  // just the hovered card, so nothing expires mid-read.
-  container.addEventListener(`mouseenter`, pause)
-  container.addEventListener(`mouseleave`, arm)
+  const resumeAfterFocus = () => queueMicrotask(arm)
+  const show = () => {
+    if (dismissed || div.isConnected) return
+    if (opts.tone === 'message' && (document.visibilityState !== 'visible' || document.querySelector('dialog[open]'))) {
+      dismiss()
+      return
+    }
+    // Bring the stack above open popovers without disturbing a focused action.
+    if (container.showPopover && !container.contains(document.activeElement)) {
+      if (container.matches(':popover-open')) container.hidePopover()
+      container.showPopover()
+    }
+    container.appendChild(div)
+    restack(container)
+    if (messageRoot || loadingRoot) window.requestAnimationFrame(() => restack(container))
+    container.addEventListener('mouseenter', pause)
+    container.addEventListener('mouseleave', arm)
+    container.addEventListener('focusin', pause)
+    container.addEventListener('focusout', resumeAfterFocus)
+    arm()
+  }
 
-  arm()
+  // A deferred message resolves its content offscreen, then starts the full reading time.
+  if (typeof message === 'function') {
+    applyMessage(message(show))
+  } else {
+    applyMessage(message)
+    show()
+  }
 
   return { update, dismiss }
 }
 
 export default function NextToast({ position = DEFAULT_POSITION }) {
-  return <div id={`toast`} popover={`manual`} data-position={POSITIONS.has(position) ? position : DEFAULT_POSITION} className={styles['next-toast']} />
+  return (
+    <div
+      id="toast"
+      popover="manual"
+      role="region"
+      aria-label="Notifications"
+      aria-live="polite"
+      data-position={POSITIONS.has(position) ? position : DEFAULT_POSITION}
+      className={styles['next-toast']}
+    />
+  )
 }

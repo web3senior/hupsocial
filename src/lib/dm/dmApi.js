@@ -162,7 +162,7 @@ export const saveDmVault = async (contactsPrivHex, { ciphertext, version }) => {
 
 // --- Requests ---
 
-export const fetchDmRequests = (recipient) => call(`/api/v1/dm/requests?${new URLSearchParams({ recipient })}`)
+export const fetchDmRequests = (recipient, after = 0) => call(`/api/v1/dm/requests?${new URLSearchParams({ recipient, after })}`)
 
 export const announceDmRequest = (recipient, payload) => call('/api/v1/dm/requests', { method: 'POST', body: JSON.stringify({ recipient, payload }) })
 

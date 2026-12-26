@@ -40,6 +40,7 @@ import ChatSkeleton from './ChatSkeleton'
 import NativePopover from '@/components/ui/NativePopover'
 import NativeDialog from '@/components/ui/NativeDialog'
 import { toast } from '@/components/NextToast'
+import { showMessageToast } from '@/components/NotificationToast'
 import { openConnect } from '@/lib/connectDialog'
 import { toRelativeTime } from '@/lib/dateHelper'
 import { sameAddress } from '@/lib/address'
@@ -89,6 +90,7 @@ import styles from './ChatDock.module.scss'
 // Every poll is a billed function call; a background tab never polls
 const POLL_LIVE_MS = 8_000
 const POLL_MINIMIZED_MS = 180_000
+const POLL_SIGNED_IN_MS = 20_000
 // Lines that came on screen are sent together once this long has passed since the first of them
 const VIEW_FLUSH_MS = 2_000
 const BODY_MAX_CHARS = 1000
@@ -433,30 +435,50 @@ export default function ChatDock({ embedded = false }) {
     // Also while the card shows private messages, so the Chat tab can say what it is holding
     if (hidden || roomActive || !pageVisible) return undefined
     let cancelled = false
-    // The first count is what was already waiting; only lines arriving after it chime
-    let heard = null
+    // The latest ID keeps advancing even when the unread count is capped.
+    let latestId = null
+    let card
+    let checking = false
     const check = async () => {
+      if (checking) return
+      checking = true
       try {
         // Read at call time: a position taken in from the reply must not restart the poll
         const data = await fetchRoomUnread(useChatDockStore.getState().lastSeenId, { viewer: me, token })
         if (cancelled) return
         adoptReadCursor(data.lastReadId)
-        if (heard !== null && data.count > heard) playCue('receive')
-        heard = data.count
+        const sender = data.recentSenders?.[0]
+        const arrived = latestId !== null && data.latestId > latestId && data.count > 0
+        latestId = Math.max(latestId ?? 0, data.latestId)
         setUnread(data.count)
         setRecentSenders(data.recentSenders ?? [])
         setMentionAlert({ count: data.mentions ?? 0, firstId: data.firstMentionId ?? 0 })
+        if (!arrived || !sender || sameAddress(sender, me)) return
+        playCue('receive')
+        if (token && !embedded) {
+          card = showMessageToast({
+            address: sender,
+            room: true,
+            onAction: () => {
+              setTab('room')
+              open()
+            },
+          })
+        }
       } catch {
         /* The next tick tries again */
+      } finally {
+        checking = false
       }
     }
     check()
-    const timer = setInterval(check, POLL_MINIMIZED_MS)
+    const timer = setInterval(check, token && !embedded ? POLL_SIGNED_IN_MS : POLL_MINIMIZED_MS)
     return () => {
       cancelled = true
       clearInterval(timer)
+      card?.dismiss()
     }
-  }, [hidden, roomActive, pageVisible, me, token, adoptReadCursor])
+  }, [hidden, roomActive, pageVisible, me, token, adoptReadCursor, embedded, setTab, open])
 
   // Who is around, refreshed by the room's own poll while it is open
   const [presence, setPresence] = useState({ wallets: [], count: 0 })
@@ -647,7 +669,7 @@ export default function ChatDock({ embedded = false }) {
 
       {/* Private messages: the other side of the same card, drawn with the room's own lines and
           composer. Mounted on first visit and kept, keyed by wallet so a switch starts clean */}
-      {hasOpenedDm && !isSettling && (
+      {!embedded && hasOpenedDm && !isSettling && (
         <div className={styles.dock__room} hidden={!dmActive}>
           <DmPanel key={me ?? 'guest'} active={dmActive} me={me} parts={DM_PARTS} onConnect={() => openConnect() || minimize()} />
         </div>

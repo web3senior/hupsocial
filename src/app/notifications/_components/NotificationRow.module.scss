@@ -114,7 +114,7 @@
   }
 
   &--unread {
-    --row-background: color-mix(in srgb, var(--app-accent) 6%, var(--surface));
+    --row-background: color-mix(in srgb, var(--notification-badge) 6%, var(--surface));
   }
 
   &__lead {
@@ -236,7 +236,7 @@
     width: var(--size);
     height: var(--size);
     border-radius: 999px;
-    background: var(--app-accent);
+    background: var(--notification-badge);
   }
 
   // Read by screen readers, never drawn

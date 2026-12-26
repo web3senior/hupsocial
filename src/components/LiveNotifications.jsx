@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation'
 import { mutate as mutateGlobal } from 'swr'
 import { BellIcon } from '@phosphor-icons/react'
 import { toast } from '@/components/NextToast'
-import { NotificationToastAvatar, NotificationToastText } from '@/components/NotificationToast'
+import { NotificationToastAvatar, notificationText } from '@/components/NotificationToast'
 import { useActiveWallet } from '@/hooks/useActiveWallet'
 import { normalizeAddress } from '@/lib/address'
 import { buildGroups, hrefOf } from '@/app/notifications/_components/notificationModel'
@@ -74,15 +74,14 @@ function announce(rows) {
     return
   }
 
-  // Oldest first, so the newest ends up as the front card of the stack. The avatar and the name
-  // are live components: the toast shows straight away and fills in as the profile resolves.
+  // Queue older groups first. Each card waits for its actor's name.
   groups.reverse().forEach((group) => {
     const { meta, actors, latest } = group
     const [actor] = actors
     const Icon = meta.icon
 
     const message = meta.verb && actor
-      ? <NotificationToastText address={actor} others={actors.length - 1} verb={meta.verb} />
+      ? notificationText(actor, actors.length - 1, meta.verb)
       : latest.message || latest.title || 'New notification'
 
     toast(message, 'notification', {

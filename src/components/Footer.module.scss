@@ -217,7 +217,7 @@ $fold: 0.42s cubic-bezier(0.32, 0.72, 0, 1);
     height: 9px;
     border: 2px solid var(--surface);
     border-radius: 50%;
-    background-color: var(--blue-300);
+    background-color: var(--notification-badge);
   }
 
   // The current tab's glyph, shown only while the pill is folded into a circle
