@@ -11,6 +11,10 @@
  *           features still on v1 (communities, sell and task vaults)
  *
  * The master is cached for the tab like v1's, but it lapses after 30 idle minutes.
+ *
+ * A wallet can come to have things made with different passphrases: one is forgotten, another takes its
+ * place, and the first comes back to mind. The check goes by the newest. Whatever was made with an
+ * older one says itself whether a passphrase is right (`opens`), and keeps opening with its own.
  */
 
 import { hexToBytes } from '@noble/hashes/utils.js'
@@ -95,7 +99,22 @@ export const getCachedMasterV2 = () => {
 
 const cacheMasterV2 = (hex, address) => sessionStorage.setItem(masterV2SessionKey, JSON.stringify({ hex, address, touchedAt: Date.now() }))
 
-export const clearMasterV2 = () => sessionStorage.removeItem(masterV2SessionKey)
+/* Masters of other passphrases than the vault's own, opened here for something made with them. Without
+   them such a thing would ask again at every step of one action. In memory only, and they lapse alike. */
+let otherMasters = []
+
+const openOtherMasters = () => {
+  const connected = connectedAddress()
+  otherMasters = otherMasters.filter(
+    ({ address, touchedAt }) => Date.now() - touchedAt <= IDLE_TIMEOUT_MS && (!connected || address === connected),
+  )
+  return otherMasters
+}
+
+export const clearMasterV2 = () => {
+  otherMasters = []
+  sessionStorage.removeItem(masterV2SessionKey)
+}
 
 // --- Device check ---
 
@@ -103,27 +122,11 @@ export const clearMasterV2 = () => sessionStorage.removeItem(masterV2SessionKey)
 export const hasDeviceCheck = (address) => Boolean(address && readLocal(checkStorageKey(address)))
 
 /**
- * Drops this device's memory of the passphrase and the open master. Used when a derived key turns
- * out not to match a known address — the passphrase was wrong, typed the same wrong way twice —
- * and when the owner chooses to start over with a new passphrase.
+ * Drops this device's memory of the passphrase and the open master, for an owner who starts over with
+ * a new one.
  */
 export const forgetDeviceCheck = (address) => {
   if (address) writeLocal(checkStorageKey(address), null)
-  clearMasterV2()
-}
-
-/**
- * Drops the open master after a key derived from it failed to match a known address (an agent's,
- * the in-app wallet's), along with the device check it set — that check would otherwise keep
- * refusing the right passphrase.
- */
-export const rejectMasterV2 = () => {
-  try {
-    const stored = JSON.parse(sessionStorage.getItem(masterV2SessionKey) || 'null')
-    if (stored?.address) writeLocal(checkStorageKey(stored.address), null)
-  } catch {
-    // Nothing cached to reject
-  }
   clearMasterV2()
 }
 
@@ -152,14 +155,21 @@ const signKeyDerivation = async ({ address, signTypedDataAsync, signMessageAsync
  * is asked for twice: a wallet that signs differently each time (passkey smart wallets) would
  * derive keys nobody could ever recover, so it is refused before anything is made from it.
  *
- * @param {{address: string, passphrase: string, signTypedDataAsync: Function, signMessageAsync?: Function}} params
+ * @param {{address: string, passphrase: string, signTypedDataAsync: Function, signMessageAsync?: Function,
+ *   opens?: (masterHex: string) => boolean|Promise<boolean>, isNew?: boolean}} params
  *   `signMessageAsync` is the fallback for wallets without typed data (the UP extension).
+ *   `opens` tells whether a master opens the one thing the caller is after. That is then what makes a
+ *   passphrase right, not this device's check, and one signature is enough: a key that comes out the
+ *   same as before is all the proof there is to have. A passphrase that disagrees with the check
+ *   leaves the vault as it is, for whatever else was made with the other one.
+ *   `isNew` is a passphrase to take the place of a forgotten one. Nothing is kept of it here until the
+ *   caller has made its key and says so (adoptMasterV2), so giving up halfway changes nothing.
  * @returns {Promise<{masterHex: string, firstOnDevice: boolean}>}
  * @throws {Error} codes: PASSPHRASE_TOO_SHORT, NONDETERMINISTIC_SIGNER, WRONG_PASSPHRASE, or the
  *   wallet's own rejection.
  */
-export const unlockMasterV2 = async ({ address, passphrase, signTypedDataAsync, signMessageAsync }) => {
-  const cached = getCachedMasterV2()
+export const unlockMasterV2 = async ({ address, passphrase, signTypedDataAsync, signMessageAsync, opens, isNew = false }) => {
+  const cached = await openMasterFor({ opens, isNew })
   if (cached) return { masterHex: cached, firstOnDevice: false }
 
   if (typeof passphrase !== 'string' || passphrase.normalize('NFKC').length < PASSPHRASE_MIN_LENGTH) {
@@ -170,7 +180,7 @@ export const unlockMasterV2 = async ({ address, passphrase, signTypedDataAsync, 
   const signers = { address, signTypedDataAsync, signMessageAsync }
   const signature = await signKeyDerivation(signers)
 
-  if (!storedCheck) {
+  if (!storedCheck && !opens) {
     const again = await signKeyDerivation(signers)
     if (!sameBytes(normalizeSignature(signature), normalizeSignature(again))) {
       throw codedError(
@@ -181,27 +191,50 @@ export const unlockMasterV2 = async ({ address, passphrase, signTypedDataAsync, 
   }
 
   const master = await deriveMasterV2({ signature, passphrase })
-  const check = passphraseVerifierV2(master)
-  if (storedCheck && storedCheck !== check) throw codedError('That passphrase does not open your Key Vault', 'WRONG_PASSPHRASE')
-
   const masterHex = masterToHex(master)
-  writeLocal(checkStorageKey(address), check)
-  cacheMasterV2(masterHex, address)
-  await restoreLegacyMaster(address, masterHex)
+  if (isNew) return { masterHex, firstOnDevice: !storedCheck }
+
+  const agrees = !storedCheck || storedCheck === passphraseVerifierV2(master)
+  if (opens ? !(await opens(masterHex)) : !agrees) throw codedError('That passphrase does not open your Key Vault', 'WRONG_PASSPHRASE')
+  if (agrees) await adoptMasterV2(address, masterHex)
+  else otherMasters = [...otherMasters, { hex: masterHex, address: address.toLowerCase(), touchedAt: Date.now() }]
 
   return { masterHex, firstOnDevice: !storedCheck }
 }
 
+/** Makes a master the one this device's vault opens with: in this tab now, and by its check from now on. */
+export const adoptMasterV2 = async (address, masterHex) => {
+  writeLocal(checkStorageKey(address), passphraseVerifierV2(hexToBytes(masterHex)))
+  cacheMasterV2(masterHex, address)
+  await restoreLegacyMaster(address, masterHex)
+}
+
+/* A master already open in this tab, when it will do: the vault's own, or else whichever one fits */
+const openMasterFor = async ({ opens, isNew }) => {
+  if (isNew) return null
+  const own = getCachedMasterV2()
+  if (!opens || (own && (await opens(own)))) return own
+  for (const other of openOtherMasters()) {
+    if (await opens(other.hex)) {
+      other.touchedAt = Date.now()
+      return other.hex
+    }
+  }
+  return null
+}
+
 /**
  * The v2 master, opening the shared unlock dialog when it is locked.
- * @param {{reason?: string}} [context]
+ * @param {{reason?: string, opens?: (masterHex: string) => boolean|Promise<boolean>, isNew?: boolean}} [context]
+ *   `opens` and `isNew` as in unlockMasterV2; the rest is for the dialog.
  * @returns {Promise<string>} Master hex.
  */
 export const ensureMasterV2 = async (context = {}) => {
-  const cached = getCachedMasterV2()
+  const cached = await openMasterFor(context)
   if (cached) return cached
-  await requestVaultUnlock({ ...context, version: 'v2' })
-  const opened = getCachedMasterV2()
+  const answer = await requestVaultUnlock({ ...context, version: 'v2' })
+  // One that is not the vault's own is handed over
+  const opened = answer?.masterHex ?? getCachedMasterV2()
   if (!opened) throw codedError('Key Vault is still locked', 'VAULT_LOCKED')
   return opened
 }

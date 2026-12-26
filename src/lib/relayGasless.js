@@ -347,13 +347,9 @@ export const signHupForwardRequest = async ({
           burner = getBurnerSignerSilent(chain)
         }
       }
-      if (
-        owner.toLowerCase() !== burnerOwner() ||
-        readBurner(BURNER_FIELDS.address) !== burnerAddress ||
-        burner.address.toLowerCase() !== burnerAddress.toLowerCase()
-      ) {
-        throw unsupported('Unlock your in-app wallet to continue.')
-      }
+      const isSameOwner = owner.toLowerCase() === burnerOwner()
+      if (isSameOwner && readBurner(BURNER_FIELDS.address) !== burnerAddress) throw unsupported('Session wallet changed', 'RELAY_SIGNER_CHANGED')
+      if (!isSameOwner || burner.address.toLowerCase() !== burnerAddress.toLowerCase()) throw unsupported('Unlock your in-app wallet to continue.')
       return burner.signTypedData(domain, FORWARD_REQUEST_TYPES, message)
     }
   } else {
@@ -505,12 +501,20 @@ export const relayHupAction = (params) => {
   const signer = params.localSigner?.address ?? (params.useSessionKey ? readBurner(BURNER_FIELDS.address) : params.owner)
   if (!signer) return Promise.reject(unsupported('No signer available for the relay'))
   const key = `hup-relay:${Number(params.chain?.id)}:${String(signer).toLowerCase()}`
-  return enqueueRelaySubmission(key, () => {
+  const sending = enqueueRelaySubmission(key, () => {
     // Keys held in this tab re-sign without a prompt, so a rejected nonce may be retried for them
     const send = () => retryRelayNonce(() => submitRelayAction(params), params.useSessionKey || Boolean(params.localSigner))
     if (typeof navigator !== 'undefined' && navigator.locks?.request) {
       return navigator.locks.request(key, send)
     }
     return send()
+  })
+  return sending.catch(async (error) => {
+    if (error.code !== 'RELAY_SIGNER_CHANGED') throw error
+    // The in-app wallet was replaced, from another tab, while its password was asked for. Nothing is
+    // signed yet, so the new one takes over, in its own queue, if it may act on this network.
+    const live = await isSessionActive({ userAddress: params.owner, publicClient: params.publicClient }).catch(() => null)
+    if (!live?.active) throw error
+    return relayHupAction(params)
   })
 }

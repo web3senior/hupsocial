@@ -3,11 +3,21 @@ import { CONTRACTS } from '@/config/contracts'
 import { getUserSessions } from './communication'
 import { decryptData, encryptData, isPrivateKeyEncrypted } from './cryptoHelper'
 import { clearMasterSecret, deriveChildKeyBytes, getCachedMasterHex, CHILD_KEY_LABELS } from './securityVault'
-import { deriveKeyFromMasterV2, getCachedMasterV2, rejectMasterV2 } from './keyVaultV2'
+import { deriveKeyFromMasterV2, ensureMasterV2, getCachedMasterV2 } from './keyVaultV2'
 import { KEY_LABELS } from './keyDerivationV2.mjs'
 import { reconcileSocialSession } from './rememberedSession'
 import { requestVaultUnlock } from './vaultUnlockBus'
-import { BURNER_FIELDS, claimLegacyBurner, disownLegacyBurner, isBurnerUnclaimed, readBurner, readUnlockedBurner, writeBurner, writeUnlockedBurner } from './burnerStorage'
+import {
+  BURNER_FIELDS,
+  claimLegacyBurner,
+  disownLegacyBurner,
+  isBurnerUnclaimed,
+  readBurner,
+  readStoredBurner,
+  readUnlockedBurner,
+  writeBurner,
+  writeUnlockedBurner,
+} from './burnerStorage'
 
 const prefix = process.env.NEXT_PUBLIC_LOCALSTORAGE_PREFIX || ''
 
@@ -27,6 +37,49 @@ export const isBurnerUnlocked = () => {
   const storedKey = readBurner(BURNER_FIELDS.key)
   return Boolean(storedKey) && !isPrivateKeyEncrypted(storedKey)
 }
+
+/* The wallet a vault makes: the same one from the same master, every time */
+const burnerWalletFrom = async (masterHex, version) =>
+  new ethers.Wallet(
+    version === 'v2'
+      ? deriveKeyFromMasterV2(masterHex, KEY_LABELS.inAppWallet)
+      : ethers.hexlify(await deriveChildKeyBytes(masterHex, CHILD_KEY_LABELS.inAppWallet)),
+  )
+
+/**
+ * The private key of a stored one, or null when it was locked with another passphrase.
+ * @param {{key: string, address?: string, version: 'v1'|'v2'}} stored As the storage gives it.
+ * @param {string} masterHex The master of the vault it belongs to.
+ */
+export const openBurnerKey = async ({ key, address, version }, masterHex) => {
+  if (!isPrivateKeyEncrypted(key)) return key
+  const wallet = await burnerWalletFrom(masterHex, version)
+  if (wallet.address.toLowerCase() === address?.toLowerCase()) return wallet.privateKey
+  return decryptData(key, masterHex).catch(() => null)
+}
+
+/** Whether a v2 master opens the session key stored here. */
+export const opensStoredBurner = async (masterHex) => Boolean(await openBurnerKey(readStoredBurner(), masterHex))
+
+// Where the unlock dialog sends whoever no longer knows the passphrase
+const BURNER_FORGOTTEN = {
+  text: 'Only the password it was made with opens your in-app wallet. You can make a new in-app wallet under a new password and go on with that.',
+  href: '/settings?tab=in-app-wallet&forgot=1',
+  label: 'Make a new one',
+}
+
+/**
+ * The v2 master that opens the stored session key. It need not be the vault's own: a wallet from
+ * before a new passphrase was chosen goes on opening with the one it was made with.
+ * @param {object} [context] For the unlock dialog, as ensureMasterV2 takes it.
+ */
+export const ensureBurnerMaster = (context = {}) =>
+  ensureMasterV2({
+    forgotten: BURNER_FORGOTTEN,
+    // A key from before keys had owners may be another wallet's, so it cannot say which passphrase is right
+    ...(isBurnerUnclaimed() ? {} : { opens: opensStoredBurner, note: 'Use the password you made your in-app wallet with.' }),
+    ...context,
+  })
 
 /**
  * Makes the session key signable in this tab, asking for the vault PIN only when it has to.
@@ -50,17 +103,7 @@ export const ensureVaultUnlocked = async (context = {}) => {
   }
 
   if (getBurnerVersion() === 'v2') {
-    const cachedV2 = getCachedMasterV2()
-    if (cachedV2) {
-      try {
-        await unlockBurnerWithMaster(cachedV2, 'v2')
-        return
-      } catch (err) {
-        if (err.code !== 'WRONG_PIN') throw err
-        rejectMasterV2()
-      }
-    }
-    await requestVaultUnlock({ ...context, version: 'v2' })
+    await unlockBurnerWithMaster(await ensureBurnerMaster(context), 'v2')
     return
   }
 
@@ -78,7 +121,7 @@ export const ensureVaultUnlocked = async (context = {}) => {
     }
   }
 
-  await requestVaultUnlock(context)
+  await requestVaultUnlock({ forgotten: BURNER_FORGOTTEN, ...context })
 }
 
 /**
@@ -110,8 +153,9 @@ export const getBurnerSigner = async (chain, password = null) => {
     } else {
       // 4. Otherwise the vault owns this key — unlock it (silently when already open)
       await ensureVaultUnlocked()
-      privateKey = readUnlockedBurner()
-      if (!privateKey) throw new Error('Session key is still locked')
+      if (!readUnlockedBurner()) throw new Error('Session key is still locked')
+      // Looked up afresh: the wallet may have been replaced, from another tab, while its password was asked for
+      return getBurnerSigner(chain)
     }
   }
 
@@ -210,10 +254,7 @@ export const unlockBurnerWithMaster = async (masterHex, version = 'v1') => {
     writeUnlockedBurner(privateKey)
     return privateKey
   } catch {
-    const derived =
-      version === 'v2'
-        ? new ethers.Wallet(deriveKeyFromMasterV2(masterHex, KEY_LABELS.inAppWallet))
-        : new ethers.Wallet(ethers.hexlify(await deriveChildKeyBytes(masterHex, CHILD_KEY_LABELS.inAppWallet)))
+    const derived = await burnerWalletFrom(masterHex, version)
     if (derived.address.toLowerCase() === storedAddress.toLowerCase()) {
       claimLegacyBurner()
       writeBurner({ key: await encryptData(derived.privateKey, masterHex) })
@@ -250,10 +291,7 @@ export const resolveLegacyBurner = async (context = {}) => {
 }
 
 /** Which vault the stored session key belongs to. Keys from before v2 carry no marker. */
-export const getBurnerVersion = () => {
-  if (typeof window === 'undefined') return 'v1'
-  return readBurner(BURNER_FIELDS.version) === 'v2' ? 'v2' : 'v1'
-}
+export const getBurnerVersion = () => readStoredBurner()?.version ?? 'v1'
 
 /**
  * Unlocks the session key with whichever cached master matches its vault, without prompting.

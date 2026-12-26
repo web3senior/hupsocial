@@ -1,0 +1,88 @@
+.replace {
+  &__text {
+    margin: 0;
+    font-size: var(--font-size-14, 0.875rem);
+    line-height: 1.55;
+    color: var(--text-muted);
+  }
+
+  &__wallet {
+    gap: 0.5rem;
+    padding: 0.75rem 0.875rem;
+  }
+
+  &__address {
+    font-family: monospace;
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+  }
+
+  &__status {
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--text-muted);
+  }
+
+  &__coins {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__coin {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+
+    strong {
+      font-weight: 600;
+      color: var(--text);
+    }
+  }
+
+  &__actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6rem;
+    margin-block-start: 0.25rem;
+  }
+
+  &__keep,
+  &__confirm {
+    min-height: 2.75rem;
+    padding: 0 0.75rem;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    font: inherit;
+    font-size: var(--font-size-14, 0.875rem);
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.2s, background-color 0.2s;
+
+    &:focus-visible {
+      outline: 2px solid var(--primary, #0d6efd);
+      outline-offset: 2px;
+    }
+  }
+
+  &__keep {
+    border-color: var(--border);
+    background: transparent;
+    color: var(--text);
+
+    &:hover {
+      background: var(--hover);
+    }
+  }
+
+  &__confirm {
+    background: var(--text);
+    color: var(--background);
+
+    &:hover {
+      opacity: 0.9;
+    }
+  }
+}

@@ -15,7 +15,7 @@ import { readStored, storeWithNative } from 'chainkeep'
 import { config } from '@/config/wagmi'
 import { deriveChildV2, KEY_LABELS } from './keyDerivationV2.mjs'
 import { ensureMasterV2 } from './keyVaultV2'
-import { walletForAgent } from './agentWallet'
+import { masterForAgent, walletForAgent } from './agentWallet'
 import { WORKSPACE_FORMAT, WORKSPACE_VERSION } from './agentWorkspaceFiles'
 
 /** The network a snapshot goes to unless the owner picks another: LUKSO, where agents already hold LYX. */
@@ -66,8 +66,7 @@ const loadStorageChains = async () => {
     .sort((left, right) => (left.id === WORKSPACE_CHAIN_ID ? -1 : right.id === WORKSPACE_CHAIN_ID ? 1 : 0))
 }
 
-const workspaceKey = async (agent) => {
-  const masterHex = await ensureMasterV2({ reason: 'Encrypting your agent’s workspace' })
+const workspaceKey = (agent, masterHex) => {
   const raw = deriveChildV2(hexToBytes(masterHex), KEY_LABELS.agentWorkspace(agent.index))
   return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt'])
 }
@@ -81,7 +80,7 @@ export const sealWorkspace = async (agent, files) => {
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES))
   const ciphertext = await crypto.subtle.encrypt(
     { name: 'AES-GCM', iv, additionalData: boundTo(agent) },
-    await workspaceKey(agent),
+    await workspaceKey(agent, await masterForAgent(agent, 'Encrypting your agent’s workspace')),
     new TextEncoder().encode(JSON.stringify(document)),
   )
   return new Uint8Array([...MAGIC, SEAL_VERSION, ...iv, ...new Uint8Array(ciphertext)])
@@ -93,16 +92,20 @@ export const openWorkspace = async (agent, bytes) => {
   if (bytes.length <= header + IV_BYTES || MAGIC.some((byte, index) => bytes[index] !== byte) || bytes[MAGIC.length] !== SEAL_VERSION) {
     throw new Error('That file is not one of this agent’s workspace snapshots')
   }
-  let plain
-  try {
-    plain = await crypto.subtle.decrypt(
+  const open = async (masterHex) =>
+    crypto.subtle.decrypt(
       { name: 'AES-GCM', iv: bytes.slice(header, header + IV_BYTES), additionalData: boundTo(agent) },
-      await workspaceKey(agent),
+      await workspaceKey(agent, masterHex),
       bytes.slice(header + IV_BYTES),
     )
-  } catch {
-    throw new Error('This snapshot cannot be opened with your current Key Vault passphrase')
-  }
+  // The snapshot says itself whether a passphrase is right: it may be older than the vault's
+  const masterHex = await ensureMasterV2({
+    reason: 'Opening this snapshot',
+    opens: (candidate) => open(candidate).then(() => true, () => false),
+    note: 'Use the password you had when you saved it.',
+    forgotten: { text: 'Only the password this snapshot was saved with opens it.' },
+  })
+  const plain = await open(masterHex)
   const document = JSON.parse(new TextDecoder().decode(plain))
   if (document?.format !== WORKSPACE_FORMAT || typeof document.files !== 'object') throw new Error('That snapshot is not a workspace')
   return document

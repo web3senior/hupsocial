@@ -23,7 +23,7 @@ import { ccipRouterAbi } from './launchpad/abis'
 import { artifacts as launchpadArtifacts, chainsOf, deserializeParams, launchWindowOf, pairOf, poolKey, predictLaunch } from './launchpad/protocol'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { deriveChildV2, KEY_LABELS } from './keyDerivationV2.mjs'
-import { deriveKeyFromMasterV2, ensureMasterV2, rejectMasterV2 } from './keyVaultV2'
+import { deriveKeyFromMasterV2, ensureMasterV2 } from './keyVaultV2'
 import { AGENT_LIMIT, AGENT_POST_MAX, agentKeyMessage, agentOwnershipMessage } from './hostedAgentMessages'
 import { profileUpdateMessage } from './profileSignature'
 import { isGaslessEnabled, relayHupAction } from './relayGasless'
@@ -49,22 +49,8 @@ const readJson = async (response, fallback) => {
   return data
 }
 
-/**
- * The agent at `index` as an ethers wallet, opening Key Vault v2 if it is locked.
- *
- * With `expected` (the agent's registered address) a mismatch means the vault opened with a
- * different passphrase than the one the agent was made with — typed the same wrong way twice on a
- * new device. The master is dropped so the next try asks again, instead of signing as a stranger.
- */
-export const agentWalletAt = async (index, reason = 'Using your agent', expected = null) => {
-  const masterHex = await ensureMasterV2({ reason })
-  const wallet = new ethers.Wallet(deriveKeyFromMasterV2(masterHex, KEY_LABELS.agent(index)))
-  if (expected && wallet.address.toLowerCase() !== expected.toLowerCase()) {
-    rejectMasterV2()
-    throw Object.assign(new Error('That passphrase is not the one this agent was made with. Try again.'), { code: 'WRONG_PASSPHRASE' })
-  }
-  return wallet
-}
+/* The agent at `index` as an ethers wallet: the same one from the same master, every time */
+const agentWalletFrom = (masterHex, index) => new ethers.Wallet(deriveKeyFromMasterV2(masterHex, KEY_LABELS.agent(index)))
 
 // --- Imported wallets ---
 
@@ -86,6 +72,7 @@ const sealImportedKey = async (masterHex, address, privateKey) => {
   return `${IMPORT_SEAL_VERSION}.${toBase64(iv)}.${toBase64(new Uint8Array(ciphertext))}`
 }
 
+/* Null when it was sealed with another passphrase */
 const openImportedKey = async (masterHex, address, sealed) => {
   const [version, iv, ciphertext] = String(sealed).split('.')
   if (version !== IMPORT_SEAL_VERSION || !iv || !ciphertext) throw new Error('This agent’s stored key is not readable')
@@ -93,15 +80,39 @@ const openImportedKey = async (masterHex, address, sealed) => {
     const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromBase64(iv), additionalData: boundTo(address) }, await importKeyCipher(masterHex), fromBase64(ciphertext))
     return new TextDecoder().decode(plain)
   } catch {
-    rejectMasterV2()
-    throw Object.assign(new Error('That passphrase is not the one this agent was imported with. Try again.'), { code: 'WRONG_PASSPHRASE' })
+    return null
   }
 }
 
+/* An agent's wallet from a Key Vault master: derived, or — for one made from an existing wallet — its
+   stored key, decrypted. Null when the agent was made with another passphrase. */
+const openAgentWallet = async (agent, masterHex) => {
+  const wallet = agent.keyCiphertext
+    ? await openImportedKey(masterHex, agent.address, agent.keyCiphertext).then((key) => key && new ethers.Wallet(key))
+    : agentWalletFrom(masterHex, agent.index)
+  return wallet?.address.toLowerCase() === agent.address.toLowerCase() ? wallet : null
+}
+
 /**
- * Any agent's wallet: derived from the Key Vault, or — for one made from an existing wallet — its
- * stored key, decrypted with the Key Vault. Either way the vault opens if locked, and the result is
- * checked against the agent's registered address before anything is signed.
+ * The Key Vault master an agent belongs to, opening the vault if it is locked. The agent itself says
+ * whether a passphrase is right, so one from before a new passphrase was chosen goes on opening with its
+ * own. A Universal Profile agent was not made with one, and takes the vault as it is.
+ */
+export const masterForAgent = (agent, reason = 'Using your agent') => {
+  if (agent.kind === 'controller') return ensureMasterV2({ reason })
+  return ensureMasterV2({
+    reason,
+    opens: async (masterHex) => Boolean(await openAgentWallet(agent, masterHex)),
+    note: `Use the password you made ${agent.name} with.`,
+    forgotten: {
+      text: `Only the password ${agent.name} was made with opens its wallet. Without it, ${agent.name} can still chat, but it can’t post, pay or send what it holds. You can make a new agent under a new password.`,
+    },
+  })
+}
+
+/**
+ * Any agent's wallet, opening the Key Vault if it is locked. It is checked against the agent's
+ * registered address before anything is signed.
  */
 export const walletForAgent = async (agent, reason = 'Using your agent') => {
   // A Universal Profile agent's key is in this browser or nowhere: no vault, no passphrase
@@ -112,11 +123,7 @@ export const walletForAgent = async (agent, reason = 'Using your agent') => {
     }
     return wallet
   }
-  if (!agent.keyCiphertext) return agentWalletAt(agent.index, reason, agent.address)
-  const masterHex = await ensureMasterV2({ reason })
-  const wallet = new ethers.Wallet(await openImportedKey(masterHex, agent.address, agent.keyCiphertext))
-  if (wallet.address.toLowerCase() !== agent.address.toLowerCase()) throw new Error('This agent’s stored key belongs to a different wallet')
-  return wallet
+  return openAgentWallet(agent, await masterForAgent(agent, reason))
 }
 
 /**
@@ -407,7 +414,7 @@ export const createHostedAgent = async ({ token, owner, index, name, persona, pr
     const masterHex = await ensureMasterV2({ reason: 'Importing a wallet as your agent' })
     keyCiphertext = await sealImportedKey(masterHex, wallet.address, wallet.privateKey)
   } else {
-    wallet = await agentWalletAt(index, 'Creating your agent')
+    wallet = agentWalletFrom(await ensureMasterV2({ reason: 'Creating your agent' }), index)
   }
   const proof = await wallet.signMessage(agentOwnershipMessage({ agent: wallet.address, owner, index }))
 

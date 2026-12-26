@@ -5,8 +5,9 @@
 // to v2 from here. When a vault is needed and locked, the shared unlock dialog opens for the
 // action underway — this component never runs a password prompt of its own.
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { useClientMounted } from '@/hooks/useClientMount'
 import { useConnection, usePublicClient, useSignTypedData, useWriteContract } from 'wagmi'
 import { getActiveChain } from '@/lib/communication'
@@ -15,24 +16,38 @@ import { ArrowsClockwiseIcon, CheckIcon, CopyIcon, KeyIcon, ShieldCheckIcon, Shi
 import { ethers } from 'ethers'
 import { forgetSocialSession, rememberedUntil, SESSION_SECONDS } from '@/lib/rememberedSession'
 import {
+  ensureBurnerMaster,
   ensureVaultUnlocked,
   getBurnerVersion,
   isSessionActive,
   localStorageBatchLikeKey,
+  openBurnerKey,
   resolveLegacyBurner,
   unlockBurnerWithMaster,
   ZERO_ADDRESS,
 } from '@/lib/burnerSession'
-import { BURNER_FIELDS, burnerOwner, readBurner, readUnlockedBurner, rememberUnlockedBurner, writeBurner, writeUnlockedBurner } from '@/lib/burnerStorage'
+import {
+  BURNER_FIELDS,
+  burnerOwner,
+  readBurner,
+  readBurnersAside,
+  readUnlockedBurner,
+  rememberUnlockedBurner,
+  replaceBurner,
+  writeBurner,
+  writeUnlockedBurner,
+} from '@/lib/burnerStorage'
 import { isGaslessEnabled, localStorageGaslessKey, readGaslessPreference, relayHupAction } from '@/lib/relayGasless'
-import { encryptData, decryptData } from '@/lib/cryptoHelper'
+import { encryptData, isPrivateKeyEncrypted } from '@/lib/cryptoHelper'
 import { getCachedMasterHex } from '@/lib/securityVault'
 import { deriveKeyFromMasterV2, ensureMasterV2, wrapLegacyMaster } from '@/lib/keyVaultV2'
 import { KEY_LABELS } from '@/lib/keyDerivationV2.mjs'
-import { upgradeBurnerToV2 } from '@/lib/burnerUpgrade'
+import { startNewBurner, upgradeBurnerToV2 } from '@/lib/burnerUpgrade'
 import { appChains } from '@/config/contracts'
 import { isHexString, Wallet } from 'ethers'
+import { toast } from '@/components/NextToast'
 import ToggleSwitch from '@/components/ui/ToggleSwitch'
+import ReplaceWalletDialog from './ReplaceWalletDialog'
 import styles from './InAppWallet.module.scss'
 import clsx from 'clsx'
 
@@ -79,6 +94,7 @@ function WalletPanel({ address, onOpenSecurity }) {
   const [showImportPrompt, setShowImportPrompt] = useState(false)
   const [revealKeyMode, setRevealKeyMode] = useState(false)
   const [revealedPrivateKey, setRevealedPrivateKey] = useState(null)
+  const [isEarlierKey, setIsEarlierKey] = useState(false)
   const [copied, setCopied] = useState(false)
 
   // Import custom key states
@@ -89,14 +105,34 @@ function WalletPanel({ address, onOpenSecurity }) {
 
   // v1 → v2 upgrade: which vault the stored key belongs to, and the per-chain sweep as it runs
   const [burnerVersion, setBurnerVersion] = useState(null)
-  const [hasLegacyKey, setHasLegacyKey] = useState(false)
   const [upgradeResults, setUpgradeResults] = useState(null)
   const [isUpgrading, setIsUpgrading] = useState(false)
 
+  // The way on without the password, and the keys that were replaced
+  const replaceRef = useRef(null)
+  const [isKeyLocked, setIsKeyLocked] = useState(false)
+  const [earlierKeys, setEarlierKeys] = useState([])
+  const router = useRouter()
+  const isSentToReplace = useSearchParams().has('forgot')
+
   const readStoredVersion = useCallback(() => {
     setBurnerVersion(getBurnerVersion())
-    setHasLegacyKey(Boolean(readBurner(BURNER_FIELDS.legacy)))
+    setIsKeyLocked(isPrivateKeyEncrypted(readBurner(BURNER_FIELDS.key)))
+    const backup = readBurner(BURNER_FIELDS.legacy)
+    const current = readBurner(BURNER_FIELDS.address)
+    setEarlierKeys([...readBurnersAside().filter((stored) => stored.address !== current), ...(backup ? [{ key: backup, version: 'v2' }] : [])])
   }, [])
+
+  const askToReplace = useCallback(() => {
+    const stored = readBurner(BURNER_FIELDS.address)
+    if (stored) replaceRef.current?.open(stored)
+    return Boolean(stored)
+  }, [])
+
+  // From "Forgot your password?" in the unlock dialog, which can come up on any page
+  useEffect(() => {
+    if (isSentToReplace && askToReplace()) router.replace('/settings?tab=in-app-wallet', { scroll: false })
+  }, [isSentToReplace, askToReplace, router])
 
   const { mutateAsync: writeContract } = useWriteContract()
   const { signTypedDataAsync } = useSignTypedData()
@@ -177,6 +213,17 @@ function WalletPanel({ address, onOpenSecurity }) {
     }
   }, [checkStatus])
 
+  // A prompt that was cancelled says nothing, and one for a forgotten password leads to a new wallet
+  const showFailure = (err, message) => {
+    if (isCancel(err)) return
+    if (err.code === 'PASSWORD_FORGOTTEN') {
+      askToReplace()
+      return
+    }
+    console.error('In-app wallet:', err)
+    setErrorMsg(message)
+  }
+
   // Recovers the burner's plaintext private key with the master of the vault it belongs to.
   // unlockBurnerWithMaster also handles the oldest case (a blob at rest under the retired
   // per-feature password): a vault-derived key is re-derived and re-encrypted, and only a foreign
@@ -184,7 +231,7 @@ function WalletPanel({ address, onOpenSecurity }) {
   const unlockBurnerPrivateKey = async () => {
     if (!readBurner(BURNER_FIELDS.key)) return null
     const version = getBurnerVersion()
-    const masterHex = version === 'v2' ? await ensureMasterV2({ reason: 'Backing up your session key' }) : getCachedMasterHex()
+    const masterHex = version === 'v2' ? await ensureBurnerMaster({ reason: 'Backing up your session key', canForget: true }) : getCachedMasterHex()
     if (!masterHex) {
       setNeedsVault(true)
       return null
@@ -208,7 +255,7 @@ function WalletPanel({ address, onOpenSecurity }) {
       }
 
       // A key left from before keys had owners may be another wallet's — never authorize that one
-      await resolveLegacyBurner({ reason: 'Checking the session key on this device' })
+      await resolveLegacyBurner({ reason: 'Checking the session key on this device', canForget: true })
 
       let targetBurnerAddress = readBurner(BURNER_FIELDS.address)
 
@@ -229,11 +276,44 @@ function WalletPanel({ address, onOpenSecurity }) {
 
       await sendSessionCall('authorizeSession', [targetBurnerAddress, SESSION_SECONDS])
     } catch (err) {
-      if (isCancel(err)) return
-      console.error('Session authorization failed:', err)
-      setErrorMsg(err.message || 'Authorization failed. Please try again.')
+      showFailure(err, err.message || 'Authorization failed. Please try again.')
     } finally {
       setIsLoading(false)
+    }
+  }
+
+  const handleReplace = async () => {
+    try {
+      setIsLoading(true)
+      setErrorMsg('')
+      setNeedsVault(false)
+      setUpgradeResults(null)
+      const { newAddress, isSame } = await startNewBurner({
+        owner: address,
+        onProgress: (result) => {
+          setIsUpgrading(true)
+          setUpgradeResults((previous) => [...(previous ?? []), result])
+        },
+      })
+      setIsUpgrading(false)
+      await checkStatus()
+      if (isSame) {
+        toast('That password opens the in-app wallet you have, so nothing was replaced', 'info')
+        return
+      }
+      try {
+        await sendSessionCall('authorizeSession', [newAddress, SESSION_SECONDS])
+      } catch (err) {
+        // The wallet is made and stored by now; only the go-ahead on this network is missing
+        toast('Your new in-app wallet is saved. Authorize it to start using it.', 'info')
+        throw err
+      }
+      toast('Your new in-app wallet is ready', 'success')
+    } catch (err) {
+      showFailure(err, err.message || 'The new wallet was not finished. Please try again.')
+    } finally {
+      setIsLoading(false)
+      setIsUpgrading(false)
     }
   }
 
@@ -250,26 +330,41 @@ function WalletPanel({ address, onOpenSecurity }) {
 
       writeUnlockedBurner(decrypted)
       setRevealedPrivateKey(decrypted)
+      setIsEarlierKey(false)
       setRevealKeyMode(true)
     } catch (err) {
-      if (isCancel(err)) return
-      setErrorMsg(err.message || 'Failed to unlock the session key.')
+      showFailure(err, err.message || 'Failed to unlock the session key.')
     } finally {
       setIsLoading(false)
     }
   }
 
-  // The pre-upgrade key, kept under v2 so whatever a sweep left behind is never out of reach
-  const handleRevealLegacy = async () => {
+  // A key that was replaced, so whatever is still on it is never out of reach. It says itself which
+  // password is right: that may be one from before the vault's
+  const handleRevealEarlier = async (stored) => {
     try {
       setIsLoading(true)
       setErrorMsg('')
-      const masterHex = await ensureMasterV2({ reason: 'Showing your previous session key' })
-      setRevealedPrivateKey(await decryptData(readBurner(BURNER_FIELDS.legacy), masterHex))
+      setNeedsVault(false)
+      const masterHex =
+        stored.version === 'v2'
+          ? await ensureMasterV2({
+              reason: 'Showing an earlier key',
+              opens: async (candidate) => Boolean(await openBurnerKey(stored, candidate)),
+              note: 'Use the password you had when you used this wallet.',
+              forgotten: { text: 'Only the password you had when you used this wallet opens its key.' },
+            })
+          : getCachedMasterHex()
+      const privateKey = masterHex && (await openBurnerKey(stored, masterHex))
+      if (!privateKey) {
+        setNeedsVault(true)
+        return
+      }
+      setRevealedPrivateKey(privateKey)
+      setIsEarlierKey(true)
       setRevealKeyMode(true)
     } catch (err) {
-      if (isCancel(err)) return
-      setErrorMsg(err.message || 'Failed to open the previous session key.')
+      showFailure(err, err.message || 'Failed to open the earlier key.')
     } finally {
       setIsLoading(false)
     }
@@ -286,7 +381,7 @@ function WalletPanel({ address, onOpenSecurity }) {
       setErrorMsg('')
       setUpgradeResults([])
 
-      await ensureVaultUnlocked({ reason: 'Upgrading your in-app wallet' })
+      await ensureVaultUnlocked({ reason: 'Upgrading your in-app wallet', canForget: true })
       const oldPrivateKey = readUnlockedBurner()
       if (!oldPrivateKey) throw new Error('Your current session key is still locked.')
 
@@ -305,9 +400,7 @@ function WalletPanel({ address, onOpenSecurity }) {
       if (sessionActive) await sendSessionCall('authorizeSession', [newAddress, SESSION_SECONDS])
       await checkStatus()
     } catch (err) {
-      if (isCancel(err)) return
-      console.error('In-app wallet upgrade failed:', err)
-      setErrorMsg(err.message || 'The upgrade did not finish. Nothing was lost; try again.')
+      showFailure(err, err.message || 'The upgrade did not finish. Nothing was lost; try again.')
     } finally {
       setIsUpgrading(false)
     }
@@ -331,7 +424,7 @@ function WalletPanel({ address, onOpenSecurity }) {
       const encryptedKey = await encryptData(importPrivateKeyInput, masterHex)
 
       if (burnerOwner() !== address.toLowerCase()) throw new Error('Wallet changed.')
-      writeBurner({ key: encryptedKey, address: importedWallet.address, version: 'v2' })
+      replaceBurner({ key: encryptedKey, address: importedWallet.address })
       writeUnlockedBurner(importPrivateKeyInput)
       readStoredVersion()
 
@@ -372,10 +465,10 @@ function WalletPanel({ address, onOpenSecurity }) {
         return
       }
       const session = { owner: address, chainId, burnerAddress, expiresAt }
-      await ensureVaultUnlocked({ reason: 'Remembering your in-app wallet' })
+      await ensureVaultUnlocked({ reason: 'Remembering your in-app wallet', canForget: true })
       setUntil(await rememberUnlockedBurner(session))
     } catch (err) {
-      if (!isCancel(err)) setErrorMsg('Could not update this browser. Check site storage and unlock your wallet again.')
+      showFailure(err, 'Could not update this browser. Check site storage and unlock your wallet again.')
     } finally {
       setIsLoading(false)
     }
@@ -472,7 +565,7 @@ function WalletPanel({ address, onOpenSecurity }) {
             {upgradeResults && upgradeResults.length > 0 && (
               <div className={styles.bgLight}>
                 <p className="m-0 mb-5">
-                  <strong>{isUpgrading ? 'Moving your balances…' : 'Upgrade finished'}</strong>
+                  <strong>{isUpgrading ? 'Moving your balances…' : 'What was on your old wallet'}</strong>
                 </p>
                 {upgradeResults.map((result) => (
                   <p key={result.chainId} className="m-0">
@@ -536,9 +629,12 @@ function WalletPanel({ address, onOpenSecurity }) {
             {/* REVEALED PRIVATE KEY SECTION */}
             {revealKeyMode && revealedPrivateKey && (
               <div className={styles.secureSetup}>
-                <h5>Back up session key</h5>
+                <h5>{isEarlierKey ? 'Earlier key' : 'Back up session key'}</h5>
                 <p>
-                  <strong>CAUTION:</strong> Never share this key. Store it securely to recover your session on other devices.
+                  <strong>CAUTION:</strong> Never share this key.{' '}
+                  {isEarlierKey
+                    ? 'To move what is still on it, import it into a wallet app such as MetaMask.'
+                    : 'Store it securely to recover your session on other devices.'}
                 </p>
                 <div className={styles.keyContainer}>
                   <code>{revealedPrivateKey}</code>
@@ -579,12 +675,6 @@ function WalletPanel({ address, onOpenSecurity }) {
                     </button>
                   )}
 
-                  {hasLegacyKey && !revealKeyMode && (
-                    <button onClick={handleRevealLegacy} className={styles.btnSecondary} disabled={busy}>
-                      Previous key
-                    </button>
-                  )}
-
                   <button
                     onClick={() => {
                       setErrorMsg('')
@@ -597,8 +687,35 @@ function WalletPanel({ address, onOpenSecurity }) {
                     Import key
                   </button>
                 </div>
+                {burnerAddress && isKeyLocked && (
+                  <button type="button" className={styles.session__forgot} onClick={askToReplace} disabled={busy}>
+                    Forgot its password?
+                  </button>
+                )}
               </div>
             )}
+
+            {earlierKeys.length > 0 && (
+              <div className={styles.session__keys}>
+                <h5 className={styles.session__title}>Earlier in-app wallets</h5>
+                <p className={styles.session__hint}>Each one opens with the password you had when you used it.</p>
+                <ul className={styles.session__earlier}>
+                  {earlierKeys.map((stored) => (
+                    <li key={stored.key} className={styles.session__row}>
+                      <div className={styles.session__earlierName}>
+                        <span className={styles.address}>{stored.address ?? 'Backup from an upgrade'}</span>
+                        {stored.at && <span className={styles.session__hint}>Replaced {formatDate(stored.at)}</span>}
+                      </div>
+                      <button type="button" className={styles.btnSecondary} onClick={() => handleRevealEarlier(stored)} disabled={busy}>
+                        Show key
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <ReplaceWalletDialog ref={replaceRef} onConfirm={handleReplace} />
           </div>
         </div>
 

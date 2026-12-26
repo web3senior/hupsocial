@@ -4,17 +4,29 @@
  *
  * A v2 key is a different address, so the upgrade is: derive the v2 key, sweep every chain's
  * native balance from the old address to the new one (the old key pays each sweep's gas from the
- * balance it moves), keep the old key re-encrypted under v2 so anything a sweep could not move
+ * balance it moves), set the old key aside re-encrypted under v2 so anything a sweep could not move
  * stays reachable, then point local storage at the new key. The onchain session is re-authorized
  * by the caller, from the connected wallet, because only the owner can call authorizeSession.
+ *
+ * A forgotten passphrase takes the same road (startNewBurner), as far as the old key can be opened.
  */
 
 import { ethers } from 'ethers'
 import { appChains } from '@/config/contracts'
 import { encryptData } from './cryptoHelper'
 import { KEY_LABELS } from './keyDerivationV2.mjs'
-import { deriveKeyFromMasterV2 } from './keyVaultV2'
-import { claimLegacyBurner, writeBurner, writeUnlockedBurner } from './burnerStorage'
+import { adoptMasterV2, deriveKeyFromMasterV2, ensureMasterV2, getCachedMasterV2 } from './keyVaultV2'
+import { opensStoredBurner, unlockBurnerWithMaster } from './burnerSession'
+import {
+  burnerOwner,
+  claimLegacyBurner,
+  readStoredBurner,
+  readUnlockedBurner,
+  replaceBurner,
+  setBurnerAside,
+  writeBurner,
+  writeUnlockedBurner,
+} from './burnerStorage'
 
 const TRANSFER_GAS = 21000n
 /* A plain transfer's L2 execution fee is exact, but OP-stack chains add an L1 data fee that
@@ -94,7 +106,7 @@ export const upgradeBurnerToV2 = async ({ masterV2Hex, oldPrivateKey, onProgress
   // The caller opened the old key, so it is this wallet's — its writes below land in one slot
   claimLegacyBurner()
   // The old key first: from here on, whatever happens, it is recoverable under the v2 vault
-  writeBurner({ legacy: await encryptData(oldPrivateKey, masterV2Hex) })
+  setBurnerAside({ address: oldWallet.address, key: await encryptData(oldPrivateKey, masterV2Hex), version: 'v2' })
 
   const balances = await readLegacyBalances(oldWallet.address)
   const results = []
@@ -110,4 +122,47 @@ export const upgradeBurnerToV2 = async ({ masterV2Hex, oldPrivateKey, onProgress
   writeUnlockedBurner(newKey)
 
   return { newAddress, results }
+}
+
+/* The passphrase a new in-app wallet is made with. The vault's own will do when it cannot be the one that
+   was forgotten: a wallet still on its v1 PIN, or a vault that is open and does not open this wallet. */
+const masterForNewBurner = async () => {
+  const reason = 'Making a new in-app wallet'
+  const open = getCachedMasterV2()
+  if (readStoredBurner().version === 'v1' || (open && !(await opensStoredBurner(open)))) return ensureMasterV2({ reason })
+  return ensureMasterV2({
+    reason,
+    isNew: true,
+    note: 'If you already have a new password for messages or agents, use that one.',
+    ifLost: 'If you lose it, your new in-app wallet and what is on it are lost.',
+  })
+}
+
+/**
+ * A new in-app wallet for an owner who no longer knows the passphrase of the one they have.
+ *
+ * As long as this tab still has the old key open nothing has to stay behind: it is an upgrade like any
+ * other. Once locked it can only be set aside, with whatever is on it.
+ *
+ * @param {{owner: string, onProgress?: (result: object) => void}} params
+ * @returns {Promise<{newAddress: string, isSame: boolean}>} `isSame` when it was the old passphrase that
+ *   was entered after all: the wallet is open again and nothing was replaced.
+ */
+export const startNewBurner = async ({ owner, onProgress }) => {
+  const masterV2Hex = await masterForNewBurner()
+  if (burnerOwner() !== owner.toLowerCase()) throw new Error('Wallet changed.')
+
+  const isSame = await opensStoredBurner(masterV2Hex)
+  const oldPrivateKey = readUnlockedBurner()
+  if (isSame) {
+    await unlockBurnerWithMaster(masterV2Hex, 'v2')
+  } else if (oldPrivateKey) {
+    await upgradeBurnerToV2({ masterV2Hex, oldPrivateKey, onProgress })
+  } else {
+    const privateKey = deriveKeyFromMasterV2(masterV2Hex, KEY_LABELS.inAppWallet)
+    replaceBurner({ key: await encryptData(privateKey, masterV2Hex), address: ethers.computeAddress(privateKey) })
+    writeUnlockedBurner(privateKey)
+  }
+  await adoptMasterV2(owner, masterV2Hex)
+  return { newAddress: readStoredBurner().address, isSame }
 }

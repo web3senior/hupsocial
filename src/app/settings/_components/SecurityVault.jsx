@@ -296,7 +296,7 @@ export default function SecurityVault() {
               <p className={styles.vault__muted}>
                 <strong>A lost passphrase cannot be recovered, by Hup or anyone.</strong> Starting over creates a new set of keys.
                 Agent wallets and the in-app wallet made with the old passphrase keep their funds on their old addresses, which only
-                the old passphrase opens.
+                the old passphrase opens. You can make a new in-app wallet in its own settings.
               </p>
               <div className={styles.vault__formActions}>
                 <button type="button" className={styles.vault__linkBtn} onClick={() => setIsConfirmingReset(false)}>

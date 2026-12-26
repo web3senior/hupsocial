@@ -15,8 +15,12 @@
  * and from then on simply has no session key here, leaving the slot for the wallet it belongs to.
  * A wallet that writes a key of its own (an import) gets its own slot, which then wins over the
  * unowned one for it.
+ *
+ * A key is never dropped for another one. It is set aside, still locked, and the new one takes the slot:
+ * there may be money on it, and a forgotten passphrase may come back to mind.
  */
 
+import { computeAddress } from 'ethers'
 import { getConnection } from 'wagmi/actions'
 import { forgetSocialSession, rememberSocialSession } from './rememberedSession'
 import { config } from '@/config/wagmi'
@@ -30,12 +34,13 @@ export const BURNER_FIELDS = Object.freeze({
   address: 'burner_address',
   // Which vault the stored key belongs to: 'v2' (Key Vault v2) or absent for v1
   version: 'burner_key_version',
-  // After an upgrade, the v1 key re-encrypted under the v2 master
+  // The v1 key re-encrypted under the v2 master, from upgrades made before keys were set aside
   legacy: 'burner_key_legacy',
 })
 
 const UNLOCKED_FIELD = 'unlocked_burner_key'
 const FOREIGN_FIELD = 'burner_legacy_foreign'
+const ASIDE_FIELD = 'burner_keys_aside'
 
 const unownedKey = (field) => `${prefix}${field}`
 const ownedKey = (field, owner) => `${prefix}${field}_${owner}`
@@ -126,14 +131,66 @@ export const writeBurner = (values) => {
   }
 }
 
+/**
+ * The connected wallet's session key as it is stored, or null.
+ * @returns {{address: string, key: string, version: 'v1'|'v2'}|null}
+ */
+export const readStoredBurner = () => {
+  const key = readBurner(BURNER_FIELDS.key)
+  const address = readBurner(BURNER_FIELDS.address)
+  return key && address ? { address, key, version: readBurner(BURNER_FIELDS.version) === 'v2' ? 'v2' : 'v1' } : null
+}
+
+// --- Keys set aside ---
+
+/**
+ * The keys the connected wallet used before, the latest first.
+ * @returns {Array<{address: string, key: string, version: 'v1'|'v2', at: number}>}
+ */
+export const readBurnersAside = () => {
+  const owner = burnerOwner()
+  if (!owner) return []
+  try {
+    return JSON.parse(readLocal(ownedKey(ASIDE_FIELD, owner))) ?? []
+  } catch {
+    return []
+  }
+}
+
+/** Adds one to them, in the shape readStoredBurner gives. */
+export const setBurnerAside = (stored) =>
+  localStorage.setItem(ownedKey(ASIDE_FIELD, requireOwner()), JSON.stringify([{ ...stored, at: Date.now() }, ...readBurnersAside()]))
+
+/**
+ * Puts another Key Vault v2 key in the connected wallet's slot, and the one that was there aside. An
+ * ownerless one is only copied: its slot is left for the wallet it belongs to. The same key coming back
+ * under another passphrase just changes its lock.
+ */
+export const replaceBurner = ({ key, address }) => {
+  const stored = readStoredBurner()
+  if (stored && stored.address.toLowerCase() !== address.toLowerCase()) setBurnerAside(stored)
+  writeBurner({ key, address, version: 'v2' })
+}
+
 // --- Tab cache ---
+
+// The key read last, so its address is worked out once
+let unlocked = {}
+
+/* Another tab may have replaced the wallet since this one unlocked it. The old key would then sign for
+   an address that is no longer the one on record, and fail until the tab is closed. */
+const isStoredBurner = (privateKey) => {
+  if (unlocked.privateKey !== privateKey) unlocked = { privateKey, address: computeAddress(privateKey).toLowerCase() }
+  return unlocked.address === readBurner(BURNER_FIELDS.address)?.toLowerCase()
+}
 
 /** The connected wallet's session key as plaintext, when unlocked in this tab. */
 export const readUnlockedBurner = () => {
   const owner = burnerOwner()
   if (!owner) return null
   try {
-    return sessionStorage.getItem(ownedKey(UNLOCKED_FIELD, owner))
+    const privateKey = sessionStorage.getItem(ownedKey(UNLOCKED_FIELD, owner))
+    return privateKey && isStoredBurner(privateKey) ? privateKey : null
   } catch {
     return null
   }

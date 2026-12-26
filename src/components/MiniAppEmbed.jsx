@@ -10,8 +10,7 @@ import { useMiniApp } from '@/hooks/useApps'
 import { miniAppUrl } from '@/lib/apps'
 import { createMiniAppBridge, pushSessionUpdate } from '@/lib/miniAppBridge'
 import { createUpProviderBridge } from '@/lib/upProviderBridge'
-import { getBurnerVersion, sendRawWithBurnerSession, unlockBurnerWithMaster } from '@/lib/burnerSession'
-import { requestVaultUnlock } from '@/lib/vaultUnlockBus'
+import { ensureVaultUnlocked, getBurnerVersion, sendRawWithBurnerSession, unlockBurnerWithMaster } from '@/lib/burnerSession'
 import { clearMasterSecret, unlockMaster } from '@/lib/securityVault'
 import { ArrowClockwiseIcon, ArrowSquareOutIcon, CornersInIcon, CornersOutIcon, PlayIcon, WarningIcon } from '@phosphor-icons/react'
 import clsx from 'clsx'
@@ -188,7 +187,7 @@ export default function MiniAppEmbed({ reference, contextAddress }) {
       // its own UI. A Key Vault v2 session key goes through the shell's v2 dialog (PIN + two
       // signatures); an original one keeps this in-place dialog. Either way, retry once.
       if (getBurnerVersion() === 'v2') {
-        await requestVaultUnlock({ version: 'v2', reason: app?.name ? `${app.name} needs your session key` : undefined })
+        await ensureVaultUnlocked({ reason: app?.name ? `Signing for ${app.name}` : undefined })
         return sendCall()
       }
 
