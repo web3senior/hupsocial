@@ -214,6 +214,8 @@ export const WalletConnectDialog = forwardRef(function WalletConnectDialog(_, re
   // Bumped on every close so WalletOptions remounts with fresh mutation state
   // (no stale "connection rejected" error on the next open).
   const [session, setSession] = useState(0)
+  // The server has no wallets to list, and a page may render this without waiting for the browser's
+  const mounted = useClientMounted()
   const { connectOrOpen } = useDirectConnect(() => dialogRef.current?.open())
 
   // No deps: connectOrOpen closes over the connector found this render
@@ -234,7 +236,7 @@ export const WalletConnectDialog = forwardRef(function WalletConnectDialog(_, re
 
       <CommunityProof />
 
-      <WalletOptions key={session} onConnected={close} />
+      {mounted && <WalletOptions key={session} onConnected={close} />}
 
       <DialogSheet.Footer>
         <p className={styles.footnote}>

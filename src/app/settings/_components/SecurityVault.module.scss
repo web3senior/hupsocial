@@ -172,6 +172,12 @@
     color: var(--text-muted);
   }
 
+  // Holds the place of the first section until the browser has said which wallet is connected
+  &__pending {
+    min-height: 20rem;
+    border-radius: 8px;
+  }
+
   &__primaryBtn {
     padding: 0.5rem 1rem;
     border: none;

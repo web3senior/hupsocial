@@ -11,6 +11,7 @@ import { CONTRACTS, appChains } from '@/config/contracts'
 import Profile from '@/components/Profile'
 import Share from '@/components/ui/Share'
 import HowPredictWorks from './HowPredictWorks'
+import { useClientMounted } from '@/hooks/useClientMount'
 import useStakeToken, { formatStake } from '@/hooks/useStakeToken'
 import { marketStatus, parseJsonArray, toRelative } from '@/lib/predict'
 import { resolveStorageImageUrl } from '@/lib/storageHelper'
@@ -48,6 +49,7 @@ function MarketVolume({ market }) {
  */
 export default function PredictDirectory({ ref }) {
   const { address } = useConnection()
+  const mounted = useClientMounted()
   const [scope, setScope] = useState('open')
   const [networkId, setNetworkId] = useState('')
   const [category, setCategory] = useState('')
@@ -211,7 +213,8 @@ export default function PredictDirectory({ ref }) {
     { key: 'upcoming', label: 'Upcoming' },
     { key: 'closed', label: 'Awaiting' },
     { key: 'settled', label: 'Settled' },
-    ...(address ? [{ key: 'mine', label: 'Mine' }] : []),
+    // The server never knows the wallet, so the first browser render must not either
+    ...(mounted && address ? [{ key: 'mine', label: 'Mine' }] : []),
   ]
 
   const emptyCopy = {

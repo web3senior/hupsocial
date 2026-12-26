@@ -12,6 +12,7 @@ import { uploadFileToIPFS, uploadObjectToIPFS, withAuthor } from '@/lib/ipfs'
 import { resolveStorageImageUrl } from '@/lib/storageHelper'
 import { MIN_ANSWER_GAP } from '@/lib/predict'
 import predictAbi from '@/abis/HupPredict.json'
+import { useClientMounted } from '@/hooks/useClientMount'
 import { toast } from '@/components/NextToast'
 import { PlusIcon, StarIcon, TrashIcon, WarningIcon, XIcon } from '@phosphor-icons/react'
 import NativeDialog from './ui/NativeDialog'
@@ -51,7 +52,10 @@ const marketIdFromLogs = (logs) => {
 const CreateMarketDialog = forwardRef(function CreateMarketDialog({ onCreated, fixedChainId = null }, ref) {
   const dialogRef = useRef(null)
 
-  const { address, chain: walletChain } = useConnection()
+  // The server never knows the wallet, so the first browser render must not either
+  const connection = useConnection()
+  const mounted = useClientMounted()
+  const { address, chain: walletChain } = mounted ? connection : {}
   const switchChain = useSwitchChain({ config })
 
   // Chains where the predict contract is deployed

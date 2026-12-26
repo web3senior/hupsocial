@@ -7,6 +7,7 @@ import clsx from 'clsx'
 import { useConnection } from 'wagmi'
 import { Rise } from 'cube-motion/react'
 import { ArrowUpRightIcon, ArrowsClockwiseIcon, CrownSimpleIcon, SparkleIcon, TrophyIcon } from '@phosphor-icons/react'
+import { useClientMounted } from '@/hooks/useClientMount'
 import { useProfile } from '@/hooks/useProfile'
 import Profile from '@/components/Profile'
 import Shimmer from '@/components/ui/Shimmer'
@@ -35,7 +36,9 @@ const fetchScore = async (url) => {
  */
 export default function PersonalScoreCard() {
   const { address } = useConnection()
-  if (!address) return null
+  const mounted = useClientMounted()
+  // The server never knows the wallet, so the first browser render must not either
+  if (!mounted || !address) return null
   return <ScoreCard key={address} address={address} />
 }
 

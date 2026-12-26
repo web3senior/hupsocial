@@ -24,6 +24,7 @@ import useSWR from 'swr'
 import useVisualViewport from '@/hooks/useVisualViewport'
 import { AGENT_MODELS, creditsToUsd, MIN_RUN_CREDITS } from '@/config/agentModels'
 import { useChatToken } from '@/hooks/useChatToken'
+import { useClientMounted } from '@/hooks/useClientMount'
 import { ensureChatSession } from '@/lib/chatApi'
 import { openConnect } from '@/lib/connectDialog'
 import { shortAddress } from '@/lib/address'
@@ -47,7 +48,9 @@ const isCancel = (error) => error?.code === 4001 || error?.name === 'UserRejecte
  * vault when it is locked; listing and chatting need only the Hupi sign-in.
  */
 export default function MyAgents() {
-  const { address, isConnected } = useConnection()
+  const { address, isConnected: hasWallet } = useConnection()
+  // The server never knows the wallet, so the first browser render must not either
+  const isConnected = useClientMounted() && hasWallet
   const chainId = useChainId()
   const { signMessageAsync } = useSignMessage()
   const token = useChatToken(address)

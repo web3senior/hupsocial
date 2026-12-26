@@ -29,12 +29,17 @@ import {
 } from '@/lib/communityVault'
 import { forgetSocialSession } from '@/lib/rememberedSession'
 import { clearUnlockedBurners } from '@/lib/burnerStorage'
+import { useClientMounted } from '@/hooks/useClientMount'
 import HupCommunityABI from '@/abis/HupCommunity'
+import Shimmer from '@/components/ui/Shimmer'
 import clsx from 'clsx'
 import styles from './SecurityVault.module.scss'
 
 export default function SecurityVault() {
-  const { address, isConnected } = useConnection()
+  const { address, isConnected: hasWallet } = useConnection()
+  // The server knows no wallet, and this panel can come to life with one already connected
+  const mounted = useClientMounted()
+  const isConnected = mounted && hasWallet
   const { signMessageAsync } = useSignMessage()
   const [, activeChainContracts] = getActiveChain()
   const communityContractAddress = activeChainContracts?.community
@@ -215,7 +220,9 @@ export default function SecurityVault() {
         Unlock both here once to link them on this device.
       </p>
 
-      {!isConnected && <p className={styles.vault__muted}>Connect your wallet to activate the security vault.</p>}
+      {!mounted && <Shimmer className={styles.vault__pending} />}
+
+      {mounted && !isConnected && <p className={styles.vault__muted}>Connect your wallet to activate the security vault.</p>}
 
       {isConnected && (
         <div className={styles.vault__section}>

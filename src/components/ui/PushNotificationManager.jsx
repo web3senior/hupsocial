@@ -9,6 +9,7 @@
 import { useState, useEffect } from 'react'
 import { useSignMessage, useConnection } from 'wagmi'
 import clsx from 'clsx'
+import { useClientMounted } from '@/hooks/useClientMount'
 import styles from './PushNotificationManager.module.scss'
 
 export default function PushNotificationManager() {
@@ -20,6 +21,8 @@ export default function PushNotificationManager() {
 
   // ■■■ [Hooks] ■■■
   const { address, isConnected } = useConnection()
+  // The server knows neither the wallet nor what the browser can do
+  const mounted = useClientMounted()
   const { signMessageAsync } = useSignMessage()
 
   useEffect(() => {
@@ -109,18 +112,23 @@ export default function PushNotificationManager() {
   }
 
   const supported = typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window
+  const checking = (
+    <p role="status" className={styles['notification-manager__status']}>Checking this browser…</p>
+  )
   return (
     <div className={styles['notification-manager']}>
       <div className={styles['notification-manager__header']}>
         <h3 className={styles['notification-manager__title']}>Push notifications</h3>
       </div>
 
-      {!isConnected ? (
+      {!mounted ? (
+        checking
+      ) : !isConnected ? (
         <p className={styles['notification-manager__status']}>Connect a wallet to manage alerts on this browser.</p>
       ) : !supported || isSupported === false ? (
         <p className={styles['notification-manager__status']}>This browser doesn’t support push notifications.</p>
       ) : isSupported === null ? (
-        <p role="status" className={styles['notification-manager__status']}>Checking this browser…</p>
+        checking
       ) : subscription ? (
         <>
           <p className={clsx(styles['notification-manager__status'], styles['notification-manager__status--success'])}>

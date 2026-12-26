@@ -28,6 +28,7 @@ import {
 } from '@phosphor-icons/react'
 import clsx from 'clsx'
 import { Rise } from 'cube-motion/react'
+import { useClientMounted } from '@/hooks/useClientMount'
 import Profile from '@/components/Profile'
 import useAchievementCatalog from '@/hooks/useAchievementCatalog'
 import { ACHIEVEMENT_BONUSES, ACHIEVEMENT_GRANTED_CAP, SOCIAL_SCORE_WEIGHTS, STANDINGS_SORTS, currentSeason, followerPoints } from '@/config/points'
@@ -106,7 +107,10 @@ const seasonDate = (value) => dateFormatter.format(new Date(`${value.replace(' '
  * never compares two boards that disagree.
  */
 export default function SeasonBoard({ networks = [] }) {
-  const { address } = useConnection()
+  // The server never knows the wallet, so the first browser render must not either
+  const connection = useConnection()
+  const mounted = useClientMounted()
+  const address = mounted ? connection.address : undefined
   const [period, setPeriod] = useState('total')
   const [sort, setSort] = useState('score')
   const [networkId, setNetworkId] = useState('all')
