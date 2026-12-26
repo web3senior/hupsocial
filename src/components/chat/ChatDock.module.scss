@@ -16,7 +16,7 @@ $app-toolbar-clearance: 5.25rem;
 
 // A messenger card in the bottom-right corner
 .dock {
-  --dock-width: 360px;
+  --dock-width: 380px;
   --dock-height: min(640px, calc(100vh - var(--header-height) - var(--dock-bottom) - 1rem));
   --dock-radius: 1.25rem;
   --dock-bar-height: calc(36px + 1.5rem + 1px);
@@ -82,6 +82,13 @@ $app-toolbar-clearance: 5.25rem;
   &--expanded {
     width: min(520px, calc(100vw - var(--dock-right) - 1rem));
     height: calc(100vh - var(--header-height) - var(--dock-bottom) - 1rem);
+  }
+
+  // Expanded on a wide screen, messages show their list and the open conversation side by side
+  &--split {
+    --dock-list-width: 300px;
+
+    width: min(820px, calc(100vw - var(--dock-right) - 1rem));
   }
 
   @include md-down() {
@@ -186,14 +193,17 @@ $app-toolbar-clearance: 5.25rem;
       inset: calc(-1 * var(--glass-lead)) 0 -1.5rem;
       z-index: -1;
       pointer-events: none;
+      // Thick as far as the bar's own words go, so a name keeps its contrast over whatever scrolls
+      // under it, and gone a little below them
+      --glass-body: calc(var(--glass-lead) + (100% - var(--glass-lead)) * 0.6);
       background: linear-gradient(
         to bottom,
-        color-mix(in srgb, var(--dock-surface) 85%, transparent) var(--glass-lead),
-        color-mix(in srgb, var(--dock-surface) 35%, transparent) calc(var(--glass-lead) + (100% - var(--glass-lead)) * 0.65),
+        color-mix(in srgb, var(--dock-surface) 92%, transparent) var(--glass-lead),
+        color-mix(in srgb, var(--dock-surface) 84%, transparent) var(--glass-body),
         transparent
       );
-      backdrop-filter: blur(4px) saturate(1.3);
-      mask-image: linear-gradient(to bottom, #000 calc(var(--glass-lead) + (100% - var(--glass-lead)) * 0.35), transparent);
+      backdrop-filter: blur(6px) saturate(1.3);
+      mask-image: linear-gradient(to bottom, #000 var(--glass-body), transparent);
     }
 
     @include md-down() {
@@ -230,28 +240,49 @@ $app-toolbar-clearance: 5.25rem;
     min-width: 0;
     font-weight: 700;
     font-size: var(--font-size-17);
+
+    // As wide as the list under it, so the conversation's name starts where the conversation does
+    .dock--split & {
+      flex: 0 0 calc(var(--dock-list-width) - 1rem);
+    }
   }
 
   // The card's two sides, named in the bar: the public room and private messages
   &__tabs {
     display: flex;
     align-items: center;
-    gap: 0.25rem;
+    min-width: 0;
     margin-inline-start: -0.5rem;
   }
 
   &__tab {
+    position: relative;
     display: inline-flex;
     align-items: center;
     gap: 0.375rem;
-    padding: 0.375rem 0.5rem;
+    height: 36px;
+    padding: 0 0.5rem;
     font: inherit;
+    font-size: var(--font-size-15);
     color: var(--dock-text-muted);
+    white-space: nowrap;
     background: none;
     border: 0;
     border-radius: 0.5rem;
     cursor: pointer;
     transition: color 0.15s ease;
+
+    // A border and not a filled bar, so it stays when the system paints its own colours
+    &::after {
+      content: '';
+      position: absolute;
+      inset-inline: 0.5rem;
+      bottom: 0.125rem;
+      border-bottom: 2px solid currentColor;
+      border-radius: 1px;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+    }
 
     @media (hover: hover) {
       &:hover {
@@ -259,19 +290,29 @@ $app-toolbar-clearance: 5.25rem;
       }
     }
 
-    &--active {
+    &:focus-visible {
+      outline: 2px solid var(--dock-accent);
+      outline-offset: -2px;
+    }
+
+    &[aria-selected='true'] {
       color: var(--dock-text);
+
+      &::after {
+        opacity: 1;
+      }
+    }
+
+    @include md-down() {
+      height: 40px;
     }
   }
 
-  // Messages are locked in this tab: a small padlock where the unread count would be
+  // Messages are locked on this browser: a padlock where the unread count would be. In quiet ink,
+  // since it says how things are and not that something went wrong
   &__lock {
     display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 18px;
-    height: 18px;
-    color: var(--status-error);
+    color: var(--dock-text-muted);
   }
 
   // Which widget script the host page runs; only a framed room has one to show
@@ -307,6 +348,17 @@ $app-toolbar-clearance: 5.25rem;
       }
     }
 
+    &:focus-visible {
+      outline: 2px solid var(--dock-accent);
+      outline-offset: -2px;
+    }
+
+    // A finger needs more of it than a pointer does; the bar keeps its height
+    @include md-down() {
+      width: 40px;
+      height: 40px;
+    }
+
     // A toggle that is on, such as search while its panel is up
     &--active {
       background-color: var(--dock-raised);
@@ -320,8 +372,10 @@ $app-toolbar-clearance: 5.25rem;
     }
   }
 
-  // The room lives here across close/open; the hidden attribute must win over the flex display
+  // The room lives here across close/open; the hidden attribute must win over the flex display.
+  // Positioned, so what floats over a side of the card is laid out against that side alone
   &__room {
+    position: relative;
     flex: 1;
     min-height: 0;
     // Let scrolling messages pass beneath the glass without moving the header or composer.
@@ -404,8 +458,9 @@ $app-toolbar-clearance: 5.25rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--font-size-10);
+  font-size: var(--font-size-12);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   line-height: 1;
   color: #fff;
   background-color: var(--dock-badge);
@@ -420,9 +475,18 @@ $app-toolbar-clearance: 5.25rem;
 
   // The reader was mentioned: an @ in place of the count
   &--mention {
-    font-size: var(--font-size-12);
     letter-spacing: 0;
   }
+}
+
+// Read out, never seen
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .room {
@@ -444,6 +508,11 @@ $app-toolbar-clearance: 5.25rem;
     display: none;
   }
 
+  // Focused by script when a conversation opens on touch; a ring round all of it would say nothing
+  &:focus {
+    outline: none;
+  }
+
   // The observed box: its height is what a landing image changes
   &__content {
     display: flex;
@@ -458,14 +527,42 @@ $app-toolbar-clearance: 5.25rem;
     align-items: center;
     justify-content: center;
     gap: 0.375rem;
+    min-height: 48px;
     padding: 0.5rem 0;
     text-align: center;
+    text-wrap: balance;
     color: var(--dock-text-muted);
     font-size: var(--font-size-12);
+
+    // In the line with the words, so it stays beside the first of them when they wrap
+    > span > svg {
+      display: inline-block;
+      margin-inline-end: 0.25rem;
+      vertical-align: -0.125em;
+    }
   }
 
-  &__empty {
-    margin: auto;
+  &__more {
+    min-height: 32px;
+    padding: 0.25rem 0.875rem;
+    font-size: var(--font-size-12);
+    font-weight: 600;
+    color: var(--dock-text);
+    background-color: var(--dock-raised);
+    border: 0;
+    border-radius: 999px;
+    cursor: pointer;
+
+    @media (hover: hover) {
+      &:hover {
+        background-color: color-mix(in srgb, var(--dock-raised), var(--dock-text) 8%);
+      }
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--dock-accent);
+      outline-offset: 2px;
+    }
   }
 }
 
@@ -478,42 +575,7 @@ $app-toolbar-clearance: 5.25rem;
   padding-top: var(--dock-bar-height);
 
   &__field {
-    position: relative;
-    display: flex;
-    align-items: center;
-    flex-shrink: 0;
-    margin: 0.75rem 0.875rem 0.5rem;
-  }
-
-  &__icon {
-    position: absolute;
-    left: 0.75rem;
-    color: var(--dock-text-muted);
-    pointer-events: none;
-  }
-
-  &__input {
-    width: 100%;
-    padding: 0.5rem 0.75rem 0.5rem 2.125rem;
-    font: inherit;
-    font-size: var(--font-size-15);
-    color: var(--dock-text);
-    background-color: var(--dock-raised);
-    border: 1px solid var(--dock-border-strong);
-    border-radius: 999px;
-
-    // iOS zooms into any field under 16px the moment it is focused
-    @media (pointer: coarse) {
-      font-size: 16px;
-    }
-
-    &:focus {
-      outline: none;
-    }
-
-    &::placeholder {
-      color: var(--dock-text-muted);
-    }
+    margin: 0.5rem 0.875rem;
   }
 
   &__results {
@@ -550,7 +612,7 @@ $app-toolbar-clearance: 5.25rem;
     }
 
     &:focus-visible {
-      outline: 2px solid var(--dock-border-strong);
+      outline: 2px solid var(--dock-accent);
       outline-offset: -2px;
     }
   }
@@ -578,6 +640,8 @@ $app-toolbar-clearance: 5.25rem;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
+    align-self: flex-start;
+    max-width: 100%;
     overflow: hidden;
     overflow-wrap: anywhere;
     font-size: var(--font-size-14);
@@ -631,23 +695,30 @@ $app-toolbar-clearance: 5.25rem;
   }
 }
 
+// The day, where a new one starts, and the time
 .stamp {
-  margin-block: 0.875rem 0.5rem;
+  display: block;
+  margin-block: 1rem 0.5rem;
   text-align: center;
   color: var(--dock-text-muted);
   font-size: var(--font-size-12);
+  font-variant-numeric: tabular-nums;
+
+  &__day {
+    margin-inline-end: 0.375rem;
+    font-weight: 600;
+    color: var(--dock-text);
+  }
 }
 
 .divider {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  margin-block: 0.5rem;
+  gap: 0.625rem;
+  margin-block: 0.75rem 0.5rem;
   color: var(--dock-badge);
-  font-size: var(--font-size-10);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--font-size-12);
+  font-weight: 600;
 
   &::before,
   &::after {
@@ -655,7 +726,7 @@ $app-toolbar-clearance: 5.25rem;
     flex: 1;
     height: 1px;
     background-color: currentColor;
-    opacity: 0.5;
+    opacity: 0.4;
   }
 }
 
@@ -677,7 +748,7 @@ $app-toolbar-clearance: 5.25rem;
 .typing {
   @include above-foot;
 
-  left: calc(0.875rem + 28px + 0.5rem);
+  inset-inline-start: calc(0.875rem + 28px + 0.5rem);
   display: flex;
   align-items: center;
   gap: 0.375rem;
@@ -718,19 +789,30 @@ $app-toolbar-clearance: 5.25rem;
 .jump {
   @include above-foot;
 
-  right: 1rem;
+  inset-inline-end: 1rem;
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  padding: 0.375rem 0.75rem;
+  min-height: 32px;
+  padding: 0.25rem 0.875rem;
   font-size: var(--font-size-12);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   color: var(--dock-jump-text);
   background-color: var(--dock-jump);
   border: 0;
   border-radius: 999px;
   box-shadow: var(--shadow-md);
   cursor: pointer;
+
+  @media (pointer: coarse) {
+    min-height: 40px;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--dock-accent);
+    outline-offset: 2px;
+  }
 }
 
 // One run of the room: a face column on the left for others, bubbles stacked beside it. The
@@ -741,10 +823,6 @@ $app-toolbar-clearance: 5.25rem;
   align-items: flex-end;
   gap: 0.5rem;
   margin-bottom: 0.5rem;
-
-  &--mine {
-    justify-content: flex-end;
-  }
 
   &__face {
     position: sticky;
@@ -759,12 +837,8 @@ $app-toolbar-clearance: 5.25rem;
     flex-direction: column;
     align-items: flex-start;
     gap: 2px;
-    max-width: 78%;
+    flex: 1;
     min-width: 0;
-
-    .run--mine & {
-      align-items: flex-end;
-    }
   }
 
   &__name {
@@ -790,33 +864,43 @@ $app-toolbar-clearance: 5.25rem;
     align-items: center;
     gap: 0.125rem;
     padding: 0 0.375rem;
-    font-size: var(--font-size-10);
-    font-weight: 700;
+    font-size: var(--font-size-12);
+    font-weight: 600;
     color: var(--status-success);
     border: 1px solid currentColor;
     border-radius: 999px;
   }
 }
 
+// One line, the width of the card, so pointing anywhere along it brings its tools up. The tools
+// stand beside what was said, whatever is above it or below. What was said is never so wide that
+// they have no room, nor so wide on a big card that it is hard to read
 .line {
-  display: flex;
+  $column: fit-content(min(100% - 3.75rem, 34rem));
+
+  display: grid;
+  grid-template: 'quote .' auto 'body tools' auto 'reactions .' auto 'status .' auto / #{$column} auto;
+  align-self: stretch;
   align-items: center;
-  gap: 0.25rem;
-  max-width: 100%;
+  justify-content: start;
+  justify-items: start;
+  column-gap: 0.25rem;
 
   .run--mine & {
-    flex-direction: row-reverse;
+    grid-template: '. quote' auto 'tools body' auto '. reactions' auto '. status' auto / auto #{$column};
+    justify-content: end;
+    justify-items: end;
   }
 
-  @media (hover: hover) {
-    .line__menuButton {
-      opacity: 0;
-    }
+  // The box the line is rewritten in stands alone, at the line's own edge
+  &--editing,
+  .run--mine &--editing {
+    display: flex;
+    justify-content: flex-start;
+  }
 
-    &:hover .line__menuButton,
-    .line__menuButton:focus-visible {
-      opacity: 1;
-    }
+  .run--mine &--editing {
+    justify-content: flex-end;
   }
 
   // A line picked from search or a quote is ringed for a moment, and the ring fades as it goes
@@ -835,11 +919,23 @@ $app-toolbar-clearance: 5.25rem;
   }
 
   // A media line keeps the menu at its top corner, where a tall picture does not hide it
-  &--media {
-    align-items: flex-start;
+  &--media .line__tools {
+    align-self: start;
+    margin-top: 0.25rem;
+  }
 
-    .line__menuButton {
-      margin-top: 0.25rem;
+  // A picture and its caption, one over the other at the line's edge
+  &__body {
+    grid-area: body;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    min-width: 0;
+    max-width: 100%;
+
+    .run--mine & {
+      align-items: flex-end;
     }
   }
 
@@ -879,28 +975,73 @@ $app-toolbar-clearance: 5.25rem;
     background-color: var(--dock-raised);
   }
 
-  &__menuButton {
-    flex-shrink: 0;
-    width: 24px;
-    height: 24px;
+  // Reply and the menu, beside the bubble: a pointer brings them up, and so does the keyboard. They
+  // stay while the menu is open, since it hangs from here
+  &__tools {
+    grid-area: tools;
+    display: flex;
+
+    .run--mine & {
+      flex-direction: row-reverse;
+    }
+
+    @media (hover: hover) {
+      opacity: 0;
+      transition: opacity 0.12s ease;
+
+      .line:hover &,
+      &:has(:focus-visible, :global(:popover-open)) {
+        opacity: 1;
+      }
+    }
+  }
+
+  &__tool {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
     color: var(--dock-text-muted);
     background: none;
     border: 0;
-    border-radius: 999px;
+    border-radius: 50%;
     cursor: pointer;
 
-    &:hover {
-      background-color: var(--dock-raised);
-      color: var(--dock-text);
+    @media (hover: hover) {
+      &:hover {
+        color: var(--dock-text);
+        background-color: var(--dock-raised);
+      }
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--dock-accent);
+      outline-offset: -2px;
+    }
+
+    // Nothing hovers on touch, so the menu is always in sight there, with more of it to hit, and
+    // Reply is the first thing in it
+    @media (hover: none) {
+      width: 36px;
+      height: 36px;
+      color: color-mix(in srgb, var(--dock-text-muted) 80%, transparent);
+
+      &--reply {
+        display: none;
+      }
+    }
+
+    :global([dir='rtl']) &--reply > svg {
+      transform: scaleX(-1);
     }
   }
 }
 
 // Under a run's last bubble: "Not seen yet • 1m"
 .status {
+  grid-area: status;
   display: flex;
   padding-inline: 0.375rem;
   margin-top: 1px;
@@ -935,16 +1076,18 @@ $app-toolbar-clearance: 5.25rem;
   line-height: 1.35;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  // Each line reads the way its own words do. Not `dir`, which would turn the corners below round too
+  unicode-bidi: plaintext;
   background-color: var(--bubble-theirs);
   border-radius: 1.25rem;
 
   // Inner corners of a run are squared off, the outer ones stay round
   .run--theirs .line:not(:last-child) & {
-    border-bottom-left-radius: 0.375rem;
+    border-end-start-radius: 0.375rem;
   }
 
   .run--theirs .line + .line & {
-    border-top-left-radius: 0.375rem;
+    border-start-start-radius: 0.375rem;
   }
 
   .run--mine & {
@@ -953,11 +1096,11 @@ $app-toolbar-clearance: 5.25rem;
   }
 
   .run--mine .line:not(:last-child) & {
-    border-bottom-right-radius: 0.375rem;
+    border-end-end-radius: 0.375rem;
   }
 
   .run--mine .line + .line & {
-    border-top-right-radius: 0.375rem;
+    border-start-end-radius: 0.375rem;
   }
 
   &__link {
@@ -1011,7 +1154,7 @@ $app-toolbar-clearance: 5.25rem;
       max-width: 100%;
       padding: 0;
       font: inherit;
-      text-align: left;
+      text-align: start;
       background: none;
       border: 0;
       cursor: pointer;
@@ -1063,39 +1206,32 @@ $app-toolbar-clearance: 5.25rem;
   }
 }
 
-// A GIF and its caption stack in one column at the line's edge
-.stack {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  min-width: 0;
-
-  .run--mine & {
-    align-items: flex-end;
-  }
-}
-
-// The line being answered, quoted above the bubble: the name, the first words. Clicking
-// it goes to the original.
 // The line being answered: a small card with an accent rail, the sender's face and name on top
 // and up to two lines of what they said under it
 .quote {
+  grid-area: quote;
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  max-width: 280px;
+  max-width: min(280px, 100%);
   padding: 0.375rem 0.625rem;
   margin-bottom: 0.25rem;
   font-size: var(--font-size-12);
   line-height: 1.35;
   color: var(--dock-text-muted);
-  text-align: left;
+  text-align: start;
   background-color: var(--dock-raised);
   border: 0;
-  border-inline-start: 3px solid var(--app-accent);
+  border-inline-start: 3px solid var(--dock-accent);
+  border-start-end-radius: 0.75rem;
+  border-end-end-radius: 0.75rem;
   cursor: pointer;
   transition: background-color 0.15s ease;
+
+  &:focus-visible {
+    outline: 2px solid var(--dock-accent);
+    outline-offset: 2px;
+  }
 
   &:hover {
     background-color: color-mix(in srgb, var(--dock-raised), var(--dock-text) 6%);
@@ -1117,6 +1253,8 @@ $app-toolbar-clearance: 5.25rem;
 
   &__text {
     display: -webkit-box;
+    align-self: flex-start;
+    max-width: 100%;
     overflow: hidden;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -1168,6 +1306,8 @@ $app-toolbar-clearance: 5.25rem;
   }
 
   &__text {
+    align-self: flex-start;
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1290,7 +1430,7 @@ $app-toolbar-clearance: 5.25rem;
   display: flex;
   flex-direction: column;
   gap: 0.375rem;
-  width: min(100%, 280px);
+  width: min(100%, 320px);
 
   &__input {
     width: 100%;
@@ -1311,8 +1451,11 @@ $app-toolbar-clearance: 5.25rem;
       font-size: 16px;
     }
 
+    // The same warm edge the composer shows while it is typed in
     &:focus {
-      outline: none;
+      outline: 2px solid transparent;
+      border-color: var(--dock-accent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--dock-accent) 25%, transparent);
     }
   }
 
@@ -1323,6 +1466,7 @@ $app-toolbar-clearance: 5.25rem;
   }
 
   &__button {
+    min-height: 30px;
     padding: 0.25rem 0.75rem;
     font-size: var(--font-size-12);
     font-weight: 600;
@@ -1331,6 +1475,16 @@ $app-toolbar-clearance: 5.25rem;
     border: 1px solid var(--dock-border-strong);
     border-radius: 999px;
     cursor: pointer;
+
+    @media (pointer: coarse) {
+      min-height: 40px;
+      padding-inline: 1rem;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--dock-accent);
+      outline-offset: 2px;
+    }
 
     &--save {
       color: var(--bubble-mine-text);
@@ -1345,37 +1499,60 @@ $app-toolbar-clearance: 5.25rem;
   }
 }
 
-// Reaction chips under a bubble: emoji and count, the reader's own outlined in the accent
+// Reaction chips, hung on the bubble's lower edge: emoji and count, the reader's own in the accent
 .reactions {
+  grid-area: reactions;
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem;
-  margin-top: 2px;
+  padding-inline: 0.5rem;
+  margin-top: -0.4375rem;
+  margin-bottom: 0.125rem;
 }
 
-// Who is in the room: a plain "(n)" beside the Chat tab, in the tab's own muted ink
+// Who is in the room: a live dot and a count, first among the bar's buttons
 .online {
   display: inline-flex;
   align-items: center;
-  // Pulled back over the tab's end padding and the tabs' gap, so it reads as "Chat (n)"
-  margin-inline-start: -0.75rem;
-  padding: 0.375rem 0.25rem 0.375rem 0.25em;
+  gap: 0.4375rem;
+  height: 28px;
+  padding: 0 0.5rem;
+  margin-inline-end: 0.125rem;
   font: inherit;
   font-size: var(--font-size-14);
-  font-weight: 500;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1;
   color: var(--dock-text-muted);
   background: none;
   border: 0;
-  border-radius: 0.375rem;
+  border-radius: 999px;
   cursor: pointer;
-  transition: color 0.15s ease;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease;
 
   @media (hover: hover) {
     &:hover {
       color: var(--dock-text);
+      background-color: var(--dock-raised);
     }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--dock-accent);
+    outline-offset: -2px;
+  }
+
+  @include md-down() {
+    height: 40px;
+  }
+
+  // The narrowest phones have room for the tabs and the buttons, and no more
+  @media (max-width: 339px) {
+    display: none;
   }
 
   // A soft halo, so the dot reads as live at this size
@@ -1509,23 +1686,35 @@ $app-toolbar-clearance: 5.25rem;
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  padding: 0.125rem 0.5rem;
+  min-height: 24px;
+  padding: 0 0.4375rem;
   font-size: var(--font-size-12);
-  line-height: 1.4;
+  line-height: 1;
   color: var(--dock-text);
-  background-color: var(--dock-raised);
-  border: 1px solid transparent;
+  background-color: var(--dock-surface);
+  border: 1px solid var(--dock-border-strong);
   border-radius: 999px;
   cursor: pointer;
   transition: transform 0.12s ease;
+
+  @media (pointer: coarse) {
+    min-height: 32px;
+    padding-inline: 0.625rem;
+  }
 
   &:active {
     transform: scale(0.92);
   }
 
+  &:focus-visible {
+    outline: 2px solid var(--dock-accent);
+    outline-offset: 2px;
+  }
+
+  // Tinted over the card's own colour: the chip lies on the bubble, which must not show through
   &--mine {
-    border-color: var(--bubble-mine);
-    background-color: color-mix(in srgb, var(--bubble-mine) 18%, transparent);
+    border-color: var(--dock-accent);
+    background-color: color-mix(in srgb, var(--dock-accent) 16%, var(--dock-surface));
   }
 
   &__count {
@@ -1533,100 +1722,64 @@ $app-toolbar-clearance: 5.25rem;
   }
 }
 
-.menu {
-  padding: 0.25rem;
-
-  // The fixed set of reactions across the top of a line's menu
-  &__emojis {
-    display: flex;
-    gap: 0.125rem;
-    padding: 0.125rem 0.125rem 0.375rem;
-    margin-bottom: 0.25rem;
-    border-bottom: 1px solid var(--dock-border);
-  }
-
-  &__emoji {
-    width: 32px;
-    height: 32px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 18px;
-    background: none;
-    border: 0;
-    border-radius: 0.5rem;
-    cursor: pointer;
-    transition: transform 0.12s ease;
-
-    &:hover {
-      background-color: var(--dock-raised);
-      transform: scale(1.15);
-    }
-
-    &--mine {
-      background-color: color-mix(in srgb, var(--bubble-mine) 18%, transparent);
-    }
-  }
-  background-color: var(--dock-surface);
-  border: 1px solid var(--dock-border);
-  border-radius: var(--global-border-radius);
-  box-shadow: var(--shadow-md);
-
-  &__list {
-    display: flex;
-    flex-direction: column;
-    min-width: 180px;
-  }
-
-  &__item {
-    padding: 0.5rem 0.75rem;
-    font-size: var(--font-size-14);
-    color: var(--dock-text);
-    text-align: left;
-    background: none;
-    border: 0;
-    border-radius: calc(var(--global-border-radius) - 4px);
-    cursor: pointer;
-
-    &:hover {
-      background-color: var(--dock-raised);
-    }
-
-    &--admin {
-      margin-top: 0.25rem;
-      border-top: 1px solid var(--dock-border);
-      border-radius: 0;
-    }
-  }
-}
-
+// Where the composer would be, in its shape: a wallet to connect, a request to answer
 .gate {
   anchor-name: --chat-foot;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
   flex-shrink: 0;
-  padding: 0.75rem 0.875rem;
-  border-top: 1px solid var(--dock-border);
+  padding: 0.5rem 0.875rem 0.875rem;
   background-color: var(--dock-surface);
 
-  // Just the button, no line beside it
-  &--solo {
-    justify-content: center;
+  &__box {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 58px;
+    padding: 0.625rem;
+    border: 1px solid var(--dock-border);
+    border-radius: 1.25rem;
+
+    // The question over its two answers
+    &--stacked {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.625rem;
+      padding: 0.75rem;
+      text-align: center;
+    }
   }
 
   &__text {
     flex: 1;
     min-width: 0;
+    padding-inline: 0.375rem;
     font-size: var(--font-size-14);
+    line-height: 1.4;
     color: var(--dock-text-muted);
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+  }
+
+  &__name {
+    color: var(--dock-text);
+  }
+
+  &__detail {
+    display: block;
+    margin-top: 0.125rem;
+    font-size: var(--font-size-12);
+  }
+
+  &__answers {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
   }
 
   // A small pill in the dock's own ink, not the page's primary button
   &__button {
     flex-shrink: 0;
-    padding: 0.375rem 0.875rem;
+    min-height: 36px;
+    padding: 0.375rem 1rem;
     font-size: var(--font-size-14);
     font-weight: 600;
     line-height: 1.2;
@@ -1639,19 +1792,34 @@ $app-toolbar-clearance: 5.25rem;
       transform 0.12s ease,
       opacity 0.12s ease;
 
+    @media (pointer: coarse) {
+      min-height: 44px;
+    }
+
     @media (hover: hover) {
-      &:hover {
+      &:hover:not([disabled]) {
         opacity: 0.85;
       }
     }
 
-    &:active {
-      transform: scale(0.95);
+    &:active:not([disabled]) {
+      transform: scale(0.97);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--dock-accent);
+      outline-offset: 2px;
     }
 
     &[disabled] {
       opacity: 0.5;
       cursor: default;
+    }
+
+    // Beside Accept: as big, and quieter
+    &--quiet {
+      color: var(--dock-text);
+      background-color: var(--dock-raised);
     }
   }
 }
@@ -1785,6 +1953,23 @@ $app-toolbar-clearance: 5.25rem;
     }
   }
 
+  // What is left of the thousand characters, once that is not much
+  &__count {
+    margin-inline-start: auto;
+    font-size: var(--font-size-12);
+    font-variant-numeric: tabular-nums;
+    color: var(--dock-text-muted);
+
+    &--full {
+      font-weight: 600;
+      color: var(--status-error);
+    }
+
+    & + .composer__send {
+      margin-inline-start: 0.5rem;
+    }
+  }
+
   &__send {
     flex-shrink: 0;
     display: inline-flex;
@@ -1825,4 +2010,23 @@ $app-toolbar-clearance: 5.25rem;
 
     color: var(--dock-text);
   }
+}
+
+// Files held over a conversation: letting go attaches them. Events pass through to what is under it
+.drop {
+  position: absolute;
+  inset: calc(var(--dock-bar-height) + 0.25rem) 0.5rem 0.5rem;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-size: var(--font-size-15);
+  font-weight: 600;
+  color: var(--dock-accent);
+  background-color: color-mix(in srgb, var(--dock-surface) 90%, transparent);
+  border: 2px dashed var(--dock-accent);
+  border-radius: 1rem;
+  pointer-events: none;
 }

@@ -1,18 +1,19 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import useSWR from 'swr'
+import { useCallback, useEffect, useId, useImperativeHandle, useRef, useState, useSyncExternalStore } from 'react'
+import useSWR, { useSWRConfig } from 'swr'
 import clsx from 'clsx'
 import { Morph, Rise } from 'cube-motion/react'
 import { useChainId, useConnection, useSignMessage } from 'wagmi'
 import {
+  ArrowBendUpLeftIcon,
   ArrowDownIcon,
   ArrowsInSimpleIcon,
   ArrowsOutSimpleIcon,
   ArrowUpIcon,
   CaretDownIcon,
   ChatCircleIcon,
-  DotsThreeIcon,
+  ChatsCircleIcon,
   DownloadSimpleIcon,
   FileIcon,
   GifIcon,
@@ -22,13 +23,15 @@ import {
   PaperclipIcon,
   PlayIcon,
   ShieldCheckIcon,
+  UploadSimpleIcon,
+  WarningCircleIcon,
   XIcon,
 } from '@phosphor-icons/react'
 import Link from 'next/link'
 import Profile from '@/components/Profile'
 import Avatar from '@/components/ui/Avatar'
 import MentionPicker from '@/components/MentionPicker'
-import { useProfile } from '@/hooks/useProfile'
+import { profileDisplayName, readCachedProfile, useProfile } from '@/hooks/useProfile'
 import EmojiPicker from '@/components/EmojiPicker'
 import StickerPicker from './StickerPicker'
 import AnimatedSticker from './AnimatedSticker'
@@ -44,7 +47,9 @@ import { showMessageToast } from '@/components/NotificationToast'
 import { openConnect } from '@/lib/connectDialog'
 import { toRelativeTime } from '@/lib/dateHelper'
 import { sameAddress } from '@/lib/address'
-import { splitChatText } from '@/lib/chatText'
+import { splitChatText, toEditable } from '@/lib/chatText'
+import { chatClock, chatDay, isSameChatDay, parseChatTime } from '@/lib/chatTime'
+import { isImeKey } from '@/lib/imeKey'
 import { getViewerId } from '@/lib/viewer'
 import { mentionLabel, mentionMarkdown } from '@/lib/mentions'
 import {
@@ -75,15 +80,25 @@ import { resolveIPFSImageUrl, resolveIPFSStreamUrls } from '@/lib/storageHelper'
 import { playCue } from '@/lib/uiSounds'
 import { formatVoiceDuration } from '@/lib/voiceMessage'
 import { canRecordVoice } from '@/hooks/useVoiceRecorder'
+import useMediaQuery from '@/hooks/useMediaQuery'
 import useVisualViewport from '@/hooks/useVisualViewport'
 import { isIosAppWebView } from '@/lib/inAppBrowser'
 import { useChatDockStore } from '@/stores/useChatDockStore'
 import VoiceMessage from '@/components/voice/VoiceMessage'
 import VoiceRecorder from '@/components/voice/VoiceRecorder'
 import ImageViewer from './ImageViewer'
+import ChatGate from './ChatGate'
+import ChatSearchField from './ChatSearchField'
+import LineMenu from './LineMenu'
 import { useChatAttachments } from './useChatAttachments'
 import DmPanel from './DmPanel'
-import { getOpenDmKey, restoreDmKey } from '@/lib/dm/dmIdentity'
+import { DmLockButton, DmThreadMenu, DmThreadTitle } from './DmThreadBar'
+import { dmSetUpKey } from './DmUnlock'
+import { lockMessages } from '@/lib/dm/dmIdentity'
+import { readDmKey } from '@/lib/dm/dmKeyStore'
+import useDmKey from '@/hooks/useDmKey'
+import { useChatBack } from './useChatBack'
+import useChatClock from './useChatClock'
 import { useEmbedBridge } from './useEmbedBridge'
 import styles from './ChatDock.module.scss'
 
@@ -94,14 +109,17 @@ const POLL_SIGNED_IN_MS = 20_000
 // Lines that came on screen are sent together once this long has passed since the first of them
 const VIEW_FLUSH_MS = 2_000
 const BODY_MAX_CHARS = 1000
+// How many characters are left when the composer starts to say so
+const BODY_WARN_CHARS = 100
 // Two lines from one wallet within this gap share a run
 const GROUP_GAP_MS = 5 * 60_000
-// A centred timestamp separates lines further apart than this
-const STAMP_GAP_MS = 15 * 60_000
+// The time stands between two lines of one day this far apart; every line also carries its own
+const STAMP_GAP_MS = 60 * 60_000
 // How close to an edge of the loaded window the reader has to be before the next page loads
 const EDGE_PX = 120
-const BAN_CHOICES = [1, 3, 7, 30]
 const MOBILE_QUERY = '(max-width: 767px)'
+// Wide enough for the list of conversations and an open one side by side
+const WIDE_QUERY = '(min-width: 1024px)'
 // The card can be dragged to the edge but never past it
 const DRAG_MARGIN = 8
 // How long the room waits for a remembered wallet to come back before rendering without it
@@ -143,34 +161,7 @@ const viewCount = new Intl.NumberFormat(undefined, { notation: 'compact', maximu
 const stampDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 const uploadPercent = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 0 })
 
-// "1m" under a line moves on with this one clock, shared by every line that shows one
-const CLOCK_TICK_MS = 30_000
 const JUST_NOW_MS = 60_000
-const clock = { now: 0, timer: 0, listeners: new Set() }
-
-const subscribeClock = (onTick) => {
-  if (!clock.timer) {
-    clock.now = Date.now()
-    clock.timer = window.setInterval(() => {
-      clock.now = Date.now()
-      clock.listeners.forEach((listener) => listener())
-    }, CLOCK_TICK_MS)
-  }
-  clock.listeners.add(onTick)
-  return () => {
-    clock.listeners.delete(onTick)
-    if (clock.listeners.size) return
-    window.clearInterval(clock.timer)
-    clock.timer = 0
-  }
-}
-
-const useClock = () =>
-  useSyncExternalStore(
-    subscribeClock,
-    () => clock.now,
-    () => 0
-  )
 
 const noopSubscribe = () => () => {}
 
@@ -188,27 +179,29 @@ const usePageVisible = () =>
 
 const numericId = (message) => (typeof message.id === 'number' ? message.id : 0)
 
-const parseTime = (value) => new Date(String(value).replace(' ', 'T')).getTime()
-
 /**
  * Consecutive lines from one wallet within GROUP_GAP_MS form a run that shares one face and
- * one name. A run also breaks at a timestamp and at the "new messages" divider.
- * @returns {Array<{key: string, sender: string, stamped: boolean, divider: boolean, messages: object[]}>}
+ * one name. A run also breaks where a time stands between two lines, and at the "new messages"
+ * divider. `stamp` says which time stands above it: 'day' where a new day starts, 'time' after a
+ * long pause within one.
+ * @returns {Array<{key: string, sender: string, stamp: 'day'|'time'|null, divider: boolean, messages: object[]}>}
  */
 const groupRuns = (messages, openedAtId) => {
   const runs = []
   messages.forEach((message, index) => {
     const previous = messages[index - 1]
-    const gap = previous ? parseTime(message.createdAt) - parseTime(previous.createdAt) : Infinity
-    const stamped = gap > STAMP_GAP_MS
+    const at = parseChatTime(message.createdAt)
+    const before = previous ? parseChatTime(previous.createdAt) : NaN
+    const gap = previous ? at - before : Infinity
+    const stamp = !previous || !isSameChatDay(before, at) ? 'day' : gap > STAMP_GAP_MS ? 'time' : null
     const divider = openedAtId > 0 && numericId(message) > openedAtId && (!previous || numericId(previous) <= openedAtId)
     const current = runs[runs.length - 1]
-    if (current && !stamped && !divider && sameAddress(current.sender, message.sender) && gap < GROUP_GAP_MS) {
+    if (current && !stamp && !divider && sameAddress(current.sender, message.sender) && gap < GROUP_GAP_MS) {
       current.messages.push(message)
       return
     }
     // The sent line keeps its pending key, so the run it opened is not remounted when its id lands
-    runs.push({ key: String(message.clientKey ?? message.id), sender: message.sender, stamped, divider, messages: [message] })
+    runs.push({ key: String(message.clientKey ?? message.id), sender: message.sender, stamp, divider, messages: [message] })
   })
   return runs
 }
@@ -225,21 +218,6 @@ const mentionsToWire = (text, mentions) => {
     out = out.replace(new RegExp(`(^|[^\\w])@${escaped}(?![\\w])`, 'g'), (_, lead) => `${lead}${mentionMarkdown(label, address)}`)
   }
   return out
-}
-
-/** The stored body as it reads in a box: mention links collapse to @label, remembered for the trip back. */
-const toEditable = (body) => {
-  const mentions = new Map()
-  let text = ''
-  for (const part of splitChatText(body)) {
-    if (part.type === 'mention') {
-      mentions.set(part.label, part.address)
-      text += `@${part.label}`
-    } else {
-      text += part.value
-    }
-  }
-  return { text, mentions }
 }
 
 // A line still sending has no id yet; it stays at the end, after everything the server has
@@ -278,6 +256,8 @@ export default function ChatDock({ embedded = false }) {
   const storedTab = useChatDockStore((state) => state.tab)
   const setTab = useChatDockStore((state) => state.setTab)
   const dmUnread = useChatDockStore((state) => state.dmUnread)
+  const dmPeer = useChatDockStore((state) => state.dmPeer)
+  const setDmPeer = useChatDockStore((state) => state.setDmPeer)
   const tab = embedded ? 'room' : storedTab
   const roomActive = isOpen && tab === 'room'
   const dmActive = isOpen && tab === 'dm'
@@ -331,27 +311,20 @@ export default function ChatDock({ embedded = false }) {
   // minimized pill; once opened it stays loaded so reopening lands where they left
   const [hasOpened, setHasOpened] = useState(false)
   if (roomActive && !hidden && !hasOpened) setHasOpened(true)
-  // Whether this tab already holds the wallet's messages key: the Messages tab reports it once
-  // mounted, sessionStorage answers before that. Locked, no private message can be counted
-  const dmKeyState = useChatDockStore((state) => state.dmKeyState)
-  const setDmKeyState = useChatDockStore((state) => state.setDmKeyState)
-  // A new tab reopens messages from this device's copy of an earlier unlock, so badges count at once
-  useEffect(() => {
-    if (!me || getOpenDmKey(me)) return undefined
-    let cancelled = false
-    restoreDmKey(me).then((key) => {
-      if (!cancelled && key) setDmKeyState({ wallet: me, open: true })
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [me, setDmKeyState])
-  const isDmOpen = Boolean(me) && !hidden && (dmKeyState?.wallet === me ? dmKeyState.open : Boolean(getOpenDmKey(me)))
-  const isDmLocked = Boolean(me) && !hidden && !isDmOpen
+  // The wallet's messages key while this browser holds it open. Locked, no private message can be counted
+  const { dmKey, isOpening: isDmOpening } = useDmKey(embedded ? null : me)
+  const isDmLocked = Boolean(me) && !hidden && !dmKey && !isDmOpening
+  // An open conversation takes the tabs' place in the bar. Expanded on a wide screen there is room
+  // for both, and the list stands beside it
+  const isConversation = tab === 'dm' && Boolean(dmKey && dmPeer)
+  const isWide = useMediaQuery(WIDE_QUERY)
+  const isSplit = isWide && mode === 'expanded' && tab === 'dm' && Boolean(dmKey)
+  // What the inbox last said about itself: {pin, onShowRecovery} (DmPanel)
+  const [inbox, setInbox] = useState(null)
   // Private messages mount on first visit, or at once when their key is already open, so new ones
   // reach the badges without the reader having to look at the Messages tab first
   const [hasOpenedDm, setHasOpenedDm] = useState(false)
-  if ((dmActive || isDmOpen) && !hidden && !hasOpenedDm) setHasOpenedDm(true)
+  if ((dmActive || dmKey) && !hidden && !hasOpenedDm) setHasOpenedDm(true)
 
   const { data: chatMe, mutate: mutateChatMe } = useSWR(token && hasOpened ? ['chat-me', token] : null, () => fetchChatMe(token), {
     revalidateOnFocus: false,
@@ -366,7 +339,7 @@ export default function ChatDock({ embedded = false }) {
     try {
       await ensureChatSession(me, signMessageAsync, chainId)
       // Readers took one sign-in to cover both sides; private messages hold their own key
-      if (!getOpenDmKey(me)) toast('Signed in to Chat. Private messages unlock separately in the Messages tab.')
+      if (!readDmKey(me)) toast('Signed in to Chat. Private messages unlock separately in the Messages tab.')
     } catch (error) {
       if (error?.name !== 'UserRejectedRequestError') toast(error?.message || 'Could not sign in to chat', 'error')
     } finally {
@@ -512,6 +485,32 @@ export default function ChatDock({ embedded = false }) {
   // An iOS app's browser can float its toolbar over the page above the keyboard; the room keeps clear of it
   const [isAppWebView] = useState(isIosAppWebView)
 
+  // On a phone the chat covers the page, so Back belongs to it: search, then the conversation, then the chat
+  const stepBack = () => {
+    if (roomActive && searching) {
+      setSearching(false)
+      return true
+    }
+    if (isConversation) {
+      setDmPeer(null)
+      return true
+    }
+    minimize()
+    return false
+  }
+  const backProps = useChatBack({ enabled: isMobile && !embedded, isOpen, onBack: stepBack, onReturn: open, onLeave: minimize })
+
+  const { mutate: mutateCache } = useSWRConfig()
+  const lock = () => {
+    setDmPeer(null)
+    // What the lock screen would ask the server for is known already: there are messages to come back to
+    mutateCache(dmSetUpKey(me), true, { revalidate: false })
+    lockMessages(me)
+    toast('Messages are locked. Your password or recovery code opens them again.')
+    // The button that did it is gone; the one that undoes it is next
+    requestAnimationFrame(() => dockRef.current?.querySelector('[data-gate-action]')?.focus({ preventScroll: true }))
+  }
+
   if (hidden) return null
 
   // An @ badge when the reader was mentioned, the way Telegram flags a chat; the count otherwise
@@ -534,63 +533,38 @@ export default function ChatDock({ embedded = false }) {
         styles.dock,
         styles[`dock--${mode}`],
         embedded && styles['dock--embed'],
+        isSplit && styles['dock--split'],
         isAppWebView && !embedded && styles['dock--overlaid'],
         (isDragging || embedDrag.isDragging) && styles['dock--dragging']
       )}
       style={dragStyle}
       aria-label="Chat"
+      {...backProps}
     >
       {isOpen ? (
         <>
           {/* Framed, the card fills a frame the host page moves, so the bar reports the drag to it */}
           <header className={styles.dock__bar} {...(embedded ? embedDrag.barProps : dragProps)}>
-            <div className={styles.dock__title}>
-              {embedded ? (
-                <>
-                  <span>Chat</span>
-                  {badge}
-                </>
-              ) : (
-                <div className={styles.dock__tabs} role="tablist" aria-label="Chat">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === 'room'}
-                    className={clsx(styles.dock__tab, tab === 'room' && styles['dock__tab--active'])}
-                    onClick={() => setTab('room')}
-                  >
-                    Chat
-                    {tab !== 'room' && badge}
-                  </button>
-                  {/* Beside the tab, not inside it: a button cannot hold another */}
-                  {tab === 'room' && presence.count > 0 && <OnlineChip presence={presence} />}
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === 'dm'}
-                    className={clsx(styles.dock__tab, tab === 'dm' && styles['dock__tab--active'])}
-                    onClick={() => setTab('dm')}
-                  >
-                    Messages
-                    {dmUnread > 0 ? (
-                      <span className={styles.badge}>{compactCount.format(dmUnread)}</span>
-                    ) : (
-                      isDmLocked && (
-                        <span className={styles.dock__lock} role="img" aria-label="locked" title="Locked: unlock messages to get notified of new ones">
-                          <LockKeyIcon size={13} weight="bold" aria-hidden="true" />
-                        </span>
-                      )
-                    )}
-                  </button>
-                </div>
-              )}
-              {widgetVersion && (
-                <span className={styles.dock__version} title="Chat widget version">
-                  v{widgetVersion}
-                </span>
-              )}
-            </div>
+            {(!isConversation || isSplit) && (
+              <div className={styles.dock__title}>
+                {embedded ? (
+                  <>
+                    <span>Chat</span>
+                    {badge}
+                  </>
+                ) : (
+                  <DockTabs tab={tab} onTab={setTab} roomBadge={badge} dmUnread={dmUnread} isDmLocked={isDmLocked} />
+                )}
+                {widgetVersion && (
+                  <span className={styles.dock__version} title="Chat widget version">
+                    v{widgetVersion}
+                  </span>
+                )}
+              </div>
+            )}
+            {isConversation && <DmThreadTitle me={me} peer={dmPeer} unread={dmUnread} onBack={isSplit ? null : () => setDmPeer(null)} />}
             <div className={styles.dock__actions}>
+              {tab === 'room' && !embedded && presence.count > 0 && <OnlineChip presence={presence} />}
               {!roomPending && tab === 'room' && (
                 <button
                   type="button"
@@ -603,6 +577,13 @@ export default function ChatDock({ embedded = false }) {
                   <MagnifyingGlassIcon size={18} weight="bold" />
                 </button>
               )}
+              {tab === 'dm' &&
+                dmKey &&
+                (isConversation ? (
+                  <DmThreadMenu me={me} peer={dmPeer} pin={inbox?.pin ?? null} onLock={lock} />
+                ) : (
+                  <DmLockButton me={me} onLock={lock} onShowRecovery={inbox?.onShowRecovery} />
+                ))}
               <button
                 type="button"
                 className={clsx(styles.dock__iconButton, styles['dock__iconButton--expand'])}
@@ -646,7 +627,7 @@ export default function ChatDock({ embedded = false }) {
       {/* Mounted on first open and kept across close/open, so reopening lands exactly where the
           reader left instead of refetching and re-scrolling; hidden, it neither polls nor marks seen */}
       {!roomPending && hasOpened && (
-        <div className={styles.dock__room} hidden={!roomActive}>
+        <div className={styles.dock__room} hidden={!roomActive} data-chat-pane="" {...(embedded ? null : { role: 'tabpanel', 'aria-label': 'Chat' })}>
           <Room
             active={roomActive}
             searching={searching}
@@ -670,18 +651,80 @@ export default function ChatDock({ embedded = false }) {
       {/* Private messages: the other side of the same card, drawn with the room's own lines and
           composer. Mounted on first visit and kept, keyed by wallet so a switch starts clean */}
       {!embedded && hasOpenedDm && !isSettling && (
-        <div className={styles.dock__room} hidden={!dmActive}>
-          <DmPanel key={me ?? 'guest'} active={dmActive} me={me} parts={DM_PARTS} onConnect={() => openConnect() || minimize()} />
+        <div className={styles.dock__room} hidden={!dmActive} role={isConversation && !isSplit ? 'region' : 'tabpanel'} aria-label="Messages">
+          <DmPanel
+            key={me ?? 'guest'}
+            active={dmActive}
+            me={me}
+            dmKey={dmKey}
+            isOpening={isDmOpening}
+            isSplit={isSplit}
+            parts={DM_PARTS}
+            onInbox={setInbox}
+            onConnect={() => openConnect() || minimize()}
+          />
         </div>
       )}
     </section>
   )
 }
 
+const TABS = ['room', 'dm']
+
+/**
+ * The card's two sides, named in its bar: the public room and private messages. One stop for the
+ * Tab key; the arrows move between the two, and the one they land on opens at once.
+ */
+function DockTabs({ tab, onTab, roomBadge, dmUnread, isDmLocked }) {
+  const onKeyDown = (event) => {
+    const isRtl = getComputedStyle(event.currentTarget).direction === 'rtl'
+    const step = { ArrowRight: isRtl ? -1 : 1, ArrowLeft: isRtl ? 1 : -1 }[event.key]
+    let next = null
+    if (step) next = TABS.at((TABS.indexOf(tab) + step) % TABS.length)
+    else if (event.key === 'Home') next = TABS[0]
+    else if (event.key === 'End') next = TABS.at(-1)
+    if (!next) return
+    event.preventDefault()
+    onTab(next)
+    event.currentTarget.querySelector(`[data-tab="${next}"]`)?.focus()
+  }
+  const propsFor = (name) => ({
+    type: 'button',
+    role: 'tab',
+    'data-tab': name,
+    'aria-selected': tab === name,
+    tabIndex: tab === name ? 0 : -1,
+    className: styles.dock__tab,
+    onClick: () => onTab(name),
+  })
+
+  return (
+    <div className={styles.dock__tabs} role="tablist" aria-label="Chat" onKeyDown={onKeyDown}>
+      <button {...propsFor('room')}>
+        Chat
+        {tab !== 'room' && roomBadge}
+      </button>
+      <button {...propsFor('dm')}>
+        Messages
+        {dmUnread > 0 ? (
+          <span className={styles.badge}>{compactCount.format(dmUnread)}</span>
+        ) : (
+          isDmLocked && (
+            <span className={styles.dock__lock} role="img" aria-label="locked" title="Locked: unlock messages to get notified of new ones">
+              <LockKeyIcon size={14} weight="fill" aria-hidden="true" />
+            </span>
+          )
+        )}
+      </button>
+    </div>
+  )
+}
+
 /**
  * Drag the open card around by its bar. The shift from the card's corner seat is what is kept,
- * so a resized window re-clamps it rather than losing it; a press on a button in the bar is
- * left to the button. Phones show the room edge to edge and have nothing to drag.
+ * so a resized window re-clamps it rather than losing it; a press on a button or a link in the
+ * bar, or in a panel one of them opened, is left to that. Phones show the room edge to edge and
+ * have nothing to drag.
  */
 function useDraggableCard({ enabled, offset, setOffset }) {
   const dockRef = useRef(null)
@@ -740,7 +783,7 @@ function useDraggableCard({ enabled, offset, setOffset }) {
   }, [enabled, isMobile, offset, clamp, setOffset])
 
   const onPointerDown = (event) => {
-    if (isMobile || event.button !== 0 || event.target.closest('button')) return
+    if (isMobile || event.button !== 0 || event.target.closest('button, a, dialog, [popover]')) return
     dragRef.current = { startX: event.clientX, startY: event.clientY, origin: offset, applied: offset }
     event.currentTarget.setPointerCapture(event.pointerId)
     setIsDragging(true)
@@ -837,6 +880,7 @@ function Room({
     tokenRef.current = token
   }, [token])
   const contentRef = useRef(null)
+  const composerRef = useRef(null)
   // Where the reader was, tracked on every scroll: a hidden element reads 0, so it cannot be
   // asked at the moment the card closes
   const savedScrollRef = useRef(0)
@@ -1345,11 +1389,22 @@ function Room({
 
   // A line of the reader's own: rewritten in place, or taken back
   const [editingId, setEditingId] = useState(null)
+  const stopEditing = () => {
+    setEditingId(null)
+    composerRef.current?.focus()
+  }
+  // The last thing the reader said here, for the up arrow in an empty box
+  const editLast = () => {
+    const own = (messages ?? []).findLast((message) => typeof message.id === 'number' && !message.file?.voice && sameAddress(message.sender, me))
+    if (!own) return false
+    setEditingId(own.id)
+    return true
+  }
   const saveEdit = async (id, text) => {
     try {
       const data = await editRoomMessage(token, id, text)
       applyEdited([data.message])
-      setEditingId(null)
+      stopEditing()
     } catch (error) {
       if (isChatUnauthorized(error)) clearChatToken(me)
       else toast(error?.message || 'Could not edit the message', 'error')
@@ -1376,6 +1431,8 @@ function Room({
   }
 
   const showJump = (hasNewer || !atBottom) && !searching
+  // What came in under a reader who has scrolled up
+  const missed = showJump ? (messages ?? []).filter((message) => numericId(message) > lastSeenId && !sameAddress(message.sender, me)).length : 0
 
   return (
     <>
@@ -1389,20 +1446,23 @@ function Room({
         />
       )}
       {/* Hidden rather than unmounted behind search, so the loaded window and its place survive */}
-      <div className={styles.room} ref={listRef} onScroll={onScroll} hidden={searching}>
+      <div className={styles.room} ref={listRef} onScroll={onScroll} hidden={searching} role="log" aria-live="off" aria-label="Messages in the chat">
         <div className={styles.room__content} ref={contentRef}>
           {messages === null ? (
             <ChatSkeleton />
           ) : (
             <>
-              {hasOlder && (
-                <div className={styles.room__notice}>{isPaging ? <><Spinner size={16} color="currentColor" /> Loading earlier messages…</> : 'Scroll up for earlier messages'}</div>
-              )}
-              {messages.length === 0 && (
-                <EmptyState icon={ChatCircleIcon} align="center" size="sm" className={styles.room__empty}>
-                  {loadFailed ? 'The chat could not be loaded. Trying again…' : 'Nobody has said anything yet'}
-                </EmptyState>
-              )}
+              {hasOlder && <EarlierButton isLoading={isPaging} onClick={loadOlder} />}
+              {messages.length === 0 &&
+                (loadFailed ? (
+                  <ChatGate icon={WarningCircleIcon} title="The chat could not be loaded">
+                    Trying again…
+                  </ChatGate>
+                ) : (
+                  <ChatGate icon={ChatsCircleIcon} title="Nobody has said anything yet">
+                    Everyone on Hup can read what is written here. Be the first.
+                  </ChatGate>
+                ))}
               {groupRuns(messages, openedAtId).map((run) => (
                 <ChatRun
                   key={run.key}
@@ -1416,7 +1476,7 @@ function Room({
                   editingId={editingId}
                   onEdit={setEditingId}
                   onSaveEdit={saveEdit}
-                  onCancelEdit={() => setEditingId(null)}
+                  onCancelEdit={stopEditing}
                   onDeleteOwn={deleteOwn}
                   onReply={token ? setReplyTarget : null}
                   onReact={token ? reactLine : null}
@@ -1424,13 +1484,13 @@ function Room({
                   onOpenImage={setViewed}
                 />
               ))}
-              {hasNewer && (
-                <div className={styles.room__notice}>{isPaging ? <><Spinner size={16} color="currentColor" /> Loading newer messages…</> : 'Scroll down for newer messages'}</div>
-              )}
+              {hasNewer && <EarlierButton isLoading={isPaging} label="Show newer messages" onClick={loadNewer} />}
             </>
           )}
         </div>
       </div>
+
+      <LineStatusReader lines={messages} me={me} active={active && pageVisible && !searching} />
 
       {typists.length > 0 && !searching && (
         <div className={styles.typing}>
@@ -1443,40 +1503,32 @@ function Room({
         </div>
       )}
 
-      {showJump && messages?.length > 0 && (
-        <button type="button" className={styles.jump} onClick={jumpToLatest}>
-          <ArrowDownIcon size={14} weight="bold" />
-          Latest
-        </button>
-      )}
+      {showJump && messages?.length > 0 && <JumpButton count={missed} hasMore={hasNewer} onClick={jumpToLatest} />}
 
       {!me ? (
-        <div className={styles.gate}>
-          <span className={styles.gate__text}>Connect a wallet to join in</span>
-          <button type="button" className={styles.gate__button} onClick={onConnect}>
-            Connect
-          </button>
-        </div>
+        <RoomGate text="Connect a wallet to join in" action="Connect" onClick={onConnect} />
       ) : !token ? (
-        <div className={clsx(styles.gate, styles['gate--solo'])}>
-          <button type="button" className={styles.gate__button} onClick={onSignIn} disabled={isSigningIn}>
-            {isSigningIn ? 'Waiting for your wallet…' : 'Sign in to chat'}
-          </button>
-        </div>
+        <RoomGate
+          text={isSigningIn ? 'Confirm the sign-in in your wallet' : 'Sign in with your wallet to write here'}
+          action="Sign in"
+          onClick={onSignIn}
+          disabled={isSigningIn}
+        />
       ) : chatMe?.bannedUntil ? (
-        <div className={styles.gate}>
-          <span className={styles.gate__text}>
-            You are banned until {stampDate.format(new Date(chatMe.bannedUntil))}
-            {chatMe.banReason ? ` · ${chatMe.banReason}` : ''}
-          </span>
-        </div>
+        <RoomGate
+          text={`You can write here again on ${stampDate.format(new Date(chatMe.bannedUntil))}`}
+          detail={chatMe.banReason ? `Banned for: ${chatMe.banReason}` : 'A moderator banned you until then'}
+        />
       ) : (
         <Composer
+          ref={composerRef}
           onSend={send}
           viewer={me}
           onTyping={token ? (on) => reportTyping(token, on).catch(() => {}) : null}
           replyTo={replyTarget}
           onCancelReply={() => setReplyTarget(null)}
+          placeholder="Message everyone"
+          onEditLast={editLast}
         />
       )}
 
@@ -1485,8 +1537,94 @@ function Room({
   )
 }
 
+// Where the composer would be, in its shape, for a reader who cannot write here yet
+function RoomGate({ text, detail = null, action = null, onClick, disabled = false }) {
+  return (
+    <div className={styles.gate}>
+      <div className={styles.gate__box}>
+        <p className={styles.gate__text}>
+          {text}
+          {detail && <span className={styles.gate__detail}>{detail}</span>}
+        </p>
+        {action && (
+          <button type="button" className={styles.gate__button} onClick={onClick} disabled={disabled}>
+            {action}
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// More of the conversation, for whoever does not get there by scrolling, which loads it too
+function EarlierButton({ isLoading, label = 'Show earlier messages', onClick }) {
+  return (
+    <div className={styles.room__notice}>
+      {isLoading ? (
+        <>
+          <Spinner size={16} color="currentColor" /> Loading messages…
+        </>
+      ) : (
+        <button type="button" className={styles.room__more} onClick={onClick}>
+          {label}
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** Back down to the newest line, saying how many came in meanwhile. */
+function JumpButton({ count = 0, hasMore = false, onClick }) {
+  return (
+    <Rise as="button" type="button" className={styles.jump} onClick={onClick}>
+      <ArrowDownIcon size={14} weight="bold" aria-hidden="true" />
+      {count > 0 ? `${compactCount.format(count)}${hasMore ? '+' : ''} new` : 'Latest'}
+    </Rise>
+  )
+}
+
+/**
+ * Says a new line out loud, once, to a reader who cannot see it land. The list itself stays quiet:
+ * older pages, edits and "seen by" counts change it all the time. `lines` is null until loaded.
+ */
+function LineStatusReader({ lines, me, active }) {
+  const { cache } = useSWRConfig()
+  const newestRef = useRef(null)
+  const [text, setText] = useState('')
+  useEffect(() => {
+    if (!lines) return
+    const newest = Math.max(0, ...lines.map(numericId))
+    const known = newestRef.current
+    newestRef.current = Math.max(known ?? 0, newest)
+    if (known === null || !active || newest <= known) return
+    const arrived = lines.filter((line) => numericId(line) > known && !sameAddress(line.sender, me))
+    if (!arrived.length) return
+    const last = arrived[arrived.length - 1]
+    setText(arrived.length > 1 ? `${arrived.length} new messages` : `${profileDisplayName(readCachedProfile(cache, last.sender), last.sender)}: ${quoteText(last)}`)
+  }, [lines, me, active, cache])
+  return (
+    <p className={styles.spoken} role="status">
+      {text}
+    </p>
+  )
+}
+
+// "Yesterday 6:52 PM" where a new day starts, the time alone after a pause within one
+function RunStamp({ at, isNewDay }) {
+  const now = useChatClock()
+  if (!Number.isFinite(at)) return null
+  return (
+    <time className={styles.stamp} dir="auto" dateTime={new Date(at).toISOString()} title={stampDate.format(new Date(at))}>
+      {isNewDay && <span className={styles.stamp__day}>{chatDay(at, now)}</span>}
+      {chatClock(at)}
+    </time>
+  )
+}
+
+/** `personal` for a conversation of two, where whose line it is shows from its side of the card. */
 function ChatRun({
   run,
+  personal = false,
   me,
   chatMe,
   dividerRef,
@@ -1504,12 +1642,13 @@ function ChatRun({
   onOpenImage,
 }) {
   const mine = sameAddress(run.sender, me)
+  const named = !mine && !personal
   const first = run.messages[0]
   const isModerator = first.senderRole === 'moderator'
 
   return (
     <>
-      {run.stamped && <div className={styles.stamp}>{first.pending ? 'Now' : stampDate.format(new Date(parseTime(first.createdAt)))}</div>}
+      {run.stamp && <RunStamp at={parseChatTime(first.createdAt)} isNewDay={run.stamp === 'day'} />}
       {dividerRef && (
         <div className={styles.divider} ref={dividerRef} role="separator" aria-label="New messages">
           <span>New messages</span>
@@ -1518,13 +1657,13 @@ function ChatRun({
       <section className={clsx(styles.run, mine ? styles['run--mine'] : styles['run--theirs'])}>
         {/* The face column spans the whole run and sticks to the bottom of the scroll area, so
             it stays in view however long the run is */}
-        {!mine && (
+        {named && (
           <div className={styles.run__face}>
             <Profile creator={run.sender} variant="imageOnly" size={28} hoverCard={false} fingerprint={false} />
           </div>
         )}
         <div className={styles.run__stack}>
-          {!mine && (
+          {named && (
             <div className={styles.run__name}>
               <Profile
                 creator={run.sender}
@@ -1600,44 +1739,23 @@ function ChatLine({
   const isMedia = Boolean(message.gif || picture)
   const canOwn = mine && settled
   const canModerateLine = Boolean(chatMe?.canModerate) && !mine && settled
-  const when = message.pending ? 'Sending…' : stampDate.format(new Date(parseTime(message.createdAt)))
+  const words = caption ? toEditable(caption).text : ''
+  const hasMenu = settled && Boolean(words || onReply || onReact || canOwn || canModerateLine)
+  const when = message.pending ? 'Sending…' : stampDate.format(new Date(parseChatTime(message.createdAt)))
   // Only a line typed here rises in; history and polled lines are already in place
   const [arrived] = useState(Boolean(message.pending))
   const Root = arrived ? Rise : 'div'
 
-  const items = []
-  if (onReply && settled) items.push({ label: 'Reply', run: () => onReply(message) })
-  if (canOwn && !voice) items.push({ label: 'Edit', run: () => onEdit(message.id) })
-  if (canOwn) items.push({ label: 'Delete', run: () => onDeleteOwn(message.id) })
-  if (canModerateLine) {
-    items.push({ label: 'Remove message', run: () => onModerate({ action: 'delete', messageId: message.id }, () => onRemoved(message.id)) })
-    for (const days of BAN_CHOICES) {
-      const plural = days > 1 ? 's' : ''
-      items.push({
-        label: `Ban for ${days} day${plural}`,
-        run: () => onModerate({ action: 'ban', wallet: message.sender, days }, () => toast(`Banned for ${days} day${plural}`)),
-      })
-    }
-    items.push({ label: 'Lift ban', run: () => onModerate({ action: 'unban', wallet: message.sender }, () => toast('Ban lifted')) })
-    if (chatMe?.isAdmin) {
-      items.push({
-        label: isModerator ? 'Remove moderator' : 'Make moderator',
-        admin: true,
-        run: () =>
-          onModerate({ action: isModerator ? 'demote' : 'promote', wallet: message.sender }, () =>
-            toast(isModerator ? 'Moderator role removed' : 'Made a moderator')
-          ),
-      })
-    }
-  }
-
   return (
-    <Root className={clsx(styles.line, isMedia && styles['line--media'], found && styles['line--found'])} data-line-id={message.id}>
+    <Root
+      className={clsx(styles.line, isMedia && styles['line--media'], editing && styles['line--editing'], found && styles['line--found'])}
+      data-line-id={message.id}
+    >
+      {!editing && message.replyTo && <Quote reply={message.replyTo} onJump={onJump} />}
       {editing ? (
         <LineEditor body={message.body} onSave={(text) => onSaveEdit(message.id, text)} onCancel={onCancelEdit} />
       ) : (
-        <div className={styles.stack}>
-          {message.replyTo && <Quote reply={message.replyTo} onJump={onJump} />}
+        <div className={styles.line__body}>
           {message.gif && (
             <span className={styles.line__media}>
               <button
@@ -1708,69 +1826,50 @@ function ChatLine({
               )}
             </p>
           )}
-          {message.reactions?.length > 0 && (
-            <div className={styles.reactions}>
-              {message.reactions.map((reaction) => (
-                <ReactionChip
-                  key={reaction.emoji}
-                  reaction={reaction}
-                  onReact={onReact && settled ? () => onReact(message.id, reaction.emoji) : null}
-                />
-              ))}
-            </div>
-          )}
-          {(last || message.editedAt) && <LineStatus message={message} mine={mine} last={last} />}
         </div>
       )}
-      {(items.length > 0 || (onReact && settled)) && !editing && (
-        <NativePopover
-          placement="bottom-end"
-          className={styles.menu}
-          trigger={
-            <button type="button" className={styles.line__menuButton} aria-label="Message options">
-              <DotsThreeIcon size={18} weight="bold" />
+      {!editing && message.reactions?.length > 0 && (
+        <div className={styles.reactions}>
+          {message.reactions.map((reaction) => (
+            <ReactionChip
+              key={reaction.emoji}
+              reaction={reaction}
+              onReact={onReact && settled ? () => onReact(message.id, reaction.emoji) : null}
+            />
+          ))}
+        </div>
+      )}
+      {!editing && (last || message.editedAt) && <LineStatus message={message} mine={mine} last={last} />}
+      {hasMenu && !editing && (
+        <div className={styles.line__tools}>
+          {onReply && (
+            // A shortcut for the pointer; the keyboard and touch find it in the menu
+            <button
+              type="button"
+              tabIndex={-1}
+              className={clsx(styles.line__tool, styles['line__tool--reply'])}
+              onClick={() => onReply(message)}
+              aria-label="Reply"
+              title="Reply"
+            >
+              <ArrowBendUpLeftIcon size={16} weight="bold" aria-hidden="true" />
             </button>
-          }
-        >
-          {({ close }) => (
-            <div className={styles.menu__list}>
-              {onReact && settled && (
-                <div className={styles.menu__emojis}>
-                  {REACTIONS.map((emoji) => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      className={clsx(
-                        styles.menu__emoji,
-                        message.reactions?.some((reaction) => reaction.emoji === emoji && reaction.mine) && styles['menu__emoji--mine']
-                      )}
-                      onClick={() => {
-                        close()
-                        onReact(message.id, emoji)
-                      }}
-                      aria-label={`React ${emoji}`}
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {items.map((item) => (
-                <button
-                  key={item.label}
-                  type="button"
-                  className={clsx(styles.menu__item, item.admin && styles['menu__item--admin'])}
-                  onClick={() => {
-                    close()
-                    item.run()
-                  }}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
           )}
-        </NativePopover>
+          <LineMenu
+            className={styles.line__tool}
+            message={message}
+            text={words}
+            mine={mine}
+            isModerator={isModerator}
+            chatMe={chatMe}
+            onReply={onReply}
+            onReact={onReact}
+            onEdit={canOwn && !voice ? onEdit : null}
+            onDelete={canOwn ? onDeleteOwn : null}
+            onModerate={onModerate}
+            onRemoved={onRemoved}
+          />
+        </div>
       )}
     </Root>
   )
@@ -1781,8 +1880,8 @@ function ChatLine({
  * viewer, so "Not seen yet" means nobody else has. An edited line says so wherever it sits.
  */
 function LineStatus({ message, mine, last }) {
-  const now = useClock()
-  const sentAt = parseTime(message.createdAt)
+  const now = useChatClock()
+  const sentAt = parseChatTime(message.createdAt)
   // A private line carries no view count at all: who has read it is not something the server knows
   const seen = message.views == null ? null : message.views > 0 ? `Seen by ${viewCount.format(message.views)}` : mine ? 'Not seen yet' : null
   const ago = now - sentAt < JUST_NOW_MS ? 'now' : toRelativeTime(message.createdAt)
@@ -1969,19 +2068,22 @@ function LineEditor({ body, onSave, onCancel }) {
       <textarea
         ref={inputRef}
         className={styles.editor__input}
+        dir="auto"
         value={text}
         rows={1}
         maxLength={BODY_MAX_CHARS}
         aria-label="Edit message"
         onChange={(event) => setText(event.target.value)}
+        enterKeyHint="done"
         onKeyDown={(event) => {
-          if (event.key === 'Escape') {
+          const isComposing = isImeKey(event)
+          if (event.key === 'Escape' && !isComposing) {
             event.preventDefault()
             onCancel()
           }
           if (event.key === 'Enter' && !event.shiftKey) {
             event.preventDefault()
-            save()
+            if (!isComposing) save()
           }
         }}
       />
@@ -2003,10 +2105,8 @@ function LineEditor({ body, onSave, onCancel }) {
 }
 
 /**
- * Who is in the room, as a count beside the Chat tab: "(n)", kept plain so the bar has room for
- * its tabs. A click opens the list in a modal; the faces are there. It opens the
- * list on hover or on click, so it is reachable by touch too. Only wallets signed in to chat can
- * be counted.
+ * Who is in the room, as a live dot and a count, so the bar keeps its room for the tabs. A click
+ * opens the list in a modal; the faces are there. Only wallets signed in to chat can be counted.
  */
 function OnlineChip({ presence }) {
   const dialogRef = useRef(null)
@@ -2026,7 +2126,8 @@ function OnlineChip({ presence }) {
           dialogRef.current?.open()
         }}
       >
-        ({compactCount.format(presence.count)})
+        <span className={styles.online__dot} aria-hidden="true" />
+        {compactCount.format(presence.count)}
       </button>
       {/* Its close and cancel stop here: React carries them up the tree, past the card */}
       <NativeDialog
@@ -2160,7 +2261,9 @@ function Quote({ reply, onJump }) {
         fingerprint={false}
         className={clsx(styles.quote__profile, styles.quote__name)}
       />
-      <span className={styles.quote__text}>{quoteText(reply)}</span>
+      <span className={styles.quote__text} dir="auto">
+        {quoteText(reply)}
+      </span>
     </div>
   )
 }
@@ -2220,26 +2323,18 @@ function ChatSearch({ onPick, onClose }) {
 
   return (
     <div className={styles.search} role="search">
-      <div className={styles.search__field}>
-        <MagnifyingGlassIcon size={16} weight="bold" className={styles.search__icon} aria-hidden="true" />
-        <input
-          ref={inputRef}
-          type="search"
-          className={styles.search__input}
-          value={query}
-          placeholder="Search messages"
-          aria-label="Search messages"
-          maxLength={100}
-          enterKeyHint="search"
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              onClose()
-            }
-          }}
-        />
-      </div>
+      <ChatSearchField
+        ref={inputRef}
+        value={query}
+        onChange={setQuery}
+        label="Search messages"
+        className={styles.search__field}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape' || isImeKey(event)) return
+          event.preventDefault()
+          onClose()
+        }}
+      />
       <div className={styles.search__results} aria-live="polite" aria-busy={isLoading}>
         {!ready ? (
           <p className={styles.search__notice}>Find a message by its words or a file&apos;s name</p>
@@ -2269,7 +2364,7 @@ function ChatSearch({ onPick, onClose }) {
 // One result. A div, not a button: the name inside is a link
 function SearchHit({ message, query, onPick }) {
   const snippet = searchSnippet(message, query)
-  const sentAt = parseTime(message.createdAt)
+  const sentAt = parseChatTime(message.createdAt)
   const pick = () => onPick(message.id)
   return (
     <li>
@@ -2298,7 +2393,7 @@ function SearchHit({ message, query, onPick }) {
             {toRelativeTime(message.createdAt)}
           </time>
         </span>
-        <span className={styles.search__text}>
+        <span className={styles.search__text} dir="auto">
           {snippet.before}
           {snippet.match && <mark className={styles.search__match}>{snippet.match}</mark>}
           {snippet.after}
@@ -2308,9 +2403,29 @@ function SearchHit({ message, query, onPick }) {
   )
 }
 
-function Composer({ onSend, viewer, replyTo, onCancelReply, onTyping, upload }) {
-  const [draft, setDraft] = useState('')
+/**
+ * The box a line is written in, for the room and for a private conversation. `draft` is what was
+ * left here before, and `onDraft` takes what is left when it goes away; `onEditLast` opens the
+ * reader's last line for editing and says whether there was one.
+ */
+function Composer({
+  ref,
+  onSend,
+  viewer,
+  replyTo,
+  onCancelReply,
+  onTyping,
+  upload,
+  placeholder,
+  draft: kept = null,
+  onDraft = null,
+  onEditLast = null,
+  autoFocus = false,
+}) {
+  const countId = useId()
+  const [draft, setDraft] = useState(kept?.text ?? '')
   const [isSending, setIsSending] = useState(false)
+  const formRef = useRef(null)
   const inputRef = useRef(null)
   const gifPickerRef = useRef(null)
   const mentionPickerRef = useRef(null)
@@ -2318,7 +2433,7 @@ function Composer({ onSend, viewer, replyTo, onCancelReply, onTyping, upload }) 
   const [mention, setMention] = useState(null)
   // Picked people, by the label they show as, so the draft stays readable and the wire format
   // is only written at send time
-  const mentionsRef = useRef(new Map())
+  const mentionsRef = useRef(new Map(kept?.mentions))
   // A picked GIF waits here for its caption; Send carries both
   const [gif, setGif] = useState(null)
   const [sticker, setSticker] = useState(null)
@@ -2357,6 +2472,57 @@ function Composer({ onSend, viewer, replyTo, onCancelReply, onTyping, upload }) 
     if (replyTo) inputRef.current?.focus()
   }, [replyTo])
 
+  // On a phone focus brings the keyboard up over half the conversation, so there it waits for a tap
+  const focusForTyping = () => {
+    if (window.matchMedia('(pointer: fine)').matches) inputRef.current?.focus({ preventScroll: true })
+  }
+  useImperativeHandle(ref, () => ({ focus: focusForTyping }), [])
+  // A conversation just opened is ready to be written in, unless the reader is typing somewhere else
+  useEffect(() => {
+    if (autoFocus && !document.activeElement?.matches('input, textarea, [contenteditable]')) focusForTyping()
+  }, [autoFocus])
+
+  const leaveRef = useRef(null)
+  useEffect(() => {
+    leaveRef.current = () => onDraft?.({ text: draft, mentions: new Map(mentionsRef.current) })
+  })
+  useEffect(() => () => leaveRef.current?.(), [])
+
+  // Files dropped anywhere on the conversation land here, as if they had been picked
+  const [isDropping, setIsDropping] = useState(false)
+  const attachRef = useRef(null)
+  useEffect(() => {
+    attachRef.current = attach
+  })
+  useEffect(() => {
+    const pane = formRef.current?.closest('[data-chat-pane]')
+    if (!pane) return undefined
+    const carriesFiles = (event) => Boolean(event.dataTransfer?.types.includes('Files'))
+    const onDragOver = (event) => {
+      if (!carriesFiles(event)) return
+      event.preventDefault()
+      event.dataTransfer.dropEffect = 'copy'
+      setIsDropping(true)
+    }
+    const onDragLeave = (event) => {
+      if (!pane.contains(event.relatedTarget)) setIsDropping(false)
+    }
+    const onDrop = (event) => {
+      if (!carriesFiles(event)) return
+      event.preventDefault()
+      setIsDropping(false)
+      attachRef.current(Array.from(event.dataTransfer.files))
+    }
+    pane.addEventListener('dragover', onDragOver)
+    pane.addEventListener('dragleave', onDragLeave)
+    pane.addEventListener('drop', onDrop)
+    return () => {
+      pane.removeEventListener('dragover', onDragOver)
+      pane.removeEventListener('dragleave', onDragLeave)
+      pane.removeEventListener('drop', onDrop)
+    }
+  }, [])
+
   const syncMention = (value, caret) => {
     const found = MENTION_QUERY_PATTERN.exec(value.slice(0, caret))
     if (!found) {
@@ -2388,11 +2554,11 @@ function Composer({ onSend, viewer, replyTo, onCancelReply, onTyping, upload }) 
   const toWire = (text) => mentionsToWire(text, mentionsRef.current)
 
   // Each attachment goes out as a line of its own, in order, the caption under the last
-  const sendAttachments = async (text) => {
+  const sendAttachments = async (caption) => {
     const staged = attachments.take()
     for (const [index, attachment] of staged.entries()) {
       const isLast = index === staged.length - 1
-      const sent = await onSend({ body: isLast ? toWire(text) : '', attachment })
+      const sent = await onSend({ body: isLast ? caption : '', attachment })
       if (sent) continue
       attachments.restore(staged.slice(index))
       return false
@@ -2414,13 +2580,16 @@ function Composer({ onSend, viewer, replyTo, onCancelReply, onTyping, upload }) 
     setDraft('')
     setMention(null)
     reportWriting(false)
-    const sent = hasAttachments ? await sendAttachments(text) : await onSend({ body, gif: gif?.full?.url ?? null })
+    // What is typed while this one is on its way is the next message, with mentions of its own
+    const mentions = mentionsRef.current
+    mentionsRef.current = new Map()
+    const sent = hasAttachments ? await sendAttachments(body) : await onSend({ body, gif: gif?.full?.url ?? null })
     if (sent) {
-      mentionsRef.current.clear()
       setGif(null)
       setSticker(null)
     } else {
-      setDraft(text)
+      mentionsRef.current = new Map([...mentions, ...mentionsRef.current])
+      setDraft((typed) => (typed.trim() ? `${text}\n${typed}` : text))
     }
     setIsSending(false)
     inputRef.current?.focus()
@@ -2457,6 +2626,8 @@ function Composer({ onSend, viewer, replyTo, onCancelReply, onTyping, upload }) 
   }
 
   const canSend = draft.trim().length > 0 || Boolean(gif) || Boolean(sticker) || attachments.items.length > 0
+  const charsLeft = BODY_MAX_CHARS - draft.length
+  const isNearLimit = charsLeft <= BODY_WARN_CHARS
 
   const selectSticker = (picked) => {
     if (isSending) return
@@ -2468,12 +2639,19 @@ function Composer({ onSend, viewer, replyTo, onCancelReply, onTyping, upload }) 
 
   return (
     <form
+      ref={formRef}
       className={styles.composer}
       onSubmit={(event) => {
         event.preventDefault()
         submit()
       }}
     >
+      {isDropping && (
+        <div className={styles.drop} aria-hidden="true">
+          <UploadSimpleIcon size={28} weight="bold" />
+          Drop to attach
+        </div>
+      )}
       {replyTo && (
         <div className={styles.staged}>
           <div className={styles.staged__quote}>
@@ -2485,7 +2663,9 @@ function Composer({ onSend, viewer, replyTo, onCancelReply, onTyping, upload }) 
               fingerprint={false}
               className={clsx(styles.quote__profile, styles.staged__name)}
             />
-            <span className={styles.staged__text}>{quoteText(replyTo)}</span>
+            <span className={styles.staged__text} dir="auto">
+              {quoteText(replyTo)}
+            </span>
           </div>
           <button type="button" className={styles.staged__close} onClick={onCancelReply} aria-label="Cancel reply">
             <XIcon size={16} weight="bold" />
@@ -2585,15 +2765,25 @@ function Composer({ onSend, viewer, replyTo, onCancelReply, onTyping, upload }) 
                 }}
                 onKeyDown={(event) => {
                   if (mentionPickerRef.current?.handleKeyDown(event)) return
+                  const isComposing = isImeKey(event)
                   if (event.key === 'Enter' && !event.shiftKey) {
                     event.preventDefault()
-                    submit()
+                    // That Enter confirms the word being composed; the next one sends
+                    if (!isComposing) submit()
+                  } else if (event.key === 'Escape' && replyTo && !isComposing) {
+                    event.preventDefault()
+                    onCancelReply()
+                  } else if (event.key === 'ArrowUp' && !canSend && !draft && !isComposing && onEditLast?.()) {
+                    event.preventDefault()
                   }
                 }}
-                placeholder="Message…"
+                placeholder={placeholder}
+                dir="auto"
                 rows={1}
                 maxLength={BODY_MAX_CHARS}
-                aria-label="Message"
+                enterKeyHint="send"
+                aria-label={placeholder}
+                aria-describedby={isNearLimit ? countId : undefined}
               />
               <div className={styles.composer__tools}>
                 <button
@@ -2643,6 +2833,12 @@ function Composer({ onSend, viewer, replyTo, onCancelReply, onTyping, upload }) 
                     <MicrophoneIcon size={20} />
                   </button>
                 )}
+                {isNearLimit && (
+                  <span id={countId} className={clsx(styles.composer__count, charsLeft <= 0 && styles['composer__count--full'])}>
+                    {charsLeft}
+                    <span className={styles.spoken}> characters left</span>
+                  </span>
+                )}
                 <button
                   type="submit"
                   className={clsx(styles.composer__send, canSend && styles['composer__send--ready'])}
@@ -2680,4 +2876,4 @@ function Composer({ onSend, viewer, replyTo, onCancelReply, onTyping, upload }) 
 }
 
 // What private messages borrow from the room, so both sides of the card draw a line the same way
-const DM_PARTS = { ChatRun, Composer, groupRuns, mergeSorted }
+const DM_PARTS = { ChatRun, Composer, EarlierButton, JumpButton, LineStatusReader, groupRuns, mergeSorted }

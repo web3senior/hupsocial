@@ -41,3 +41,23 @@ export const splitChatText = (text) => {
   pushText(source.slice(last))
   return parts
 }
+
+/**
+ * A stored line as it reads in a text box or on a clipboard: mention links collapse to @label,
+ * remembered for the trip back.
+ * @param {string} body
+ * @returns {{text: string, mentions: Map<string, string>}} `mentions` maps label → address.
+ */
+export const toEditable = (body) => {
+  const mentions = new Map()
+  let text = ''
+  for (const part of splitChatText(body)) {
+    if (part.type === 'mention') {
+      mentions.set(part.label, part.address)
+      text += `@${part.label}`
+    } else {
+      text += part.value
+    }
+  }
+  return { text, mentions }
+}

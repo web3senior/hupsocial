@@ -29,6 +29,7 @@ import {
 } from '@/lib/communityVault'
 import { forgetSocialSession } from '@/lib/rememberedSession'
 import { clearUnlockedBurners } from '@/lib/burnerStorage'
+import { lockAllDmKeys } from '@/lib/dm/dmKeyStore'
 import { useClientMounted } from '@/hooks/useClientMount'
 import HupCommunityABI from '@/abis/HupCommunity'
 import Shimmer from '@/components/ui/Shimmer'
@@ -124,7 +125,8 @@ export default function SecurityVault() {
 
   // Nothing to reset anywhere: forgetting this device's check is all "start over" can mean
   const handleStartOverV2 = () => {
-    handleLock()
+    // Not messages: whoever forgot the passphrase could never open the ones still open here again
+    clearVault()
     forgetDeviceCheck(address)
     setIsV2Unlocked(false)
     setIsV2FirstOnDevice(true)
@@ -191,7 +193,7 @@ export default function SecurityVault() {
     })
   }
 
-  const handleLock = () => {
+  const clearVault = () => {
     clearMasterSecret()
     clearMasterV2()
     clearCachedIdentity()
@@ -205,6 +207,11 @@ export default function SecurityVault() {
     setIsUnlocked(false)
     setIsV2Unlocked(false)
     setIdentityPubKey(null)
+  }
+
+  const handleLock = () => {
+    clearVault()
+    lockAllDmKeys()
   }
 
   return (
@@ -296,7 +303,8 @@ export default function SecurityVault() {
               <p className={styles.vault__muted}>
                 <strong>A lost passphrase cannot be recovered, by Hup or anyone.</strong> Starting over creates a new set of keys.
                 Agent wallets and the in-app wallet made with the old passphrase keep their funds on their old addresses, which only
-                the old passphrase opens. You can make a new in-app wallet in its own settings.
+                the old passphrase opens. You can make a new in-app wallet in its own settings. The private messages you have so far
+                need the old passphrase too, or the recovery code you saved for them.
               </p>
               <div className={styles.vault__formActions}>
                 <button type="button" className={styles.vault__linkBtn} onClick={() => setIsConfirmingReset(false)}>
@@ -399,7 +407,7 @@ export default function SecurityVault() {
             <div>
               <h5 className={styles.vault__sectionTitle}>Lock this tab</h5>
               <p className={styles.vault__muted}>
-                Clear unlocked keys from this tab and forget automatic signing for this account on all networks in this browser.
+                Clear unlocked keys from this tab, lock private messages, and forget automatic signing for this account on all networks in this browser.
               </p>
             </div>
             <button type="button" className={styles.vault__dangerBtn} onClick={handleLock}>

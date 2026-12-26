@@ -10,7 +10,7 @@ export default function CookiesPage() {
       <PageTitle name="Cookies" />
       <article className={`__container ${styles.legal__container}`} data-width="small">
         <h1>Cookies and browser storage</h1>
-        <p className={styles.legal__updated}>Last updated: October 24, 2026</p>
+        <p className={styles.legal__updated}>Last updated: December 26, 2026</p>
         <p>Hup uses browser storage for sign-in, preferences, and features such as queued likes. Cookies and local storage are different technologies; both can keep information on your device.</p>
 
         <h2>Email sign-in cookie</h2>
@@ -19,6 +19,7 @@ export default function CookiesPage() {
         <h2>Local and session storage</h2>
         <p>The app stores preferences, queued interactions, and wallet-related state in your browser. Local storage can remain after you close the browser. Session storage is normally limited to the current tab session. In-app wallet features also use browser storage for encrypted key material and, while unlocked, session signing data.</p>
         <p>If you choose to remember a browser, Hup saves an encrypted session key for gasless social actions for up to 365 days, ending when the session expires. You can turn this off in Settings under In-app wallet. Only use this option on a private device.</p>
+        <p>When you open private messages, Hup keeps the key that reads them in your browser, encrypted so that it only works there. You are not asked for your password again on that browser until you lock messages or clear its storage. Hup does not store the password itself. On a shared device, lock messages when you finish.</p>
 
         <h2>Connected services</h2>
         <p>Wallet providers and third-party apps or media opened within Hup may use their own cookies or storage. Their behavior depends on the provider and your browser settings.</p>

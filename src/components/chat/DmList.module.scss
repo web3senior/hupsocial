@@ -1,0 +1,304 @@
+@use '@/styles/components/shimmer' as *;
+
+// The conversations and the box above them. Drawn inside the chat card, so every colour is one of
+// the dock's own (ChatDock.module.scss)
+
+.list {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  // The dock's glass bar floats over the top
+  padding-top: var(--dock-bar-height);
+
+  &__search {
+    margin: 0.5rem 0.875rem;
+  }
+
+  &__scroll {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 0.25rem 0.5rem 0.75rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  &__notice {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    padding: 1.5rem 1rem;
+    font-size: var(--font-size-14);
+    line-height: 1.45;
+    text-align: center;
+    color: var(--dock-text-muted);
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+  }
+}
+
+.group {
+  & + & {
+    margin-top: 0.75rem;
+  }
+
+  &__title {
+    padding: 0.25rem 0.5rem;
+    font-size: var(--font-size-12);
+    font-weight: 600;
+    color: var(--dock-text-muted);
+  }
+
+  &__rows {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+}
+
+// --- One conversation ---
+
+// The face beside two lines: the name and when, then the newest message and what waits unread
+@mixin row-grid {
+  display: grid;
+  grid-template: 'face name when' auto 'face preview badge' auto / var(--dm-face, 44px) minmax(0, 1fr) auto;
+  align-content: center;
+  align-items: center;
+  gap: 0.125rem 0.75rem;
+  width: 100%;
+  min-height: 60px;
+  padding: 0.5rem;
+}
+
+.item {
+  @include row-grid;
+
+  font: inherit;
+  text-align: start;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 0.875rem;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--dock-raised);
+    }
+  }
+
+  &:active {
+    background-color: var(--dock-raised);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--dock-accent);
+    outline-offset: -2px;
+  }
+
+  // Open beside the list
+  &[aria-current='true'] {
+    background-color: color-mix(in srgb, var(--dock-accent) 12%, transparent);
+  }
+
+  &__face {
+    grid-area: face;
+    flex-shrink: 0;
+    width: var(--dm-face, 44px);
+    height: var(--dm-face, 44px);
+    border-radius: 50%;
+    object-fit: cover;
+    background-color: var(--dock-raised);
+
+    &--saved {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--dock-accent-text);
+      background-color: var(--dock-accent);
+    }
+  }
+
+  &__name {
+    grid-area: name;
+    justify-self: start;
+    max-width: 100%;
+    overflow: hidden;
+    font-size: var(--font-size-15);
+    font-weight: 600;
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__when {
+    grid-area: when;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    color: var(--dock-text-muted);
+  }
+
+  &__time {
+    font-size: var(--font-size-12);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  &__preview {
+    grid-area: preview;
+    justify-self: start;
+    max-width: 100%;
+    overflow: hidden;
+    font-size: var(--font-size-14);
+    line-height: 1.35;
+    color: var(--dock-text-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    // Nothing unread beside it: it runs on under the time
+    &:last-child {
+      grid-column-end: -1;
+    }
+
+    &--unread {
+      font-weight: 600;
+      color: var(--dock-text);
+    }
+  }
+
+  &__draft {
+    font-weight: 600;
+    color: var(--dock-accent);
+  }
+
+  &__badge {
+    grid-area: badge;
+    justify-self: end;
+  }
+
+  // Read out, never seen
+  &__spoken {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.row {
+  position: relative;
+
+  // In the time's place while it is there, so no row keeps room for a button nobody asked for
+  &__pin {
+    position: absolute;
+    top: 0.3125rem;
+    inset-inline-end: 0.375rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    color: var(--dock-text-muted);
+    background: none;
+    border: 0;
+    border-radius: 50%;
+    opacity: 0;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--dock-accent);
+      outline-offset: -2px;
+    }
+
+    // Nothing hovers on touch: there it is in the conversation's own menu
+    @media (hover: none) {
+      display: none;
+    }
+  }
+
+  @media (hover: hover) {
+    &--pinnable:hover,
+    &--pinnable:has(:focus-visible) {
+      .row__pin {
+        opacity: 1;
+      }
+
+      .item__when {
+        visibility: hidden;
+      }
+    }
+
+    .row__pin:hover {
+      color: var(--dock-text);
+      background-color: var(--dock-border-strong);
+    }
+  }
+}
+
+// --- While they load ---
+
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+
+  // Where the search box will be, when the whole list is still to come
+  &__search {
+    height: 40px;
+    margin: 0.5rem 0.875rem;
+    border-radius: 999px;
+    background-color: var(--dock-raised);
+
+    @media (pointer: coarse) {
+      height: 44px;
+    }
+  }
+
+  &__rows {
+    padding: 0.25rem 0.5rem;
+  }
+
+  &__row {
+    @include row-grid;
+  }
+
+  &__face,
+  &__name,
+  &__preview {
+    @include shimmer;
+
+    background-color: var(--dock-raised);
+    border-radius: 999px;
+  }
+
+  &__face {
+    grid-area: face;
+    width: var(--dm-face, 44px);
+    height: var(--dm-face, 44px);
+  }
+
+  &__name {
+    grid-area: name;
+    align-self: end;
+    width: 38%;
+    height: 12px;
+  }
+
+  &__preview {
+    grid-area: preview;
+    align-self: start;
+    height: 12px;
+    margin-top: 0.375rem;
+  }
+}

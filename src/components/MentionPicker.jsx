@@ -3,6 +3,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import Avatar from '@/components/ui/Avatar'
 import useRecipientSuggestions from '@/hooks/useRecipientSuggestions'
+import { isImeKey } from '@/lib/imeKey'
 import styles from './MentionPicker.module.scss'
 
 const GAP = 6
@@ -81,7 +82,8 @@ const MentionPicker = forwardRef(function MentionPicker({ query, caretRect, view
     () => ({
       // Returns true when the key was spent on the picker
       handleKeyDown(event) {
-        if (!isVisible) return false
+        // Enter there confirms the word being composed, not the person it is on its way to name
+        if (!isVisible || isImeKey(event)) return false
 
         if (event.key === 'Escape') {
           event.preventDefault()

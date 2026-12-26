@@ -4,10 +4,13 @@
  * opened with. Sealed in the browser and stored as one blob the server cannot read, filed under
  * an address derived from the messages key.
  *
- *   { contacts: [{ address, keys: [publicKey…], addedAt }], ignored: [address…], pinned: [address…] }
+ *   { contacts: [{ address, keys: [publicKey…], addedAt }], ignored: [address…], pinned: [address…],
+ *     recoverySeen: true }
  *
  * `pinned` keeps chosen conversations at the top of the list, newest pin first. It lives in the
  * sealed list so it follows the wallet to every device and the server never learns who it is.
+ * `recoverySeen` is there once the reader has been shown the recovery code, or has waved it off,
+ * so no other device offers it again.
  *
  * A contact keeps every key it has been seen with, oldest first. A peer who starts over with a
  * new passphrase publishes a new key, which opens a new room; the old room, and its history,
@@ -40,7 +43,7 @@ const cleanBook = (raw) => {
   const ignored = [...new Set((Array.isArray(raw?.ignored) ? raw.ignored : []).map(cleanAddress).filter(Boolean))]
   // Only conversations still on the list can stay pinned, and never more than the cap
   const pinned = [...new Set((Array.isArray(raw?.pinned) ? raw.pinned : []).map(cleanAddress).filter((address) => address && seen.has(address)))].slice(0, MAX_PINNED)
-  return { contacts, ignored, pinned }
+  return { contacts, ignored, pinned, ...(raw?.recoverySeen === true ? { recoverySeen: true } : {}) }
 }
 
 /** @returns {Promise<{book: {contacts: object[], ignored: string[]}, version: number}>} */
@@ -48,8 +51,8 @@ export async function loadBook(dmKey) {
   const stored = await fetchDmVault(deriveContactsKey(dmKey).address)
   if (!stored.ciphertext) return { book: EMPTY_BOOK, version: 0 }
   const opened = await openJson(deriveContactsSeed(dmKey), stored.ciphertext)
-  // A blob this key cannot open was written under another passphrase; it is left where it is
-  if (!opened) throw Object.assign(new Error('Your contacts could not be opened with this passphrase'), { code: 'BOOK_UNREADABLE' })
+  // A blob this key cannot open was written under another password; it is left where it is
+  if (!opened) throw Object.assign(new Error('Your conversations could not be opened with this password'), { code: 'BOOK_UNREADABLE' })
   return { book: cleanBook(opened), version: stored.version }
 }
 
@@ -96,6 +99,7 @@ export const withoutContact = (address) => (book) => {
   const wallet = cleanAddress(address)
   if (!wallet) return book
   return {
+    ...book,
     contacts: book.contacts.filter((contact) => contact.address !== wallet),
     ignored: [...new Set([...book.ignored, wallet])],
     pinned: (book.pinned ?? []).filter((entry) => entry !== wallet),
@@ -109,6 +113,9 @@ export const withPinned = (address, on) => (book) => {
   const rest = (book.pinned ?? []).filter((entry) => entry !== wallet)
   return { ...book, pinned: on ? [wallet, ...rest].slice(0, MAX_PINNED) : rest }
 }
+
+/** Notes that the recovery code has been offered, so it is not offered again. */
+export const withRecoverySeen = () => (book) => ({ ...book, recoverySeen: true })
 
 // --- Rooms ---
 
@@ -132,3 +139,6 @@ export function roomsFor(dmKey, me, contact) {
   roomCache.set(cacheKey, rooms)
   return rooms
 }
+
+/** Lets go of every room's keys, when messages are locked. */
+export const forgetRooms = () => roomCache.clear()

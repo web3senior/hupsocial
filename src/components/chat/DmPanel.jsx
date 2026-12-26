@@ -1,23 +1,14 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import clsx from 'clsx'
-import IntentLink from '@/components/ui/IntentLink'
-import { useChainId, useConnection, useSignMessage } from 'wagmi'
-import { ArrowDownIcon, ArrowLeftIcon, BookmarkSimpleIcon, ChatCircleIcon, LockKeyIcon, PushPinIcon } from '@phosphor-icons/react'
-import Avatar from '@/components/ui/Avatar'
-import EmptyState from '@/components/ui/EmptyState'
-import { Spinner } from '@/components/Loading'
+import { BookmarkSimpleIcon, ChatsCircleIcon, HandWavingIcon, LockKeyIcon, WarningCircleIcon } from '@phosphor-icons/react'
 import ChatSkeleton from './ChatSkeleton'
 import { toast } from '@/components/NextToast'
 import { showMessageToast } from '@/components/NotificationToast'
-import { useProfile } from '@/hooks/useProfile'
-import { isEvmAddress, sameAddress, shortAddress } from '@/lib/address'
+import { profileDisplayName, useProfile } from '@/hooks/useProfile'
+import { sameAddress, shortAddress } from '@/lib/address'
 import { BODY_MAX_CHARS } from '@/lib/chatRows'
-import { toRelativeTime } from '@/lib/dateHelper'
-import { searchRecipients } from '@/lib/recipientSearch'
-import { EMAIL_CONNECTOR_ID, openEmailLogin, restoreEmbeddedAccount } from '@/lib/embeddedWallet/connector'
-import { describeWalletError, isUnauthorizedAccount } from '@/lib/walletErrors'
 import {
   announceDmRequest,
   deleteDmMessage,
@@ -29,15 +20,30 @@ import {
   syncDm,
   uploadDmMedia,
 } from '@/lib/dm/dmApi'
-import { EMPTY_BOOK, MAX_PINNED, loadBook, roomsFor, updateBook, withContact, withPinned, withoutContact } from '@/lib/dm/dmBook'
+import {
+  EMPTY_BOOK,
+  MAX_PINNED,
+  forgetRooms,
+  loadBook,
+  roomsFor,
+  updateBook,
+  withContact,
+  withPinned,
+  withRecoverySeen,
+  withoutContact,
+} from '@/lib/dm/dmBook'
 import { dropReplays, openRequest, sealBytes, sealPayload, sealRequest } from '@/lib/dm/dmEnvelope'
-import { confirmPublished, getOpenDmKey, lookupDmKey, lookupDmKeys, restoreDmKey, unlockDmKey } from '@/lib/dm/dmIdentity'
-import { buildPayload, buildReactionPayload, foldReactions, lineSummary, openDmMedia, openRow, openRows, rememberDmMedia, saveDmFile, toLine, toReactionLine } from '@/lib/dm/dmLines'
+import { confirmPublished, lookupDmKey, lookupNewKeys } from '@/lib/dm/dmIdentity'
+import { buildPayload, buildReactionPayload, foldReactions, forgetDmMedia, openDmMedia, openRows, rememberDmMedia, saveDmFile, toLine, toReactionLine } from '@/lib/dm/dmLines'
 import { DM_ATTACHMENT_MAX_BYTES } from '@/lib/dm/dmSignature'
 import { incomingDmSenders } from '@/lib/dm/dmNotifications'
 import { useChatDockStore } from '@/stores/useChatDockStore'
 import { useDmStore } from '@/stores/useDmStore'
 import { playCue } from '@/lib/uiSounds'
+import ChatGate from './ChatGate'
+import DmList, { DmListSkeleton, forgetPreviews } from './DmList'
+import { DmRecoveryCode, DmRecoveryNotice } from './DmRecovery'
+import DmUnlock from './DmUnlock'
 import ImageViewer from './ImageViewer'
 import dock from './ChatDock.module.scss'
 import styles from './DmPanel.module.scss'
@@ -48,7 +54,8 @@ const THREAD_POLL_MS = 5_000
 // One read of the requests filed for this wallet, which comes back empty when nothing is new
 const REQUESTS_EVERY_MS = 20_000
 const EDGE_PX = 120
-const SEARCH_DEBOUNCE_MS = 300
+// The box is one line tall while it is empty, and a longer name would wrap its placeholder
+const PLACEHOLDER_NAME_CHARS = 22
 const NO_READS = Object.freeze({})
 const megabytes = (bytes) => Math.floor(bytes / (1024 * 1024))
 
@@ -63,90 +70,71 @@ const usePageVisible = () =>
     () => true
   )
 
-const isCancelled = (error) => error?.code === 4001 || error?.name === 'UserRejectedRequestError' || /rejected|denied|cancel/i.test(error?.shortMessage || '')
-
 /**
  * Private messages, as the other side of the chat card. Tunnel's model on Hup: every message is
  * sealed in the browser, and the server keeps only the sealed bytes, under a conversation id and a
  * per-conversation key that name no wallet. Attachments are sealed the same way and kept in Hup's
  * own object storage.
  *
+ * `dmKey` is null while messages are locked, `isOpening` while this browser's own copy of the key
+ * is being opened (hooks/useDmKey.js). `isSplit` puts the list and the conversation side by side.
  * `parts` are the public room's own run, composer and helpers (ChatDock.jsx), so a private line
- * is drawn by the same code as a public one.
+ * is drawn by the same code as a public one. `onInbox` hears what the dock's bar cannot know on its
+ * own: whether the open conversation is pinned, and how to show the recovery code.
  */
-export default function DmPanel({ active, me, parts, onConnect }) {
-  const { signMessageAsync } = useSignMessage()
-  const chainId = useChainId()
-  const { connector } = useConnection()
-  const isEmailWallet = connector?.id === EMAIL_CONNECTOR_ID
+export default function DmPanel({ active, me, dmKey, isOpening, isSplit, parts, onConnect, onInbox }) {
+  if (!me) {
+    return (
+      <div className={styles.panel}>
+        <ChatGate sealed icon={LockKeyIcon} title="Private messages" action={{ label: 'Connect wallet', onClick: onConnect }}>
+          Write to anyone on Hup. Only the two of you can read it.
+        </ChatGate>
+      </div>
+    )
+  }
+  if (isOpening) {
+    return (
+      <div className={styles.panel}>
+        <DmListSkeleton withSearch />
+      </div>
+    )
+  }
+  if (!dmKey) return <DmUnlock me={me} />
+  return <DmInbox key={dmKey} active={active} me={me} dmKey={dmKey} isSplit={isSplit} parts={parts} onInbox={onInbox} />
+}
+
+/** The unlocked side. It lives exactly as long as the key it was opened with. */
+function DmInbox({ active, me, dmKey, isSplit, parts, onInbox }) {
   const peer = useChatDockStore((state) => state.dmPeer)
   const setPeer = useChatDockStore((state) => state.setDmPeer)
   const setDmUnread = useChatDockStore((state) => state.setDmUnread)
-  const reads = useDmStore((state) => (me ? state.read[me] : null)) ?? NO_READS
+  const reads = useDmStore((state) => state.read[me]) ?? NO_READS
   const pageVisible = usePageVisible()
 
-  // --- The messages key ---
-
-  const [dmKey, setDmKey] = useState(() => getOpenDmKey(me))
-  // A new tab reopens messages from this device's copy of an earlier unlock, without the passphrase
-  useEffect(() => {
-    if (!me || dmKey) return undefined
-    let cancelled = false
-    restoreDmKey(me).then((key) => {
-      if (!cancelled && key) setDmKey(key)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [me, dmKey])
   // A key kept from an earlier unlock is used only while the directory still holds it; otherwise
-  // the gate comes back, and opening messages publishes it again with one signature
+  // the lock comes back, and opening messages publishes it again with one signature
   useEffect(() => {
-    if (!me || !dmKey) return undefined
-    let cancelled = false
-    confirmPublished(me, dmKey).then((published) => {
-      if (!cancelled && !published) setDmKey(null)
-    })
-    return () => {
-      cancelled = true
-    }
+    confirmPublished(me, dmKey)
   }, [me, dmKey])
-  // The tab bar's lock reads this, so the card says messages are locked from either side
-  const setDmKeyState = useChatDockStore((state) => state.setDmKeyState)
-  useEffect(() => {
-    if (me) setDmKeyState({ wallet: me, open: Boolean(dmKey) })
-  }, [me, dmKey, setDmKeyState])
-  const [isUnlocking, setIsUnlocking] = useState(false)
-  const unlock = async () => {
-    if (!me || isUnlocking) return
-    setIsUnlocking(true)
-    try {
-      // The email wallet holds its key only while its session lasts: an expired one refuses to
-      // sign (4100) until it is restored, silently when this browser still has its share
-      if (isEmailWallet) await restoreEmbeddedAccount().catch(() => {})
-      setDmKey(await unlockDmKey({ address: me, signMessageAsync, chainId }))
-    } catch (error) {
-      if (isEmailWallet && isUnauthorizedAccount(error)) {
-        toast('Your email wallet signed out on this browser. Sign in again, then open messages.', 'error')
-        try {
-          openEmailLogin()
-        } catch {
-          // No sign-in surface mounted: the toast says what to do
-        }
-      } else if (!isCancelled(error)) toast(describeWalletError(error, { fallback: 'Could not open your messages. Try again.' }), 'error')
-    } finally {
-      setIsUnlocking(false)
-    }
-  }
+
+  // Locked, nothing that was opened with the key stays in memory
+  useEffect(
+    () => () => {
+      forgetPreviews()
+      forgetRooms()
+      forgetDmMedia()
+    },
+    []
+  )
 
   // --- The contacts list ---
 
   const [stored, setStored] = useState(null)
-  const [bookFailed, setBookFailed] = useState(null)
+  const [bookError, setBookError] = useState(null)
+  const [bookTries, setBookTries] = useState(0)
   const storedRef = useRef(null)
   const savingRef = useRef(Promise.resolve())
   useEffect(() => {
-    if (!dmKey) return undefined
     let cancelled = false
     loadBook(dmKey)
       .then((loaded) => {
@@ -155,12 +143,12 @@ export default function DmPanel({ active, me, parts, onConnect }) {
         setStored(loaded)
       })
       .catch((error) => {
-        if (!cancelled) setBookFailed(error?.message || 'Your contacts could not be loaded')
+        if (!cancelled) setBookError(error)
       })
     return () => {
       cancelled = true
     }
-  }, [dmKey])
+  }, [dmKey, bookTries])
 
   // One save at a time, each on top of the last, so two quick changes never overwrite each other
   const changeBook = useCallback(
@@ -184,7 +172,7 @@ export default function DmPanel({ active, me, parts, onConnect }) {
   const [candidates, setCandidates] = useState([])
   const requestCursor = useRef(null)
   useEffect(() => {
-    if (!dmKey || !stored || !pageVisible) return undefined
+    if (!stored || !pageVisible) return undefined
     let cancelled = false
     let scanning = false
     const scan = async () => {
@@ -199,15 +187,23 @@ export default function DmPanel({ active, me, parts, onConnect }) {
           const sender = await openRequest(dmKey, request.payload)
           if (sender && !sameAddress(sender, me)) claimed.add(sender)
         }
-        const known = new Set([...storedRef.current.book.contacts.map((contact) => contact.address), ...storedRef.current.book.ignored])
-        const fresh = [...claimed].filter((address) => !known.has(address))
-        const keys = fresh.length ? await lookupDmKeys(fresh) : new Map()
+        // Somebody already in the list announces themselves again after starting over: what they write
+        // now is under a key that is not on record yet
+        const { contacts, ignored } = storedRef.current.book
+        const people = [...claimed]
+          .filter((address) => !ignored.includes(address))
+          .map((address) => contacts.find((contact) => contact.address === address) ?? { address, keys: [] })
+        const keys = people.length ? await lookupNewKeys(people) : new Map()
         if (cancelled) return
         requestCursor.current = requests.at(-1)?.id ?? after ?? 0
-        if (keys.size) {
+        const strangers = [...keys].filter(([address]) => !contacts.some((contact) => contact.address === address))
+        for (const [address, key] of keys) {
+          if (contacts.some((contact) => contact.address === address)) changeBook(withContact(address, key)).catch(() => {})
+        }
+        if (strangers.length) {
           setCandidates((current) => {
             const byAddress = new Map(current.map((entry) => [entry.address, entry]))
-            for (const [address, key] of keys) {
+            for (const [address, key] of strangers) {
               byAddress.set(address, { address, keys: [key], newRequest: after !== null && !byAddress.has(address) })
             }
             return [...byAddress.values()]
@@ -225,13 +221,12 @@ export default function DmPanel({ active, me, parts, onConnect }) {
       cancelled = true
       clearInterval(timer)
     }
-  }, [dmKey, stored, pageVisible, me])
+  }, [dmKey, stored, pageVisible, me, changeBook])
 
   // --- Each conversation's newest line and unread count ---
 
   const [heads, setHeads] = useState(() => new Map())
   const conversations = useMemo(() => {
-    if (!dmKey) return []
     const known = new Set(book.contacts.map((contact) => contact.address))
     return [
       ...book.contacts.map((contact) => ({ ...contact, isRequest: false })),
@@ -295,6 +290,8 @@ export default function DmPanel({ active, me, parts, onConnect }) {
         const head = heads.get(room.topic)
         if (!head) continue
         if (head.last && (!last || head.last.id > last.id)) last = head.last
+        // Whoever wrote the newest line has read what came before it, on this device or another
+        if (head.last?.senderKey === room.sender.address) continue
         // A cursor moved on this device since the count was taken means the lines were read here
         if ((reads[room.topic] ?? 0) < (head.last?.id ?? 0)) unread += head.unread
       }
@@ -336,8 +333,9 @@ export default function DmPanel({ active, me, parts, onConnect }) {
   const candidate = peer ? candidates.find((entry) => entry.address === peer) : null
   // The peer's key as the directory holds it now, checked against the wallet's own signature
   const [lookup, setLookup] = useState({ address: null, status: 'idle', key: null })
+  const [lookupTries, setLookupTries] = useState(0)
   useEffect(() => {
-    if (!dmKey || !peer || isSelf) return undefined
+    if (!peer || isSelf) return undefined
     let cancelled = false
     lookupDmKey(peer)
       .then((key) => !cancelled && setLookup({ address: peer, status: key ? 'ready' : 'none', key }))
@@ -345,7 +343,7 @@ export default function DmPanel({ active, me, parts, onConnect }) {
     return () => {
       cancelled = true
     }
-  }, [dmKey, peer, isSelf])
+  }, [peer, isSelf, lookupTries])
   const lookedUp = lookup.address === peer ? lookup : { status: 'loading', key: null }
 
   const peerKeysKey = [...(saved?.keys ?? candidate?.keys ?? []), lookedUp.key].filter(Boolean).join(',')
@@ -358,270 +356,142 @@ export default function DmPanel({ active, me, parts, onConnect }) {
 
   const keepContact = useCallback(() => changeBook(withContact(peer, lookedUp.key ?? peerKeys[peerKeys.length - 1] ?? null)), [changeBook, peer, lookedUp.key, peerKeys])
 
+  // --- What was left unsent: here, so it goes with the key, and never into storage ---
+
+  const [drafts, setDrafts] = useState(() => new Map())
+  const keepDraft = useCallback((address, draft) => {
+    setDrafts((current) => {
+      const isWritten = draft.text.trim().length > 0
+      if (!isWritten && !current.has(address)) return current
+      const next = new Map(current)
+      if (isWritten) next.set(address, draft)
+      else next.delete(address)
+      return next
+    })
+  }, [])
+
+  // --- The recovery code: shown from the bar's padlock, and offered once in the list ---
+
+  const recoveryRef = useRef(null)
+  const [isNoticeClosed, setIsNoticeClosed] = useState(false)
+  const showRecovery = useCallback(() => recoveryRef.current?.open(), [])
+  const noteRecoverySeen = useCallback(() => {
+    setIsNoticeClosed(true)
+    if (!storedRef.current?.book.recoverySeen) changeBook(withRecoverySeen()).catch(() => {})
+  }, [changeBook])
+  // Not before there is something to lose
+  const offersRecovery = Boolean(stored) && book.contacts.length > 0 && !book.recoverySeen && !isNoticeClosed
+
+  // --- What the dock's bar cannot know on its own ---
+
+  const isPinned = Boolean(peer) && book.pinned.includes(peer)
+  const canPin = Boolean(saved)
+  useLayoutEffect(() => {
+    onInbox({ pin: peer ? { isPinned, onTogglePin: canPin ? () => togglePin(peer, !isPinned) : null } : null, onShowRecovery: showRecovery })
+  }, [peer, isPinned, canPin, togglePin, showRecovery, onInbox])
+  useLayoutEffect(() => () => onInbox(null), [onInbox])
+
+  // Back in the list, the keyboard carries on from the row it left. Only when the way back took the
+  // focus with it: a reader who has moved on to something else keeps their place
+  const listRef = useRef(null)
+  const leftRef = useRef(null)
+  useEffect(() => {
+    const left = leftRef.current
+    leftRef.current = peer
+    if (peer || !left || (document.activeElement && document.activeElement !== document.body)) return
+    listRef.current?.querySelector(`[data-peer="${left}"]`)?.focus({ preventScroll: true })
+  }, [peer])
+
   // --- Render ---
 
-  if (!me) {
+  if (bookError) {
+    const isUnreadable = bookError.code === 'BOOK_UNREADABLE'
     return (
       <div className={styles.panel}>
-        <EmptyState icon={LockKeyIcon} align="center" size="sm" className={styles.panel__empty}>
-          Private messages are end-to-end encrypted
-        </EmptyState>
-        <div className={dock.gate}>
-          <span className={dock.gate__text}>Connect a wallet to message</span>
-          <button type="button" className={dock.gate__button} onClick={onConnect}>
-            Connect
-          </button>
-        </div>
-      </div>
-    )
-  }
-
-  if (!dmKey) {
-    return (
-      <div className={styles.panel}>
-        <EmptyState icon={LockKeyIcon} align="center" size="sm" className={styles.panel__empty}>
-          Messages are sealed on this device with your Key Vault. Only you and the person you write to can read them.
-        </EmptyState>
-        <div className={dock.gate}>
-          <span className={dock.gate__text}>
-            Locked. Signing in to Chat doesn&apos;t open messages, so you won&apos;t be notified of new ones until you unlock them in this tab.
-          </span>
-          <button type="button" className={dock.gate__button} onClick={unlock} disabled={isUnlocking}>
-            {isUnlocking ? 'Waiting for your wallet…' : 'Unlock'}
-          </button>
-        </div>
-      </div>
-    )
-  }
-
-  if (bookFailed) {
-    return (
-      <div className={styles.panel}>
-        <EmptyState icon={LockKeyIcon} align="center" size="sm" className={styles.panel__empty}>
-          {bookFailed}
-        </EmptyState>
-      </div>
-    )
-  }
-
-  if (!stored) {
-    return (
-      <div className={styles.panel}>
-        <div className={clsx(dock.room__notice, styles.panel__empty)}>
-          <Spinner size={16} color="currentColor" /> Opening your messages…
-        </div>
-      </div>
-    )
-  }
-
-  if (peer) {
-    return (
-      <div className={styles.panel}>
-        <DmThread
-          key={peer}
-          active={active}
-          me={me}
-          dmKey={dmKey}
-          peer={peer}
-          isSelf={isSelf}
-          peerKeys={peerKeys}
-          lookupStatus={isSelf ? 'ready' : lookedUp.status}
-          isRequest={Boolean(candidate) && !saved}
-          isContact={Boolean(saved)}
-          onKeep={keepContact}
-          onIgnore={() => {
-            setPeer(null)
-            setCandidates((current) => current.filter((entry) => entry.address !== peer))
-            changeBook(withoutContact(peer)).catch(() => toast('Could not update your contacts', 'error'))
-          }}
-          onBack={() => setPeer(null)}
-          parts={parts}
-        />
-      </div>
-    )
-  }
-
-  return (
-    <div className={styles.panel}>
-      <DmList me={me} rows={listed} onOpen={setPeer} onTogglePin={togglePin} />
-    </div>
-  )
-}
-
-// --- The list ---
-
-function DmList({ me, rows, onOpen, onTogglePin }) {
-  const [query, setQuery] = useState('')
-  const [suggestions, setSuggestions] = useState([])
-  const typed = query.trim()
-
-  useEffect(() => {
-    if (typed.length < 2 || isEvmAddress(typed)) return undefined
-    const controller = new AbortController()
-    const timer = setTimeout(async () => {
-      const found = await searchRecipients(typed, { viewer: me, limit: 6, signal: controller.signal })
-      if (!controller.signal.aborted) setSuggestions(found.filter((entry) => isEvmAddress(entry.address)))
-    }, SEARCH_DEBOUNCE_MS)
-    return () => {
-      controller.abort()
-      clearTimeout(timer)
-    }
-  }, [typed, me])
-
-  const start = (address) => {
-    setQuery('')
-    setSuggestions([])
-    onOpen(address.toLowerCase())
-  }
-  const shown = typed.length >= 2 && !isEvmAddress(typed) ? suggestions : []
-  const requests = rows.filter((row) => row.isRequest)
-  const chats = rows.filter((row) => !row.isRequest)
-  const hasSaved = chats.some((row) => sameAddress(row.address, me))
-
-  return (
-    <div className={styles.list}>
-      <form
-        className={styles.start}
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (isEvmAddress(typed)) start(typed)
-          else if (shown[0]) start(shown[0].address)
-        }}
-      >
-        <input
-          className={styles.start__input}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Name or 0x address"
-          aria-label="Start a conversation"
-          autoComplete="off"
-          spellCheck={false}
-        />
-        <button type="submit" className={dock.gate__button} disabled={!isEvmAddress(typed) && !shown.length}>
-          Message
-        </button>
-      </form>
-
-      {shown.length > 0 && (
-        <ul className={styles.list__rows}>
-          {shown.map((entry) => (
-            <li key={entry.address}>
-              <button type="button" className={styles.item} onClick={() => start(entry.address)}>
-                <Avatar src={entry.avatar} size={40} alt="" className={styles.item__face} />
-                <span className={styles.item__text}>
-                  <span className={styles.item__name}>{entry.name || entry.ensName || shortAddress(entry.address)}</span>
-                  <span className={styles.item__preview}>{shortAddress(entry.address)}</span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {requests.length > 0 && (
-        <>
-          <h3 className={styles.list__heading}>Requests</h3>
-          <ul className={styles.list__rows}>
-            {requests.map((row) => (
-              <DmListItem key={row.address} row={row} me={me} onOpen={onOpen} onTogglePin={null} />
-            ))}
-          </ul>
-        </>
-      )}
-
-      {(requests.length > 0 || shown.length > 0) && chats.length > 0 && <h3 className={styles.list__heading}>Conversations</h3>}
-      <ul className={styles.list__rows}>
-        {chats.map((row) => (
-          <DmListItem key={row.address} row={row} me={me} onOpen={onOpen} onTogglePin={onTogglePin} />
-        ))}
-        {!hasSaved && !shown.length && (
-          <li>
-            <button type="button" className={styles.item} onClick={() => onOpen(me)}>
-              <span className={clsx(styles.item__face, styles['item__face--saved'])}>
-                <BookmarkSimpleIcon size={20} weight="fill" />
-              </span>
-              <span className={styles.item__text}>
-                <span className={styles.item__name}>Saved Messages</span>
-                <span className={styles.item__preview}>Notes and files only you can read</span>
-              </span>
-            </button>
-          </li>
-        )}
-      </ul>
-
-      {chats.length === 0 && requests.length === 0 && shown.length === 0 && (
-        <EmptyState icon={ChatCircleIcon} align="center" size="sm" className={styles.list__empty}>
-          No conversations yet. Find someone above to write to them.
-        </EmptyState>
-      )}
-    </div>
-  )
-}
-
-const previews = new Map()
-
-/** The newest line of a conversation as a short string, opened once per envelope. */
-function usePreview(row, me) {
-  const last = row.last
-  const [opened, setOpened] = useState(() => (last ? previews.get(last.digest) ?? null : null))
-  useEffect(() => {
-    if (!last || previews.has(last.digest)) return undefined
-    let cancelled = false
-    openRow(last, row.rooms, { me, peer: row.address }).then((line) => {
-      const preview = line ? { text: lineSummary(line), mine: sameAddress(line.sender, me) && !sameAddress(row.address, me) } : { text: '', mine: false }
-      if (previews.size > 500) previews.clear()
-      previews.set(last.digest, preview)
-      if (!cancelled) setOpened(preview)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [last, row.rooms, row.address, me])
-  return last ? previews.get(last.digest) ?? opened : null
-}
-
-function DmListItem({ row, me, onOpen, onTogglePin }) {
-  const saved = sameAddress(row.address, me)
-  const { profile } = useProfile(row.address)
-  const preview = usePreview(row, me)
-  const name = saved ? 'Saved Messages' : profile?.name || shortAddress(row.address)
-
-  return (
-    <li className={clsx(styles.row, row.pinned && styles['row--pinned'])}>
-      <button type="button" className={styles.item} onClick={() => onOpen(row.address)}>
-        {saved ? (
-          <span className={clsx(styles.item__face, styles['item__face--saved'])}>
-            <BookmarkSimpleIcon size={20} weight="fill" />
-          </span>
-        ) : (
-          <Avatar src={profile?.profileImage} size={40} alt="" className={styles.item__face} />
-        )}
-        <span className={styles.item__text}>
-          <span className={styles.item__name}>{name}</span>
-          <span className={clsx(styles.item__preview, row.unread > 0 && styles['item__preview--unread'])}>
-            {preview ? `${preview.mine ? 'You: ' : ''}${preview.text || 'Message'}` : row.last ? '…' : 'No messages yet'}
-          </span>
-        </span>
-        <span className={styles.item__meta}>
-          {row.last && <time className={styles.item__time}>{toRelativeTime(row.last.createdAt)}</time>}
-          {row.unread > 0 && <span className={dock.badge}>{row.unread > 98 ? '99+' : row.unread}</span>}
-        </span>
-      </button>
-      {/* Beside the row, not inside it: a button cannot hold another. A pinned row always shows its
-          pin; the others offer it on hover and focus, and always on touch, where nothing hovers. */}
-      {onTogglePin && (
-        <button
-          type="button"
-          className={clsx(styles.row__pin, row.pinned && styles['row__pin--on'])}
-          onClick={() => onTogglePin(row.address, !row.pinned)}
-          aria-pressed={row.pinned}
-          aria-label={row.pinned ? `Unpin ${name}` : `Pin ${name} to the top`}
-          title={row.pinned ? 'Unpin' : 'Pin to top'}
+        <ChatGate
+          icon={WarningCircleIcon}
+          title={isUnreadable ? 'These messages could not be opened' : 'Your conversations could not be loaded'}
+          action={
+            isUnreadable
+              ? null
+              : {
+                  label: 'Try again',
+                  onClick: () => {
+                    setBookError(null)
+                    setBookTries((count) => count + 1)
+                  },
+                }
+          }
         >
-          <PushPinIcon size={14} weight={row.pinned ? 'fill' : 'regular'} aria-hidden="true" />
-        </button>
+          {isUnreadable ? `${bookError.message}.` : 'Check your connection, then try again.'}
+        </ChatGate>
+      </div>
+    )
+  }
+
+  return (
+    <div className={clsx(styles.inbox, isSplit && styles['inbox--split'])}>
+      {/* Kept behind an open conversation, so going back finds the list where it was */}
+      <div className={styles.inbox__list} hidden={Boolean(peer) && !isSplit}>
+        <DmList
+          ref={listRef}
+          me={me}
+          rows={stored ? listed : null}
+          drafts={drafts}
+          peer={peer}
+          shown={active && (isSplit || !peer)}
+          notice={offersRecovery && <DmRecoveryNotice onShow={showRecovery} onDismiss={noteRecoverySeen} />}
+          onOpen={setPeer}
+          onTogglePin={togglePin}
+        />
+      </div>
+      {(peer || isSplit) && (
+        <div className={styles.inbox__thread} data-chat-pane="">
+          {!peer ? (
+            <ChatGate icon={ChatsCircleIcon} title="Pick a conversation">
+              Or search for someone to write to.
+            </ChatGate>
+          ) : !stored ? (
+            <div className={dock.room}>
+              <div className={dock.room__content}>
+                <ChatSkeleton />
+              </div>
+            </div>
+          ) : (
+            <DmThread
+              key={peer}
+              active={active}
+              me={me}
+              dmKey={dmKey}
+              peer={peer}
+              isSelf={isSelf}
+              peerKeys={peerKeys}
+              lookupStatus={isSelf ? 'ready' : lookedUp.status}
+              onRetryLookup={() => {
+                setLookup({ address: null, status: 'idle', key: null })
+                setLookupTries((count) => count + 1)
+              }}
+              isRequest={Boolean(candidate) && !saved}
+              isContact={Boolean(saved)}
+              draft={drafts.get(peer) ?? null}
+              onDraft={keepDraft}
+              onKeep={keepContact}
+              onIgnore={() => {
+                setPeer(null)
+                setCandidates((current) => current.filter((entry) => entry.address !== peer))
+                changeBook(withoutContact(peer)).then(
+                  () => toast('Ignored. You can still find them in the search and write first.'),
+                  () => toast('Could not update your contacts', 'error')
+                )
+              }}
+              parts={parts}
+            />
+          )}
+        </div>
       )}
-    </li>
+
+      <DmRecoveryCode ref={recoveryRef} me={me} dmKey={dmKey} onShown={noteRecoverySeen} />
+    </div>
   )
 }
 
@@ -629,8 +499,29 @@ function DmListItem({ row, me, onOpen, onTogglePin }) {
 
 const numericId = (line) => (typeof line.id === 'number' ? line.id : 0)
 
-function DmThread({ active, me, dmKey, peer, isSelf, peerKeys, lookupStatus, isRequest, isContact, onKeep, onIgnore, onBack, parts }) {
-  const { ChatRun, Composer, groupRuns, mergeSorted } = parts
+const shortened = (name) => {
+  const letters = Array.from(name)
+  return letters.length > PLACEHOLDER_NAME_CHARS ? `${letters.slice(0, PLACEHOLDER_NAME_CHARS - 1).join('')}…` : name
+}
+
+function DmThread({
+  active,
+  me,
+  dmKey,
+  peer,
+  isSelf,
+  peerKeys,
+  lookupStatus,
+  onRetryLookup,
+  isRequest,
+  isContact,
+  draft,
+  onDraft,
+  onKeep,
+  onIgnore,
+  parts,
+}) {
+  const { ChatRun, Composer, EarlierButton, JumpButton, LineStatusReader, groupRuns, mergeSorted } = parts
   const { profile } = useProfile(peer)
   const pageVisible = usePageVisible()
   const markRead = useDmStore((state) => state.markRead)
@@ -656,6 +547,9 @@ function DmThread({ active, me, dmKey, peer, isSelf, peerKeys, lookupStatus, isR
   const stickRef = useRef(true)
   const dividerRef = useRef(null)
   const pagingRef = useRef(false)
+  const composerRef = useRef(null)
+  // Where the reader was, to tell a scroll of theirs from content landing under them
+  const scrolledRef = useRef(0)
   const serverTimeRef = useRef(null)
   // The newest row the server has shown, opened or not: a row that will never open must not be asked for again
   const cursorRef = useRef(0)
@@ -819,8 +713,12 @@ function DmThread({ active, me, dmKey, peer, isSelf, peerKeys, lookupStatus, isR
   const onScroll = () => {
     const list = listRef.current
     if (!list || !active) return
-    const fromBottom = list.scrollHeight - list.scrollTop - list.clientHeight
-    stickRef.current = fromBottom < 40
+    // Only the reader moving up lets go of the bottom: a line landing under them leaves the view
+    // short of it without moving it up, and the content observer pins it again before the next paint
+    const movedUp = list.scrollTop < scrolledRef.current
+    scrolledRef.current = list.scrollTop
+    if (list.scrollHeight - list.scrollTop - list.clientHeight < 40) stickRef.current = true
+    else if (movedUp) stickRef.current = false
     setAtBottom(stickRef.current)
     if (list.scrollTop < EDGE_PX) loadOlder()
   }
@@ -880,7 +778,9 @@ function DmThread({ active, me, dmKey, peer, isSelf, peerKeys, lookupStatus, isR
      repeat costs a row and shows nothing twice. Best effort: the message itself is already sent. */
   const announce = async () => {
     if (isSelf || !current?.publicKey || announcedRef.current) return
-    if ((lines ?? []).some((line) => !sameAddress(line.sender, me))) return
+    // Only an answer in this room counts. Whoever starts over has a new key and with it a new room,
+    // and has lost the one they answered in: they would never know that somebody wrote
+    if ((lines ?? []).some((line) => line.topic === current.topic && !sameAddress(line.sender, me))) return
     announcedRef.current = true
     try {
       await announceDmRequest(peer, await sealRequest(current.publicKey, me))
@@ -972,6 +872,19 @@ function DmThread({ active, me, dmKey, peer, isSelf, peerKeys, lookupStatus, isR
     }
   }
 
+  const stopEditing = () => {
+    setEditingId(null)
+    composerRef.current?.focus()
+  }
+
+  // The last thing this reader said here, for the up arrow in an empty box
+  const editLast = () => {
+    const own = (lines ?? []).findLast((line) => typeof line.id === 'number' && line.kind !== 'reaction' && line.kind !== 'voice' && sameAddress(line.sender, me))
+    if (!own) return false
+    setEditingId(own.id)
+    return true
+  }
+
   const saveEdit = async (id, text) => {
     const line = (lines ?? []).find((entry) => entry.id === id)
     const room = line && rooms.find((entry) => entry.topic === line.topic)
@@ -992,7 +905,7 @@ function DmThread({ active, me, dmKey, peer, isSelf, peerKeys, lookupStatus, isR
       setLines((existing) =>
         (existing ?? []).map((entry) => (entry.id === id ? { ...entry, body, payload, digest: row.digest, iv: envelope.iv, editedAt: row.editedAt } : entry))
       )
-      setEditingId(null)
+      stopEditing()
     } catch (error) {
       toast(error?.message || 'Could not edit the message', 'error')
     }
@@ -1058,68 +971,66 @@ function DmThread({ active, me, dmKey, peer, isSelf, peerKeys, lookupStatus, isR
 
   // Reaction rows are folded onto the lines they answer; only messages are drawn
   const shown = useMemo(() => foldReactions(dropReplays(lines ?? []), me), [lines, me])
-  const name = isSelf ? 'Saved Messages' : profile?.name || shortAddress(peer)
+  const name = isSelf ? 'Saved Messages' : profile ? profileDisplayName(profile, peer) : shortAddress(peer)
   const waitingForKey = !current && (lookupStatus === 'loading' || lookupStatus === 'idle')
   const cannotWrite = !current && !waitingForKey
 
+  // What came in under a reader who has scrolled up
+  const readTo = useDmStore((state) => Math.max(0, ...topics.map((topic) => state.read[me]?.[topic] ?? 0)))
+  const missed = atBottom ? 0 : shown.filter((line) => numericId(line) > readTo && !sameAddress(line.sender, me)).length
+
+  const keepDraft = useCallback((left) => onDraft(peer, left), [onDraft, peer])
+
+  // Nothing to draw yet says why, and what to do about it
+  const emptiness = cannotWrite ? (
+    lookupStatus === 'failed' ? (
+      <ChatGate icon={WarningCircleIcon} title="This conversation could not be opened" action={{ label: 'Try again', onClick: onRetryLookup }}>
+        {name}’s messages key could not be checked. Check your connection, then try again.
+      </ChatGate>
+    ) : (
+      <ChatGate icon={LockKeyIcon} title={`${name} can’t get private messages yet`}>
+        They have to turn them on first. Once they open Messages on Hup, you can write to them here.
+      </ChatGate>
+    )
+  ) : loadFailed ? (
+    <ChatGate icon={WarningCircleIcon} title="This conversation could not be loaded">
+      Trying again…
+    </ChatGate>
+  ) : isSelf ? (
+    <ChatGate icon={BookmarkSimpleIcon} title="Keep something for yourself">
+      Notes, links and files you send here are sealed for you alone.
+    </ChatGate>
+  ) : (
+    <ChatGate icon={HandWavingIcon} title={`Say hello to ${name}`}>
+      Only the two of you can read what you send here.
+    </ChatGate>
+  )
+
   return (
     <>
-      <header className={styles.thread__bar}>
-        <button type="button" className={dock.dock__iconButton} onClick={onBack} aria-label="Back to conversations" title="Back">
-          <ArrowLeftIcon size={18} weight="bold" />
-        </button>
-        {isSelf ? (
-          <span className={styles.thread__who}>
-            <span className={clsx(styles.item__face, styles['item__face--saved'], styles['item__face--small'])}>
-              <BookmarkSimpleIcon size={14} weight="fill" />
-            </span>
-            <span className={styles.thread__name}>{name}</span>
-          </span>
-        ) : (
-          <IntentLink href={`/${peer}`} className={styles.thread__who}>
-            <Avatar src={profile?.profileImage} size={28} alt="" className={clsx(styles.item__face, styles['item__face--small'])} />
-            <span className={styles.thread__name}>{name}</span>
-          </IntentLink>
-        )}
-        <span className={styles.thread__sealed} title="End-to-end encrypted">
-          <LockKeyIcon size={14} weight="fill" />
-        </span>
-      </header>
-
-      <div className={clsx(dock.room, styles.thread__scroll)} ref={listRef} onScroll={onScroll}>
+      <div className={dock.room} ref={listRef} onScroll={onScroll} role="log" aria-live="off" aria-label={isSelf ? name : `Conversation with ${name}`} tabIndex={-1}>
         <div className={dock.room__content} ref={contentRef}>
           {waitingForKey || (current && !isLoaded) ? (
             <ChatSkeleton />
+          ) : shown.length === 0 ? (
+            emptiness
           ) : (
             <>
-              {hasOlder && (
-                <div className={dock.room__notice}>
-                  {isPaging ? (
-                    <>
-                      <Spinner size={16} color="currentColor" /> Loading earlier messages…
-                    </>
-                  ) : (
-                    'Scroll up for earlier messages'
-                  )}
-                </div>
-              )}
-              {shown.length === 0 && (
-                <EmptyState icon={cannotWrite ? LockKeyIcon : ChatCircleIcon} align="center" size="sm" className={dock.room__empty}>
-                  {cannotWrite
-                    ? lookupStatus === 'failed'
-                      ? 'This account’s messages key could not be checked. Try again in a moment.'
-                      : `${name} has not opened messages on Hup yet, so there is no key to seal a message to.`
-                    : loadFailed
-                      ? 'The conversation could not be loaded. Trying again…'
-                      : isSelf
-                        ? 'Notes, links and files you send here are sealed for you alone.'
-                        : 'No messages yet. What you send here is end-to-end encrypted.'}
-                </EmptyState>
+              {hasOlder ? (
+                <EarlierButton isLoading={isPaging} onClick={loadOlder} />
+              ) : (
+                <p className={dock.room__notice}>
+                  <span>
+                    <LockKeyIcon size={12} weight="fill" aria-hidden="true" />
+                    {isSelf ? 'Sealed for you alone' : 'End-to-end encrypted: only the two of you can read this'}
+                  </span>
+                </p>
               )}
               {groupRuns(shown, openedAtId).map((run) => (
                 <ChatRun
                   key={run.key}
                   run={run}
+                  personal
                   me={me}
                   chatMe={null}
                   dividerRef={run.divider ? dividerRef : null}
@@ -1129,10 +1040,10 @@ function DmThread({ active, me, dmKey, peer, isSelf, peerKeys, lookupStatus, isR
                   editingId={editingId}
                   onEdit={setEditingId}
                   onSaveEdit={saveEdit}
-                  onCancelEdit={() => setEditingId(null)}
+                  onCancelEdit={stopEditing}
                   onDeleteOwn={deleteOwn}
-                  onReply={current ? setReplyTarget : null}
                   // Not before the conversation can be written to, nor on a request not yet accepted
+                  onReply={current && !isRequest ? setReplyTarget : null}
                   onReact={current && !isRequest ? react : null}
                   onJump={jumpToLine}
                   onOpenImage={setViewed}
@@ -1143,25 +1054,41 @@ function DmThread({ active, me, dmKey, peer, isSelf, peerKeys, lookupStatus, isR
         </div>
       </div>
 
-      {!atBottom && shown.length > 0 && (
-        <button type="button" className={dock.jump} onClick={jumpToLatest}>
-          <ArrowDownIcon size={14} weight="bold" />
-          Latest
-        </button>
-      )}
+      <LineStatusReader lines={shown} me={me} active={active && pageVisible && isLoaded} />
+
+      {!atBottom && shown.length > 0 && <JumpButton count={missed} onClick={jumpToLatest} />}
 
       {isRequest ? (
         <div className={dock.gate}>
-          <span className={dock.gate__text}>{name} wrote to you. Accept to reply.</span>
-          <button type="button" className={clsx(dock.gate__button, styles.thread__decline)} onClick={onIgnore}>
-            Ignore
-          </button>
-          <button type="button" className={dock.gate__button} onClick={() => onKeep().catch(() => toast('Could not save the conversation', 'error'))}>
-            Accept
-          </button>
+          <div className={clsx(dock.gate__box, dock['gate__box--stacked'])}>
+            <p className={dock.gate__text}>
+              <strong className={dock.gate__name}>{name}</strong> wrote to you first. Accept to answer them.
+            </p>
+            <div className={dock.gate__answers}>
+              <button type="button" className={clsx(dock.gate__button, dock['gate__button--quiet'])} onClick={onIgnore}>
+                Ignore
+              </button>
+              <button type="button" className={dock.gate__button} onClick={() => onKeep().catch(() => toast('Could not save the conversation', 'error'))}>
+                Accept
+              </button>
+            </div>
+          </div>
         </div>
       ) : current ? (
-        <Composer onSend={send} viewer={me} onTyping={null} replyTo={replyTarget} onCancelReply={() => setReplyTarget(null)} upload={upload} />
+        <Composer
+          ref={composerRef}
+          onSend={send}
+          viewer={me}
+          onTyping={null}
+          replyTo={replyTarget}
+          onCancelReply={() => setReplyTarget(null)}
+          upload={upload}
+          placeholder={isSelf ? 'Write a note to yourself' : `Message ${shortened(name)}`}
+          draft={draft}
+          onDraft={keepDraft}
+          onEditLast={editLast}
+          autoFocus
+        />
       ) : null}
 
       <ImageViewer image={viewed} onClose={() => setViewed(null)} />

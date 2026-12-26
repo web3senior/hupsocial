@@ -8,6 +8,7 @@
  *   topic      = keccak256(secret ‖ "thread-id")           the conversation's public id
  *   contentKey = keccak256(secret ‖ "content-encryption")  a sibling: not derivable from the topic
  *   senderKey  = keccak256(dmKey ‖ label ‖ topic)          signs this one conversation's requests
+ *   code       = keccak256(dmKey ‖ label ‖ wallet)[0..15]  opens messages when the password is lost
  *
  * The server stores topics and sender keys and never a wallet beside them. A sender key hangs off
  * the PRIVATE messages key, so neither the server nor the peer can tell that two conversations
@@ -26,6 +27,10 @@ const SENDER_KEY_LABEL = 'hup-dm-sender-v1'
 const CONTACTS_KEY_LABEL = 'hup-dm-contacts-v1'
 const CONTACTS_SEAL_LABEL = 'hup-dm-contacts-seal-v1'
 const POSSESSION_LABEL = 'hup-dm-key-v1'
+const RECOVERY_CODE_LABEL = 'hup-dm-recovery-code-v1'
+const RECOVERY_SEED_LABEL = 'hup-dm-recovery-seed-v1'
+const RECOVERY_SLOT_LABEL = 'hup-dm-recovery-slot-v1'
+const RECOVERY_SEAL_LABEL = 'hup-dm-recovery-seal-v1'
 
 const SECP256K1_N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n
 
@@ -110,6 +115,56 @@ export function deriveContactsKey(privKeyHex) {
 /** The seed the contacts list is sealed under. A sibling of the contacts key, not a child of it. */
 export function deriveContactsSeed(privKeyHex) {
   return ethers.keccak256(ethers.concat([normalizePriv(privKeyHex), label(CONTACTS_SEAL_LABEL)]))
+}
+
+// --- Recovery ---
+
+// Crockford's: without I, L, O and U, nothing copied down by hand can be read two ways
+const CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
+// 120 bits: far past guessing, and still short enough to type from one screen into another
+const CODE_CHARS = 24
+
+/**
+ * The code that opens messages without the password. Made from the messages key, so it is the same
+ * one every time it is asked for; on its own it says nothing about the key.
+ * @param {string} privKeyHex Our messages key.
+ * @param {string} wallet
+ * @returns {string} Six groups of four, joined by hyphens.
+ */
+export function deriveRecoveryCode(privKeyHex, wallet) {
+  const digest = ethers.keccak256(ethers.concat([normalizePriv(privKeyHex), label(RECOVERY_CODE_LABEL), String(wallet).toLowerCase()]))
+  const bits = BigInt(digest) >> BigInt(256 - CODE_CHARS * 5)
+  const chars = Array.from({ length: CODE_CHARS }, (_, index) => CODE_ALPHABET[Number((bits >> BigInt((CODE_CHARS - 1 - index) * 5)) & 31n)])
+  return chars.join('').match(/.{4}/g).join('-')
+}
+
+/**
+ * What somebody typed, read as a code: in any case and spacing, with the letters people write for
+ * digits. Null when it cannot be one.
+ */
+export function cleanRecoveryCode(input) {
+  const code = String(input ?? '')
+    .toUpperCase()
+    .replace(/[^0-9A-Z]/g, '')
+    .replace(/O/g, '0')
+    .replace(/[IL]/g, '1')
+  if (code.length !== CODE_CHARS || [...code].some((char) => !CODE_ALPHABET.includes(char))) return null
+  return code.match(/.{4}/g).join('-')
+}
+
+/**
+ * Where the messages key is filed under a code, and what it is sealed with there. Bound to the
+ * wallet, so a code typed under another account finds nothing.
+ * @param {string} code As cleanRecoveryCode gives it.
+ * @param {string} wallet
+ * @returns {{slot: {privKeyHex: string, address: string}, sealSeed: string}}
+ */
+export function deriveRecoveryKeys(code, wallet) {
+  const seed = ethers.keccak256(ethers.concat([label(RECOVERY_SEED_LABEL), label(code), String(wallet).toLowerCase()]))
+  return {
+    slot: keyPair(deriveScalar(seed, RECOVERY_SLOT_LABEL)),
+    sealSeed: ethers.keccak256(ethers.concat([seed, label(RECOVERY_SEAL_LABEL)])),
+  }
 }
 
 // --- Publishing a key ---

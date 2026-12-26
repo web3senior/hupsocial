@@ -3,7 +3,7 @@
 import { useCallback } from 'react'
 import useSWR from 'swr'
 import { getProfile } from '@/lib/api'
-import { isEvmAddress } from '@/lib/address'
+import { addressTag, isEvmAddress, shortAddress } from '@/lib/address'
 import { AVATAR_MAX_SIZE, resolveAvatarImageUrl, resolveIPFSImageUrl } from '@/lib/storageHelper'
 import { rememberHandle } from '@/lib/handleDirectory'
 
@@ -78,6 +78,33 @@ export const profileFetcher = async (address, fallback, { fresh = false } = {}) 
 const placeholderProfile = (address) => ({ wallet_address: address, name: DEFAULT_USERNAME, profileImage: DEFAULT_PFP })
 
 /**
+ * What an account is called wherever it is named. A claimed username is the name itself: it is
+ * unique and chosen, so it needs nothing beside it. A plain name anyone can take gets a short
+ * address discriminator, the way non-UP handles are shown, and an account nobody has answered for
+ * yet goes by its address.
+ * The address can be absent when the profile fetch failed, so it falls back to the one asked for:
+ * an upstream hiccup must not take the whole list down with it.
+ * @param {object|null|undefined} profile
+ * @param {string} [address]
+ */
+export const profileDisplayName = (profile, address) => {
+  if (profile?.username) return profile.username
+  if (profile?.fullName) return profile.fullName
+  const wallet = profile?.wallet_address || address
+  if (!profile?.name) return wallet ? shortAddress(wallet) : ''
+  return wallet ? `${profile.name}#${addressTag(wallet)}` : profile.name
+}
+
+const profileKey = (address) => `profile-${address}`
+
+/**
+ * A profile some byline has already fetched, read without asking for it or following it.
+ * @param {import('swr').Cache} cache From useSWRConfig().
+ * @param {string} address
+ */
+export const readCachedProfile = (cache, address) => cache.get(profileKey(address))?.data ?? null
+
+/**
  * Custom hook to fetch profile data by wallet address.
  * Integrates SWR for state caching across components.
  * @param {string} address
@@ -85,7 +112,7 @@ const placeholderProfile = (address) => ({ wallet_address: address, name: DEFAUL
  *   the fetch still runs and replaces it.
  */
 export function useProfile(address, fallback) {
-  const { data, error, isLoading, mutate } = useSWR(address ? `profile-${address}` : null, () => profileFetcher(address, fallback), {
+  const { data, error, isLoading, mutate } = useSWR(address ? profileKey(address) : null, () => profileFetcher(address, fallback), {
     revalidateOnFocus: false,
     fallbackData: fallback,
     // Every byline mounting asked again once the last answer was two seconds old, so a feed of one

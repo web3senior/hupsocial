@@ -37,22 +37,19 @@ export const useChatDockStore = create(
       // Which side of the card is up: the public room, or private messages
       tab: 'room',
       setTab: (tab) => set({ tab }),
-      // The wallet whose private conversation is open, null for the list. Not persisted
+      // The wallet whose private conversation is open, lowercase, null for the list. Not persisted
       dmPeer: null,
-      setDmPeer: (dmPeer) => set({ dmPeer, dmQuote: null }),
+      setDmPeer: (wallet) => set({ dmPeer: wallet?.toLowerCase() ?? null, dmQuote: null }),
       // The status of theirs the next message there answers (StatusQuote). It waits here because
       // messages may have to be unlocked first, and goes when the conversation is left. Not persisted
       dmQuote: null,
       setDmQuote: (dmQuote) => set({ dmQuote }),
       // Opens the card on a private conversation, from a profile's Message button or a status's Reply
-      openDm: (wallet, dmQuote = null) => set((state) => ({ tab: 'dm', dmPeer: wallet, dmQuote, mode: state.mode === 'minimized' ? state.openMode : state.mode })),
+      openDm: (wallet, dmQuote = null) =>
+        set((state) => ({ tab: 'dm', dmPeer: wallet?.toLowerCase() ?? null, dmQuote, mode: state.mode === 'minimized' ? state.openMode : state.mode })),
       // Unread private messages, counted by the Messages tab. Not persisted
       dmUnread: 0,
       setDmUnread: (dmUnread) => set({ dmUnread }),
-      // Whether the Messages tab holds an open key, and for which wallet; null until the tab says.
-      // Not persisted: the key itself lives in sessionStorage (lib/dm/dmIdentity.js)
-      dmKeyState: null,
-      setDmKeyState: (dmKeyState) => set({ dmKeyState }),
     }),
     {
       name: `${prefix}chat-dock`,

@@ -4,12 +4,12 @@ import { useMemo, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import useSWR from 'swr'
-import { useProfile } from '@/hooks/useProfile'
+import { profileDisplayName, useProfile } from '@/hooks/useProfile'
 import { useFollowState } from '@/hooks/useFollowState'
 import { toRelativeTime } from '@/lib/dateHelper'
 import { config } from '@/config/wagmi'
 import { isSolanaNetworkId, solanaChainFor } from '@/config/solana'
-import { addressTag, isEvmAddress, shortAddress } from '@/lib/address'
+import { isEvmAddress, shortAddress } from '@/lib/address'
 import { useChatDockStore } from '@/stores/useChatDockStore'
 import { getAddress } from 'viem'
 import AgentBadge from './ui/AgentBadge'
@@ -60,18 +60,7 @@ export default function Profile({ creator, createdAt, networkId, variant = 'full
     return shortAddress(creator)
   }, [creator])
 
-  // Name plus a short address discriminator, the way non-UP handles are shown.
-  // The address can be absent when the profile fetch failed, so fall back to the
-  // creator prop — an upstream hiccup must not take the whole list down with it.
-  //
-  // A claimed username is the name itself: it is unique and chosen, so it needs no discriminator
-  // and no second `@handle` beside it.
-  const displayName = useMemo(() => {
-    if (profile?.username) return profile.username
-    if (profile?.fullName) return profile.fullName
-    const walletAddress = profile?.wallet_address || creator
-    return walletAddress ? `${profile?.name}#${addressTag(walletAddress)}` : profile?.name
-  }, [profile, creator])
+  const displayName = useMemo(() => profileDisplayName(profile, creator), [profile, creator])
 
   // The canonical page for this account: its handle wherever there is one, so a link copied out
   // of a feed is the same link the profile itself canonicalizes to.

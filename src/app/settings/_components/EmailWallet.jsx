@@ -7,6 +7,7 @@ import { useConnection, useDisconnect } from 'wagmi'
 import clsx from 'clsx'
 import { forgetSocialSession } from '@/lib/rememberedSession'
 import { clearUnlockedBurners } from '@/lib/burnerStorage'
+import { lockMessages } from '@/lib/dm/dmIdentity'
 import { toast } from '@/components/NextToast'
 import { getEmbeddedAddress, getEmbeddedPrivateKey } from '@/lib/embeddedWallet/connector'
 import { encryptBackup, forgetDeviceShare, loadDeviceShare, saveDeviceShare, serializeKdfParams, splitKey } from '@/lib/embeddedWallet/crypto'
@@ -114,6 +115,7 @@ export default function EmailWallet() {
     execute(event, async () => {
       forgetSocialSession(address)
       clearUnlockedBurners()
+      lockMessages(address)
       await forgetDeviceShare(address)
       disconnect()
       toast(`wallet removed from this device`, `success`)

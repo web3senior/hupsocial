@@ -93,6 +93,12 @@ export function openDmMedia(file, contentSeed) {
   return media.get(file.sealedKey)
 }
 
+/** Lets go of every attachment opened here, when messages are locked. */
+export const forgetDmMedia = () => {
+  for (const opening of media.values()) opening.then(URL.revokeObjectURL, () => {})
+  media.clear()
+}
+
 /** Opens an attachment and hands it to the browser to save under its own name. */
 export async function saveDmFile(file, contentSeed) {
   const url = await openDmMedia(file, contentSeed)
