@@ -21,7 +21,6 @@ import { openConnect } from '@/lib/connectDialog'
 import MediaGallery from './Gallery'
 import {
   SpeakerHighIcon,
-  StopIcon,
   CaretDownIcon,
   ChartLineDownIcon,
   ClipboardTextIcon,
@@ -40,6 +39,7 @@ import {
   RepeatIcon,
   SparkleIcon,
   TagIcon,
+  TranslateIcon,
   TrashSimpleIcon,
   UserMinusIcon,
   UserPlusIcon,
@@ -1488,6 +1488,21 @@ function hasClampedContent(el) {
 // A shorter post is quicker to read than to start; by voice, "read this post" works on any length
 const LISTEN_MIN_CHARS = 140
 
+const durationFormat = {
+  second: new Intl.NumberFormat('en', { style: 'unit', unit: 'second', unitDisplay: 'short' }),
+  minute: new Intl.NumberFormat('en', { style: 'unit', unit: 'minute', unitDisplay: 'short' }),
+}
+
+// Roughly how long the text takes to hear. A Chinese, Japanese or Korean character is about a syllable
+// (5 a second); other scripts run at about 15 characters a second.
+function listeningTime(text) {
+  const syllables = text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu)?.length ?? 0
+  const seconds = syllables / 5 + (text.length - syllables) / 15
+  // To the nearest 10 seconds: voices differ too much for anything finer
+  const rounded = Math.max(10, Math.round(seconds / 10) * 10)
+  return rounded < 60 ? durationFormat.second.format(rounded) : durationFormat.minute.format(Math.round(rounded / 60))
+}
+
 export function PostText({ sourceText, postId, styles, renderMarkdown, isCollapsible = false, baseClassName }) {
   const router = useRouter()
   const { address: readerAddress } = useActiveWallet()
@@ -1558,6 +1573,7 @@ export function PostText({ sourceText, postId, styles, renderMarkdown, isCollaps
   const { isSupported: canRead, isReading, read, stop } = useReadAloud(readKey)
   const speakable = useMemo(() => toSpeakable(renderedContentText), [renderedContentText])
   const canListen = canRead && (isReading || speakable.length >= LISTEN_MIN_CHARS)
+  const listenLength = useMemo(() => (canListen ? listeningTime(speakable) : null), [canListen, speakable])
 
   const handleToggleReading = (e) => {
     e.stopPropagation()
@@ -1603,15 +1619,15 @@ export function PostText({ sourceText, postId, styles, renderMarkdown, isCollaps
 
       {/* Conditionally suppress translation controls if the post already reads in the chosen language */}
       {(canTranslate || canListen) && (
-        <div className="flex align-items-center mt-2" onClick={(e) => e.stopPropagation()}>
+        <div className={styles.post__textTools} data-capture-ignore onClick={(e) => e.stopPropagation()}>
           {canTranslate && (
             <button
               type="button"
-              className={clsx(styles.post__translateTrigger, 'pointer border-none bg-transparent p-0 text-sm font-medium text-muted')}
-              style={{ fontSize: '0.8rem', opacity: 0.8 }}
+              className={styles.post__textTool}
               onClick={handleToggleTranslation}
               disabled={isTranslating}
             >
+              <TranslateIcon size={16} aria-hidden="true" />
               {isTranslating
                 ? 'Translating...'
                 : showTranslation && translationError
@@ -1627,13 +1643,21 @@ export function PostText({ sourceText, postId, styles, renderMarkdown, isCollaps
           {canListen && (
             <button
               type="button"
-              className={styles.post__listen}
-              data-capture-ignore
-              aria-label={isReading ? 'Stop reading this post' : 'Listen to this post'}
+              className={clsx(styles.post__textTool, isReading && styles['post__textTool--active'])}
+              aria-label={isReading ? 'Stop reading this post' : `Listen to this post, about ${listenLength}`}
               onClick={handleToggleReading}
             >
-              {isReading ? <StopIcon size={14} weight="fill" /> : <SpeakerHighIcon size={14} />}
+              {isReading ? (
+                <span className={styles.post__soundBars} aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </span>
+              ) : (
+                <SpeakerHighIcon size={16} aria-hidden="true" />
+              )}
               {isReading ? 'Stop' : 'Listen'}
+              {!isReading && <span className={styles.post__textToolNote}>{listenLength}</span>}
             </button>
           )}
         </div>
