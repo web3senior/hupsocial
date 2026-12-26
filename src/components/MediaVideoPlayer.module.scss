@@ -1,0 +1,408 @@
+// The narrowest the controls fit on one line. A slimmer picture gets controls wider than itself, and
+// a slide with no room even for that (a phone held upright) stacks them.
+$bar-min: 480px;
+
+@mixin scrubber-track {
+  height: var(--track);
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    #fff var(--fill),
+    rgba(255, 255, 255, 0.55) var(--fill) calc(100% * var(--buffered, 0)),
+    rgba(255, 255, 255, 0.35) 0
+  );
+}
+
+@mixin scrubber-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+}
+
+// The media viewer's video slide. The picture is its own backdrop whatever the app theme, so
+// everything over it commits to light on dark; only the speed menu follows the theme.
+.player {
+  // The largest box of the video's own shape that fits. An unknown shape takes 16:9 until the
+  // video says what it is.
+  --player-width: min(100cqw, 100cqh * var(--media-ratio, 1.7778));
+
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  // A container of its own rather than the slide's: in real fullscreen this box is the whole
+  // screen, and the picture has to grow with it
+  container-type: size;
+
+  // Focused so the shortcuts work, never by tabbing, so there is no position to mark
+  &:focus {
+    outline: none;
+  }
+
+  &:fullscreen {
+    background-color: #000;
+  }
+
+  &--idle {
+    cursor: none;
+  }
+
+  &__video {
+    display: block;
+    width: var(--player-width);
+    aspect-ratio: var(--media-ratio, 1.7778);
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    background-color: #000;
+    cursor: pointer;
+  }
+
+  &--idle &__video {
+    cursor: none;
+  }
+
+  // ■■■ Status, over the middle of the picture ■■■
+  &__status {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+
+    &--paused {
+      background-color: rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(4px);
+    }
+
+    // Held back, so a seek inside what has already loaded does not flash a spinner
+    &--waiting {
+      animation: player-status-in 0.2s ease 0.35s backwards;
+    }
+  }
+
+  &__failed {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: fit-content;
+    height: fit-content;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 20px 24px;
+    border-radius: 16px;
+    background-color: rgba(0, 0, 0, 0.7);
+    font-size: 15px;
+  }
+
+  &__retry {
+    padding: 8px 16px;
+    border: 0;
+    border-radius: 999px;
+    background-color: #fff;
+    color: #000;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  // ■■■ Foot: as wide as the picture, along the bottom of the slide ■■■
+  // At the slide's edge rather than the picture's, so a video that fills the height wears its
+  // controls and a wide one on a phone keeps its small picture clear of them.
+  &__foot {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    width: min(100cqw, max(var(--player-width), #{$bar-min}));
+    transform: translateX(-50%);
+    // Only the rows inside take presses; the fade above them is still the picture
+    pointer-events: none;
+  }
+
+  &__badge {
+    display: flex;
+    margin: 0 16px -40px;
+  }
+
+  &__controls {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 56px 12px max(8px, env(safe-area-inset-bottom));
+    background-image: linear-gradient(to top, rgba(0, 0, 0, 0.75), rgba(0, 0, 0, 0.5) 45%, transparent);
+    transition: opacity 0.2s ease;
+  }
+
+  &--idle &__controls {
+    opacity: 0;
+  }
+
+  &__bar,
+  &__actions {
+    pointer-events: auto;
+  }
+
+  // Gone from sight means gone for the pointer too, or a tap would press what it cannot see
+  &--idle &__bar,
+  &--idle &__actions {
+    pointer-events: none;
+  }
+
+  &__bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+
+    // A phone held upright: the scrubber gets a line of its own, long enough for a thumb
+    @container (width < #{$bar-min}) {
+      flex-wrap: wrap;
+      row-gap: 0;
+    }
+  }
+
+  &__button {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    min-width: 40px;
+    height: 40px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 999px;
+    background-color: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+
+    @media (hover: hover) {
+      &:hover {
+        background-color: rgba(255, 255, 255, 0.16);
+      }
+    }
+
+    &:focus-visible {
+      outline: 2px solid #fff;
+      outline-offset: -2px;
+    }
+
+    &--rate {
+      font-size: 15px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  &__time {
+    flex: none;
+    min-width: 72px;
+    margin-inline: 8px 4px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+
+    @container (width < #{$bar-min}) {
+      margin-inline-end: auto;
+    }
+  }
+
+  &__duration {
+    color: rgba(255, 255, 255, 0.7);
+  }
+
+  // ■■■ Scrubber ■■■
+  // `--played` and `--buffered` are fractions written by the player. The thumb only exists while
+  // the bar is in use, and its size is part of the sum because the browser keeps it inside the ends.
+  &__scrubber {
+    --thumb: 0px;
+    --track: 4px;
+    --fill: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--played, 0));
+
+    appearance: none;
+    flex: 1;
+    min-width: 0;
+    height: 40px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    // The fill runs left to right in every language, as video players do
+    direction: ltr;
+    cursor: pointer;
+    // The strip under the player scrolls sideways; a drag that starts here is a seek
+    touch-action: none;
+
+    @container (width < #{$bar-min}) {
+      order: -1;
+      flex-basis: 100%;
+      margin-inline: 10px;
+    }
+
+    &:active {
+      --thumb: 14px;
+      --track: 6px;
+    }
+
+    @media (hover: hover) {
+      &:hover {
+        --thumb: 14px;
+        --track: 6px;
+      }
+    }
+
+    &:focus-visible {
+      --thumb: 14px;
+      --track: 6px;
+
+      outline: 2px solid #fff;
+      outline-offset: -6px;
+      border-radius: 999px;
+    }
+
+    &:disabled {
+      --thumb: 0px;
+      --track: 4px;
+
+      cursor: default;
+    }
+
+    // Two rules, not one list: a browser drops a whole list over the other's pseudo-element
+    &::-webkit-slider-runnable-track {
+      @include scrubber-track;
+    }
+
+    &::-moz-range-track {
+      @include scrubber-track;
+    }
+
+    &::-webkit-slider-thumb {
+      appearance: none;
+      margin-top: calc((var(--track) - var(--thumb)) / 2);
+      @include scrubber-thumb;
+    }
+
+    &::-moz-range-thumb {
+      @include scrubber-thumb;
+    }
+  }
+
+  // ■■■ Volume ■■■
+  // The level opens over the button, where a mouse can reach it. Phones set volume with their own
+  // keys and ignore the page's, so there the button only mutes.
+  &__volume {
+    position: relative;
+    flex: none;
+  }
+
+  &__volumePanel {
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    display: none;
+    padding: 14px 13px;
+    border-radius: 999px;
+    background-color: rgba(0, 0, 0, 0.72);
+    transform: translateX(-50%);
+
+    @media (hover: hover) {
+      display: flex;
+      visibility: hidden;
+      opacity: 0;
+      transition:
+        opacity 0.15s ease,
+        visibility 0.15s;
+    }
+  }
+
+  &__volume:hover &__volumePanel,
+  &__volume:has(:focus-visible) &__volumePanel {
+    visibility: visible;
+    opacity: 1;
+  }
+
+  &__volumeSlider {
+    appearance: none;
+    writing-mode: vertical-lr;
+    direction: rtl;
+    width: 6px;
+    height: 88px;
+    margin: 0;
+    border-radius: 999px;
+    background: linear-gradient(to top, #fff var(--volume-fill), rgba(255, 255, 255, 0.35) var(--volume-fill));
+    cursor: pointer;
+
+    &::-webkit-slider-thumb {
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #fff;
+    }
+
+    &::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border: 0;
+      border-radius: 50%;
+      background: #fff;
+    }
+
+    &:focus-visible {
+      outline: 2px solid #fff;
+      outline-offset: 5px;
+    }
+  }
+
+  // ■■■ Speed menu, on the app's own surface ■■■
+  & &__rates {
+    min-width: 132px;
+    padding: 6px;
+    color: var(--text);
+  }
+
+  &__rate {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 40px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 8px;
+    background-color: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 15px;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+
+    &:hover {
+      background-color: var(--surface-muted);
+    }
+
+    &[aria-pressed='true'] {
+      font-weight: 600;
+    }
+  }
+}
+
+@keyframes player-status-in {
+  from {
+    opacity: 0;
+  }
+}

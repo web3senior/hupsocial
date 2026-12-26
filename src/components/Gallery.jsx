@@ -3,11 +3,13 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useId } from 'react'
 import { createPortal } from 'react-dom'
 import dynamic from 'next/dynamic'
+import clsx from 'clsx'
 import useEmblaCarousel from 'embla-carousel-react'
 import { ArrowLeftIcon, ArrowRightIcon, CaretLeftIcon, CaretRightIcon, CornersOutIcon, PauseIcon, PlayIcon, SparkleIcon, SpeakerHighIcon, SpeakerSlashIcon, XIcon } from '@phosphor-icons/react'
 import styles from './Gallery.module.scss'
 import NativeDialog from '@/components/ui/NativeDialog'
 import MediaLikes from './MediaLikes'
+import MediaVideoPlayer from './MediaVideoPlayer'
 import { ContentSpinner } from '@/components/Loading'
 import useMediaZoom from '@/hooks/useMediaZoom'
 import useMediaQuery from '@/hooks/useMediaQuery'
@@ -51,6 +53,15 @@ const SIDE_PANEL_CHOICES = ['shown', 'hidden']
    composer, none of which a feed card needs before then. Post renders this gallery, so a static
    import of a panel that renders Post would also tie the two modules into a cycle. */
 const MediaPostPanel = dynamic(() => import('./MediaPostPanel'), { loading: () => <ContentSpinner /> })
+// The post's actions over a video, loaded the same way and for the same reasons
+const MediaPostActions = dynamic(() => import('./MediaPostActions'))
+
+const AiBadge = ({ className }) => (
+  <span className={clsx(styles.aiBadge, className)}>
+    <SparkleIcon size={12} weight="fill" />
+    Made with AI
+  </span>
+)
 
 /**
  * @param {Object} props
@@ -172,7 +183,7 @@ export default function MediaGallery({ data = [], priority, post = null }) {
     persistSoundPrefs(nextMuted)
   }
 
-  // Fired by the lightbox video's native controls — keep every player in sync
+  // Fired by the lightbox video, whichever control moved it — keep every player in sync
   const handleVideoVolumeChange = (e) => {
     const video = e.currentTarget
     volumeRef.current = video.volume
@@ -194,7 +205,7 @@ export default function MediaGallery({ data = [], priority, post = null }) {
   const lightboxSlideRefs = useRef([])
 
   // Pinch / wheel / double-tap zoom on the image currently filling the lightbox.
-  // Videos keep their native controls, so they are left out of the gesture layer.
+  // Videos have controls of their own, so they are left out of the gesture layer.
   const zoom = useMediaZoom({
     containerRef: lightboxRef,
     enabled: isLightboxOpen && visualData[selectedIndex]?.type !== 'video',
@@ -241,6 +252,7 @@ export default function MediaGallery({ data = [], priority, post = null }) {
     }
     const onDown = (e) => {
       if (e.pointerType === 'touch') return // let native touch scrolling handle this
+      if (e.target.closest('[data-no-drag]')) return // a drag on a video's controls is theirs
       if (zoom.zoomedRef.current) return // a zoomed image pans instead of scrolling the strip
       isDown = true
       dragged = false
@@ -263,8 +275,16 @@ export default function MediaGallery({ data = [], priority, post = null }) {
      box. The dialog also owns the page-scroll lock and Escape. Declared before the effect below
      so the strip is laid out (not display: none) by the time it scrolls to the opened slide. */
   useEffect(() => {
-    if (isLightboxOpen) lightboxDialogRef.current?.open()
-    else lightboxDialogRef.current?.close()
+    if (!isLightboxOpen) {
+      lightboxDialogRef.current?.close()
+      return
+    }
+    lightboxDialogRef.current?.open()
+    /* A dialog focuses its first button, which here is Close, so Space would shut the viewer. An
+       opened video takes the focus instead, and its shortcuts work from the start. */
+    lightboxVideoRefs.current[selectedIndex]?.closest('[data-video-player]')?.focus({ preventScroll: true })
+    // Only on opening: a later slide must not pull the focus off the arrow that brought it in
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLightboxOpen])
 
   // Jump to the opened slide instantly, then track index as the user swipes
@@ -572,9 +592,9 @@ export default function MediaGallery({ data = [], priority, post = null }) {
     // Only the image on the visible lightbox slide carries the zoom transform
     const isZoomTarget = isFullscreen && !isVideo && i === selectedIndex
 
-    /* The lightbox has native controls; an inline card has none, so without this a reader
-       whose autoplay is off would be looking at a still frame with no way to start it. */
-    const showPlayButton = isVideo && !isFullscreen && !isBlurred && !playingVideos[i]
+    /* An inline card has no control bar, so without this a reader whose autoplay is off would be
+       looking at a still frame with no way to start it. */
+    const showPlayButton = isVideo && !isBlurred && !playingVideos[i]
     const posterUrl = isVideo ? resolvePosterUrl(item) : undefined
     const preview = isVideo ? resolvePreview(item) : undefined
     /* The still is an <img> of our own over the inline player, not just the `poster` attribute.
@@ -582,7 +602,7 @@ export default function MediaGallery({ data = [], priority, post = null }) {
        gateway proxy — so the card was a blank box for that long (white, in light mode), and Safari
        drops the poster the moment loading starts. Our image sits on the blurred inline preview
        while it travels, and stays until real frames render. */
-    const showStill = isVideo && !isFullscreen && !startedVideos[i]
+    const showStill = isVideo && !startedVideos[i]
     const isAwaitingStill = showStill && Boolean(posterUrl) && !preview && !loadedStills[i]
     const blur = isBlurred ? 'blur(40px)' : 'none'
     const markStillLoaded = () => setLoadedStills((previous) => (previous[i] ? previous : { ...previous, [i]: true }))
@@ -602,36 +622,26 @@ export default function MediaGallery({ data = [], priority, post = null }) {
         {isVideo ? (
           <video
             ref={(el) => {
-              if (isFullscreen) lightboxVideoRefs.current[i] = el
-              else videoRefs.current[i] = el
+              videoRefs.current[i] = el
               applyStoredVolume(el)
             }}
             poster={posterUrl}
             /* In-feed players are started by the visibility observer, so there is nothing to
-               gain from buffering ahead of that — the poster is what the card shows until then.
-               The lightbox starts its visible slide explicitly, which loads on demand. */
+               gain from buffering ahead of that — the poster is what the card shows until then. */
             preload="none"
             loop
             muted={isMuted}
-            controls={isFullscreen}
-            onVolumeChange={isFullscreen ? handleVideoVolumeChange : undefined}
-            /* Only the inline element reports into the card's play button; the lightbox twin
-               shares the index but not the state, so it must not overwrite it. */
-            onPlay={
-              isFullscreen
-                ? undefined
-                : () => {
-                    setPlayingVideos((previous) => ({ ...previous, [i]: true }))
-                    // Started under an open preview (autoplay, keyboard) — the card takes over
-                    if (hoverIndex === i) hideHoverPreview()
-                  }
-            }
-            onPause={isFullscreen ? undefined : () => setPlayingVideos((previous) => ({ ...previous, [i]: false }))}
+            onPlay={() => {
+              setPlayingVideos((previous) => ({ ...previous, [i]: true }))
+              // Started under an open preview (autoplay, keyboard) — the card takes over
+              if (hoverIndex === i) hideHoverPreview()
+            }}
+            onPause={() => setPlayingVideos((previous) => ({ ...previous, [i]: false }))}
             /* `playing`, not `play`: the first fires once frames are actually being rendered,
                which is the moment the still can go without a blank in between */
-            onPlaying={isFullscreen ? undefined : () => setStartedVideos((previous) => (previous[i] ? previous : { ...previous, [i]: true }))}
+            onPlaying={() => setStartedVideos((previous) => (previous[i] ? previous : { ...previous, [i]: true }))}
             playsInline
-            className={isFullscreen ? styles.fullscreenVideo : styles.videoPlayer}
+            className={styles.videoPlayer}
             style={{ filter: blur }}
           >
             {/* The browser moves on to the next <source> when one fails to load */}
@@ -688,15 +698,29 @@ export default function MediaGallery({ data = [], priority, post = null }) {
         {/* Set at upload from the file's own Content Credentials (see lib/aiProvenance) — this
             reports what the asset declared about itself, so it is never on a post that did not
             arrive carrying it, and never absent from one that did */}
-        {item.aiGenerated && (
-          <span className={styles.aiBadge}>
-            <SparkleIcon size={12} weight="fill" />
-            Made with AI
-          </span>
-        )}
+        {item.aiGenerated && <AiBadge />}
       </div>
     )
   }
+
+  // A video slide of the lightbox. Its element is driven from here (opening, swiping, closing);
+  // everything the reader presses on it belongs to the player.
+  const renderVideoSlide = (item, i) => (
+    <MediaVideoPlayer
+      ref={(el) => {
+        lightboxVideoRefs.current[i] = el
+        applyStoredVolume(el)
+      }}
+      sources={resolveVideoSources(item)}
+      poster={resolvePosterUrl(item)}
+      ratio={getAspectRatio(item)}
+      muted={isMuted}
+      volume={volume}
+      onVolumeChange={handleVideoVolumeChange}
+      badge={item.aiGenerated && <AiBadge className={styles['aiBadge--static']} />}
+      actions={i === selectedIndex && post?.id != null && post.network_id != null && <MediaPostActions post={post} />}
+    />
+  )
 
   return (
     <div className={styles.galleryWrapper}>
@@ -931,9 +955,10 @@ export default function MediaGallery({ data = [], priority, post = null }) {
                       className={styles.lightboxSlide}
                       key={`full-${i}`}
                       data-index={i}
+                      data-video={item.type === 'video' ? '' : undefined}
                       ref={(el) => (lightboxSlideRefs.current[i] = el)}
                     >
-                      {renderMedia(item, i, true)}
+                      {item.type === 'video' ? renderVideoSlide(item, i) : renderMedia(item, i, true)}
                     </div>
                   ))}
                 </div>

@@ -307,6 +307,11 @@
   pointer-events: none;
   backdrop-filter: blur(4px);
   z-index: 5;
+
+  /* Placed by the lightbox's video player, which keeps it clear of the control bar */
+  &--static {
+    position: static;
+  }
 }
 
 .spoilerOverlay {
@@ -508,7 +513,7 @@
   max-height: none;
   padding: 0;
   border: 0;
-  background: rgba(0, 0, 0, 0.95);
+  background: #000;
   overflow: hidden;
 
   &[open] {
@@ -587,30 +592,26 @@
   /* Sized by the strip, never by its media, so the media below can size itself to the room the
      slide has: the whole screen, or what the side column leaves of it */
   container-type: size;
+
+  /* A video goes edge to edge; its player keeps its own margins */
+  &[data-video] {
+    padding: 0;
+  }
 }
 
-.fullscreenImage,
-.fullscreenVideo {
+.fullscreenImage {
   /* The slide's content box, held to 90% of the viewport so a full-width viewer looks as before */
   max-width: min(90vw, 100cqw);
   max-height: min(90vh, 100cqh);
   object-fit: contain;
   box-shadow: 0 0 30px rgba(0, 0, 0, 0.5);
-}
-
-/* Its own backdrop: the native controls carry a fullscreen button of their own, and there the
-   video element is the whole screen — anything the picture does not cover is this colour. */
-.fullscreenVideo {
-  background-color: #000;
-}
-
-.fullscreenImage {
   cursor: zoom-in;
   transform-origin: center;
   will-change: transform;
 }
 
-/* Shared circular control (dark disc + subtle icon, per design reference) */
+/* Shared circular control (dark disc + subtle icon, per design reference). The disc is dark in its
+   own right, not a tint of the backdrop: over an edge-to-edge video it may sit on a white frame. */
 .closeBtn,
 .navBtn,
 .lightbox__panelToggle {
@@ -619,10 +620,10 @@
   justify-content: center;
   width: 48px;
   height: 48px;
-  border: none;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
-  color: rgba(255, 255, 255, 0.75);
+  background: rgba(30, 30, 30, 0.72);
+  color: rgba(255, 255, 255, 0.85);
   cursor: pointer;
   backdrop-filter: blur(4px);
   z-index: 10001;
@@ -631,7 +632,7 @@
   touch-action: none;
   transition: background 0.2s, color 0.2s;
   &:hover {
-    background: rgba(255, 255, 255, 0.16);
+    background: rgba(54, 54, 54, 0.88);
     color: white;
   }
 }
