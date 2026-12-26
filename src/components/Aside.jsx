@@ -519,19 +519,15 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
       {isComponentOpen && <NewPost onClose={() => setIsComponentOpen(false)} />}
 
       {!hideFloatingActions && (
-        <>
-          <div className={styles.floatingActions}>
-            {/* Hup Radio's player, a little tabletop set in the corner (components/radio/RadioDock) */}
-            <RadioDock />
+        <div className={styles.floatingActions}>
+          {/* Hup Radio's player, a little tabletop set in the corner (components/radio/RadioDock) */}
+          <RadioDock />
 
-            {!isAgentsPage && <BatchLikeTrigger className={styles.floatingActions__button} badgeClassName={styles.floatingActions__badge} />}
-          </div>
+          {!isAgentsPage && <BatchLikeTrigger className={styles.floatingActions__button} badgeClassName={styles.floatingActions__badge} />}
 
-          {/* Hup by voice, in the left corner. After the others, so it stays on top wherever it is dragged */}
-          <div className={clsx(styles.floatingActions, styles['floatingActions--left'])}>
-            <VoiceAssistant />
-          </div>
-        </>
+          {/* Hup by voice. Closest to the corner, so the others coming and going never move it */}
+          <VoiceAssistant />
+        </div>
       )}
     </>
   )

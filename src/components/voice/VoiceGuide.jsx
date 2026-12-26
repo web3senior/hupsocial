@@ -7,8 +7,13 @@ import useStoredChoice from '@/hooks/useStoredChoice'
 import { useVoiceStore } from '@/stores/useVoiceStore'
 import styles from './VoiceGuide.module.scss'
 
-// The other side, above the chat pill: under it the dots could not be picked up again
-const RIGHT_SIDE = { h: 'right', dx: 12, v: 'bottom', dy: 76 }
+const GAP = 12
+
+/* The bottom left, beside the sidebar where there is one (Aside publishes its width) */
+const leftCorner = () => {
+  const sidebar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--aside-width')) || 0
+  return { h: 'left', dx: sidebar + GAP, v: 'bottom', dy: GAP }
+}
 
 /**
  * What the voice assistant understands, inside its panel. Tapping an example does it.
@@ -43,8 +48,8 @@ export default function VoiceGuide({ onTry, onLeave }) {
       ))}
 
       <footer className={styles.guide__footer}>
-        <button type="button" className={styles.guide__link} onClick={() => setPosition(position ? null : RIGHT_SIDE)}>
-          {position ? 'Put the dots back' : 'Move the dots right'}
+        <button type="button" className={styles.guide__link} onClick={() => setPosition(position ? null : leftCorner())}>
+          {position ? 'Put the dots back' : 'Move the dots left'}
         </button>
         {!reducesMotion && (
           <button type="button" className={styles.guide__link} onClick={() => setMotion(motion === 'still' ? 'moving' : 'still')}>

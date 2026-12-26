@@ -14,11 +14,14 @@
   }
 
   display: block;
-  width: 4.5rem;
-  height: 4.5rem;
+  // As tall as the chat pill it sits beside (ChatDock.module.scss, which steps aside by this width)
+  width: 2.75rem;
+  height: 2.75rem;
   padding: 0;
   border: none;
   border-radius: 50%;
+  // Over the radio (89), which can be left in the same place
+  z-index: 90;
   // Fades the page out behind the dots, so they stay clear over a post or a picture
   background: radial-gradient(closest-side, var(--background) 60%, transparent);
   cursor: pointer;
@@ -27,6 +30,11 @@
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
+
+  // Level with the pill, which is seated a little higher than the floating column
+  @include md-up {
+    margin-bottom: 0.25rem;
+  }
 
   // Read by the script, to keep the sphere out from behind the phone's tab bar
   @include md-down() {

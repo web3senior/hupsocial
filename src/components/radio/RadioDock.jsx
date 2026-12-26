@@ -123,12 +123,13 @@ function DockedRadio({ pathname }) {
     return clamp(rect.right - dock.offsetWidth, Math.max(rect.bottom, clearance) + HEADER_GAP)
   }, [clamp])
 
-  /** The bottom-left spot: in the corner, or on top of the voice assistant's dots where they would cover it. */
+  /** The bottom-left spot: in the corner, or above the like hearts and voice dots on a screen too narrow for both. */
   const inBottomLeft = useCallback(() => {
     const dock = dockRef.current
-    const dots = document.querySelector('[data-voice-home] > button')?.getBoundingClientRect()
-    const isCovered = dock && dots && dots.left + dots.width / 2 < EDGE + dock.offsetWidth
-    return clamp(EDGE, isCovered ? dots.top - EDGE - dock.offsetHeight : Infinity)
+    // Hearts are stacked over the dots, so the first match is the top of the stack
+    const stack = document.querySelector('[data-floating-action], [data-voice-home] > button')?.getBoundingClientRect()
+    const isCovered = dock && stack && stack.left + stack.width / 2 < EDGE + dock.offsetWidth
+    return clamp(EDGE, isCovered ? stack.top - EDGE - dock.offsetHeight : Infinity)
   }, [clamp])
 
   /** Where a saved spot lands in this window, kept on screen. Older x/y saves still read. */
@@ -171,9 +172,9 @@ function DockedRadio({ pathname }) {
     if (controls) observer.observe(controls)
     const clearance = document.querySelector('[data-radio-clearance]')
     if (clearance) observer.observe(clearance)
-    // The dots in the bottom-left move with the sidebar's width
-    const sidebar = document.getElementById('main-sidebar')
-    if (sidebar) observer.observe(sidebar)
+    // Hearts and dots come and go in the floating column, and a reply bar lifts it with padding
+    const column = dockRef.current?.parentElement
+    if (column) observer.observe(column, { box: 'border-box' })
     window.addEventListener('resize', refit)
     return () => {
       observer.disconnect()

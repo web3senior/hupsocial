@@ -450,17 +450,12 @@
     }
   }
 
-  // Without a like heart the chat pill takes the corner (ChatDock), so the radio stands above it
+  // With no like heart or voice dots here the chat pill takes the corner (ChatDock), so the radio
+  // stands above it
   @include md-up {
-    &:not(.floatingActions--left):not(:has([data-floating-action])) {
+    &:not(:has([data-floating-action], [data-voice-home])) {
       padding-bottom: 3.75rem;
     }
-  }
-
-  // Beside the sidebar, never over its links
-  &--left {
-    right: auto;
-    left: calc(var(--aside-width, 0px) + 1rem);
   }
 
   // Element: Shared layout base for all actions

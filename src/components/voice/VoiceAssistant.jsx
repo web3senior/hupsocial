@@ -100,12 +100,16 @@ const findInPost = (selector) => {
   return card ? card.querySelector(selector) : findInView(selector)
 }
 
+const floatingColumn = (sphere) => sphere.closest('[data-voice]').parentElement
+
 /* Beside the sphere, on the side with more room and never taller than that room */
 const placePanel = (panel, sphere) => {
   if (!sphere || !panel?.matches(':popover-open')) return
-  const { top, bottom } = sphere.getBoundingClientRect()
+  // In its corner it has the like hearts stacked over it. They stay in sight: a like is sent from there
+  const anchor = sphere.style.position ? sphere : floatingColumn(sphere)
+  const { top, bottom } = anchor.getBoundingClientRect()
   panel.style.setProperty('--voice-room', `${Math.max(top, window.innerHeight - bottom) - PANEL_GAP}px`)
-  anchorElement(panel, sphere, 'top-start')
+  anchorElement(panel, anchor, 'top-end')
 }
 
 /**
@@ -473,9 +477,7 @@ export default function VoiceAssistant() {
     settle()
     const observer = new ResizeObserver(settle)
     observer.observe(panel)
-    // In its corner the sphere moves with the sidebar's width
-    const sidebar = document.getElementById('main-sidebar')
-    if (sidebar) observer.observe(sidebar)
+    observer.observe(floatingColumn(sphereRef.current))
     return () => observer.disconnect()
   }, [isOpen])
 
@@ -490,7 +492,7 @@ export default function VoiceAssistant() {
   const isMuted = voiceReplies === 'off'
 
   return (
-    // data-voice-home lets the radio stand clear of the sphere while it is in its corner (RadioDock)
+    // data-voice-home moves the chat pill out of the corner while the sphere is in it (ChatDock.module.scss)
     <div className={styles.voice} data-voice="" data-voice-home={isAway ? undefined : ''}>
       <VoiceSphere
         sphereRef={sphereRef}

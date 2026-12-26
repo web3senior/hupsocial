@@ -3,8 +3,11 @@
 @use './theme' as chat;
 
 // Left of the floating action column in Aside.module.scss (1rem in, one button wide). Only used
-// while that column shows a button (the like basket); otherwise the chat takes the corner
+// while that column shows a like basket
 $floating-column: calc(1rem + clamp(70px, 9vw, 100px) + 0.75rem);
+
+// Left of the voice assistant's dots while they are in the corner (1rem in, 2.75rem wide)
+$voice-column: calc(1rem + 2.75rem + 0.75rem);
 
 // More of the screen than this covered means the keyboard is up
 $keyboard-threshold: 150px;
@@ -65,6 +68,10 @@ $app-toolbar-clearance: 5.25rem;
   &--open {
     width: var(--dock-width);
     height: var(--dock-height);
+  }
+
+  :global(body:has([data-voice-home])) & {
+    --dock-right: #{$voice-column};
   }
 
   // Queued likes put hearts in the corner (BatchLikeTrigger); step aside for them
