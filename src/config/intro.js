@@ -11,17 +11,9 @@ export const INTRO_MAX_LENGTH = 500
 
 // The person's own recording
 export const OWN_VOICE = 'own'
-// Nothing recorded: the device of whoever listens reads the text
+// Nothing recorded: the device of whoever listens reads the text. For when Hup's own voices
+// (config/voices.js) are not there
 export const DEVICE_VOICE = 'device'
-
-/* Hup's reading voices, offered once they are installed on the server (lib/speechEngine.js). Every
-   Piper voice has a licence of its own, and some forbid commercial use: one belongs here only when
-   its model card says otherwise. These were trained on public-domain recordings alone. */
-export const INTRO_VOICES = [
-  { id: 'en_US-kristin-medium', name: 'Kristin', language: 'en' },
-  { id: 'en_US-norman-medium', name: 'Norman', language: 'en' },
-  { id: 'en_US-john-medium', name: 'John', language: 'en' },
-]
 
 // 20 seconds come to about 160 KB at this rate
 export const INTRO_RECORDING_KBPS = 64

@@ -1,7 +1,7 @@
 /**
  * @file lib/intro/server.js
  * @description Talking intros: reading one for a profile, saving one that a wallet signed, and
- * reading a text aloud with Hup's own voices. The server makes the sound of those voices itself, so
+ * reading a text aloud with Hup's own voices. The server gets the sound of those voices itself, so
  * "AI voice" and "Own voice" on a profile are always what they say. Server-only.
  */
 
@@ -12,12 +12,11 @@ import {
   INTRO_MAX_LENGTH,
   INTRO_MAX_SECONDS,
   INTRO_RECORDING_MAX_BYTES,
-  INTRO_VOICES,
   OWN_VOICE,
 } from '@/config/intro'
 import { isEvmAddress, normalizeAddress } from '@/lib/address'
 import { readMp3 } from '@/lib/mp3'
-import { listVoices, speakText } from '@/lib/speechEngine'
+import { listVoices, speakText, VoicesSpentError } from '@/lib/speechEngine'
 import { cleanIntroText, fingerprintOf, IntroError, introMessage, readIntroClaim } from './claim'
 import { textTake } from './take'
 
@@ -27,18 +26,11 @@ const SHORTEST_SECONDS = 1
 
 // --- Voices ---
 
-// Each reading is a second or two of work for the whole server
-const MOST_AT_ONCE = 2
+const MOST_AT_ONCE = 6
 const KEPT_READINGS = 40
 let running = 0
 // What was heard while editing is what gets saved, instead of a second reading of the same text
 const readings = new Map()
-
-/** Hup's voices that are installed on this deployment. */
-export const introVoices = () => {
-  const installed = new Set(listVoices().map(({ id }) => id))
-  return INTRO_VOICES.filter(({ id }) => installed.has(id))
-}
 
 /**
  * A text read by one of Hup's voices.
@@ -48,7 +40,7 @@ export async function readIntroAloud(value, voice) {
   const text = cleanIntroText(value)
   if (!text) throw new IntroError('Write what your intro should say')
   if (text.length > INTRO_MAX_LENGTH) throw new IntroError(`Keep it under ${INTRO_MAX_LENGTH} characters`)
-  if (!introVoices().some(({ id }) => id === voice)) throw new IntroError('That voice is not available right now', 503)
+  if (!listVoices().some(({ id }) => id === voice)) throw new IntroError('That voice is not available right now', 503)
 
   const key = `${voice} ${text}`
   if (readings.has(key)) return readings.get(key)
@@ -56,11 +48,12 @@ export async function readIntroAloud(value, voice) {
 
   running += 1
   try {
-    const sound = await speakText(text, voice)
+    const sound = await speakText(text, voice, 'intro')
     readings.set(key, sound)
     if (readings.size > KEPT_READINGS) readings.delete(readings.keys().next().value)
     return sound
   } catch (error) {
+    if (error instanceof VoicesSpentError) throw new IntroError(`${error.message}. Try again tomorrow, or record your own voice`, 503)
     console.error('[INTRO_SPEECH]:', error?.message ?? error)
     throw new IntroError('The voice could not read that. Try again', 502)
   } finally {

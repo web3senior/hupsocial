@@ -1,6 +1,6 @@
 /**
  * @file api/v1/radio/voices/route.js
- * @description The voices the server's engine can read a station owner's text in. An empty list
+ * @description The voices that can read a station owner's text. An empty list
  * means text to speech is not set up on this deployment.
  */
 

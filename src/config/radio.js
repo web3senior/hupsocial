@@ -43,10 +43,10 @@ export const RADIO_IMAGE_ACCEPT = RADIO_IMAGE_TYPES.join(',')
 
 // --- Speech ---
 
-// An owner's typed script read aloud by the server's voice engine (lib/radio/speech.js), added as a track
+// An owner's typed script read aloud by one of Hup's voices (lib/radio/speech.js), added as a track
 export const RADIO_SPEECH_MAX_CHARS = 3000
-// Clips per owner per hour; each one is seconds of server CPU
-export const RADIO_SPEECH_PER_HOUR = 30
+// What an owner may have read in a day, in characters: Hup pays for them, about $0.60 for this many
+export const RADIO_SPEECH_CHARS_PER_DAY = 15_000
 
 // --- Tips ---
 

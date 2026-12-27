@@ -1,8 +1,8 @@
 /**
  * @file lib/voice/speech.js
  * @description Listening and speaking for the voice assistant, on the browser's own engines: free,
- * no key. This is the only file that knows which engine is used; to move to Whisper or Piper on
- * our own server, keep these exports and change what is behind them.
+ * no key. This is the only file that knows which engine is used; to move to
+ * another one, keep these exports and change what is behind them.
  *
  * Chrome's recogniser sends the audio to Google; nothing reaches Hup but the finished text.
  */

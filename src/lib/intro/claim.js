@@ -10,13 +10,13 @@ import {
   INTRO_BASES,
   INTRO_LIGHTS,
   INTRO_MAX_LENGTH,
-  INTRO_VOICES,
   OWN_VOICE,
 } from '@/config/intro'
+import { HUP_VOICES } from '@/config/voices'
 import { isEvmAddress, normalizeAddress } from '@/lib/address'
 
 const MAX_SIGNATURE_AGE_MS = 5 * 60_000
-const VOICES = [OWN_VOICE, DEVICE_VOICE, ...INTRO_VOICES.map(({ id }) => id)]
+const VOICES = [OWN_VOICE, DEVICE_VOICE, ...HUP_VOICES.map(({ id }) => id)]
 const LIGHTS = [ACCENT_LIGHT, ...INTRO_LIGHTS.map(({ id }) => id)]
 const BASES = INTRO_BASES.map(({ id }) => id)
 

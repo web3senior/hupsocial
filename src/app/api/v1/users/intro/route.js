@@ -14,6 +14,7 @@ import { saveIntro } from '@/lib/intro/server'
 import { moderateContent } from '@/lib/moderation'
 import { deleteStorageAsset, hostedStorageConfigured, putHostedObject } from '@/lib/postStorageServer'
 import { readPremium } from '@/lib/premiumServer'
+import { secondsToWait } from '@/lib/requestLimits'
 import { verifyWalletSignature } from '@/lib/walletSignature'
 
 export const runtime = 'nodejs'
@@ -23,6 +24,8 @@ export const maxDuration = 90
 const headers = { 'Cache-Control': 'private, no-store' }
 // The recording and the words around it
 const LARGEST_REQUEST = INTRO_RECORDING_MAX_BYTES + 32_000
+// Saving words that were not listened to first costs Hup a reading
+const CAPS = { perMinute: 6, perDay: 40 }
 
 const store = (sound) => {
   if (!hostedStorageConfigured()) throw new IntroError('Recordings cannot be kept on this deployment yet', 503)
@@ -32,6 +35,7 @@ const store = (sound) => {
 export async function POST(request) {
   try {
     if (Number(request.headers.get('content-length')) > LARGEST_REQUEST) throw new IntroError('That recording is too large', 413)
+    if (secondsToWait(request, 'intro-save', CAPS) > 0) throw new IntroError('That is a lot of changes. Wait a little and save again', 429)
     const form = await request.formData().catch(() => null)
     const file = form?.get('recording')
     let body = null

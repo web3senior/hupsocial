@@ -45,14 +45,6 @@ import styles from './RadioDialog.module.scss'
 const megabytes = new Intl.NumberFormat('en', { maximumFractionDigits: 1 })
 const toMb = (bytes) => megabytes.format(bytes / (1024 * 1024))
 const characters = new Intl.NumberFormat('en')
-const languageNames = new Intl.DisplayNames(['en'], { type: 'language' })
-const languageName = (code) => {
-  try {
-    return languageNames.of(code) || code
-  } catch {
-    return code
-  }
-}
 // A voice clip is named after its opening words, cut at a word boundary
 const clipTitle = (text) => {
   const words = text.replace(/\s+/g, ' ').trim().split(' ')
@@ -97,7 +89,7 @@ export default function StationPanel({ freq, station: initialStation, tracks: in
   const [busy, setBusy] = useState(null)
   const [dropping, setDropping] = useState(false)
   const [script, setScript] = useState('')
-  // The server's installed voices; null while loading, empty when text to speech is not set up
+  // Hup's voices; null while loading, empty when text to speech is not set up
   const [voices, setVoices] = useState(null)
   const [voice, setVoice] = useState('')
   // The last preview: its MP3, a playable URL for it, and the words and voice it was made from
@@ -117,7 +109,7 @@ export default function StationPanel({ freq, station: initialStation, tracks: in
         if (!alive) return
         const list = data?.voices ?? []
         setVoices(list)
-        setVoice((current) => current || list.find((entry) => entry.language.startsWith('en'))?.id || list[0]?.id || '')
+        setVoice((current) => current || list[0]?.id || '')
       })
       .catch(() => alive && setVoices([]))
     return () => {
@@ -472,7 +464,7 @@ export default function StationPanel({ freq, station: initialStation, tracks: in
             <section className={styles.dialog__section} aria-labelledby="radioStationVoice">
               <h3 id="radioStationVoice" className={styles.dialog__heading}>
                 Voice
-                <span className={styles.dialog__hint}>Type it, a voice reads it on air</span>
+                <span className={styles.dialog__hint}>Type it in any language, a voice reads it on air</span>
               </h3>
               {voices === null ? (
                 <Spinner size={18} label="Loading voices…" />
@@ -504,7 +496,7 @@ export default function StationPanel({ freq, station: initialStation, tracks: in
                       <select className={styles.dialog__input} value={voice} onChange={(event) => setVoice(event.target.value)} disabled={Boolean(busy)}>
                         {voices.map((option) => (
                           <option key={option.id} value={option.id}>
-                            {languageName(option.language)} · {option.name}
+                            {option.name} · {option.sound}
                           </option>
                         ))}
                       </select>

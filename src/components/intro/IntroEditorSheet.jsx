@@ -43,7 +43,6 @@ import styles from './IntroEditorSheet.module.scss'
 
 const SPEECH_ENDPOINT = '/api/v1/users/intro/speech'
 const secondsLong = new Intl.NumberFormat('en', { style: 'unit', unit: 'second', unitDisplay: 'long', maximumFractionDigits: 0 })
-const languageOf = (locale) => locale.split('-')[0]
 
 const readVoices = async (url) => {
   const { data } = await (await fetch(url)).json()
@@ -116,8 +115,7 @@ function Editor({ profile, titleId, onBusy, onDone }) {
   const isTooLong = !own && Math.round(seconds) > INTRO_MAX_SECONDS
 
   const locale = intro?.text === text ? intro.locale : speechLocaleFor(text, language)
-  const fitting = voices.filter(({ language: spoken }) => spoken === languageOf(locale))
-  const hupVoice = (fitting.find(({ id }) => id === voiceId) ?? fitting[0])?.id
+  const hupVoice = (voices.find(({ id }) => id === voiceId) ?? voices[0])?.id
 
   // An intro in one's own voice comes back with its recording, so only the rest has to be changed
   const savedRecording = intro?.voice === OWN_VOICE ? intro.recording : null
@@ -255,17 +253,17 @@ function Editor({ profile, titleId, onBusy, onDone }) {
                 onSound={keepSound}
               />
             )}
-            {!own && fitting.length > 0 && (
+            {!own && voices.length > 0 && (
               <div className={styles.editor__choices} role="group" aria-label="Which AI voice">
-                {fitting.map(({ id, name }) => (
-                  <label key={id} className={clsx(styles.editor__choice, styles['editor__choice--small'])}>
+                {voices.map(({ id, name, sound }) => (
+                  <label key={id} className={clsx(styles.editor__choice, styles['editor__choice--small'])} title={`${name}: ${sound}`}>
                     <input type="radio" name="intro-hup-voice" checked={hupVoice === id} onChange={() => setVoiceId(id)} />
                     {name}
                   </label>
                 ))}
               </div>
             )}
-            {!own && fitting.length === 0 && (
+            {!own && voices.length === 0 && (
               <p className={styles.editor__note}>The device of whoever listens reads it, so it can sound a little different for everyone.</p>
             )}
           </fieldset>
