@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation'
 import { getProfile } from '@/lib/api'
-import { isWalletAddress, shortAddress } from '@/lib/address'
-import { readHandleSegment } from '@/lib/username'
+import { isWalletAddress } from '@/lib/address'
+import { profileTitle, readHandleSegment } from '@/lib/username'
 import UserProfile from './_components/UserProfile'
 import PageTitle from '@/components/PageTitle'
 
@@ -10,12 +10,12 @@ import PageTitle from '@/components/PageTitle'
  * and bare `/alice` — and only the first is already an answer; the other two cost the lookup the
  * page is about to do anyway, which Next serves both callers here from one fetch.
  * @param {string} segment The `[wallet]` route parameter.
- * @returns {Promise<{address: string, handle: object|null, username: string|null}|null>}
+ * @returns {Promise<{address: string, handle: object|null, username: string|null, title: string, hasCover: boolean}|null>}
  */
 async function readIdentity(segment) {
   if (isWalletAddress(segment)) {
     const profile = (await getProfile(segment).catch(() => null))?.data ?? null
-    return { address: segment, handle: null, username: profile?.username ?? null }
+    return { address: segment, handle: null, username: profile?.username ?? null, title: profileTitle(segment, profile), hasCover: Boolean(profile?.profileHeader) }
   }
 
   const handle = readHandleSegment(segment)
@@ -24,7 +24,7 @@ async function readIdentity(segment) {
   const profile = (await getProfile(segment).catch(() => null))?.data ?? null
   if (!profile?.wallet_address) return null
 
-  return { address: profile.wallet_address, handle, username: profile.username || handle.key }
+  return { address: profile.wallet_address, handle, username: profile.username || handle.key, title: profile.username || handle.key, hasCover: Boolean(profile.profileHeader) }
 }
 
 /**
@@ -130,12 +130,12 @@ export default async function Page({ params }) {
     <>
       {/* The top bar names whose page this is, the way the card below does, with a way back */}
       <PageTitle
-        name={identity.username || shortAddress(identity.address)}
+        name={identity.title}
         changeDocumentTitle={false}
         backHref="/"
         backLabel="Home"
       />
-      <UserProfile address={identity.address} />
+      <UserProfile address={identity.address} hasCover={identity.hasCover} />
     </>
   )
 }

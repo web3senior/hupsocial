@@ -1,0 +1,12 @@
+// A song's light as colours to read by: deep on a light page and under white words, pale enough on a
+// dark one
+.light {
+  --label: color-mix(in oklab, var(--glow), #000 38%);
+  --ink: light-dark(var(--label), color-mix(in oklab, var(--glow), #fff 24%));
+
+  // The same with more of the colour left in it
+  @supports (color: oklch(from red l c h)) {
+    --label: oklch(from var(--glow) 0.54 c h);
+    --ink: light-dark(var(--label), oklch(from var(--glow) max(l, 0.72) c h));
+  }
+}

@@ -1,0 +1,38 @@
+.volume {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+
+  @media (hover: none) {
+    display: none;
+  }
+
+  &__button {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+
+    &:hover {
+      background: var(--hover);
+      color: var(--text);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 1px;
+    }
+  }
+
+  &__line {
+    width: 5.5rem;
+  }
+}

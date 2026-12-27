@@ -14,6 +14,7 @@ const ru = {
   'nav.stocks': 'Акции',
   'nav.tasks': 'Задания',
   'nav.apps': 'Приложения',
+  'nav.music': 'Музыка',
   'nav.games': 'Игры',
   'nav.agents': 'Агенты',
   'nav.saved': 'Сохранённое',

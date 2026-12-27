@@ -25,6 +25,7 @@ import {
   SealCheckIcon,
   MagnifyingGlassIcon,
   MedalIcon,
+  MusicNotesIcon,
   PlusIcon,
   PlayCircleIcon,
   PulseIcon,
@@ -79,6 +80,8 @@ export const NAV_ITEMS_SCHEMA = [
   { id: 'predict', name: 'Predict', path: '/predict', icon: ChartLineUpIcon },
   { id: 'stocks', name: 'Stocks', path: sectionLanding(SECTIONS.stocks), icon: ChartPieSliceIcon, activePaths: sectionPaths(SECTIONS.stocks) },
   { id: 'apps', name: 'Apps', path: '/apps', icon: SquaresFourIcon },
+  // AI artists and their songs, played in the bar at the bottom (components/music)
+  { id: 'music', name: 'Music', path: sectionLanding(SECTIONS.music), icon: MusicNotesIcon, activePaths: sectionPaths(SECTIONS.music) },
   // Hup Clash and the mini games, each with its own leaderboard (config/games.js)
   { id: 'games', name: 'Games', path: '/games', icon: GameControllerIcon },
   // Hup Island: one walkable summer map ringed by mini islands people own and decorate

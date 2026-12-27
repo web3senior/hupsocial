@@ -1,0 +1,141 @@
+.tile {
+  min-width: 0;
+
+  &__face {
+    position: relative;
+    margin-block-end: 0.5rem;
+  }
+
+  &__open {
+    position: relative;
+    display: block;
+  }
+
+  &__cover {
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: 0.875rem;
+    box-shadow: 0 0.875rem 1.25rem -1rem rgb(0 0 0 / 0.55);
+  }
+
+  // Behind its cover, and out of it by less than the room between two tiles
+  &__disc {
+    position: absolute;
+    inset: 4%;
+    border-radius: 50%;
+    background:
+      conic-gradient(transparent 10deg, #ffffff2e 34deg, transparent 52deg 128deg, #ffffff1f 150deg, transparent 166deg 250deg, #ffffff29 283deg, transparent 300deg),
+      repeating-radial-gradient(circle closest-side, #1a1b1f 0 1.6%, #2b2d33 2.4%, #1a1b1f 3.2%);
+    box-shadow: 0 0 0 1px light-dark(transparent, #ffffff26);
+    translate: 0px;
+    rotate: 0deg;
+    transition: translate 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  &--in &__disc {
+    translate: calc(4% + 0.6875rem);
+  }
+
+  &--playing &__disc {
+    animation: tile-turn 1.8s linear infinite;
+  }
+
+  @media (hover: hover) {
+    &:hover .tile__disc {
+      translate: calc(4% + 0.6875rem);
+    }
+  }
+
+  // Over the button's own rules, whichever of the two files comes first
+  & &__play {
+    position: absolute;
+    inset-block-end: 0.5rem;
+    inset-inline-end: 0.5rem;
+    opacity: 1;
+    box-shadow: 0 0.375rem 0.875rem -0.25rem rgb(0 0 0 / 0.5);
+    transition:
+      opacity 0.2s ease,
+      scale 0.15s ease,
+      background-color 0.2s ease;
+
+    // With a mouse it comes with the pointer
+    @media (hover: hover) {
+      opacity: 0;
+    }
+  }
+
+  &:hover &__play,
+  &:focus-within &__play,
+  &--in &__play {
+    opacity: 1;
+  }
+
+  &__foot {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.125rem;
+  }
+
+  &__words {
+    display: grid;
+    flex: 1;
+    justify-items: start;
+    min-width: 0;
+    line-height: 1.4;
+  }
+
+  & &__more {
+    width: 2rem;
+    height: 2rem;
+    // Its dots end where the cover does
+    margin-inline-end: -0.3125rem;
+  }
+
+  &__title,
+  &__artist {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+      text-underline-offset: 0.15em;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 1px;
+      border-radius: 0.25rem;
+    }
+  }
+
+  &__title {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  &--in &__title {
+    color: var(--ink);
+  }
+
+  &__artist {
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tile__disc {
+      animation: none;
+      transition: none;
+    }
+  }
+}
+
+@keyframes tile-turn {
+  to {
+    rotate: 360deg;
+  }
+}

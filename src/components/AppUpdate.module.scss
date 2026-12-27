@@ -2,7 +2,7 @@
   position: fixed;
   // Same spot as OfflineBanner: the version check needs the network, so the two never show
   // together. Centred with auto margins, not a transform, because Rise animates transform.
-  bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+  bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px) + var(--player-space));
   left: 0;
   right: 0;
   // Below NextToast (9999), like OfflineBanner
@@ -27,7 +27,7 @@
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08), 0 2px 8px rgba(0, 0, 0, 0.06);
 
   @media (min-width: 900px) {
-    bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+    bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px) + var(--player-space));
   }
 
   &__text {

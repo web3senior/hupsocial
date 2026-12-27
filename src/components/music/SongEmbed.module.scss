@@ -1,0 +1,46 @@
+.embed {
+  padding: 0.375rem;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+
+  p {
+    margin: 0;
+    padding: 0.625rem 0.75rem;
+    font-size: 0.9375rem;
+    color: var(--text-muted);
+  }
+
+  button {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-weight: 600;
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--text);
+      outline-offset: 2px;
+      border-radius: 0.25rem;
+    }
+  }
+
+  &[data-compact] {
+    margin-block-start: 0.5rem;
+  }
+
+  // As tall as what comes, so the post under it stays where it is: a record card has a fixed part, and
+  // a part that grows by a quarter of its width
+  &[data-waiting] {
+    padding-block: 24.6rem 25%;
+    background: var(--surface-muted);
+  }
+
+  &[data-compact][data-waiting] {
+    height: 4.625rem;
+    padding-block: 0;
+  }
+}

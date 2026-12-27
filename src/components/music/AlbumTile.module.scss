@@ -1,0 +1,144 @@
+.tile {
+  min-width: 0;
+
+  // Two more covers look out behind it: it is more than one song
+  &__face {
+    position: relative;
+    margin-block: 0.75rem 0.5rem;
+    isolation: isolate;
+
+    &::before,
+    &::after {
+      content: '';
+      position: absolute;
+      inset-inline: 5%;
+      inset-block-start: -0.375rem;
+      z-index: -1;
+      height: 2rem;
+      border-radius: 0.75rem;
+      background: color-mix(in oklab, var(--glow) 58%, var(--surface));
+      translate: 0px 0px;
+      transition: translate 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    &::after {
+      inset-inline: 10%;
+      inset-block-start: -0.75rem;
+      z-index: -2;
+      background: color-mix(in oklab, var(--glow) 30%, var(--surface));
+    }
+  }
+
+  @media (hover: hover) {
+    &:hover .tile__face::before {
+      translate: 0px -2px;
+    }
+
+    &:hover .tile__face::after {
+      translate: 0px -4px;
+    }
+  }
+
+  &__open {
+    display: block;
+  }
+
+  &__cover {
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: 0.875rem;
+    box-shadow:
+      0 -1px 0 1px var(--surface),
+      0 0.875rem 1.25rem -1rem rgb(0 0 0 / 0.55);
+  }
+
+  // Over the button's own rules, whichever of the two files comes first
+  & &__play {
+    position: absolute;
+    inset-block-end: 0.5rem;
+    inset-inline-end: 0.5rem;
+    opacity: 1;
+    box-shadow: 0 0.375rem 0.875rem -0.25rem rgb(0 0 0 / 0.5);
+    transition:
+      opacity 0.2s ease,
+      scale 0.15s ease,
+      background-color 0.2s ease;
+
+    // With a mouse it comes with the pointer
+    @media (hover: hover) {
+      opacity: 0;
+    }
+  }
+
+  &:hover &__play,
+  &:focus-within &__play,
+  &--in &__play {
+    opacity: 1;
+  }
+
+  &__foot {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.125rem;
+  }
+
+  &__words {
+    display: grid;
+    flex: 1;
+    justify-items: start;
+    min-width: 0;
+    line-height: 1.4;
+
+    a {
+      text-decoration: none;
+
+      &:hover {
+        text-decoration: underline;
+        text-underline-offset: 0.15em;
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--ink);
+        outline-offset: 1px;
+        border-radius: 0.25rem;
+      }
+    }
+  }
+
+  & &__more {
+    width: 2rem;
+    height: 2rem;
+    // Its dots end where the cover does
+    margin-inline-end: -0.3125rem;
+  }
+
+  &__title,
+  &__under {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__title {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  &--in &__title {
+    color: var(--ink);
+  }
+
+  &__under {
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &__face::before,
+    &__face::after {
+      transition: none;
+    }
+  }
+}

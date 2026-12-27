@@ -14,7 +14,7 @@ const abortError = () => new DOMException('Upload cancelled', 'AbortError')
 // The resolved object mimics the slice of Response the rest of this module reads (ok, status,
 // text(), json()); a network failure rejects with the same TypeError fetch would throw, so
 // shortUploadError translates it the same way; a cancelled transfer rejects with an AbortError.
-function sendUpload({ method, url, body, headers = {}, onProgress, signal }) {
+export function sendUpload({ method, url, body, headers = {}, onProgress, signal }) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(abortError())
 

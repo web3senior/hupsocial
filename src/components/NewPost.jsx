@@ -9,7 +9,7 @@ import { gaslessCooldown, isGaslessEnabled, relayHupAction } from '@/lib/relayGa
 import { formatWait } from '@/config/gasless'
 import HupCommunityABI from '@/abis/HupCommunity'
 import { getCachedIdentityPrivKeyHex, unwrapContentKey, encryptPostContent } from '@/lib/communityVault'
-import { ArrowClockwiseIcon, ArrowLeftIcon, ArrowRightIcon, ArticleIcon, BankIcon, CalendarDotsIcon, CaretDownIcon, CaretRightIcon, UsersThreeIcon, ChartLineUpIcon, CheckIcon, CoinsIcon, DotsSixVerticalIcon, DotsThreeIcon, EyeSlashIcon, GifIcon, GlobeHemisphereWestIcon, BagIcon, ImageIcon, ImagesSquareIcon, ListChecksIcon, LockSimpleIcon, MicrophoneIcon, MonitorPlayIcon, PlusIcon, PuzzlePieceIcon, SlidersHorizontalIcon, StorefrontIcon, TextAaIcon, TextBIcon, TextItalicIcon, ToolboxIcon, TrashIcon, WarningIcon, XIcon } from '@phosphor-icons/react'
+import { ArrowClockwiseIcon, ArrowLeftIcon, ArrowRightIcon, ArticleIcon, BankIcon, CalendarDotsIcon, CaretDownIcon, CaretRightIcon, UsersThreeIcon, ChartLineUpIcon, CheckIcon, CoinsIcon, DotsSixVerticalIcon, DotsThreeIcon, EyeSlashIcon, GifIcon, GlobeHemisphereWestIcon, BagIcon, ImageIcon, ImagesSquareIcon, ListChecksIcon, LockSimpleIcon, MicrophoneIcon, MonitorPlayIcon, MusicNotesIcon, PlusIcon, PuzzlePieceIcon, SlidersHorizontalIcon, StorefrontIcon, TextAaIcon, TextBIcon, TextItalicIcon, ToolboxIcon, TrashIcon, WarningIcon, XIcon } from '@phosphor-icons/react'
 import abi from '@/abi/post.json'
 import { toast } from '@/components/NextToast'
 import { trackPostPublication } from '@/lib/postPublication'
@@ -45,6 +45,8 @@ import AttachDropModal from '@/components/AttachDropModal'
 import DropCard from '@/components/DropCard'
 import AttachMiniAppDialog from '@/components/AttachMiniAppDialog'
 import { useMiniApp } from '@/hooks/useApps'
+import AttachSongDialog from '@/components/music/AttachSongDialog'
+import { useSong } from '@/hooks/useMusic'
 import AttachTokenTradeDialog from '@/components/AttachTokenTradeDialog'
 import CreatePollDialog from '@/components/CreatePollDialog'
 import AttachPollDialog from '@/components/AttachPollDialog'
@@ -192,7 +194,7 @@ const loadDraftContent = (scope = '') => {
 // A published payload carries its attachment references alongside the content (see the tail of
 // handleCreatePost), and each of those is restored into its own state. Leaving them on the
 // content object would have getSerializablePostContent spread a second copy into the next one.
-const ATTACHMENT_KEYS = ['quoteOf', 'communityId', 'nftListing', 'predictMarket', 'nftDrop', 'miniApp', 'poll', 'hupFund', 'hupTask', 'article', 'tokenTrade', 'proposal']
+const ATTACHMENT_KEYS = ['quoteOf', 'communityId', 'nftListing', 'predictMarket', 'nftDrop', 'miniApp', 'song', 'poll', 'hupFund', 'hupTask', 'article', 'tokenTrade', 'proposal']
 
 const stripAttachments = (content) => {
   const bare = { ...content }
@@ -521,7 +523,7 @@ export default function NewPost(props) {
   return <NewPostEditor {...props} />
 }
 
-function NewPostEditor({ persistDraft = true, text = '', url = '', seedFiles = null, startWithGif = false, close, onClose, existingPost = null, actionType = 'post', replyTarget = null, quoteTarget = null, communityTarget: communityTargetProp = null, onConfirmed, restoreState = null, article: articleSeed = null, proposal: proposalSeed = null, miniApp: miniAppSeed = null }) {
+function NewPostEditor({ persistDraft = true, text = '', url = '', seedFiles = null, startWithGif = false, close, onClose, existingPost = null, actionType = 'post', replyTarget = null, quoteTarget = null, communityTarget: communityTargetProp = null, onConfirmed, restoreState = null, article: articleSeed = null, proposal: proposalSeed = null, miniApp: miniAppSeed = null, song: songSeed = null }) {
   const mounted = useClientMounted()
   // Raises this composer's video ceiling; the presign route enforces the same number.
   const { isPremium, live: premiumLive, refresh: refreshPremium } = usePremium()
@@ -627,6 +629,12 @@ function NewPostEditor({ persistDraft = true, text = '', url = '', seedFiles = n
   )
   const { data: attachedApp } = useMiniApp(miniApp)
   const attachMiniAppRef = useRef(null)
+  // A song too: only its id, so one that is taken down stops playing in every post
+  const [song, setSong] = useState(
+    () => restoredContent?.song ?? songSeed ?? (actionType === 'edit' ? getContentPayload(existingPost)?.song ?? null : null)
+  )
+  const { data: attachedSong } = useSong(song?.id)
+  const attachSongRef = useRef(null)
   // Polls travel like every other attachment: a { pollId, chainId } reference the PollCard
   // resolves live, so the tally in a post is the tally onchain rather than a frozen snapshot.
   // A fresh composer restores an attachment left over from a refresh — the poll it names is
@@ -829,6 +837,7 @@ function NewPostEditor({ persistDraft = true, text = '', url = '', seedFiles = n
     Boolean(predictMarket) ||
     Boolean(nftDrop) ||
     Boolean(miniApp) ||
+    Boolean(song) ||
     Boolean(poll) ||
     Boolean(hupFund) ||
     Boolean(hupTask) ||
@@ -1048,6 +1057,13 @@ function NewPostEditor({ persistDraft = true, text = '', url = '', seedFiles = n
       hint: 'Embed an app inside the post',
       attached: Boolean(miniApp),
     },
+    canAttachNft && {
+      key: 'song',
+      icon: MusicNotesIcon,
+      label: 'Song',
+      hint: 'A record that plays in the post',
+      attached: Boolean(song),
+    },
     // Only inside a community: the option starts a new vote there. Existing proposals reach the
     // composer through "Share to feed" on their own page; the attached card's × removes one.
     canAttachNft && canCreateProposal && {
@@ -1079,6 +1095,7 @@ function NewPostEditor({ persistDraft = true, text = '', url = '', seedFiles = n
       case 'predict': setShowAttachMarket(true); break
       case 'drop': setShowAttachDrop(true); break
       case 'miniapp': attachMiniAppRef.current?.open(); break
+      case 'song': attachSongRef.current?.open(); break
       case 'tokentrade': attachTokenTradeRef.current?.open(); break
       case 'proposal': createProposalRef.current?.open(); break
       default: break
@@ -2164,6 +2181,7 @@ function NewPostEditor({ persistDraft = true, text = '', url = '', seedFiles = n
       // Mini apps as well — MiniAppEmbed resolves the frame URL at render time, so an app
       // that later loses its embeddable grant stops rendering without touching stored posts
       if (miniApp) serializableContent.miniApp = miniApp
+      if (song) serializableContent.song = song
 
       // Tokens to trade carry no onchain object at all — just which tokens and the author's
       // rate. TokenTradeCard resolves decimals, balances and price live, and pays the fee to
@@ -3097,6 +3115,16 @@ function NewPostEditor({ persistDraft = true, text = '', url = '', seedFiles = n
                 </div>
               )}
 
+              {song && (
+                <div className={styles.nftAttachment}>
+                  <MusicNotesIcon size={16} />
+                  <span>{attachedSong ? `${attachedSong.title} by ${attachedSong.artist.name}` : 'Song attached'}</span>
+                  <button type="button" onClick={() => setSong(null)} aria-label="Remove song" disabled={isBusy}>
+                    <XIcon size={14} />
+                  </button>
+                </div>
+              )}
+
               {tokenTrade?.tokens?.length > 0 && (
                 <div className={styles.nftAttachment}>
                   <CoinsIcon size={16} />
@@ -3492,6 +3520,8 @@ function NewPostEditor({ persistDraft = true, text = '', url = '', seedFiles = n
       )}
 
       <AttachMiniAppDialog ref={attachMiniAppRef} onAttached={(reference) => setMiniApp(reference)} />
+
+      <AttachSongDialog ref={attachSongRef} onAttached={({ id }) => setSong({ id })} />
 
       <AttachPollDialog
         ref={attachPollRef}

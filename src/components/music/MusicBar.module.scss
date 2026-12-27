@@ -1,0 +1,321 @@
+@use '@/styles/components/responsive' as *;
+
+// A bar in the glass of the phone's tab bar. How much room it takes at the bottom of a page is
+// --player-space (styles/abstract/_variables.scss)
+.bar {
+  // In line with what is in the card of the music pages: in the card's place, less its border and padding
+  // on both sides. The card stands beside the sidebar, in the middle of the window where there is room
+  // for that (the grid in ClientLayout.module.scss)
+  --bar-inset: calc(1.25rem + 1px);
+  --bar-from: calc(var(--aside-width, 0px) + var(--layout-gap) + var(--bar-inset));
+  --bar-width: min(var(--container-large) - 2 * var(--bar-inset), 100% - var(--bar-from) - var(--layout-gap) - var(--bar-inset));
+
+  container: bar / inline-size;
+  position: fixed;
+  inset-block-end: 1rem;
+  inset-inline-start: max(var(--bar-from), (100% - var(--bar-width)) / 2);
+  width: var(--bar-width);
+  // Over the page, the header and the sidebar; under the chat and the messages in the corners
+  z-index: 5;
+  display: grid;
+  // The buttons at the end keep their room, and take some of the middle's where the bar is short
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr) minmax(min-content, 1fr);
+  align-items: center;
+  gap: 1rem;
+  height: calc(var(--player-space) - 1rem);
+  padding-inline: 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  border-radius: 1.25rem;
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  background-image: linear-gradient(to right, color-mix(in oklab, var(--glow) 16%, transparent), transparent 45%);
+  backdrop-filter: blur(28px) saturate(180%);
+  box-shadow:
+    0 8px 28px rgb(15 23 42 / 0.14),
+    0 1px 3px rgb(15 23 42 / 0.08);
+  color: var(--text);
+
+  @supports not (backdrop-filter: blur(2px)) {
+    background-color: color-mix(in srgb, var(--surface) 96%, transparent);
+  }
+
+  // The window that covers the page has the same controls, or needs the room
+  :global(html:has(dialog:modal)) & {
+    visibility: hidden;
+  }
+
+  &__song {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  &__open {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+    padding: 0.25rem;
+    padding-inline-end: 0.5rem;
+    border: 0;
+    border-radius: 0.875rem;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+
+    &:hover .bar__title {
+      text-decoration: underline;
+      text-underline-offset: 0.15em;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 1px;
+    }
+  }
+
+  &__picture {
+    position: relative;
+    flex: none;
+  }
+
+  // A small record with the cover for a label
+  &__disc {
+    display: block;
+    width: 3rem;
+    height: 3rem;
+    padding: 0.625rem;
+    border-radius: 50%;
+    background: repeating-radial-gradient(circle closest-side, #1a1b1f 0 3%, #2b2d33 5%, #1a1b1f 7%);
+    box-shadow: 0 0 0 1px light-dark(transparent, #ffffff26);
+
+    &--turning {
+      animation: bar-turn 1.8s linear infinite;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
+
+  &__cover {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+  }
+
+  // What a press on the song does, told while the mouse is on it
+  &__up {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: rgb(0 0 0 / 0.55);
+    color: #fff;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+
+  &__open:focus-visible &__up {
+    opacity: 1;
+  }
+
+  @media (hover: hover) {
+    &__open:hover &__up {
+      opacity: 1;
+    }
+  }
+
+  &__words {
+    display: grid;
+    min-width: 0;
+  }
+
+  &__title,
+  &__artist {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.35;
+  }
+
+  &__title {
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+
+  &__artist {
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+  }
+
+  &__middle {
+    justify-self: center;
+    width: 100%;
+    max-width: 36rem;
+    min-width: 0;
+  }
+
+  &__end {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.125rem;
+    min-width: 0;
+  }
+
+  &__button {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+
+    &:hover {
+      background: var(--hover);
+      color: var(--text);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 1px;
+    }
+  }
+
+  &__failed {
+    position: absolute;
+    inset-block-end: calc(100% + 0.375rem);
+    inset-inline: 0;
+    width: fit-content;
+    margin: 0 auto;
+    padding: 0.375rem 0.875rem;
+    border-radius: 999px;
+    background: var(--text);
+    color: var(--surface);
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+
+  // Beside a wide sidebar on a small screen
+  @container bar (max-width: 50rem) {
+    .bar__volume {
+      display: none;
+    }
+  }
+
+  @container bar (max-width: 38rem) {
+    .bar__heart {
+      display: none;
+    }
+  }
+
+  @include md-down {
+    inset-block-end: calc(var(--bottom-nav-space) - var(--player-space));
+    inset-inline: 0.5rem;
+    width: auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 0.125rem;
+    height: calc(var(--player-space) - 0.375rem);
+    padding-inline: 0.375rem 0.25rem;
+    border: 0;
+    border-radius: 1.125rem;
+
+    // Typing needs the room, and some phones would lift the bar on top of the keys
+    @media (pointer: coarse) {
+      :global(html:has([data-hide-bottom-nav]:focus-within)) & {
+        visibility: hidden;
+      }
+    }
+
+    // A post page has its reply bar here
+    :global(body:has([data-reply-dock])) & {
+      inset-block-end: calc(var(--bottom-nav-space) - var(--player-space) + 70px);
+    }
+
+    &__open {
+      width: 100%;
+    }
+
+    &__disc {
+      width: 2.75rem;
+      height: 2.75rem;
+      padding: 0.5625rem;
+    }
+
+    &__heart,
+    &__volume,
+    &__button--view {
+      display: none;
+    }
+
+    &__buttons > :is(:first-child, :nth-child(2), :last-child) {
+      display: none;
+    }
+  }
+}
+
+.time {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 1.25rem;
+
+  &__clock {
+    flex: none;
+    min-width: 2.25rem;
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+
+    &:first-child {
+      text-align: end;
+    }
+  }
+
+  // Only looked at on a phone; the big player has one for fingers
+  &__thin {
+    display: none;
+    position: absolute;
+    inset-block-end: 0;
+    inset-inline: 1rem;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--ink);
+    transform: scaleX(var(--share));
+    transform-origin: left;
+    transition: transform 0.25s linear;
+
+    :global([dir='rtl']) & {
+      transform-origin: right;
+    }
+  }
+
+  @include md-down {
+    display: contents;
+
+    &__clock,
+    &__line {
+      display: none;
+    }
+
+    &__thin {
+      display: block;
+    }
+  }
+}
+
+@keyframes bar-turn {
+  to {
+    rotate: 360deg;
+  }
+}

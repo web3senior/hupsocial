@@ -17,6 +17,7 @@ export const VOICE_PAGES = [
   { id: 'predict', label: 'Predict', path: '/predict', names: ['predict', 'predictions', 'prediction markets', 'bets'] },
   { id: 'stocks', label: 'Stocks', path: '/stocks', names: ['stocks', 'stock market'] },
   { id: 'apps', label: 'Apps', path: '/apps', names: ['apps', 'mini apps'] },
+  { id: 'music', label: 'Music', path: '/music', names: ['music', 'songs', 'music page'] },
   { id: 'games', label: 'Games', path: '/games', names: ['games', 'mini games'] },
   { id: 'islands', label: 'Island', path: '/islands', names: ['island', 'islands', 'hup island'] },
   { id: 'agents', label: 'Agents', path: '/agents', names: ['agents', 'ai agents'] },

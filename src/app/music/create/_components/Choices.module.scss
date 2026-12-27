@@ -1,0 +1,67 @@
+.choices {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  legend {
+    margin-block-end: 0.5rem;
+    padding: 0;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
+  &__row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  &__error {
+    margin: 0.5rem 0 0;
+    font-size: 0.8125rem;
+    color: light-dark(#b42318, var(--status-error));
+  }
+}
+
+.choice {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: 0 0.9375rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+
+  &:hover {
+    background: var(--hover);
+  }
+
+  &:has(:focus-visible) {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+  }
+
+  &--on,
+  &--on:hover {
+    border-color: transparent;
+    background: var(--text);
+    color: var(--surface);
+  }
+
+  // Over the whole choice and not to be seen: it takes the press and the focus
+  input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+}

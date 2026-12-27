@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * What a profile is into, as a row of pills under the bio.
+ * What a profile is into, as a row of pills in its About.
  *
  * The free-form `tags` beside it stay what they are — a hashtag line anyone can write anything
  * into. These are picked from config/interestOptions.js instead, because a pill is drawn from an

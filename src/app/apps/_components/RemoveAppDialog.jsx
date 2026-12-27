@@ -5,8 +5,8 @@ import { toast } from '@/components/NextToast'
 import DialogSheet from '@/components/ui/DialogSheet'
 import { stocksRequest, useStocksSession } from '@/hooks/stocks/useStocksSession'
 import { useAppsRefresh } from '@/hooks/useApps'
+import { spotDay } from '@/hooks/useSpots'
 import AppButton from './AppButton'
-import { featuredDay } from './FeatureAppDialog'
 import { problemText } from './problemText'
 import styles from './RemoveAppDialog.module.scss'
 
@@ -54,7 +54,7 @@ const RemoveAppDialog = forwardRef(function RemoveAppDialog({ onRemoved }, ref) 
       <DialogSheet.Header title={`Remove ${app?.name ?? 'app'}?`} />
       <DialogSheet.Body>
         <p className={styles.text}>It leaves Apps right away, and posts that show it will say it’s no longer available. You can list it again later, but it starts over with a new review.</p>
-        {app?.featuredUntil && <p className={styles.text}>Its featured spot, paid until {featuredDay(app.featuredUntil)}, goes with it.</p>}
+        {app?.featuredUntil && <p className={styles.text}>Its featured spot, paid until {spotDay(app.featuredUntil)}, goes with it.</p>}
         <div className={styles.actions}>
           <AppButton onClick={close}>Keep it</AppButton>
           <AppButton tone="danger" isBusy={isRemoving} disabled={isRemoving} onClick={remove}>

@@ -25,7 +25,7 @@
   @media (max-width: 767px) {
     --bottom-nav-height: 0px;
     --bottom-nav-inset: 0px;
-    --bottom-nav-space: env(safe-area-inset-bottom, 0px);
+    --bottom-nav-space: calc(env(safe-area-inset-bottom, 0px) + var(--player-space));
   }
 }
 
@@ -148,6 +148,11 @@
   // Clears the floating One UI bottom bar (components/Footer), hidden from 768px up
   @media (max-width: 767px) {
     padding-bottom: var(--bottom-nav-space);
+  }
+
+  // Clears the music player's bar
+  @media (min-width: 768px) {
+    padding-bottom: var(--player-space);
   }
 
   // --pattern-fg: color-mix(in oklab, var(--grey-90-a50) 5%, transparent);

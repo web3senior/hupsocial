@@ -5,13 +5,13 @@ import { useParams } from 'next/navigation'
 import useSWR from 'swr'
 import PageTitle from '@/components/PageTitle'
 import PostSkeletonGrid from '@/components/ui/PostSkeleton'
-import { isWalletAddress, shortAddress } from '@/lib/address'
+import { isWalletAddress } from '@/lib/address'
 import { lookupHandle } from '@/lib/handleDirectory'
-import { readHandleSegment } from '@/lib/username'
+import { profileTitle, readHandleSegment } from '@/lib/username'
 import UserProfile from './_components/UserProfile'
 import styles from './loading.module.scss'
 
-const TAB_COUNT = 3
+const TAB_COUNT = 5
 
 /**
  * The wallet a profile URL points at, when the browser can tell without asking the server: the
@@ -51,7 +51,7 @@ export default function Loading() {
 
   return (
     <>
-      <PageTitle name={profile?.username || shortAddress(address)} changeDocumentTitle={false} backHref="/" backLabel="Home" />
+      <PageTitle name={profileTitle(address, profile)} changeDocumentTitle={false} backHref="/" backLabel="Home" />
       <UserProfile address={address} provisional />
     </>
   )

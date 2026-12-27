@@ -11,11 +11,14 @@ import useSWR, { useSWRConfig } from 'swr'
 import { useEvmWallet } from '@/hooks/launchpad/useEvmWallet'
 import { stocksRequest } from '@/hooks/stocks/useStocksSession'
 import { useClientMounted } from '@/hooks/useClientMount'
+import { createSpots } from '@/hooks/useSpots'
 import { miniAppUrl } from '@/lib/apps'
 
 const APPS_URL = '/api/v1/apps'
 const NONE = []
-const NO_PRICES = {}
+
+/** Paid spots in the Featured row of Apps. */
+export const APP_SPOTS = createSpots({ url: `${APPS_URL}/feature`, storageKey: 'hup:app-feature-orders' })
 
 const readDirectory = async (url) => {
   const response = await fetch(url)
@@ -50,12 +53,6 @@ export function useAppsDirectory(initial) {
 export function useMyApps(wallet) {
   const { data, isLoading } = useSWR(wallet ? `${APPS_URL}/mine?wallet=${wallet}` : null, (url) => stocksRequest(url), { revalidateOnFocus: false })
   return { apps: data?.apps ?? NONE, canReview: Boolean(data?.canReview), waiting: data?.review?.waiting ?? NONE, hidden: data?.review?.hidden ?? NONE, isLoading }
-}
-
-/** Whether paid spots in the Featured row are on sale, and what each coin that pays is worth, by network id. */
-export function useFeatureOffer() {
-  const { data } = useSWR(`${APPS_URL}/feature`, (url) => stocksRequest(url), { revalidateOnFocus: false })
-  return { isOpen: Boolean(data?.isOpen), prices: data?.prices ?? NO_PRICES }
 }
 
 /**

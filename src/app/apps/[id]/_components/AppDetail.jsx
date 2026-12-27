@@ -11,6 +11,7 @@ import CopyButton from '@/components/ui/CopyButton'
 import NativePopover from '@/components/ui/NativePopover'
 import { useAppsDirectory, useAppsWallet, useMyApps } from '@/hooks/useApps'
 import { profileFallbackFromRow } from '@/hooks/useProfile'
+import { spotDay } from '@/hooks/useSpots'
 import { sameAddress } from '@/lib/address'
 import { appHost, appPath } from '@/lib/apps'
 import { openConnect } from '@/lib/connectDialog'
@@ -20,7 +21,7 @@ import AppFormDialog from '../../_components/AppFormDialog'
 import AppOwnerActions from '../../_components/AppOwnerActions'
 import AppReviewActions from '../../_components/AppReviewActions'
 import AppStatus from '../../_components/AppStatus'
-import FeatureAppDialog, { featuredDay } from '../../_components/FeatureAppDialog'
+import FeatureAppDialog from '../../_components/FeatureAppDialog'
 import styles from './AppDetail.module.scss'
 
 const MORE_APPS = 3
@@ -77,7 +78,7 @@ export default function AppDetail({ app }) {
         <section className={styles.manage} aria-label={isOwner ? 'Your listing' : 'Review'}>
           <div className={styles.manage__state}>
             <AppStatus app={app} />
-            {app.featuredUntil && <span>Featured until {featuredDay(app.featuredUntil)}</span>}
+            {app.featuredUntil && <span>Featured until {spotDay(app.featuredUntil)}</span>}
           </div>
           <div className={styles.manage__actions}>
             {isOwner && <AppOwnerActions app={app} onFeature={() => featureRef.current?.open(app)} onEdit={() => formRef.current?.open(app)} />}

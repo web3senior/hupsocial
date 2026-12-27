@@ -1,0 +1,342 @@
+// Fine grain, so the stone is not a flat colour
+$grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 -.12'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23g)'/%3E%3C/svg%3E");
+
+.hologram {
+  // Everything is measured from the pane. The stone, seen at an angle, is half as wide again
+  --size: calc(var(--intro-width, 9rem) / 1.54);
+  --wide: calc(var(--size) * 1.18);
+  --glass: calc(var(--size) * 0.045);
+
+  --pale: color-mix(in oklab, var(--light), #fff 45%);
+  --top: light-dark(#c3b8aa, #5d6067);
+  --front: light-dark(#a99c8d, #3b3e45);
+  --side: light-dark(#8b7f72, #26282e);
+  --groove: light-dark(#6d6258, #14161a);
+
+  position: relative;
+  width: var(--intro-width, 9rem);
+  height: calc(var(--size) * 1.54);
+  perspective: calc(var(--size) * 8);
+  perspective-origin: 50% 40%;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+
+  &--night {
+    --top: light-dark(#454951, #2b2e35);
+    --front: light-dark(#2c2f36, #16181d);
+    --side: light-dark(#1b1d22, #0b0c0f);
+    --groove: #050608;
+  }
+
+  &--gold {
+    --top: light-dark(#eccb83, #d9b264);
+    --front: light-dark(#c99b45, #a57a30);
+    --side: light-dark(#a17626, #6f4f1a);
+    --groove: light-dark(#7d5a1b, #3d2b0d);
+  }
+
+  // Seen a little from above, around the middle of the stone's top. A hand leans and turns these two
+  // with `transform` (useTilt.js), which adds to their own `rotate`
+  &__camera {
+    position: absolute;
+    left: 50%;
+    top: calc(var(--size) * 1.02);
+    transform-style: preserve-3d;
+    rotate: x -21deg;
+  }
+
+  // At rest it stands turned away a little. Talking, it faces who it talks to
+  &__turning {
+    transform-style: preserve-3d;
+    rotate: y -22deg;
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: rotate 0.9s cubic-bezier(0.2, 0.9, 0.3, 1);
+    }
+  }
+
+  &--talking &__turning {
+    rotate: y -11deg;
+  }
+
+  &__camera *,
+  &__block {
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
+
+  // The stone: a wide cap on a narrower foot
+  &__block {
+    transform-style: preserve-3d;
+
+    &--cap {
+      --w: var(--wide);
+      --h: calc(var(--size) * 0.11);
+      --y: 0rem;
+    }
+
+    &--foot {
+      --w: calc(var(--wide) * 0.89);
+      --h: calc(var(--size) * 0.12);
+      --y: calc(var(--size) * 0.11);
+    }
+  }
+
+  &__side {
+    width: var(--w);
+    height: var(--h);
+    transform: translate(-50%, var(--y)) rotateY(var(--facing)) translateZ(calc(var(--w) / 2));
+    background: $grain, linear-gradient(rgb(0 0 0 / 0), rgb(0 0 0 / 0.22)), var(--shade);
+
+    &--front {
+      --facing: 0deg;
+      --shade: var(--front);
+    }
+
+    &--right {
+      --facing: 90deg;
+      --shade: var(--side);
+    }
+
+    &--left {
+      --facing: -90deg;
+      --shade: var(--side);
+    }
+  }
+
+  // Under the cap's edge the foot lies in its shadow
+  &__block--foot &__side {
+    background: $grain, linear-gradient(rgb(0 0 0 / 0.5), rgb(0 0 0 / 0) 45%, rgb(0 0 0 / 0.2)), var(--shade);
+  }
+
+  &__top {
+    display: grid;
+    place-items: center;
+    width: var(--wide);
+    height: var(--wide);
+    transform: translate(-50%, -50%) rotateX(90deg);
+    background: $grain, linear-gradient(200deg, rgb(0 0 0 / 0.18), rgb(255 255 255 / 0.16)), var(--top);
+  }
+
+  &__camera &__plate {
+    position: static;
+    width: 78%;
+    height: 78%;
+    border: calc(var(--size) * 0.035) solid var(--groove);
+    background: radial-gradient(closest-side, #fff, var(--pale) 45%, var(--light));
+    box-shadow: 0 0 calc(var(--size) * 0.12) color-mix(in oklab, var(--light) 60%, transparent);
+  }
+
+  // It stands on the page itself, so its shadow is all there is under it
+  &__shadow {
+    width: calc(var(--wide) * 1.7);
+    height: calc(var(--wide) * 1.7);
+    transform: translate(-50%, calc(-50% + var(--size) * 0.23)) rotateX(90deg);
+    background: radial-gradient(closest-side, light-dark(rgb(40 32 20 / 0.4), rgb(0 0 0 / 0.8)) 45%, transparent 84%);
+  }
+
+  // Light in the air, all of it behind the picture. As bright as in silence here; the voice adds to
+  // it (PictureHologram.jsx)
+  &__halo {
+    width: calc(var(--size) * 1.7);
+    height: calc(var(--size) * 1.7);
+    transform: translate(-50%, -80%) translateZ(calc(var(--glass) * -2));
+    background: radial-gradient(closest-side, color-mix(in oklab, var(--light) 70%, transparent), transparent);
+    opacity: 0.2;
+  }
+
+  &__beam {
+    width: calc(var(--size) * 1.04);
+    height: calc(var(--size) * 0.8);
+    transform: translate(-50%, -100%) translateZ(calc(var(--glass) * -1));
+    background: linear-gradient(to top, var(--pale), color-mix(in oklab, var(--light) 45%, transparent) 22%, transparent);
+    mask-image: linear-gradient(90deg, transparent 2%, #000 20% 80%, transparent 98%);
+    opacity: 0.55;
+  }
+
+  // What a loud word throws over the stone
+  &__spill {
+    width: var(--wide);
+    height: var(--wide);
+    transform: translate(-50%, calc(-50% - 1px)) rotateX(90deg);
+    background: radial-gradient(closest-side, #fff, color-mix(in oklab, var(--pale) 80%, transparent) 40%, transparent);
+    opacity: 0;
+  }
+
+  &:not(&--talking) &__halo,
+  &:not(&--talking) &__beam,
+  &:not(&--talking) &__spill {
+    transition: opacity 0.6s ease;
+  }
+
+  // The pane of light, thick enough to have edges
+  &__pane {
+    transform-style: preserve-3d;
+    transform: translateY(calc(var(--size) * -0.035));
+  }
+
+  &__back,
+  &__front {
+    width: var(--size);
+    height: var(--size);
+    border-radius: 2px;
+  }
+
+  &__back {
+    transform: translate(-50%, -100%) translateZ(calc(var(--glass) / -2));
+    background: color-mix(in oklab, var(--light) 24%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--light) 70%, transparent);
+  }
+
+  &__front {
+    overflow: hidden;
+    transform: translate(-50%, -100%) translateZ(calc(var(--glass) / 2));
+    background: color-mix(in oklab, var(--light) 30%, transparent);
+    box-shadow: 0 0 calc(var(--size) * 0.14) color-mix(in oklab, var(--light) 45%, transparent);
+
+    // Its own bright edge, over the picture
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      box-shadow:
+        inset 0 0 0 1px var(--pale),
+        inset 0 0 calc(var(--size) * 0.08) color-mix(in oklab, var(--light) 75%, transparent);
+    }
+  }
+
+  &__edge {
+    background: linear-gradient(var(--pale), var(--light));
+    opacity: 0.85;
+
+    &--left,
+    &--right {
+      width: var(--glass);
+      height: calc(var(--size) - 4px);
+    }
+
+    &--left {
+      transform: translate(-50%, calc(-100% - 2px)) rotateY(-90deg) translateZ(calc(var(--size) / 2));
+    }
+
+    &--right {
+      transform: translate(-50%, calc(-100% - 2px)) rotateY(90deg) translateZ(calc(var(--size) / 2));
+    }
+
+    &--top {
+      width: calc(var(--size) - 4px);
+      height: var(--glass);
+      transform: translate(-50%, calc(-50% - var(--size))) rotateX(90deg);
+    }
+  }
+
+  // The picture melts into the pane at its edges
+  &__camera &__picture {
+    inset: 3%;
+    width: 94%;
+    height: 94%;
+    max-width: none;
+    object-fit: cover;
+    mask-image: linear-gradient(90deg, transparent, #000 7% 93%, transparent), linear-gradient(transparent, #000 7% 93%, transparent);
+    mask-composite: intersect;
+  }
+
+  &__camera &__lines {
+    inset: 0;
+    background:
+      linear-gradient(to top, color-mix(in oklab, var(--light) 45%, transparent), transparent 30%),
+      repeating-linear-gradient(transparent 0 1px, rgb(255 255 255 / 0.1) 2px, transparent 3px 4px);
+  }
+
+  &__camera &__sweep {
+    inset: auto 0 100%;
+    height: 30%;
+    background: linear-gradient(transparent, color-mix(in oklab, var(--pale) 42%, transparent), transparent);
+    opacity: 0;
+  }
+
+  &--talking &__front {
+    @media (prefers-reduced-motion: no-preference) {
+      animation: switch-on 0.55s linear;
+    }
+  }
+
+  &--talking &__sweep {
+    @media (prefers-reduced-motion: no-preference) {
+      opacity: 1;
+      animation: sweep 2.8s linear infinite;
+    }
+  }
+
+  // The UP! mark, on the stone in front of the picture
+  &__camera &__mark {
+    width: calc(var(--size) * 0.3);
+    height: calc(var(--size) * 0.3);
+    max-width: none;
+    transform: translate(calc(-50% - var(--size) * 0.37), -100%) translateZ(calc(var(--size) * 0.36));
+    filter: drop-shadow(0 1px 2px rgb(20 16 60 / 0.45));
+  }
+
+  // The voice, to both sides of the pane
+  &__wave {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--size) * 0.036);
+    height: calc(var(--size) * 0.56);
+    opacity: 0;
+    transition: opacity 0.4s ease;
+
+    &--left {
+      flex-direction: row-reverse;
+      transform: translate(calc(-100% - var(--size) * 0.56), calc(-100% - var(--size) * 0.22));
+    }
+
+    &--right {
+      transform: translate(calc(var(--size) * 0.56), calc(-100% - var(--size) * 0.22));
+    }
+  }
+
+  &--talking &__wave {
+    opacity: 1;
+  }
+
+  &__camera &__bar {
+    position: static;
+    width: calc(var(--size) * 0.028);
+    height: 100%;
+    border-radius: 9px;
+    background: light-dark(color-mix(in oklab, var(--light), #000 38%), var(--light));
+    scale: 1 0.08;
+    transition: scale 0.3s ease;
+  }
+
+  // Told its height every frame then
+  &--talking &__bar {
+    transition: none;
+  }
+}
+
+@keyframes switch-on {
+  0%,
+  30%,
+  100% {
+    opacity: 1;
+  }
+
+  14% {
+    opacity: 0.4;
+  }
+
+  44% {
+    opacity: 0.65;
+  }
+}
+
+@keyframes sweep {
+  to {
+    translate: 0 440%;
+  }
+}

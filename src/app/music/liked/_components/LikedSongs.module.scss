@@ -1,0 +1,20 @@
+.liked {
+  display: grid;
+  gap: 1.25rem;
+
+  // The stage is the container
+  &__sign {
+    display: grid;
+    place-items: center;
+    width: clamp(8.5rem, 18cqi, 11rem);
+    aspect-ratio: 1;
+    border-radius: 1.25rem;
+    background: linear-gradient(140deg, #ff7ab0, var(--glow) 45%, var(--accent));
+    box-shadow: 0 1.25rem 2.5rem -1rem rgb(0 0 0 / 0.7);
+
+    svg {
+      width: 46%;
+      height: 46%;
+    }
+  }
+}

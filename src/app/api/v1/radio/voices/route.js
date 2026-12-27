@@ -5,7 +5,7 @@
  */
 
 import { radioFail, radioOk } from '@/lib/radio/http'
-import { listVoices } from '@/lib/radio/speech'
+import { listVoices } from '@/lib/speechEngine'
 
 export const runtime = 'nodejs'
 

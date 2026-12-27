@@ -21,6 +21,7 @@ import ScheduledPostsRunner from './ScheduledPostsRunner'
 import LiveNotifications from './LiveNotifications'
 import ChatDock from './chat/ChatDock'
 import RadioHost from './radio/RadioHost'
+import MusicHost from './music/MusicHost'
 import PostOverlayHost from './PostOverlayHost'
 import SearchDialog from './search/SearchDialog'
 import { WalletConnectDialog } from './ConnectWallet'
@@ -74,6 +75,8 @@ export default function ClientLayout({ children }) {
             {/* Lets a feed open a post in place, X-style, with no server roundtrip */}
             <PostOverlayHost>{children}</PostOverlayHost>
           </main>
+          {/* The music player, once for the whole app. In the shell, which knows where the bottom bar is */}
+          <MusicHost />
         </div>
         <Footer />
         {/* Removed because it appeas in Universal profile app too. TODO: add a condition later */}

@@ -181,10 +181,7 @@ export const checkListing = (raw, { categories, networks, hosts, current = null 
 
 // --- Featuring ---
 
-/** A spot in the Featured row: what an owner pays for it, in dollars, and how many days it lasts. */
-export const FEATURE = { priceUsd: 5, days: 30 }
-
-/** Whether an app can take a paid spot: up, and looked at by a reviewer. */
+/** Whether an app can take a paid spot (config/spots.js): up, and looked at by a reviewer. */
 export const canFeature = (app) => ['runs', 'link'].includes(reviewState(app))
 
 // --- Review ---

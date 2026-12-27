@@ -432,6 +432,12 @@
   right: 1rem;
   display: flex;
   flex-direction: column;
+
+  // Above the music player's bar; on phones --bottom-nav-space below has it already
+  @include md-up {
+    bottom: calc(1rem + var(--player-corner-space));
+  }
+
   // Right-aligned so the wider radio (RadioDock) never pulls the like basket out of its corner
   align-items: flex-end;
   gap: 0.75rem;

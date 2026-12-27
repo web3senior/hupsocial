@@ -7,16 +7,16 @@ import DropsHero from '@/components/DropsHero'
 import SegmentedControl from '@/components/ui/SegmentedControl'
 import Select from '@/components/ui/Select'
 import Shimmer from '@/components/ui/Shimmer'
-import { useAppsDirectory, useAppsWallet, useFeatureOffer, useMyApps } from '@/hooks/useApps'
+import { APP_SPOTS, useAppsDirectory, useAppsRefresh, useAppsWallet, useMyApps } from '@/hooks/useApps'
 import useRailScroll from '@/hooks/useRailScroll'
+import { SPOT_PRICE, useSpotOffer, useUnfinishedSpots } from '@/hooks/useSpots'
 import { appHost } from '@/lib/apps'
 import { openConnect } from '@/lib/connectDialog'
 import AppCard from './AppCard'
 import AppFormDialog from './AppFormDialog'
 import BuildGuide from './BuildGuide'
-import { FEATURE_PRICE } from './FeatureAppDialog'
 import MyApps from './MyApps'
-import { networkOption } from './networkOption'
+import { networkOption } from '@/components/ui/networkOption'
 import ReviewQueue from './ReviewQueue'
 import styles from './AppsDirectory.module.scss'
 
@@ -37,6 +37,9 @@ export default function AppsDirectory({ initial }) {
   const [view, setView] = useState('explore')
   const formRef = useRef(null)
   const guideRef = useRef(null)
+
+  // A featured spot that was paid for and left before Hup had seen it
+  useUnfinishedSpots(APP_SPOTS, useAppsRefresh())
 
   const running = useMemo(() => apps.filter((app) => app.embeddable).length, [apps])
   const openForm = (app) => (wallet ? formRef.current?.open(app) : openConnect())
@@ -83,7 +86,7 @@ export default function AppsDirectory({ initial }) {
 }
 
 function Explore({ apps, categories, networks, error, isLoading, showMine }) {
-  const { isOpen: canBuySpot } = useFeatureOffer()
+  const { isOpen: canBuySpot } = useSpotOffer(APP_SPOTS)
   const [query, setQuery] = useState('')
   const [network, setNetwork] = useState('all')
   const [category, setCategory] = useState('all')
@@ -168,7 +171,7 @@ function Explore({ apps, categories, networks, error, isLoading, showMine }) {
             <h2 id="apps-featured">Featured</h2>
             {canBuySpot && (
               <button type="button" className={styles.section__link} onClick={showMine}>
-                Feature yours for {FEATURE_PRICE}
+                Feature yours for {SPOT_PRICE}
               </button>
             )}
           </div>

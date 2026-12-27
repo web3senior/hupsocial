@@ -21,6 +21,8 @@ export const useRadioStore = create(
       freq: 999,
       volume: 0.8,
       powered: false,
+      // Silent for a moment, with the power still on, while something short plays (a talking intro)
+      held: false,
       // What the engine is doing right now: 'off' | 'tuning' | 'locked' | 'static' | 'offair'
       signal: 'off',
       nowPlaying: null,
@@ -35,9 +37,10 @@ export const useRadioStore = create(
 
       setFreq: (freq) => set({ freq: Math.min(RADIO_FREQ_MAX, Math.max(RADIO_FREQ_MIN, Math.round(freq))) }),
       setVolume: (volume) => set({ volume: Math.min(1, Math.max(0, volume)) }),
-      setPowered: (powered) => set({ powered, ...(powered ? {} : { signal: 'off', nowPlaying: null, buffering: false }) }),
+      setPowered: (powered) => set({ powered, held: false, ...(powered ? {} : { signal: 'off', nowPlaying: null, buffering: false }) }),
       togglePower: () =>
-        set((state) => ({ powered: !state.powered, ...(state.powered ? { signal: 'off', nowPlaying: null, buffering: false } : {}) })),
+        set((state) => ({ powered: !state.powered, held: false, ...(state.powered ? { signal: 'off', nowPlaying: null, buffering: false } : {}) })),
+      setHeld: (held) => set({ held }),
       setSignal: (signal, nowPlaying = null) => set({ signal, nowPlaying }),
       setBuffering: (buffering) => set({ buffering }),
       bumpRevision: () => set((state) => ({ revision: state.revision + 1 })),

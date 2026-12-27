@@ -14,7 +14,6 @@
   flex-direction: column;
   gap: 0.5rem;
   width: 100%;
-  padding-block: 0.25rem;
 
   &__header {
     display: flex;
@@ -27,7 +26,7 @@
   &__title {
     margin: 0;
     font-size: 0.9375rem;
-    font-weight: 600;
+    font-weight: 700;
   }
 
   &__summary {
@@ -84,7 +83,12 @@
     scrollbar-color: var(--text-muted) transparent;
     cursor: grab;
 
-    &--dragging {
+    // Older weeks go out softly, instead of a month's name cut in half
+    &--more-before {
+      mask-image: linear-gradient(to right, transparent, #000 2rem);
+    }
+
+    &[data-dragging] {
       cursor: grabbing;
       user-select: none;
     }

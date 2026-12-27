@@ -14,6 +14,7 @@ const tr = {
   'nav.stocks': 'Hisseler',
   'nav.tasks': 'Görevler',
   'nav.apps': 'Uygulamalar',
+  'nav.music': 'Müzik',
   'nav.games': 'Oyunlar',
   'nav.agents': 'Ajanlar',
   'nav.saved': 'Kaydedilenler',

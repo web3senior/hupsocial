@@ -11,6 +11,7 @@ import { readAgentIdentities } from '@/lib/agentIdentities'
 import { readPremium } from '@/lib/premiumServer'
 import { readRoles, resolveReferrer } from '@/lib/rolesServer'
 import { readUserDecorations } from '@/lib/userDecorations'
+import { readIntro } from '@/lib/intro/server'
 import { readAchievementSummary } from '@/lib/achievementsServer'
 import { isAccentColor, parseAccentSelection } from '@/lib/premium'
 import { describeOrigin, isCountryCode, normalizeOriginCode, parseOriginSelection } from '@/lib/origin'
@@ -200,7 +201,7 @@ function scheduleChainRecheck(address, row) {
  * A Universal Profile as the read serves it, from the onchain document — live, or the row's copy
  * of it. The row can be AHEAD of that document: see cidex/scripts/add-profile-sync-stamp.sql.
  */
-function shapeUniversalProfile(profile, row, address, { badge, origin, premium, roles, erc8004, decorations, achievements }) {
+function shapeUniversalProfile(profile, row, address, { badge, origin, premium, roles, erc8004, decorations, achievements, intro }) {
   const liveStamp = String(profile.lastMetadataUpdate ?? '')
   const storedStamp = row?.profile_sync_stamp ?? null
   const hupIsAhead = storedStamp !== null && storedStamp === liveStamp
@@ -267,12 +268,14 @@ function shapeUniversalProfile(profile, row, address, { badge, origin, premium, 
   // Avatar decorations are a Hup cosmetic, set by signature — LSP3 has no field for them.
   profile.decorations = decorations
   profile.achievements = achievements
+  // What their picture says on the profile page, also Hup's own
+  profile.intro = intro
 
   return profile
 }
 
 /** A profile the chain has nothing for, from the row alone. */
-function shapeDatabaseProfile(row, { badge, origin, premium, roles, erc8004, decorations, achievements }) {
+function shapeDatabaseProfile(row, { badge, origin, premium, roles, erc8004, decorations, achievements, intro }) {
   const dbProfile = row
 
   // The notification email is private contact data on a public endpoint —
@@ -335,6 +338,7 @@ function shapeDatabaseProfile(row, { badge, origin, premium, roles, erc8004, dec
   dbProfile.erc8004 = erc8004
   dbProfile.decorations = decorations
   dbProfile.achievements = achievements
+  dbProfile.intro = intro
 
   return dbProfile
 }
@@ -377,7 +381,7 @@ export async function GET(request, { params }) {
        and adds no latency running in the same batch. It is re-verified against
        community_members on every call — see lib/badge.js for why it is never stored already
        resolved. */
-    const [[rows], badge, premium, roles, erc8004, decorations, achievements] = await Promise.all([
+    const [[rows], badge, premium, roles, erc8004, decorations, achievements, intro] = await Promise.all([
       pool.execute(
         `SELECT
           u.*,
@@ -420,6 +424,11 @@ export async function GET(request, { params }) {
         console.error('[ACHIEVEMENTS_RESOLVE_ERROR]:', error.message)
         return { earned: [], featured: null }
       }),
+      /* Same guard again: a database without 20261226-user-intros.sql reads as no intro. */
+      readIntro(pool, address).catch((introError) => {
+        console.error('[INTRO_RESOLVE_ERROR]:', introError.message)
+        return null
+      }),
     ])
     const row = rows[0]
 
@@ -440,11 +449,11 @@ export async function GET(request, { params }) {
       if (row.is_universal_profile) {
         return publicProfile({
           source: 'universal_profile',
-          data: shapeUniversalProfile(indexedFromRow(row), row, address, { badge, origin, premium, roles, erc8004, decorations, achievements }),
+          data: shapeUniversalProfile(indexedFromRow(row), row, address, { badge, origin, premium, roles, erc8004, decorations, achievements, intro }),
         })
       }
 
-      return publicProfile({ source: 'database', data: shapeDatabaseProfile(row, { badge, origin, premium, roles, erc8004, decorations, achievements }) })
+      return publicProfile({ source: 'database', data: shapeDatabaseProfile(row, { badge, origin, premium, roles, erc8004, decorations, achievements, intro }) })
     }
 
     const { answered, profile: live } = await readUniversalProfile(address)
@@ -463,7 +472,7 @@ export async function GET(request, { params }) {
     if (isUP) {
       return publicProfile({
         source: 'universal_profile',
-        data: shapeUniversalProfile(live, row, address, { badge, origin, premium, roles, erc8004, decorations, achievements }),
+        data: shapeUniversalProfile(live, row, address, { badge, origin, premium, roles, erc8004, decorations, achievements, intro }),
       })
     }
 
@@ -473,7 +482,7 @@ export async function GET(request, { params }) {
       return NextResponse.json({ error: 'Profile not found' }, { status: 404 })
     }
 
-    return publicProfile({ source: 'database', data: shapeDatabaseProfile(row, { badge, origin, premium, roles, erc8004, decorations, achievements }) })
+    return publicProfile({ source: 'database', data: shapeDatabaseProfile(row, { badge, origin, premium, roles, erc8004, decorations, achievements, intro }) })
   } catch (error) {
     console.error('Database Error:', error.message)
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })

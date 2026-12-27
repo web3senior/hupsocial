@@ -1,0 +1,70 @@
+.line {
+  --line-size: 0.25rem;
+  --thumb-size: 0.75rem;
+  --line-rest: light-dark(#8a8f98, #6b707a);
+  --line-to: to right;
+
+  width: 100%;
+  // Taller than it looks, to be easy to hit
+  height: 1.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0.25rem;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+
+  // Not :dir(rtl): the build turns that into a list of languages
+  :global([dir='rtl']) & {
+    --line-to: to left;
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  // The two engines' parts have to stay in rules of their own: one unknown name drops the whole rule
+  &::-webkit-slider-runnable-track {
+    height: var(--line-size);
+    border: 0;
+    border-radius: 999px;
+    background: linear-gradient(var(--line-to), var(--ink) var(--value), color-mix(in srgb, var(--line-rest) 55%, transparent) var(--value));
+  }
+
+  &::-webkit-slider-thumb {
+    width: var(--thumb-size);
+    height: var(--thumb-size);
+    margin-block-start: calc((var(--line-size) - var(--thumb-size)) / 2);
+    border: 0;
+    border-radius: 50%;
+    appearance: none;
+    background: var(--ink);
+  }
+
+  &::-moz-range-track {
+    height: var(--line-size);
+    border: 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--line-rest) 55%, transparent);
+  }
+
+  &::-moz-range-progress {
+    height: var(--line-size);
+    border-radius: 999px;
+    background: var(--ink);
+  }
+
+  &::-moz-range-thumb {
+    width: var(--thumb-size);
+    height: var(--thumb-size);
+    border: 0;
+    border-radius: 50%;
+    background: var(--ink);
+  }
+}

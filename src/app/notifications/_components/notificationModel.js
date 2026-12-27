@@ -12,6 +12,7 @@ import {
   HandshakeIcon,
   HeartIcon,
   LockKeyOpenIcon,
+  MusicNotesIcon,
   PencilSimpleIcon,
   PlusCircleIcon,
   QuotesIcon,
@@ -76,6 +77,11 @@ export const ACTION_META = {
   island_event_invite: { icon: CalendarDotsIcon, tone: 'follow', weight: 'fill', group: 'none', verb: 'invited you to an event on Hup Island' },
   island_event_soon: { icon: CalendarCheckIcon, tone: 'neutral', weight: 'fill', group: 'none' },
   island_event_cancelled: { icon: CalendarXIcon, tone: 'neutral', weight: 'fill', group: 'none', verb: 'called off an event on Hup Island' },
+  // A tip for your artist (lib/music/tips.js), whose name is quoted under it
+  artist_tip: { icon: HandCoinsIcon, tone: 'money', weight: 'fill', group: 'none', verb: 'tipped your artist' },
+  // Your AI artist has sung (lib/music/server.js), or could not
+  song_ready: { icon: MusicNotesIcon, tone: 'like', weight: 'fill', group: 'none' },
+  song_failed: { icon: MusicNotesIcon, tone: 'neutral', weight: 'fill', group: 'none' },
   nft_sold: { icon: StorefrontIcon, tone: 'money', weight: 'fill', group: 'none', verb: 'bought your NFT' },
   // Offers carry no verb on purpose: the indexer's own sentence names the asset and the bid
   // ("0x1234…5678 offered 5 MON for Burnt Pix #7"), and a verb would replace all of that with

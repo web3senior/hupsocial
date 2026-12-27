@@ -1,0 +1,24 @@
+.songs {
+  container: songs / inline-size;
+
+  &__list {
+    display: grid;
+    // As wide as the list, however long a title is
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.125rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+}
+
+.waiting {
+  display: grid;
+  gap: 0.5rem;
+
+  span {
+    height: 3.25rem;
+    border-radius: 0.75rem;
+    background: var(--shimmer-bg, var(--hover));
+  }
+}

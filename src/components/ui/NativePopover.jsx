@@ -112,8 +112,10 @@ function computePosition(triggerRect, pw, ph, placement) {
  * for triggers living in fixed/sticky UI and for trigger-independent placements.
  * Exported so other top-layer primitives (Tooltip) anchor by the same rules
  * instead of carrying a second copy of this math.
+ * With a `point` ({ x, y } in the viewport) the panel hangs from there, and the trigger only
+ * says whether it scrolls with the page.
  */
-export function anchorElement(panelEl, triggerEl, placement) {
+export function anchorElement(panelEl, triggerEl, placement, point = null) {
   if (!panelEl || !triggerEl) return
   // Measure from a clean slate. With auto insets (first open) or the previous open's
   // stale coords (reopens), a shrink-to-fit panel sizes against whatever space that
@@ -127,7 +129,7 @@ export function anchorElement(panelEl, triggerEl, placement) {
   panelEl.style.left = '0px'
   panelEl.style.bottom = 'auto'
   panelEl.style.right = 'auto'
-  const rect = triggerEl.getBoundingClientRect()
+  const rect = point ? { left: point.x, top: point.y, width: 0, height: 0 } : triggerEl.getBoundingClientRect()
   const anchored = placement !== 'center' && !placement.endsWith('-corner')
   const { placement: resolvedPlacement, ...pos } = computePosition(rect, panelEl.offsetWidth, panelEl.offsetHeight, placement)
   // Publish the side actually used — centering and the backdrop are styled off it
@@ -161,9 +163,12 @@ const NativePopover = forwardRef(function NativePopover({
   const popoverRef = useRef(null)
   const triggerRef = useRef(null)
   const hoverTimerRef = useRef(null)
+  // Set by openAt() for as long as the panel hangs from a point instead of its trigger
+  const pointRef = useRef(null)
 
   const reposition = useCallback(() => {
-    anchorElement(popoverRef.current, triggerRef.current, placement)
+    const point = pointRef.current
+    anchorElement(popoverRef.current, triggerRef.current, point ? 'bottom-start' : placement, point)
   }, [placement])
 
   const applyPosition = useCallback(() => {
@@ -190,6 +195,7 @@ const NativePopover = forwardRef(function NativePopover({
 
     const handleBeforeToggle = (e) => {
       if (e.newState === 'open') applyPosition()
+      else pointRef.current = null
       onBeforeToggle?.(e)
     }
 
@@ -350,8 +356,24 @@ const NativePopover = forwardRef(function NativePopover({
     el.showPopover()
   }
 
+  // `openAt` is for a context menu: the same panel, hung from where the pointer is.
   // `reposition` lets a panel whose content changes size (a drill-in menu) re-anchor itself
-  useImperativeHandle(ref, () => ({ open, close, reposition }), [open, close, reposition])
+  useImperativeHandle(
+    ref,
+    () => ({
+      open,
+      openAt: (point) => {
+        const el = popoverRef.current
+        if (!el) return
+        if (el.matches(':popover-open')) el.hidePopover()
+        pointRef.current = point
+        el.showPopover()
+      },
+      close,
+      reposition,
+    }),
+    [open, close, reposition],
+  )
 
   const triggerProps = {
     popoverTarget: popoverId,

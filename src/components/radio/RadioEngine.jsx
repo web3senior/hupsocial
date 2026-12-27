@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRadioStation } from '@/hooks/useRadio'
 import { onAirPosition, freqLabel } from '@/lib/radio/shared'
+import { endSound, startSound } from '@/lib/soundTurn'
 import { useRadioStore } from '@/stores/useRadioStore'
 
 // The dial settles before the station is asked for, so dragging across it does not fire a request per tenth
@@ -28,9 +29,11 @@ const makeNoise = (context) => {
 export default function RadioEngine() {
   const freq = useRadioStore((state) => state.freq)
   const powered = useRadioStore((state) => state.powered)
+  const held = useRadioStore((state) => state.held)
   const volume = useRadioStore((state) => state.volume)
   const setSignal = useRadioStore((state) => state.setSignal)
   const setPowered = useRadioStore((state) => state.setPowered)
+  const setHeld = useRadioStore((state) => state.setHeld)
   const setBuffering = useRadioStore((state) => state.setBuffering)
 
   const audioRef = useRef(null)
@@ -82,13 +85,22 @@ export default function RadioEngine() {
     [],
   )
 
+  // --- One sound at a time ---
+
+  // A song that starts turns the radio off; a talking intro only silences it while it lasts
+  useEffect(() => {
+    if (!powered) return undefined
+    startSound('radio', { pause: ({ brief } = {}) => (brief ? setHeld(true) : setPowered(false)), resume: () => setHeld(false) })
+    return () => endSound('radio')
+  }, [powered, setPowered, setHeld])
+
   // --- Broadcast ---
 
   useEffect(() => {
     const audio = audioRef.current
     if (!audio) return
 
-    if (!powered) {
+    if (!powered || held) {
       audio.pause()
       setStatic(0)
       setBuffering(false)
@@ -132,7 +144,8 @@ export default function RadioEngine() {
     const join = () => {
       // Within two seconds counts as in sync; seeking for less only stutters
       if (Math.abs(audio.currentTime - seekTo) > 2) audio.currentTime = seekTo
-      audio.play().catch(() => setPowered(false))
+      // Paused again before it began is no reason to turn the radio off
+      audio.play().catch((error) => error?.name !== 'AbortError' && setPowered(false))
     }
     if (audio.readyState >= 1) join()
     else audio.addEventListener('loadedmetadata', join, { once: true })
@@ -151,11 +164,12 @@ export default function RadioEngine() {
     return () => audio.removeEventListener('loadedmetadata', join)
     // `volume` is deliberately absent: changing it must not rejoin the broadcast
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [powered, tuning, data, settledFreq, cue, setSignal, setStatic, setPowered, setBuffering])
+  }, [powered, held, tuning, data, settledFreq, cue, setSignal, setStatic, setPowered, setBuffering])
 
   // Volume moves both outputs without touching the broadcast
   useEffect(() => {
     if (audioRef.current) audioRef.current.volume = volume
+    if (useRadioStore.getState().held) return
     const signal = useRadioStore.getState().signal
     if (signal === 'static' || signal === 'tuning') setStatic(STATIC_LEVEL * volume)
     else if (signal === 'offair') setStatic(OFF_AIR_LEVEL * volume)
@@ -166,19 +180,20 @@ export default function RadioEngine() {
   const nowPlaying = useRadioStore((state) => state.nowPlaying)
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
-    if (!powered || !nowPlaying?.title) {
-      navigator.mediaSession.metadata = null
-      return
-    }
-    navigator.mediaSession.metadata = new MediaMetadata({
+    if (!powered || !nowPlaying?.title) return
+    const shown = new MediaMetadata({
       title: nowPlaying.title,
       artist: `${nowPlaying.label} FM${nowPlaying.stationName ? ` · ${nowPlaying.stationName}` : ''}`,
       album: 'Hup Radio',
       ...(nowPlaying.artwork ? { artwork: [{ src: nowPlaying.artwork }] } : {}),
     })
+    navigator.mediaSession.metadata = shown
     navigator.mediaSession.setActionHandler('pause', () => setPowered(false))
     navigator.mediaSession.setActionHandler('stop', () => setPowered(false))
     return () => {
+      // The music player may have taken over the lock screen by now
+      if (navigator.mediaSession.metadata !== shown) return
+      navigator.mediaSession.metadata = null
       navigator.mediaSession.setActionHandler('pause', null)
       navigator.mediaSession.setActionHandler('stop', null)
     }

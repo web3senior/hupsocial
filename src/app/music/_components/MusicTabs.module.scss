@@ -1,0 +1,16 @@
+@use '@/styles/components/responsive' as *;
+
+// Over the button's own rules, whichever of the two files comes first
+.tabs .tabs__make {
+  margin-inline-start: auto;
+
+  // Beside the tabs there is room for its sign only
+  @include md-down {
+    width: 2.75rem;
+    padding: 0;
+
+    span {
+      display: none;
+    }
+  }
+}

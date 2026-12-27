@@ -1,0 +1,210 @@
+// Everything is measured by the cover's side: `translate` is how far a part stands from the middle.
+// At rest cover and record are centred together; when the record is out, it has the middle
+.deck {
+  --side: min(66cqi, 15rem);
+  --slide: 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+
+  position: relative;
+  height: var(--side);
+  user-select: none;
+
+  &__disc,
+  &__cover,
+  &__arm {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+  }
+
+  &__disc {
+    width: calc(var(--side) * 0.95);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    // Light catching the rim, the gaps between songs, and the grooves
+    background:
+      radial-gradient(circle closest-side, transparent 97%, #4a4d55 98.4%, #101114 99.6%),
+      radial-gradient(circle closest-side, transparent 56%, #08090a 56.6% 57.6%, transparent 58.2% 77%, #08090a 77.6% 78.6%, transparent 79.2%),
+      repeating-radial-gradient(circle closest-side, #1a1b1f 0 0.9%, #26282d 1.35%, #1a1b1f 1.8%);
+    box-shadow:
+      0 0 0 1px light-dark(transparent, #ffffff1f),
+      0 0.75rem 1.25rem -0.75rem rgb(0 0 0 / 0.6);
+    cursor: pointer;
+    // Vertical swipes still scroll the feed; sideways ones turn the record
+    touch-action: pan-y;
+    translate: calc(var(--side) * 0.2625);
+    transition: translate var(--slide);
+  }
+
+  // Worn places in the grooves: without them only the label would show that it turns
+  &__turning {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: conic-gradient(
+      transparent 10deg,
+      #ffffff17 34deg,
+      transparent 52deg 128deg,
+      #ffffff0f 150deg,
+      transparent 166deg 250deg,
+      #ffffff14 283deg,
+      transparent 300deg
+    );
+    rotate: 0deg;
+
+    svg {
+      display: block;
+    }
+  }
+
+  &__label {
+    fill: var(--label);
+  }
+
+  &__heart {
+    fill: var(--accent);
+  }
+
+  &__hole {
+    fill: #fff;
+  }
+
+  &__words {
+    font-size: 5px;
+    font-weight: 700;
+    fill: #fff;
+    text-transform: uppercase;
+  }
+
+  // The lamp stands still while the record turns
+  &__shine {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: conic-gradient(
+      from 20deg,
+      transparent 0deg,
+      #ffffff30 26deg,
+      transparent 60deg 180deg,
+      #ffffff26 208deg,
+      transparent 244deg
+    );
+    mask-image: radial-gradient(circle closest-side, transparent 38%, #000 39%);
+  }
+
+  &__cover {
+    width: var(--side);
+    height: var(--side);
+    overflow: hidden;
+    border-radius: 0.625rem;
+    background: #04060e;
+    box-shadow: 0 1rem 1.75rem -1rem rgb(0 0 0 / 0.65);
+    cursor: pointer;
+    translate: calc(var(--side) * -0.2375);
+    scale: 1;
+    transition:
+      translate var(--slide),
+      scale var(--slide);
+  }
+
+  &__art {
+    width: 100%;
+    height: 100%;
+  }
+
+  &__name {
+    position: absolute;
+    inset-block-start: 0.75rem;
+    inset-inline-start: 0.875rem;
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #fff;
+  }
+
+  // Stands right of the record, outside its own box, and swings around its foot there: from beside
+  // the record, 0 degrees, over the first groove at 13.4 to the last at 36.7
+  &__arm {
+    width: calc(var(--side) * 0.95);
+    aspect-ratio: 1;
+    overflow: visible;
+    filter: drop-shadow(0 0.1875rem 0.1875rem rgb(0 0 0 / 0.35));
+    pointer-events: none;
+    opacity: 0;
+    transform-origin: 111% 11%;
+    translate: 8% 0;
+    rotate: 0deg;
+    // Each step of the song starts `rotate` over, so its curve has to set off at full speed
+    transition:
+      opacity 0.3s ease,
+      translate var(--slide),
+      rotate var(--slide);
+  }
+
+  &__tube {
+    fill: none;
+    stroke: light-dark(#b4b9c1, #a3a8b1);
+    stroke-width: 2.1;
+    stroke-linecap: round;
+  }
+
+  &__base {
+    fill: light-dark(#e3e6ea, #2c2f36);
+    stroke: light-dark(#cdd1d7, #3b3f48);
+    stroke-width: 0.8;
+  }
+
+  &__joint {
+    fill: light-dark(#8d939c, #7b808a);
+  }
+
+  &__weight {
+    fill: light-dark(#7d838d, #6b707a);
+  }
+
+  &__head {
+    fill: var(--label);
+  }
+
+  &--out {
+    .deck__disc {
+      cursor: grab;
+      translate: 0px;
+    }
+
+    .deck__cover {
+      translate: calc(var(--side) * -0.63);
+      scale: 0.24;
+    }
+
+    .deck__arm {
+      opacity: 1;
+      translate: 0px;
+    }
+  }
+
+  &--playing .deck__arm {
+    rotate: calc(13.4deg + var(--share) * 23.3deg);
+  }
+
+  &--held .deck__disc {
+    cursor: grabbing;
+  }
+
+  // A peek at what a press will do
+  @media (hover: hover) {
+    &:not(.deck--out):hover .deck__disc {
+      translate: calc(var(--side) * 0.3);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .deck__disc,
+    .deck__cover,
+    .deck__arm {
+      transition: none;
+    }
+  }
+}

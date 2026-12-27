@@ -1,0 +1,119 @@
+.record {
+  container: record / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  margin-block-start: 0.5rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+  background: var(--surface);
+  box-shadow: var(--card-elevation, 0 1rem 2rem -1.5rem rgb(0 0 0 / 0.35));
+  color: var(--text);
+  cursor: auto;
+
+  &__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  &__state {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    font-size: 0.9375rem;
+    font-weight: 600;
+
+    > svg {
+      flex: none;
+      color: var(--ink);
+    }
+  }
+
+  &__about {
+    text-align: center;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 1.375rem;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+
+  &__title,
+  &__artist {
+    a {
+      color: inherit;
+      text-decoration: none;
+
+      &:hover {
+        text-decoration: underline;
+        text-underline-offset: 0.15em;
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--ink);
+        outline-offset: 2px;
+        border-radius: 0.25rem;
+      }
+    }
+  }
+
+  &__artist {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.125rem 0.625rem;
+    margin: 0.25rem 0 0;
+    font-size: 0.9375rem;
+    line-height: 1.4;
+    color: var(--text-muted);
+  }
+
+  &__made {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.8125rem;
+  }
+
+  &__hint {
+    opacity: 0;
+    transition: opacity 0.3s ease;
+
+    &--shown {
+      opacity: 1;
+    }
+  }
+
+  // Play stays in the middle, however wide its neighbours are
+  &__controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  &__heart {
+    justify-self: start;
+  }
+
+  &__more {
+    justify-self: end;
+  }
+
+  &__error {
+    margin: 0;
+    font-size: 0.875rem;
+    text-align: center;
+    color: light-dark(#b42318, var(--status-error));
+  }
+}

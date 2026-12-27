@@ -1,9 +1,10 @@
 'use client'
 
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { config } from '@/config/wagmi'
+import useRailScroll from '@/hooks/useRailScroll'
+import { activityTotal, useProfileActivity } from '@/hooks/useProfileActivity'
 import styles from './ActivityHeatmap.module.scss'
 
 const DAY_MS = 24 * 3600 * 1000
@@ -22,8 +23,6 @@ const KINDS = [
   ['reposts', 'repost', 'reposts'],
   ['likes', 'like', 'likes'],
 ]
-
-const dayTotal = (day) => day.posts + day.comments + day.reposts + day.likes
 
 /** "4 posts, 2 comments & 7 likes", leaving out kinds with none. */
 function describeCounts(counts) {
@@ -76,13 +75,6 @@ function readThresholds(totals) {
 
 const levelOf = (total, [q1, q2, q3]) => (total === 0 ? 0 : total <= q1 ? 1 : total <= q2 ? 2 : total <= q3 ? 3 : 4)
 
-async function fetchActivity(address) {
-  const response = await fetch(`/api/v1/users/${encodeURIComponent(address)}/activity`)
-  const body = await response.json().catch(() => null)
-  if (!response.ok || !body?.success) throw new Error(body?.error || 'Could not load activity')
-  return body.data
-}
-
 /**
  * A year of a wallet's onchain social activity, one square per UTC day: posts, comments,
  * reposts and likes given. Columns are weeks, Sunday on top; the newest week sits at the right.
@@ -92,17 +84,12 @@ async function fetchActivity(address) {
  */
 export default function ActivityHeatmap({ address }) {
   const scrollRef = useRef(null)
-  const { data, isError } = useQuery({
-    queryKey: ['profile-activity', address?.toLowerCase()],
-    queryFn: () => fetchActivity(address),
-    enabled: Boolean(address),
-    staleTime: 5 * 60_000,
-  })
+  const { data, isError } = useProfileActivity(address)
 
   const { weeks, months, total, label, networks } = useMemo(() => {
     const { from, to } = readWindow(data)
     const byDate = new Map((data?.days ?? []).map((day) => [day.date, day]))
-    const thresholds = readThresholds([...byDate.values()].map(dayTotal))
+    const thresholds = readThresholds([...byDate.values()].map(activityTotal))
 
     // The year's networks, busiest first, for the legend and the grid's default colour
     const yearNetworks = {}
@@ -115,7 +102,7 @@ export default function ActivityHeatmap({ address }) {
       const date = new Date(time)
       const key = date.toISOString().slice(0, 10)
       const day = byDate.get(key)
-      const sum = day ? dayTotal(day) : 0
+      const sum = day ? activityTotal(day) : 0
       const dayNetworks = day ? rankNetworks(day.networks) : []
       const where = dayNetworks.length ? ` on ${listFormat.format(dayNetworks.map((network) => network.name))}` : ''
       cells.push({
@@ -141,7 +128,7 @@ export default function ActivityHeatmap({ address }) {
     while (monthLabels.length && monthLabels.at(-1).column > weekList.length - 2) monthLabels.pop()
 
     const totals = data?.totals ?? { posts: 0, comments: 0, reposts: 0, likes: 0 }
-    const count = dayTotal(totals)
+    const count = activityTotal(totals)
     return {
       weeks: weekList,
       months: monthLabels,
@@ -157,13 +144,15 @@ export default function ActivityHeatmap({ address }) {
     if (node) node.scrollLeft = node.scrollWidth
   }, [weeks.length, data])
 
+  const { canScrollLeft } = useRailScroll(scrollRef, [weeks.length, data])
+
   // A mouse drags the year sideways the way a finger swipes it; touch and pen keep native scrolling
   const dragRef = useRef(null)
   const onPointerDown = (event) => {
     if (event.pointerType !== 'mouse' || event.button !== 0) return
     dragRef.current = { x: event.clientX, left: event.currentTarget.scrollLeft }
     event.currentTarget.setPointerCapture(event.pointerId)
-    event.currentTarget.classList.add(styles['heatmap__scroll--dragging'])
+    event.currentTarget.dataset.dragging = ''
   }
   const onPointerMove = (event) => {
     if (!dragRef.current) return
@@ -172,7 +161,7 @@ export default function ActivityHeatmap({ address }) {
   const endDrag = (event) => {
     if (!dragRef.current) return
     dragRef.current = null
-    event.currentTarget.classList.remove(styles['heatmap__scroll--dragging'])
+    delete event.currentTarget.dataset.dragging
   }
 
   if (isError) return null
@@ -216,7 +205,7 @@ export default function ActivityHeatmap({ address }) {
 
         <div
           ref={scrollRef}
-          className={styles.heatmap__scroll}
+          className={clsx(styles.heatmap__scroll, canScrollLeft && styles['heatmap__scroll--more-before'])}
           style={{ '--weeks': weeks.length }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}

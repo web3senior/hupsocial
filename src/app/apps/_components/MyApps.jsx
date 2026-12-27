@@ -3,13 +3,14 @@
 import { useRef } from 'react'
 import { PlusIcon, WalletIcon } from '@phosphor-icons/react'
 import { ContentSpinner } from '@/components/Loading'
+import { spotDay } from '@/hooks/useSpots'
 import { reviewState } from '@/lib/apps'
 import { openConnect } from '@/lib/connectDialog'
 import AppButton from './AppButton'
 import AppOwnerActions from './AppOwnerActions'
 import AppRow from './AppRow'
 import AppStatus from './AppStatus'
-import FeatureAppDialog, { featuredDay } from './FeatureAppDialog'
+import FeatureAppDialog from './FeatureAppDialog'
 import styles from './AppList.module.scss'
 
 // What the badge beside the name means for the person who listed the app
@@ -60,7 +61,7 @@ export default function MyApps({ wallet, apps, isLoading, openForm }) {
             actions={<AppOwnerActions app={app} onFeature={(next) => featureRef.current?.open(next)} onEdit={openForm} />}
           >
             {NOTES[reviewState(app)] && <p>{NOTES[reviewState(app)]}</p>}
-            {app.featuredUntil && <p>Featured until {featuredDay(app.featuredUntil)}.</p>}
+            {app.featuredUntil && <p>Featured until {spotDay(app.featuredUntil)}.</p>}
           </AppRow>
         ))}
       </ul>

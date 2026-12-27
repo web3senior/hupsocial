@@ -6,7 +6,8 @@ $header-clearance: 4.5rem;
 $footer-clearance: 4.5rem;
 
 .shortsFeed {
-  --shorts-rail-height: 100dvh;
+  // The music player keeps its room at the bottom
+  --shorts-rail-height: calc(100dvh - var(--player-space));
 
   height: var(--shorts-rail-height);
   overflow-y: scroll;
@@ -122,7 +123,7 @@ $footer-clearance: 4.5rem;
   /* On a phone the viewport is already the portrait frame, the actions move back over the
      video, and a touch flick replaces the arrows entirely. */
   @media (max-width: 600px) {
-    --shorts-rail-height: calc(100dvh - #{$header-clearance} - #{$footer-clearance});
+    --shorts-rail-height: calc(100dvh - #{$header-clearance} - #{$footer-clearance} - var(--player-space));
 
     &__nav {
       display: none;

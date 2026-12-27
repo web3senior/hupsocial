@@ -1,0 +1,52 @@
+.play {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--play-size);
+  height: var(--play-size);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--text);
+  color: var(--surface);
+  cursor: pointer;
+  scale: 1;
+  transition:
+    background-color 0.2s ease,
+    scale 0.15s ease;
+
+  &:hover {
+    background: color-mix(in oklab, var(--text) 86%, var(--surface));
+  }
+
+  &:active {
+    scale: 0.94;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ink, var(--text));
+    outline-offset: 2px;
+  }
+
+  // Easy to hit with a finger, however small it looks
+  @media (pointer: coarse) {
+    &::before {
+      content: '';
+      position: absolute;
+      inset: calc((var(--play-size) - max(var(--play-size), 2.75rem)) / 2);
+    }
+  }
+
+  &--small {
+    --play-size: 2rem;
+  }
+
+  &--medium {
+    --play-size: 2.5rem;
+  }
+
+  &--large {
+    --play-size: 3.5rem;
+  }
+}

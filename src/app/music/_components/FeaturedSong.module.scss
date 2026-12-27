@@ -1,0 +1,170 @@
+.card {
+  --light: color-mix(in oklab, var(--glow) 34%, transparent);
+
+  container: featured / inline-size;
+  position: relative;
+  display: grid;
+  grid-template: 'play words more' 1fr 'play wave wave' auto / auto minmax(0, 1fr) auto;
+  gap: 0.375rem 0;
+  height: 100%;
+  padding: 0.75rem;
+  border-radius: 1.25rem;
+  background:
+    radial-gradient(28rem 14rem at 0% 0%, var(--light), transparent 78%),
+    var(--surface-muted);
+
+  :global([dir='rtl']) & {
+    background:
+      radial-gradient(28rem 14rem at 100% 0%, var(--light), transparent 78%),
+      var(--surface-muted);
+  }
+
+  // While its menu is open, to tell which song it is about
+  &:has(:global(:popover-open)) {
+    background-color: var(--hover);
+  }
+
+  // After a finger a card would stay like this
+  @media (hover: hover) {
+    &:hover {
+      --light: color-mix(in oklab, var(--glow) 46%, transparent);
+    }
+  }
+
+  &:has(.card__play:focus-visible) {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  &__play {
+    display: grid;
+    grid-area: play;
+    place-items: center;
+    margin-inline-end: 0.875rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+
+    > * {
+      grid-area: 1 / 1;
+    }
+
+    // All of the card that is nothing else plays the song. What is something else lies over it
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 1.25rem;
+    }
+
+    &:focus-visible {
+      outline: none;
+    }
+  }
+
+  &__words a,
+  &__more {
+    position: relative;
+    z-index: 1;
+  }
+
+  &__cover {
+    // Nothing behind the sign that stands on it
+    --letter: 0;
+
+    width: 6rem;
+    height: 6rem;
+    border-radius: 0.75rem;
+
+    @container featured (max-width: 19.5rem) {
+      width: 5.5rem;
+      height: 5.5rem;
+    }
+  }
+
+  &__sign {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 50%;
+    background: rgb(0 0 0 / 0.55);
+    color: #fff;
+  }
+
+  &__words {
+    display: grid;
+    grid-area: words;
+    align-content: start;
+    justify-items: start;
+    min-width: 0;
+    padding-block-start: 0.125rem;
+    line-height: 1.4;
+
+    h3 {
+      max-width: 100%;
+      margin: 0;
+      overflow: hidden;
+      font-size: 1.0625rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+
+      @container featured (min-width: 36rem) {
+        font-size: 1.375rem;
+        letter-spacing: -0.015em;
+      }
+    }
+
+    a {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      text-decoration: none;
+      color: inherit;
+
+      &:hover {
+        text-decoration: underline;
+        text-underline-offset: 0.15em;
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--ink);
+        outline-offset: 1px;
+        border-radius: 0.25rem;
+      }
+    }
+
+    > a {
+      font-size: 0.875rem;
+      // The muted grey is too faint on the song's light
+      color: color-mix(in oklab, var(--text) 78%, transparent);
+    }
+  }
+
+  // Its dots end where the wave does
+  & &__more {
+    grid-area: more;
+    margin: -0.25rem -0.375rem 0 0.25rem;
+  }
+
+  // The bars keep their own width, so they get finer where there is less room for them
+  &__wave {
+    --wave-bar: 1.75;
+
+    grid-area: wave;
+    height: 2rem;
+
+    @container featured (min-width: 26rem) {
+      --wave-bar: 2.5;
+    }
+
+    @container featured (min-width: 40rem) {
+      --wave-bar: 4;
+    }
+  }
+}

@@ -1,0 +1,104 @@
+.bars {
+  position: relative;
+  display: block;
+  pointer-events: none;
+
+  svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    fill: none;
+    stroke: var(--wave-rest, light-dark(#8f949c, #626670));
+    stroke-width: var(--wave-bar, 2.5);
+    stroke-linecap: round;
+  }
+
+  // The card may be any width, the bars keep their own
+  path {
+    vector-effect: non-scaling-stroke;
+  }
+
+  & &__played {
+    stroke: var(--ink);
+    clip-path: inset(0 calc(100% - var(--progress)) 0 0);
+  }
+}
+
+.wave {
+  &__line {
+    position: relative;
+    height: 2.75rem;
+  }
+
+  &__line &__bars {
+    position: absolute;
+    inset: 0;
+
+    @container (min-width: 26rem) {
+      --wave-bar: 4;
+    }
+  }
+
+  // The bars are what is seen of it, so only the keyboard's ring is its own
+  &__seek {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0.5rem;
+    appearance: none;
+    background: transparent;
+    cursor: pointer;
+
+    &:disabled {
+      cursor: default;
+    }
+
+    &::-webkit-slider-runnable-track {
+      height: 100%;
+      background: transparent;
+    }
+
+    // Next to no width: a press lands on the bar under the pointer, also at the ends
+    &::-webkit-slider-thumb {
+      width: 1px;
+      height: 100%;
+      border: 0;
+      appearance: none;
+      background: transparent;
+    }
+
+    &::-moz-range-track {
+      height: 100%;
+      background: transparent;
+    }
+
+    &::-moz-range-thumb {
+      width: 1px;
+      height: 100%;
+      border: 0;
+      background: transparent;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 3px;
+    }
+  }
+
+  &__times {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin: 0.25rem 0 0;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+  }
+}

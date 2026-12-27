@@ -7,14 +7,13 @@ import { useActiveWallet } from '@/hooks/useActiveWallet'
 import { useProfilePin } from '@/hooks/useProfilePin'
 import { useSolanaWalletStore } from '@/stores/useSolanaWalletStore'
 import { SOLANA_DEVNET_ID, solanaExplorerUrl } from '@/config/solana'
-import { useEffect, useState, useCallback, useMemo, lazy, useRef, useId } from 'react'
+import { useEffect, useLayoutEffect, useState, useCallback, useMemo, lazy, useRef, useId } from 'react'
 import useSWR from 'swr'
 import { useParams, useRouter } from 'next/navigation'
 import { updateProfile, subscribeUser, unsubscribeUser, sendNotification, getPosts, getPostCount, recordProfileView, getUserBadges, getCountries } from '@/lib/api'
 import { ORIGIN_OPTIONS } from '@/config/originOptions'
 import { INTEREST_OPTIONS, MAX_INTERESTS, normalizeInterests } from '@/config/interestOptions'
 import InterestIcon from '@/components/ui/InterestIcon'
-import ProfileInterests from './ProfileInterests'
 import { isCountryCode } from '@/lib/origin'
 import { parseTunnelAddress, tunnelLookupText } from '@/lib/tunnel'
 import { useChatDockStore } from '@/stores/useChatDockStore'
@@ -51,7 +50,6 @@ import { useFollowState } from '@/hooks/useFollowState'
 import { handleBrokenAvatar } from '@/lib/utils'
 import AgentBadge from '@/components/ui/AgentBadge'
 import AchievementBadge from '@/components/ui/AchievementBadge'
-import AchievementsRow from '@/components/achievements/AchievementsRow'
 import AgentIdentityChip from '@/components/ui/AgentIdentityChip'
 import { nameLogoPixels } from '@/components/ui/nameBadgeSize'
 import PremiumBadge from '@/components/ui/PremiumBadge'
@@ -65,10 +63,20 @@ import ReplyContext from '@/components/ReplyContext'
 import ProfileLinks from './ProfileLinks'
 import PremiumNudge from './PremiumNudge'
 import ProfileSetup from './ProfileSetup'
-import ActivityHeatmap from './ActivityHeatmap'
+import ProfileAbout from './ProfileAbout'
+import ProfileGlance from './ProfileGlance'
+import ProfileMusic from './ProfileMusic'
+import ProfileTabs, { tabId } from './ProfileTabs'
+import useMediaQuery from '@/hooks/useMediaQuery'
+import { useArtistsOf } from '@/hooks/useMusic'
 import BirthdayConfetti from '@/components/ui/BirthdayConfetti'
 import { CakeIcon, MapPinIcon, PushPinIcon, SparkleIcon } from '@phosphor-icons/react'
 import DecorationsSheet from '@/components/decorations/DecorationsSheet'
+import IntroEditorSheet from '@/components/intro/IntroEditorSheet'
+import ProfileIntro from '@/components/intro/ProfileIntro'
+import ReportSheet from '@/components/ReportSheet'
+import AvatarViewer from '@/components/ui/AvatarViewer'
+import { introSubject } from '@/lib/contentReports'
 import BannerEditor from '@/components/ui/BannerEditor'
 import { coverObjectPosition, readCoverPosition } from '@/lib/coverPosition'
 import styles from './UserProfile.module.scss'
@@ -97,8 +105,11 @@ const formatBirthday = (birthday) => {
 // so mixing page sizes shifts the offset and re-fetches an already-loaded window.
 const POSTS_PAGE_SIZE = 20
 
-// Follower, view and tab counts, e.g. 47.7K
+// Follower and view counts, e.g. 47.7K
 const compactNumber = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
+
+// From here on About has room beside the posts; must match .page__beside in the stylesheet
+const BESIDE_QUERY = '(min-width: 1280px)'
 
 /** The total a paginated list says it has, for lists whose rows are not wanted yet. */
 const readTotal = async (url) => {
@@ -269,8 +280,9 @@ const DEFAULT_ACCENT = '#0095f6'
  * @param {string} [props.address] The wallet this page is about, already resolved from the route
  *   segment — which may have been a handle. Everything below is keyed by address, never by what
  *   was in the URL.
+ * @param {boolean} [props.hasCover] Whether the profile has a cover, for its place while it loads.
  */
-export default function UserProfile({ address: routeAddress, provisional = false }) {
+export default function UserProfile({ address: routeAddress, provisional = false, hasCover = false }) {
   const params = useParams()
   const profileAddress = routeAddress || params.wallet
   const router = useRouter()
@@ -286,14 +298,22 @@ export default function UserProfile({ address: routeAddress, provisional = false
   // The tab and viewport the reader left this profile on, alongside the feeds' own snapshots.
   const pageCacheKey = `profile-${profileAddress}`
   const [initialPageCache] = useState(() => readFeedCache(pageCacheKey, address ?? null))
-  const [activeTab, setActiveTab] = useState(initialPageCache?.activeTab ?? 'posts')
+  const [openedTab, setActiveTab] = useState(initialPageCache?.activeTab ?? 'posts')
   const containerRef = useRef(null)
+  const tabsRef = useRef(null)
+  const panelRef = useRef(null)
 
   const [isEditingProfile, setIsEditingProfile] = useState(false)
   // The steps are saved with an EVM wallet's signature, so only its owner gets them
   const canSetUp = Boolean(isConnected && isEvmAddress(profileAddress) && sameAddress(address, profileAddress))
   // Keyed by its URL, so anything else on the page showing this number shares the one request
   const { data: followingCount } = useSWR(canSetUp ? `/api/v1/users/${profileAddress}/following?limit=1` : null, readTotal, { revalidateOnFocus: false })
+
+  const isAboutBeside = useMediaQuery(BESIDE_QUERY)
+  const music = useArtistsOf(isEvmAddress(profileAddress) ? profileAddress : null)
+  // A window made wider moves About out of the tabs, and a last song taken down takes the tab with it
+  const isTabGone = (openedTab === 'about' && isAboutBeside) || (openedTab === 'music' && music.isLoaded && music.songs === 0)
+  const activeTab = isTabGone ? 'posts' : openedTab
 
   const feedProps = (tab, postType) => ({ wallet: profileAddress, viewer: address, postType, enabled: activeTab === tab })
   const postsFeed = useProfileFeed(feedProps('posts', 'original'))
@@ -326,15 +346,28 @@ export default function UserProfile({ address: routeAddress, provisional = false
     { id: 'posts', label: 'Posts', count: postsFeed.total },
     { id: 'replies', label: 'Replies', count: repliesFeed.total },
     { id: 'media', label: 'Media', count: mediaFeed.total },
+    ...(music.songs > 0 ? [{ id: 'music', label: 'Music', count: music.songs }] : []),
     { id: 'reposts', label: 'Reposts', count: repostsFeed.total },
     { id: 'assets', label: 'Assets' },
+    ...(isAboutBeside ? [] : [{ id: 'about', label: 'About', narrowOnly: true }]),
   ]
-  const TabContentMap = {
-    events: <></>,
-    apps: <></>,
-    // feed: FeedTab,
+
+  /* A tab opened from halfway down another one begins at its own beginning, right under the row of
+     tabs. Nothing moves while the top of the profile is still in view. */
+  const shownTabRef = useRef(activeTab)
+  useLayoutEffect(() => {
+    if (shownTabRef.current === activeTab) return
+    shownTabRef.current = activeTab
+    const start = panelRef.current.getBoundingClientRect().top - tabsRef.current.getBoundingClientRect().bottom
+    if (start < 0) window.scrollBy({ top: start, behavior: 'instant' })
+  }, [activeTab])
+
+  // From the line in the header, which is above the tabs: they may still be below the screen
+  const openAbout = () => {
+    setActiveTab('about')
+    const isCalm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    tabsRef.current.scrollIntoView({ block: 'start', behavior: isCalm ? 'instant' : 'smooth' })
   }
-  const ActiveComponent = TabContentMap[activeTab]
 
   // Only the post feeds paginate; the other tabs opt out of the scroll listener entirely.
   const activeFeedLoadMore = activeFeed?.loadMore ?? null
@@ -390,79 +423,79 @@ export default function UserProfile({ address: routeAddress, provisional = false
             <Profile
               addr={profileAddress}
               provisional={provisional}
+              hasCover={hasCover}
+              onOpenAbout={isAboutBeside ? undefined : openAbout}
               showProfileModal={isEditingProfile}
               setShowProfileModal={setIsEditingProfile}
             />
-
           </div>
 
-          <nav className={styles.tab} aria-label="Profile sections">
-            <div className={styles.tab__container}>
-              {TABS_DATA.map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  className={clsx(styles.tab__button, activeTab === tab.id && styles['tab__button--active'])}
-                  // The underline marks the open tab for the eye; this says it to a screen reader
-                  aria-pressed={activeTab === tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                >
-                  <span>{tab.label}</span>
-                  {tab.count > 0 && <span className={styles.tab__count}>{compactNumber.format(tab.count)}</span>}
-                </button>
-              ))}
-            </div>
-          </nav>
+          <ProfileTabs ref={tabsRef} tabs={TABS_DATA} active={activeTab} onOpen={setActiveTab} />
 
-          {activeTab === 'posts' && (
-            <div className={`${styles.tabContent} ${styles.postTab} relative`}>
-              {canSetUp && (
-                <ProfileSetup
-                  key={profileAddress}
-                  address={profileAddress}
-                  followingCount={followingCount}
-                  onEditProfile={() => setIsEditingProfile(true)}
-                  onPosted={postsFeed.refresh}
-                />
-              )}
-              <PostFeed feed={postsFeed} profilePin={profilePin} emptyLabel="posts" cardStyle={cardStyle} onPostClick={handlePostClick} onPostPrefetch={handlePostPrefetch} />
-            </div>
-          )}
+          <div ref={panelRef} role="tabpanel" className={styles.page__panel} aria-labelledby={tabId(activeTab)}>
+            {activeTab === 'posts' && (
+              <div className={`${styles.tabContent} ${styles.postTab} relative`}>
+                {canSetUp && (
+                  <ProfileSetup
+                    key={profileAddress}
+                    address={profileAddress}
+                    followingCount={followingCount}
+                    onEditProfile={() => setIsEditingProfile(true)}
+                    onPosted={postsFeed.refresh}
+                  />
+                )}
+                <PostFeed feed={postsFeed} profilePin={profilePin} emptyLabel="posts" cardStyle={cardStyle} onPostClick={handlePostClick} onPostPrefetch={handlePostPrefetch} />
+              </div>
+            )}
 
-          {activeTab === 'replies' && (
-            <div className={`${styles.tabContent} ${styles.postTab} relative`}>
-              <PostFeed feed={repliesFeed} emptyLabel={`replies`} cardStyle={cardStyle} onPostClick={handlePostClick} onPostPrefetch={handlePostPrefetch} />
-            </div>
-          )}
+            {activeTab === 'replies' && (
+              <div className={`${styles.tabContent} ${styles.postTab} relative`}>
+                <PostFeed feed={repliesFeed} emptyLabel={`replies`} cardStyle={cardStyle} onPostClick={handlePostClick} onPostPrefetch={handlePostPrefetch} />
+              </div>
+            )}
 
-          {activeTab === 'media' && (
-            <div className={`${styles.tabContent} ${styles.postTab} relative`}>
-              <PostFeed feed={mediaFeed} emptyLabel={`media`} cardStyle={cardStyle} onPostClick={handlePostClick} onPostPrefetch={handlePostPrefetch} />
-            </div>
-          )}
+            {activeTab === 'media' && (
+              <div className={`${styles.tabContent} ${styles.postTab} relative`}>
+                <PostFeed feed={mediaFeed} emptyLabel={`media`} cardStyle={cardStyle} onPostClick={handlePostClick} onPostPrefetch={handlePostPrefetch} />
+              </div>
+            )}
 
-          {activeTab === 'assets' && (
-            <div className={`${styles.tabContent} ${styles.assets} relative`}>
-              {/* The resolved wallet, never the URL segment: most profiles are reached as /@handle,
-                  and a handle read as an address skipped the balance read entirely, leaving
-                  "No tokens yet" on wallets the header showed holding thousands */}
-              <AssetsTab walletAddress={profileAddress} />
-            </div>
-          )}
+            {activeTab === 'assets' && (
+              <div className={`${styles.tabContent} ${styles.assets} relative`}>
+                {/* The resolved wallet, never the URL segment: most profiles are reached as /@handle,
+                    and a handle read as an address skipped the balance read entirely, leaving
+                    "No tokens yet" on wallets the header showed holding thousands */}
+                <AssetsTab walletAddress={profileAddress} />
+              </div>
+            )}
 
-          {activeTab === 'activity' && (
-            <div className={`${styles.tabContent} ${styles.activity} relative`}>
-              <NoData name={`activity`} />
-            </div>
-          )}
+            {activeTab === 'music' && (
+              <div className={styles.plainTab}>
+                <ProfileMusic owner={profileAddress} artists={music.artists} isOwn={sameAddress(address, profileAddress)} />
+              </div>
+            )}
 
-          {activeTab === 'reposts' && (
-            <div className={`${styles.tabContent} ${styles.postTab} ${styles.reposts} relative`}>
-              <PostFeed feed={repostsFeed} emptyLabel={`reposts`} cardStyle={cardStyle} onPostClick={handlePostClick} onPostPrefetch={handlePostPrefetch} />
-            </div>
-          )}
+            {activeTab === 'about' && (
+              <div className={styles.plainTab}>
+                <ProfileAbout address={profileAddress} />
+              </div>
+            )}
 
+            {activeTab === 'reposts' && (
+              <div className={`${styles.tabContent} ${styles.postTab} ${styles.reposts} relative`}>
+                <PostFeed feed={repostsFeed} emptyLabel={`reposts`} cardStyle={cardStyle} onPostClick={handlePostClick} onPostPrefetch={handlePostPrefetch} />
+              </div>
+            )}
+          </div>
         </div>
+
+        {isAboutBeside && (
+          <aside className={styles.page__beside} aria-label="About">
+            <div className={styles.page__stay}>
+              <ProfileAbout address={profileAddress} cards />
+            </div>
+          </aside>
+        )}
       </div>
     </>
   )
@@ -588,26 +621,14 @@ const Nav = ({ item }) => {
  * the page doesn't jump when the profile resolves. Bars use the global `shimmer`
  * treatment, matching the post skeleton.
  */
-const ProfileSkeleton = () => (
-  <section
-    className={clsx(styles.profile, styles.profileSkeleton, 'relative flex flex-column align-items-start justify-content-start gap-1')}
-    aria-hidden="true"
-  >
-    <header className="flex flex-row align-items-center justify-content-between gap-050 w-100">
+const ProfileSkeleton = ({ hasCover, withGlance }) => (
+  <section className={clsx(styles.profile, styles.profileSkeleton, 'relative flex flex-column align-items-start justify-content-start')} aria-hidden="true">
+    {hasCover && <div className={clsx('shimmer', styles.profile__cover)} />}
+
+    <header className={clsx(styles.profile__identity, hasCover && styles['profile__identity--over'])}>
       <div className="flex-1 flex flex-column align-items-start justify-content-center gap-025">
         <div className={clsx('shimmer rounded', styles.profileSkeleton__name)} />
         <div className={clsx('shimmer rounded', styles.profileSkeleton__wallet)} />
-
-        <div className={clsx(styles.profileSkeleton__bio, 'flex flex-column gap-025')}>
-          <div className={clsx('shimmer rounded', styles.profileSkeleton__bioLine)} />
-          <div className={clsx('shimmer rounded', styles.profileSkeleton__bioLine, styles['profileSkeleton__bioLine--short'])} />
-        </div>
-
-        <div className={clsx(styles.profileSkeleton__tags, 'flex flex-row align-items-center flex-wrap gap-050')}>
-          <span className={clsx('shimmer rounded', styles.profileSkeleton__tag)} />
-          <span className={clsx('shimmer rounded', styles.profileSkeleton__tag)} />
-          <span className={clsx('shimmer rounded', styles.profileSkeleton__tag)} />
-        </div>
       </div>
 
       <div className={clsx(styles.profile__pfp, 'rounded relative')}>
@@ -615,13 +636,15 @@ const ProfileSkeleton = () => (
       </div>
     </header>
 
-    <footer className="w-100 flex flex-column gap-1">
-      <div className={clsx(styles.profileSkeleton__row, styles['profileSkeleton__row--stats'])}>
-        <div className={clsx('shimmer rounded', styles.profileSkeleton__stats)} />
-      </div>
-      <div className={clsx(styles.profileSkeleton__row, styles['profileSkeleton__row--link'])}>
-        <div className={clsx('shimmer rounded', styles.profileSkeleton__link)} />
-      </div>
+    <div className={styles.profileSkeleton__bio}>
+      <div className={clsx('shimmer rounded', styles.profileSkeleton__bioLine)} />
+      <div className={clsx('shimmer rounded', styles.profileSkeleton__bioLine, styles['profileSkeleton__bioLine--short'])} />
+    </div>
+
+    <footer className={styles.profileSkeleton__footer}>
+      <div className={clsx('shimmer rounded', styles.profileSkeleton__stats)} />
+      <div className={clsx('shimmer', styles.profileSkeleton__actions)} />
+      {withGlance && <div className={clsx('shimmer', styles.profileSkeleton__glance)} />}
     </footer>
   </section>
 )
@@ -632,10 +655,12 @@ const ProfileSkeleton = () => (
  * @param {Object} props
  * @param {string} props.addr
  * @param {boolean} [props.provisional]
+ * @param {boolean} [props.hasCover]
+ * @param {() => void} [props.onOpenAbout] Where About is a tab. Without it, About stands beside the posts.
  * @param {boolean} props.showProfileModal Whether the editor is open; held by the page, whose setup steps open it too.
  * @param {(open: boolean) => void} props.setShowProfileModal
  */
-const Profile = ({ addr, provisional = false, showProfileModal, setShowProfileModal }) => {
+const Profile = ({ addr, provisional = false, hasCover = false, onOpenAbout, showProfileModal, setShowProfileModal }) => {
   const [data, setData] = useState(null)
   const [isItUp, setIsItUp] = useState(false)
   const [viewCount, setViewCount] = useState(null)
@@ -644,6 +669,10 @@ const Profile = ({ addr, provisional = false, showProfileModal, setShowProfileMo
   // broken image where the profile's own header should be.
   const [coverFailed, setCoverFailed] = useState(false)
   const followListDialogRef = useRef(null)
+  const introEditorRef = useRef(null)
+  const pictureViewerRef = useRef(null)
+  const decorationsRef = useRef(null)
+  const reportRef = useRef(null)
 
   const params = useParams()
   // Self-view and disconnect follow the active network's wallet
@@ -682,21 +711,10 @@ const Profile = ({ addr, provisional = false, showProfileModal, setShowProfileMo
     window.history.replaceState(null, '', `${canonical}${window.location.search}${window.location.hash}`)
   }, [provisional, profile?.username])
 
-  // The count is the aggregate of every follow (offchain, LUKSO and older chains); the button is the
+  // The counts are the aggregate of every follow (offchain, LUKSO and older chains); the button is the
   // viewer's own relation, read and written through the one offchain graph
-  const [followerCount, setFollowerCount] = useState(0)
-
-  const refetchFollowerCount = () => {
-    if (!addr) return
-    fetch(`/api/v1/users/${addr}/followers`)
-      .then((r) => r.json())
-      .then((res) => res.success && setFollowerCount(res.meta.total))
-      .catch(() => {})
-  }
-
-  useEffect(() => {
-    refetchFollowerCount()
-  }, [addr])
+  const { data: followerCount, mutate: setFollowerCount } = useSWR(addr ? `/api/v1/users/${addr}/followers?limit=1` : null, readTotal, { revalidateOnFocus: false })
+  const { data: followingCount } = useSWR(addr ? `/api/v1/users/${addr}/following?limit=1` : null, readTotal, { revalidateOnFocus: false })
 
   const {
     isFollowing: isFollowingTarget,
@@ -704,7 +722,7 @@ const Profile = ({ addr, provisional = false, showProfileModal, setShowProfileMo
     isBusy: isFollowBusy,
     toggle: follow,
   } = useFollowState(walletKind === 'solana' ? null : addr, {
-    onConfirmed: (nowFollowing) => setFollowerCount((prev) => Math.max(0, prev + (nowFollowing ? 1 : -1))),
+    onConfirmed: (nowFollowing) => setFollowerCount((prev) => prev === undefined ? prev : Math.max(0, prev + (nowFollowing ? 1 : -1)), { revalidate: false }),
   })
 
   const handleDisconnect = async () => {
@@ -716,7 +734,7 @@ const Profile = ({ addr, provisional = false, showProfileModal, setShowProfileMo
     setShowProfileModal(true)
   }
 
-  if (isLoading) return <ProfileSkeleton />
+  if (isLoading) return <ProfileSkeleton hasCover={hasCover} withGlance={Boolean(onOpenAbout)} />
 
   /* The resolved address leads: the route segment can be a handle, and everything below — the
      explorer link, the share link, and which side of the self-view check this page is on — is
@@ -735,8 +753,90 @@ const Profile = ({ addr, provisional = false, showProfileModal, setShowProfileMo
   /* Message opens a private conversation with this wallet in the chat card. Messages keys are
      secp256k1, so only an EVM wallet can be written to. */
   const messageTarget = isEvmAddress(targetWallet) ? targetWallet.toLowerCase() : null
+  // Decorations and intros are saved with an EVM wallet's signature
+  const canSign = selfView && isEvmAddress(addr)
   // Read at click time: this sits below the early returns, where a hook may not be called
   const openDm = (wallet) => useChatDockStore.getState().openDm(wallet)
+
+  const names = (
+    <div className={styles.profile__names}>
+      <div className={styles.profile__header}>
+        <h1 className={styles.profile__name}>{profile.name ? profile.name : 'hup-user'}</h1>
+
+        {/* Straight after the name, the same marks every post header shows. */}
+        <PremiumBadge roles={profile?.roles} interactive premium={profile.premium} size="lg" />
+        <AchievementBadge featured={profile.achievements?.featured} size="lg" />
+
+        {/* The worn tag, from the same component every post header uses. Verified
+            server-side on each read — see lib/badge.js. */}
+        <CommunityBadge badge={profile.badge} size="lg" />
+
+        {/* The profile page has room for the word where the feed shows the glyph alone. */}
+        <AgentBadge agent={profile.agent} size="lg" />
+
+        {profile.source === `universal_profile` && (
+          <a
+            className={styles.badge}
+            href={`https://universaleverything.io/${addr}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Open on Universal Everything"
+          >
+            <img alt="" src={UPlogo.src} width={nameLogoPixels('lg')} height={nameLogoPixels('lg')} />
+          </a>
+        )}
+      </div>
+
+      {/* The handle leads and the address follows it: one is how people refer to this
+          account, the other is what it actually is. */}
+      <p className={styles.profile__handles}>
+        {profile.username && <span className={styles.profile__handle}>{`@${profile.username}`}</span>}
+        <code className={styles.profile__wallet}>{displayWalletString}</code>
+      </p>
+
+      {/* Small facts someone volunteered: under the handle, none of them louder than the name */}
+      {(birthdayLabel || profile.origin) && (
+        <div className={styles.profile__meta}>
+          {birthdayLabel &&
+            (isCelebratingBirthday ? (
+              <button
+                type="button"
+                className={clsx(styles.profile__birthday, styles['profile__birthday--today'])}
+                onClick={() => setBirthdayBurstKey((k) => k + 1)}
+                aria-label="Replay birthday celebration"
+              >
+                <CakeIcon size={14} weight="fill" />
+                {`Birthday today · ${birthdayLabel}`}
+              </button>
+            ) : (
+              <span className={styles.profile__birthday}>
+                <CakeIcon size={14} />
+                {birthdayLabel}
+              </span>
+            ))}
+
+          {/* Resolved server-side into { emoji, label }. A country arrives without an emoji —
+              Windows has no flag glyphs — and the pin alone marks those. */}
+          {profile.origin && (
+            <span className={styles.profile__origin}>
+              <MapPinIcon size={14} />
+              {profile.origin.emoji && <span aria-hidden="true">{profile.origin.emoji}</span>}
+              {profile.origin.label}
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* A row of its own: an agent registers once per chain, and the name row does not wrap. */}
+      {profile.erc8004?.length > 0 && (
+        <div className={styles.profile__identities}>
+          {profile.erc8004.map((identity) => (
+            <AgentIdentityChip key={`${identity.network_id}-${identity.agent_id}`} identity={identity} size="lg" />
+          ))}
+        </div>
+      )}
+    </div>
+  )
 
   return (
     <>
@@ -751,6 +851,23 @@ const Profile = ({ addr, provisional = false, showProfileModal, setShowProfileMo
       )}
 
       <FollowListDialog ref={followListDialogRef} addr={addr} />
+      {canSign && (
+        <>
+          <DecorationsSheet
+            ref={decorationsRef}
+            decorations={profile.decorations}
+            profileImage={profile.profileImage}
+            onSaved={(decorations) => mutate({ ...profile, decorations }, { revalidate: false })}
+          />
+          <IntroEditorSheet ref={introEditorRef} profile={profile} onSaved={(intro) => mutate({ ...profile, intro }, { revalidate: false })} />
+        </>
+      )}
+      {profile.intro && (
+        <>
+          <AvatarViewer ref={pictureViewerRef} src={profile.profileImage} alt={`${profile.name}'s avatar`} />
+          <ReportSheet ref={reportRef} />
+        </>
+      )}
 
       {/* A premium accent overrides the chain colour for this card only, the same way
           networkColorStyle scopes a chain's — :root keeps speaking for the connected wallet. */}
@@ -777,100 +894,35 @@ const Profile = ({ addr, provisional = false, showProfileModal, setShowProfileMo
           </div>
         )}
 
-        {/* Who this is: name and handle on the left, the picture on the right */}
-        <header className={styles.profile__identity}>
-          <div className={styles.profile__names}>
-            <div className={styles.profile__header}>
-              <h1 className={styles.profile__name}>{profile.name ? profile.name : 'hup-user'}</h1>
+        {/* Who this is: name and handle on the left, the picture on the right. With an intro the
+            picture is a hologram that says it, and what was on the picture moves to the ⋯ menu */}
+        {profile.intro ? (
+          <ProfileIntro
+            profile={profile}
+            figureClassName={clsx(styles.profile__pfp, styles['profile__pfp--hologram'])}
+            extras={<Status addr={addr} profile={profile} selfView={selfView} />}
+          >
+            {names}
+          </ProfileIntro>
+        ) : (
+          <header className={clsx(styles.profile__identity, cover && styles['profile__identity--over'])}>
+            {names}
 
-              {/* Straight after the name, the same marks every post header shows. */}
-              <PremiumBadge roles={profile?.roles} interactive premium={profile.premium} size="lg" />
-              <AchievementBadge featured={profile.achievements?.featured} size="lg" />
+            <div className={clsx(styles.profile__pfp, 'rounded relative')}>
+              <UniversalIdentity
+                displayName={profile.name}
+                profileImageUrl={profile.profileImage}
+                decorations={profile.decorations}
+                smartContractAddress={addr}
+                profile={profile}
+                selfView={selfView}
+              />
 
-              {/* The worn tag, from the same component every post header uses. Verified
-                  server-side on each read — see lib/badge.js. */}
-              <CommunityBadge badge={profile.badge} size="lg" />
-
-              {/* The profile page has room for the word where the feed shows the glyph alone. */}
-              <AgentBadge agent={profile.agent} size="lg" />
-
-              {profile.source === `universal_profile` && (
-                <a
-                  className={styles.badge}
-                  href={`https://universaleverything.io/${addr}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Open on Universal Everything"
-                >
-                  <img alt="" src={UPlogo.src} width={nameLogoPixels('lg')} height={nameLogoPixels('lg')} />
-                </a>
-              )}
+              <Status addr={addr} profile={profile} selfView={selfView} />
+              {canSign && <Decorate onClick={() => decorationsRef.current?.open()} />}
             </div>
-
-            {/* The handle leads and the address follows it: one is how people refer to this
-                account, the other is what it actually is. */}
-            <p className={styles.profile__handles}>
-              {profile.username && <span className={styles.profile__handle}>{`@${profile.username}`}</span>}
-              <code className={styles.profile__wallet}>{displayWalletString}</code>
-            </p>
-
-            {/* Small facts someone volunteered: under the handle, none of them louder than the name */}
-            {(birthdayLabel || profile.origin) && (
-              <div className={styles.profile__meta}>
-                {birthdayLabel &&
-                  (isCelebratingBirthday ? (
-                    <button
-                      type="button"
-                      className={clsx(styles.profile__birthday, styles['profile__birthday--today'])}
-                      onClick={() => setBirthdayBurstKey((k) => k + 1)}
-                      aria-label="Replay birthday celebration"
-                    >
-                      <CakeIcon size={14} weight="fill" />
-                      {`Birthday today · ${birthdayLabel}`}
-                    </button>
-                  ) : (
-                    <span className={styles.profile__birthday}>
-                      <CakeIcon size={14} />
-                      {birthdayLabel}
-                    </span>
-                  ))}
-
-                {/* Resolved server-side into { emoji, label }. A country arrives without an emoji —
-                    Windows has no flag glyphs — and the pin alone marks those. */}
-                {profile.origin && (
-                  <span className={styles.profile__origin}>
-                    <MapPinIcon size={14} />
-                    {profile.origin.emoji && <span aria-hidden="true">{profile.origin.emoji}</span>}
-                    {profile.origin.label}
-                  </span>
-                )}
-              </div>
-            )}
-
-            {/* A row of its own: an agent registers once per chain, and the name row does not wrap. */}
-            {profile.erc8004?.length > 0 && (
-              <div className={styles.profile__identities}>
-                {profile.erc8004.map((identity) => (
-                  <AgentIdentityChip key={`${identity.network_id}-${identity.agent_id}`} identity={identity} size="lg" />
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className={clsx(styles.profile__pfp, 'rounded relative')}>
-            <UniversalIdentity
-              displayName={profile.name}
-              profileImageUrl={profile.profileImage}
-              decorations={profile.decorations}
-              smartContractAddress={addr}
-              profile={profile}
-              selfView={selfView}
-            />
-
-            <Status addr={addr} profile={profile} selfView={selfView} />
-            {selfView && isEvmAddress(addr) && <Decorate profile={profile} mutate={mutate} />}
-          </div>
-        </header>
+          </header>
+        )}
 
         {/* Visitors see nothing where a bio would be; only the owner is nudged to write one */}
         {(profile.description || selfView) && (
@@ -882,55 +934,26 @@ const Profile = ({ addr, provisional = false, showProfileModal, setShowProfileMo
         {/* Where the links used to sit behind a tab: one line under the bio, the rest in a modal */}
         <ProfileLinks links={profile.links} />
 
-        <ProfileTags rawTags={profile.tags} />
-
-        <div className={styles.profile__extras}>
-          <ProfileInterests interests={profile.interests} />
-          <AchievementsRow
-            achievements={profile.achievements}
-            address={addr}
-            owner={selfView}
-            onSaved={(achievements) => mutate({ ...profile, achievements }, { revalidate: false })}
-          />
+        <div className={styles.profile__stats}>
+          <Count number={followerCount} one="follower" many="followers" onClick={() => followListDialogRef.current?.open('followers')} />
+          <Count number={followingCount} one="following" many="following" onClick={() => followListDialogRef.current?.open('following')} />
+          {viewCount !== null && <Count number={viewCount + 1} one="recent view" many="recent views" />}
         </div>
 
-        {/* Followers on the left, everything secondary behind the ⋯ on the right */}
-        <div className={styles.profile__statsRow}>
-          <div className={styles.profile__stats}>
-            <button className={styles.btnFollowers} type="button" onClick={() => followListDialogRef.current?.open('followers')}>
-              {compactNumber.format(followerCount)} followers
-            </button>
-            {viewCount !== null && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span>{compactNumber.format(viewCount + 1)} recent views</span>
-              </>
-            )}
-          </div>
-
-          <ProfileMenu
-            addr={addr}
-            username={profile.username}
-            explorerUrl={walletExplorerUrl}
-            isUniversalProfile={profile.source === 'universal_profile'}
-            selfView={selfView}
-            onDisconnect={handleDisconnect}
-          />
-        </div>
-
-        {selfView && (
-          <div className={styles.profile__actions}>
+        {/* What a visitor came to do, before anything there is to read: the rest sits behind the ⋯ */}
+        <div className={styles.profile__actions}>
+          {selfView && (
             <button className={styles.profile__btnSecondary} type="button" onClick={editProfile}>
               Edit profile
             </button>
-          </div>
-        )}
-
-        {/* The "you aren't Premium yet" card, on the viewer's own profile only. */}
-        {selfView && <PremiumNudge key={address} address={address} profile={profile} />}
-
-        {isConnected && !selfView && (
-          <div className={styles.profile__actions}>
+          )}
+          {canSign && (
+            <button className={styles.profile__btnSecondary} type="button" onClick={() => introEditorRef.current?.open()}>
+              {profile.intro ? 'Edit intro' : 'Add intro'}
+            </button>
+          )}
+          {/* Shown without a wallet too: a press opens the window to connect one (useFollowState) */}
+          {!selfView && messageTarget && (
             <button
               className={clsx(styles.profile__btnPrimary, isFollowingTarget && styles['profile__btnPrimary--following'])}
               type="button"
@@ -939,49 +962,44 @@ const Profile = ({ addr, provisional = false, showProfileModal, setShowProfileMo
             >
               {isFollowBusy ? 'Saving...' : isFollowingTarget ? 'Following' : 'Follow'}
             </button>
-            {messageTarget && (
-              <button
-                type="button"
-                className={styles.profile__btnSecondary}
-                onClick={() => openDm(messageTarget)}
-                title="Send a private message"
-              >
-                Message
-              </button>
-            )}
-          </div>
-        )}
+          )}
+          {!selfView && isConnected && messageTarget && (
+            <button type="button" className={styles.profile__btnSecondary} onClick={() => openDm(messageTarget)} title="Send a private message">
+              Message
+            </button>
+          )}
+          <ProfileMenu
+            addr={addr}
+            username={profile.username}
+            explorerUrl={walletExplorerUrl}
+            isUniversalProfile={profile.source === 'universal_profile'}
+            selfView={selfView}
+            onDisconnect={handleDisconnect}
+            {...(profile.intro && {
+              onViewPicture: () => pictureViewerRef.current?.open(),
+              onDecorate: canSign ? () => decorationsRef.current?.open() : undefined,
+              onReportIntro: () =>
+                reportRef.current?.open({ kind: 'intro', subject: introSubject(profile.wallet_address, profile.intro.updatedAt), title: 'Report intro' }),
+            })}
+          />
+        </div>
 
-        {/* A year of onchain activity, on every profile: at a glance, whether an account is real and active */}
-        <ActivityHeatmap address={addr} />
+        {onOpenAbout && <ProfileGlance address={addr} achievements={profile.achievements} onOpen={onOpenAbout} />}
+
+        {/* The "you aren't Premium yet" card, on the viewer's own profile only. */}
+        {selfView && <PremiumNudge key={address} address={address} profile={profile} />}
       </section>
     </>
   )
 }
 
-/**
- * The profile's own tags as outlined pills. A profile without any shows nothing — the old
- * `#profile #hup #social` stand-ins said nothing about anyone.
- */
-const ProfileTags = ({ rawTags }) => {
-  let tags = []
-  try {
-    const parsed = typeof rawTags === 'string' ? JSON.parse(rawTags) : rawTags
-    if (Array.isArray(parsed)) tags = parsed.filter((tag) => typeof tag === 'string' && tag.trim() !== '')
-  } catch (err) {
-    console.error('Failed parsing profile tags:', err)
-  }
-
-  if (tags.length === 0) return null
-
+/** One of the numbers under the bio. With `onClick` it opens the people it counts. */
+const Count = ({ number, one, many, onClick }) => {
+  const Tag = onClick ? 'button' : 'span'
   return (
-    <ul className={styles.profile__tags}>
-      {tags.map((tag, idx) => (
-        <li key={`profile-tag-${idx}`} className={styles.profile__tag}>
-          {tag}
-        </li>
-      ))}
-    </ul>
+    <Tag className={clsx(styles.profile__count, onClick && styles['profile__count--opens'])} {...(onClick && { type: 'button', onClick })}>
+      <strong>{number === undefined ? '–' : compactNumber.format(number)}</strong> {number === 1 ? one : many}
+    </Tag>
   )
 }
 
@@ -1041,33 +1059,12 @@ const Status = ({ addr, profile, selfView }) => {
   )
 }
 
-/**
- * The owner's way into avatar decorations: a corner button on their own picture. A save writes
- * the stored set straight into the cached profile, so the header redraws without a refetch.
- */
-const Decorate = ({ profile, mutate }) => {
-  const sheetRef = useRef(null)
-
-  return (
-    <>
-      <button
-        type="button"
-        className={styles.decorate}
-        title="Decorate your avatar"
-        aria-label="Decorate your avatar"
-        onClick={() => sheetRef.current?.open()}
-      >
-        <SparkleIcon size={16} weight="fill" />
-      </button>
-      <DecorationsSheet
-        ref={sheetRef}
-        decorations={profile.decorations}
-        profileImage={profile.profileImage}
-        onSaved={(decorations) => mutate({ ...profile, decorations }, { revalidate: false })}
-      />
-    </>
-  )
-}
+/** The owner's way into avatar decorations: a corner button on their own picture. */
+const Decorate = ({ onClick }) => (
+  <button type="button" className={styles.decorate} title="Decorate your avatar" aria-label="Decorate your avatar" onClick={onClick}>
+    <SparkleIcon size={16} weight="fill" />
+  </button>
+)
 
 // Identity of a wearable badge: its deployment plus its id. Used for the React key and for
 /* What a profile picture may weigh.

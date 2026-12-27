@@ -12,8 +12,15 @@ import styles from './SectionTabs.module.scss'
  * container so every section page lines the strip up with the content below it
  * without repeating the wrapper. Links rather than buttons: every tab is a real
  * page, so middle-click, open-in-new-tab and a plain reload all keep working.
+ * @param {Object} props
+ * @param {string} props.section Its key in SECTIONS.
+ * @param {string} [props.width] The page container's data-width.
+ * @param {Object<string, React.ElementType>} [props.icons] A Phosphor icon for each tab, by the tab's id.
+ * @param {string} [props.className]
+ * @param {React.ReactNode} [props.children] The section's own tools, such as a search, on the strip's
+ *   line. With them the strip is only as wide as its tabs.
  */
-export default function SectionTabs({ section, className, width = 'medium' }) {
+export default function SectionTabs({ section, className, width = 'medium', icons = {}, children }) {
   const pathname = usePathname() ?? ''
   const config = SECTIONS[section]
 
@@ -25,11 +32,12 @@ export default function SectionTabs({ section, className, width = 'medium' }) {
   const activeId = matches.sort((a, b) => b.path.length - a.path.length)[0]?.id
 
   return (
-    <div className={clsx('__container', styles.sectionTabs, className)} data-width={width}>
+    <div className={clsx('__container', styles.sectionTabs, children && styles['sectionTabs--tools'], className)} data-width={width}>
       <nav className={styles.sectionTabs__nav} aria-label={`${config.name} sections`}>
         <ul className={styles.sectionTabs__list}>
           {config.tabs.map((tab) => {
             const isActive = tab.id === activeId
+            const Icon = icons[tab.id]
 
             return (
               <li key={tab.id} className={styles.sectionTabs__item}>
@@ -38,6 +46,7 @@ export default function SectionTabs({ section, className, width = 'medium' }) {
                   className={clsx(styles.sectionTabs__tab, isActive && styles['sectionTabs__tab--active'])}
                   aria-current={isActive ? 'page' : undefined}
                 >
+                  {Icon && <Icon size={16} weight={isActive ? 'fill' : 'bold'} aria-hidden="true" />}
                   {tab.label}
                 </Link>
               </li>
@@ -45,6 +54,7 @@ export default function SectionTabs({ section, className, width = 'medium' }) {
           })}
         </ul>
       </nav>
+      {children}
     </div>
   )
 }

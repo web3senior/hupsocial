@@ -20,6 +20,7 @@ import { clearChatToken, ensureChatSession } from '@/lib/chatApi'
 import { openConnect } from '@/lib/connectDialog'
 import { streamHupi } from '@/lib/hupiClient'
 import { renderMarkdown } from '@/lib/markdown'
+import { pauseSounds } from '@/lib/soundTurn'
 import { profilePath } from '@/lib/username'
 import { swapPath } from '@/lib/swapIntent'
 import { parseVoiceCommand, toSpeakable } from '@/lib/voice/commands'
@@ -155,6 +156,10 @@ export default function VoiceAssistant() {
   const hideTimerRef = useRef(null)
 
   const mood = phase === 'idle' && isTalking ? 'speaking' : phase
+
+  // The microphone hears the person and not the music, and nothing talks over an answer
+  const isBusy = mood !== 'idle'
+  useEffect(() => (isBusy ? pauseSounds() : undefined), [isBusy])
 
   // --- Turn control ---
 

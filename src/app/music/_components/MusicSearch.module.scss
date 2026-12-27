@@ -1,0 +1,74 @@
+@use '@/styles/components/responsive' as *;
+
+.search {
+  display: flex;
+  flex: 1 1 14rem;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  height: 2.75rem;
+  padding: 0 0.5rem 0 1rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--text-muted);
+
+  // A line of its own under the tabs
+  @include md-down {
+    flex-basis: 100%;
+    order: 1;
+  }
+
+  &:focus-within {
+    border-color: var(--text);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--text) 10%, transparent);
+  }
+
+  svg {
+    flex: none;
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--text);
+    // Below 1rem iOS zooms the page in on focus
+    font-size: 1rem;
+
+    // The button beside it replaces the browser's own, which differs in every engine
+    &::-webkit-search-cancel-button {
+      display: none;
+    }
+  }
+
+  button {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--text-muted) 16%, transparent);
+    color: var(--text);
+    cursor: pointer;
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset: -0.5rem;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--text);
+      outline-offset: 2px;
+    }
+  }
+}

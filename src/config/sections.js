@@ -23,6 +23,16 @@ export const SECTIONS = {
       { id: 'market', label: 'Market', path: '/stocks/market' },
     ],
   },
+  // Songs by AI artists: everything that is out, what you like, and what you made
+  music: {
+    id: 'music',
+    name: 'Music',
+    tabs: [
+      { id: 'discover', label: 'Discover', path: '/music' },
+      { id: 'liked', label: 'Liked', path: '/music/liked' },
+      { id: 'yours', label: 'Yours', path: '/music/yours' },
+    ],
+  },
 }
 
 // Every route a section owns, for the sidebar row's multi-path active state

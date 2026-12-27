@@ -16,6 +16,7 @@ const fa = {
   'nav.stocks': 'سهام',
   'nav.tasks': 'وظایف',
   'nav.apps': 'برنامه‌ها',
+  'nav.music': 'موسیقی',
   'nav.games': 'بازی‌ها',
   'nav.agents': 'ایجنت‌ها',
   'nav.saved': 'ذخیره‌شده‌ها',

@@ -1,0 +1,145 @@
+@property --intro-progress {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
+
+.identity {
+  // The width of the hologram: about that of the round picture it stands in for
+  --intro-width: min(9rem, 33vw);
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  // Sideways turns the hologram, up and down still scrolls
+  touch-action: pan-y;
+
+  // The name and the words share one place
+  &__left {
+    container: intro-words / inline-size;
+    position: relative;
+    display: grid;
+    align-items: center;
+    align-self: stretch;
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__names,
+  &__words {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+
+  &__names {
+    transition: opacity 0.25s ease;
+  }
+
+  &--talking &__names {
+    opacity: 0;
+  }
+
+  &__voice {
+    position: absolute;
+    inset-block-end: 0;
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: var(--text-muted);
+  }
+
+  &__figure {
+    position: relative;
+    flex: none;
+  }
+
+  // Not a box of its own: what hangs on the picture is placed by the figure
+  &__extras {
+    transition: opacity 0.25s ease;
+  }
+
+  &--talking &__extras {
+    opacity: 0;
+  }
+
+  &__button {
+    // The face and its progress arc share a single background, outside the 3D scene.
+    --track: var(--surface);
+    --fill: light-dark(color-mix(in oklab, var(--light), #000 32%), var(--light));
+
+    position: absolute;
+    right: -0.25rem;
+    bottom: -0.25rem;
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    box-sizing: border-box;
+    padding: 0.25rem;
+    border: 0;
+    border-radius: 50%;
+    background:
+      linear-gradient(var(--foreground) 0 0) content-box,
+      radial-gradient(closest-side, var(--track) 86%, transparent 89%),
+      conic-gradient(var(--fill) var(--intro-progress, 0%), var(--track) 0);
+    color: var(--background);
+    cursor: pointer;
+    scale: 1;
+    transition: scale 0.15s ease;
+
+    @media (prefers-reduced-motion: no-preference) {
+      .identity--talking & {
+        transition: scale 0.15s ease, --intro-progress 0.2s linear;
+      }
+    }
+
+    @media (forced-colors: active) {
+      forced-color-adjust: none;
+      --track: Canvas;
+      --fill: Highlight;
+      --foreground: ButtonText;
+      color: ButtonFace;
+    }
+
+    // Small to look at, large enough for a finger
+    @media (pointer: coarse) {
+      &::before {
+        content: '';
+        position: absolute;
+        inset: -0.375rem;
+        border-radius: 50%;
+      }
+    }
+
+    &:hover {
+      scale: 1.06;
+    }
+
+    &:active {
+      scale: 0.96;
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+      scale: 1;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring, #1d9bf0);
+      outline-offset: 4px;
+    }
+  }
+
+  // What it says, for people who cannot hear it or see its words
+  &__whole {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

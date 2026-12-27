@@ -1,0 +1,107 @@
+.shelf {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+
+  &__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    min-height: 1.75rem;
+
+    h2 {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin: 0;
+      margin-inline-end: auto;
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+    }
+  }
+
+  &__tag {
+    padding: 0.125rem 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: 0;
+    color: var(--text-muted);
+  }
+
+  &__arrows {
+    display: flex;
+    gap: 0.3rem;
+
+    // A finger swipes
+    @media (hover: none) {
+      display: none;
+    }
+
+    button {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background-color: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+
+      &:hover:not(:disabled) {
+        background-color: var(--surface-muted);
+      }
+
+      &:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--text);
+        outline-offset: 2px;
+      }
+    }
+  }
+
+  // It runs to both edges of the card, and keeps a little air for shadows and rings
+  &__rail {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: clamp(8.5rem, 21%, 11rem);
+    gap: 1rem;
+    margin: 0 calc(var(--page-pad) * -1);
+    padding: 0.25rem var(--page-pad) 1rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: var(--page-pad);
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    list-style: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+
+    &--small {
+      grid-auto-columns: clamp(6.25rem, 14%, 7.5rem);
+    }
+
+    // On a phone the next one looks in from the edge
+    &--wide {
+      grid-auto-columns: minmax(min(88%, 19.5rem), 1fr);
+      gap: 0.75rem;
+    }
+
+    > li {
+      min-width: 0;
+      scroll-snap-align: start;
+    }
+  }
+}

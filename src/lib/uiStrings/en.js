@@ -18,6 +18,7 @@ const en = {
   'nav.stocks': 'Stocks',
   'nav.tasks': 'Tasks',
   'nav.apps': 'Apps',
+  'nav.music': 'Music',
   'nav.games': 'Games',
   'nav.agents': 'Agents',
   'nav.saved': 'Saved',

@@ -14,6 +14,7 @@ const es = {
   'nav.stocks': 'Acciones',
   'nav.tasks': 'Tareas',
   'nav.apps': 'Apps',
+  'nav.music': 'Música',
   'nav.games': 'Juegos',
   'nav.agents': 'Agentes',
   'nav.saved': 'Guardados',

@@ -41,7 +41,7 @@ $app-toolbar-clearance: 5.25rem;
 
   // Pill and open card share one seat, set in from the corner like a desktop messenger
   --dock-right: 1.25rem;
-  --dock-bottom: 1.25rem;
+  --dock-bottom: calc(1.25rem + var(--player-corner-space, 0px));
 
   position: fixed;
   right: var(--dock-right);
@@ -80,6 +80,9 @@ $app-toolbar-clearance: 5.25rem;
   }
 
   &--expanded {
+    // This wide it reaches over the music player's bar on any screen
+    --dock-bottom: calc(1.25rem + var(--player-space, 0px));
+
     width: min(520px, calc(100vw - var(--dock-right) - 1rem));
     height: calc(100vh - var(--header-height) - var(--dock-bottom) - 1rem);
   }

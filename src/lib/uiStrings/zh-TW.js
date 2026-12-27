@@ -14,6 +14,7 @@ const zhTW = {
   'nav.stocks': '股票',
   'nav.tasks': '任務',
   'nav.apps': '應用程式',
+  'nav.music': '音樂',
   'nav.games': '遊戲',
   'nav.agents': '智慧代理',
   'nav.saved': '收藏',

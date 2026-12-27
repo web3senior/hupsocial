@@ -1,0 +1,68 @@
+.cover {
+  container-type: size;
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  isolation: isolate;
+  background: linear-gradient(155deg, var(--glow), color-mix(in oklab, var(--accent), #05060f 25%) 85%);
+  color: #fff;
+
+  // Only what is light and dark in the face: the colours are the album's
+  img {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    mix-blend-mode: luminosity;
+    opacity: 0.8;
+  }
+
+  // Over the picture, dark enough for white words
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(to bottom, color-mix(in oklab, var(--accent), #05060f 78%) 6%, transparent 72%);
+  }
+
+  &__name {
+    display: -webkit-box;
+    // No taller than its three lines
+    align-self: start;
+    min-width: 0;
+    margin: 7cqi 8cqi 0;
+    // Room for the tails of letters, which a cut-off box would lose
+    padding-block-end: 0.12em;
+    overflow: hidden;
+    font-size: 13cqi;
+    font-weight: 800;
+    line-height: 1.04;
+    letter-spacing: -0.03em;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+  }
+
+  &__letter {
+    display: none;
+    place-self: center;
+    font-size: 52cqi;
+    font-weight: 800;
+    line-height: 1;
+  }
+
+  // Too small to read
+  @container (max-width: 6rem) {
+    .cover__name {
+      display: none;
+    }
+
+    .cover__letter {
+      display: block;
+    }
+  }
+}

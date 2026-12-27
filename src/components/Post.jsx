@@ -75,6 +75,7 @@ import FundCard from './FundCard'
 import TaskCard from './TaskCard'
 import SealedSubmission from './SealedSubmission'
 import MiniAppEmbed from './MiniAppEmbed'
+import SongEmbed from './music/SongEmbed'
 import CashtagStrip from './CashtagStrip'
 import TokenTradeCard from './TokenTradeCard'
 import LinkPreview from './LinkPreview'
@@ -476,6 +477,8 @@ export default function Post({ item, showContent, actions, chainId, hasCommentBe
               {displayItem?.content?.miniApp && (
                 <MiniAppEmbed reference={displayItem.content.miniApp} contextAddress={displayItem?.wallet_address} />
               )}
+
+              {displayItem?.content?.song && <SongEmbed reference={displayItem.content.song} />}
 
               {/* The creator fee is paid to the row's signed author, never to anything the
                   content JSON names — a post is editable, and its own payload is not authority
@@ -1416,6 +1419,7 @@ const QuotedPost = ({ networkId, quoteId, quotedBy, mediaPriority }) => {
         <DropCard drop={quotedPost.content.nftDrop} referral={quotedBy} />
       )}
       {quotedPost?.content?.miniApp && <MiniAppEmbed reference={quotedPost.content.miniApp} contextAddress={quotedPost?.wallet_address} />}
+      {quotedPost?.content?.song && <SongEmbed reference={quotedPost.content.song} compact />}
       {/* A quoted widget trades in place, like a quoted poll votes in place — and the fee
           still follows the original author, not whoever quoted them */}
       {quotedPost?.content?.tokenTrade && <TokenTradeCard trade={quotedPost.content.tokenTrade} author={quotedPost?.wallet_address} />}

@@ -1,0 +1,105 @@
+.file {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem 1rem;
+  min-height: 6.5rem;
+  padding: 1.25rem;
+  border: 1.5px dashed color-mix(in oklab, var(--text) 35%, transparent);
+  border-radius: 1rem;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+
+  &:hover {
+    background: var(--hover);
+  }
+
+  &--over,
+  &--over:hover {
+    border-style: solid;
+    border-color: var(--text);
+    background: var(--hover);
+  }
+
+  &--wrong {
+    border-color: light-dark(#b42318, var(--status-error));
+  }
+
+  &--busy,
+  &--busy:hover {
+    background: none;
+    cursor: progress;
+  }
+
+  &:has(:focus-visible) {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+  }
+
+  &__sign {
+    display: grid;
+    place-items: center;
+    width: 3rem;
+    height: 3rem;
+    border-radius: 50%;
+    background: var(--surface-muted);
+    color: var(--text);
+  }
+
+  &__words {
+    display: grid;
+    gap: 0.125rem;
+
+    strong {
+      font-size: 0.9375rem;
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+
+    span {
+      font-size: 0.8125rem;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-muted);
+    }
+  }
+
+  &__bar {
+    grid-column: 1 / -1;
+  }
+
+  // Nothing is dropped with a finger
+  @media (hover: none) {
+    &__drop {
+      display: none;
+    }
+  }
+
+  // Over the whole box and not to be seen: it takes the press, the drop and the focus
+  input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: inherit;
+    // When the form sends the keyboard here, the box comes out from under the header
+    scroll-margin-block: 6rem;
+  }
+
+  // Said by screen readers, and seen by nobody
+  &__ready {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  &__problem {
+    margin: 0.5rem 0 0;
+    font-size: 0.875rem;
+    color: light-dark(#b42318, var(--status-error));
+  }
+}

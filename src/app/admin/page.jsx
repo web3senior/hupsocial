@@ -45,6 +45,8 @@ import AchievementsSection from './_components/AchievementsSection'
 import AppsSection from './_components/AppsSection'
 import FeedbackSection from './_components/FeedbackSection'
 import ReportsSection from './_components/ReportsSection'
+import ContentReportsSection from './_components/ContentReportsSection'
+import MusicSection from './_components/MusicSection'
 import EmailSection from './_components/EmailSection'
 import useAdminPass from './_components/useAdminPass'
 
@@ -151,6 +153,7 @@ const SECTIONS = [
   // address is in config: the section takes a pasted address until then.
   { id: 'updown', label: 'Up or Down', icon: '🔺', contractKey: null },
   { id: 'swap-fee', label: 'Swap Fee', icon: '🔁', contractKey: null, offchain: true },
+  { id: 'music', label: 'Music', icon: '🎵', contractKey: null, offchain: true },
   { id: 'email', label: 'Email', icon: '✉️', contractKey: null, offchain: true },
 ]
 
@@ -2794,7 +2797,12 @@ export default function Page() {
 
           {activeSection === 'feedback' && <FeedbackSection adminFetch={adminPass.adminFetch} />}
 
-          {activeSection === 'reports' && <ReportsSection adminFetch={adminPass.adminFetch} />}
+          {activeSection === 'reports' && (
+            <>
+              <ReportsSection adminFetch={adminPass.adminFetch} />
+              <ContentReportsSection adminFetch={adminPass.adminFetch} />
+            </>
+          )}
 
           {activeSection === 'email' && <EmailSection adminFetch={adminPass.adminFetch} pass={adminPass.pass} />}
 
@@ -2804,6 +2812,8 @@ export default function Page() {
           {activeSection === 'updown' && <UpDownSection />}
 
           {activeSection === 'swap-fee' && <SwapFeeSection adminFetch={adminPass.adminFetch} pass={adminPass.pass} />}
+
+          {activeSection === 'music' && <MusicSection adminFetch={adminPass.adminFetch} pass={adminPass.pass} />}
 
           {activeSection === 'forwarders' && (
             <section className={styles['admin-contracts__section']}>

@@ -1,0 +1,175 @@
+// The ways to a song: made here, or brought from elsewhere
+.ways {
+  display: grid;
+  gap: 1.75rem;
+
+  &__choice {
+    max-width: 23rem;
+  }
+}
+
+// The two forms: what is being made on one side, and what it is made of on the other
+.maker {
+  container: maker / inline-size;
+
+  &__form {
+    display: grid;
+    grid-template-columns: minmax(15rem, 20rem) minmax(0, 1fr);
+    place-items: start stretch;
+    // The form can be taller than what is in it (SongForm, choose)
+    align-content: start;
+    gap: 2.5rem;
+  }
+
+  &__stage {
+    display: grid;
+    gap: 1rem;
+    min-width: 0;
+    padding: 1.5rem;
+    border-radius: 1.25rem;
+    background:
+      radial-gradient(100% 70% at 50% 0%, color-mix(in oklab, var(--glow, var(--text-muted)) 30%, transparent), transparent 78%),
+      var(--surface-muted);
+    text-align: center;
+  }
+
+  &__deck {
+    container-type: inline-size;
+    pointer-events: none;
+  }
+
+  &__name {
+    margin: 0;
+    font-size: 1.375rem;
+    font-weight: 800;
+    line-height: 1.2;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+
+    &--empty {
+      color: var(--text-muted);
+    }
+  }
+
+  &__line {
+    margin: 0.25rem 0 0;
+    font-size: 0.875rem;
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
+  }
+
+  // To where the singer is changed
+  &__change {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    margin-block-end: -0.75rem;
+    padding-inline: 0.75rem;
+    border-radius: 999px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+
+    &:focus-visible {
+      outline: 2px solid var(--text);
+      outline-offset: -4px;
+    }
+  }
+
+  &__fields {
+    display: grid;
+    gap: 1.5rem;
+    min-width: 0;
+  }
+
+  &__head {
+    h1 {
+      margin: 0;
+      font-size: 1.5rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    p {
+      margin: 0.25rem 0 0;
+      color: var(--text-muted);
+    }
+  }
+
+  &__part {
+    display: grid;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+
+  &__label {
+    margin: 0;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
+  &__note,
+  &__error {
+    margin: 0;
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+  }
+
+  &__error {
+    font-size: 0.875rem;
+    color: light-dark(#b42318, var(--status-error));
+  }
+
+  &__text {
+    // Grows with what is written, up to most of a phone's screen. The width stays the box's own
+    field-sizing: content;
+    width: 100%;
+    max-block-size: 60svh;
+  }
+
+  &__text--idea {
+    min-block-size: 3lh;
+  }
+
+  &__text--words {
+    min-block-size: 12lh;
+  }
+
+  &__end {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1rem;
+    padding-block-start: 1.25rem;
+    border-block-start: 1px solid var(--border);
+
+    p {
+      flex: 1 1 14rem;
+    }
+  }
+
+  @container maker (max-width: 44rem) {
+    .maker__form {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 1.5rem;
+    }
+
+    .maker__deck {
+      width: min(100%, 17rem);
+      margin-inline: auto;
+    }
+  }
+
+  // On a phone the buttons share the line under the note
+  @container maker (max-width: 30rem) {
+    .maker__end > p {
+      flex-basis: 100%;
+    }
+
+    .maker__end > :not(p) {
+      flex: 1;
+    }
+  }
+}

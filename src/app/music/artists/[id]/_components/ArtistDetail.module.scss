@@ -1,0 +1,45 @@
+.artist {
+  display: grid;
+  gap: 1.5rem;
+
+  h2 {
+    margin: 0 0 0.75rem;
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+  }
+
+  // The stage is the container
+  &__face {
+    width: clamp(9.5rem, 22cqi, 13rem);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    box-shadow: 0 1.25rem 2.5rem -1rem rgb(0 0 0 / 0.7);
+  }
+
+  &__about {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem 2rem;
+  }
+
+  &__bio {
+    flex: 1 1 18rem;
+    max-width: 60ch;
+    margin: 0;
+    font-size: 1.0625rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+
+  &__maker {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    font-size: 0.875rem;
+    color: var(--text-muted);
+  }
+}

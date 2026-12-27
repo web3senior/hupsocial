@@ -14,6 +14,7 @@ const zhCN = {
   'nav.stocks': '股票',
   'nav.tasks': '任务',
   'nav.apps': '应用',
+  'nav.music': '音乐',
   'nav.games': '游戏',
   'nav.agents': '智能体',
   'nav.saved': '收藏',

@@ -11,10 +11,37 @@
   }
 
   &__pay {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
     width: 100%;
     min-height: 3rem;
+    padding: 0.45rem 1rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--pay-button, var(--network-color-primary));
+    color: var(--pay-button-text, var(--network-color-text));
+    font: inherit;
     font-size: var(--font-size-16, 1rem);
     font-weight: 700;
+    line-height: 1.2;
+    cursor: pointer;
+    transition: opacity 0.15s ease;
+
+    &:hover:not(:disabled) {
+      opacity: 0.9;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--pay-button, var(--network-color-primary));
+      outline-offset: 2px;
+    }
+
+    &:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
   }
 
   &__note {
@@ -22,11 +49,12 @@
     color: var(--text-muted);
     font-size: 0.75rem;
     text-align: center;
+    text-wrap: balance;
   }
 }
 
 // What is being bought, laid out like the line on a receipt
-.spot {
+.thing {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;

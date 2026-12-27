@@ -1,0 +1,153 @@
+.home {
+  container: home / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+}
+
+// The record on the stage. Its arm and rim are drawn for the dark they stand in, whatever the theme
+.deck {
+  container-type: inline-size;
+  width: 22rem;
+  max-width: calc(100cqi - 2 * var(--page-pad));
+  color-scheme: dark;
+
+  @container stage (max-width: 48rem) {
+    width: 17.5rem;
+  }
+}
+
+// In the line of a row's title
+.offer {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+    border-radius: 0.25rem;
+  }
+}
+
+.part {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+
+  h2 {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+  }
+
+  > button {
+    justify-self: center;
+  }
+}
+
+.chart {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: 0.125rem 1.5rem;
+  align-items: start;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1rem;
+}
+
+.card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  align-items: center;
+  gap: 0.875rem 1.25rem;
+  min-width: 0;
+  padding: 1.25rem;
+  border-radius: 1.25rem;
+  background: var(--surface-muted);
+
+  &__face,
+  &__sign {
+    grid-row: span 2;
+    width: 6.5rem;
+    height: 6.5rem;
+    border-radius: 50%;
+  }
+
+  &__face--album {
+    border-radius: 0.875rem;
+  }
+
+  &__sign {
+    display: grid;
+    place-items: center;
+    background: var(--surface);
+    color: var(--text);
+  }
+
+  &__words {
+    align-self: end;
+    min-width: 0;
+
+    h2 {
+      margin: 0;
+      font-size: 1.125rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      overflow-wrap: anywhere;
+    }
+
+    p {
+      margin: 0.25rem 0 0;
+      font-size: 0.9375rem;
+      line-height: 1.45;
+      color: var(--text-muted);
+      overflow-wrap: anywhere;
+    }
+  }
+
+  &__button {
+    justify-self: start;
+  }
+
+  // A card without another one beside it has the whole width, and its button stands at the end
+  @container home (min-width: 44rem) {
+    &:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-rows: auto;
+
+      .card__face,
+      .card__sign {
+        grid-row: auto;
+      }
+
+      .card__words {
+        align-self: center;
+      }
+    }
+  }
+
+  @container home (max-width: 28rem) {
+    gap: 0.875rem 1rem;
+    padding: 1rem;
+
+    .card__face,
+    .card__sign {
+      width: 5rem;
+      height: 5rem;
+    }
+  }
+}

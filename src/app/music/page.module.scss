@@ -1,0 +1,26 @@
+.page {
+  min-height: 85svh;
+
+  &__container {
+    // A stage and a shelf reach over it to the edges
+    --page-pad: 1.25rem;
+
+    position: relative;
+    min-height: 100svh;
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--page-border-radius);
+    overflow: hidden;
+    isolation: isolate;
+    padding: var(--page-pad);
+    // At its end the last buttons can be scrolled clear of the chat and the round button in the corner
+    padding-block-end: 4.75rem;
+
+    @media (max-width: 600px) {
+      --page-pad: 1rem;
+
+      border: none;
+      border-radius: 0;
+    }
+  }
+}

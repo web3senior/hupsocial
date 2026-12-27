@@ -9,6 +9,8 @@
  * a wallet address.
  */
 
+import { shortAddress } from '@/lib/address'
+
 export const USERNAME_MIN_LENGTH = 3
 export const USERNAME_MAX_LENGTH = 20
 
@@ -45,6 +47,20 @@ export const usernameKey = (value) =>
     .trim()
     .replace(/^@+/, '')
     .toLowerCase()
+
+// What a profile without a name is called while it has none
+const STAND_IN_NAMES = new Set(['new-user', 'hup-user'])
+
+/**
+ * Whose page this is, for a title: the handle, else the name, else the short address.
+ * @param {string} address
+ * @param {{ username?: string|null, name?: string|null }} [profile]
+ * @returns {string}
+ */
+export const profileTitle = (address, profile) => {
+  const name = profile?.name?.trim()
+  return profile?.username || (name && !STAND_IN_NAMES.has(name) ? name : shortAddress(address))
+}
 
 /**
  * Whether a handle may be claimed, and why not when it may not.

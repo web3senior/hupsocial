@@ -14,6 +14,7 @@ const ar = {
   'nav.stocks': 'الأسهم',
   'nav.tasks': 'المهام',
   'nav.apps': 'التطبيقات',
+  'nav.music': 'الموسيقى',
   'nav.games': 'الألعاب',
   'nav.agents': 'الوكلاء',
   'nav.saved': 'المحفوظات',

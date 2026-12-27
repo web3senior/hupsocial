@@ -1,0 +1,185 @@
+.yours {
+  display: grid;
+  gap: 1.75rem;
+
+  h2 {
+    margin: 0 0 0.75rem;
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+  }
+
+  &__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.75rem 1.5rem;
+
+    p {
+      margin: 0;
+      font-size: 0.9375rem;
+      color: var(--text-muted);
+    }
+
+    p > a {
+      font-weight: 600;
+      color: var(--text);
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
+    }
+  }
+}
+
+.totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+  margin: 0;
+  padding: 0;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+  list-style: none;
+
+  strong {
+    display: block;
+    font-size: 1.75rem;
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+}
+
+// Your artists and your albums
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  &__one,
+  &__new {
+    display: flex;
+    align-items: center;
+    min-height: 5rem;
+    border: 1px solid transparent;
+    border-radius: 1.25rem;
+    background: var(--surface-muted);
+  }
+
+  &__one {
+    gap: 0.125rem;
+    padding: 0.75rem;
+  }
+
+  &__face {
+    flex: none;
+    width: 3.5rem;
+    height: 3.5rem;
+    border-radius: 50%;
+  }
+
+  &__face--album {
+    border-radius: 0.75rem;
+  }
+
+  &__words {
+    display: grid;
+    flex: 1;
+    justify-items: start;
+    min-width: 0;
+    padding-inline: 0.75rem 0.25rem;
+
+    a,
+    strong {
+      max-width: 100%;
+      overflow: hidden;
+      font-weight: 600;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--text);
+      text-decoration: none;
+    }
+
+    a {
+      &:hover {
+        text-decoration: underline;
+        text-underline-offset: 0.15em;
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--text);
+        outline-offset: 2px;
+        border-radius: 0.25rem;
+      }
+    }
+
+    span {
+      font-size: 0.8125rem;
+      color: var(--text-muted);
+    }
+  }
+
+  &__button {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--text-muted);
+    cursor: pointer;
+
+    &:hover {
+      background: var(--hover);
+      color: var(--text);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--text);
+      outline-offset: 1px;
+    }
+  }
+
+  &__new {
+    justify-content: center;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 0 1rem;
+    border: 1px dashed var(--border);
+    background: none;
+    font: inherit;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-decoration: none;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--hover);
+      color: var(--text);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--text);
+      outline-offset: 2px;
+    }
+  }
+}
+
+.songs {
+  container: yours / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

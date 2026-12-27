@@ -2,7 +2,7 @@
   position: fixed;
   // Clears the mobile footer nav and the safe-area inset; toasts anchor to the corners, so a
   // centred pill sits beside them rather than under them.
-  bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+  bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px) + var(--player-space));
   left: 50%;
   transform: translateX(-50%);
   // Below NextToast (9999) — a transient toast should win the foreground.
@@ -32,7 +32,7 @@
   }
 
   @media (min-width: 900px) {
-    bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+    bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px) + var(--player-space));
   }
 
   &__dot {

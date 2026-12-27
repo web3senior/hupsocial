@@ -6,11 +6,14 @@ import {
   ArrowSquareOutIcon,
   CopyIcon,
   DotsThreeIcon,
+  FlagIcon,
   ProhibitIcon,
   QrCodeIcon,
   RobotIcon,
   RssSimpleIcon,
   SignOutIcon,
+  SparkleIcon,
+  UserCircleIcon,
 } from '@phosphor-icons/react'
 import NativePopover from '@/components/ui/NativePopover'
 import { toast } from '@/components/NextToast'
@@ -30,8 +33,11 @@ import styles from './ProfileMenu.module.scss'
  * @param {boolean} props.isUniversalProfile Whether it is a LUKSO Universal Profile.
  * @param {boolean} props.selfView Whether the viewer is looking at their own profile.
  * @param {Function} [props.onDisconnect] Disconnects the viewer's wallet (own profile only).
+ * @param {Function} [props.onViewPicture] Opens the profile picture; left out where the picture itself does.
+ * @param {Function} [props.onDecorate] Opens the picture's decorations; left out where the picture has a button for it.
+ * @param {Function} [props.onReportIntro] Reports the profile's intro, for people who can.
  */
-export default function ProfileMenu({ addr, username, explorerUrl, isUniversalProfile, selfView, onDisconnect }) {
+export default function ProfileMenu({ addr, username, explorerUrl, isUniversalProfile, selfView, onDisconnect, onViewPicture, onDecorate, onReportIntro }) {
   const qrRef = useRef(null)
   const { address: viewer, isBlocked, toggleBlock, isSaving, isLoading, error } = useBlockedUsers()
 
@@ -78,6 +84,25 @@ export default function ProfileMenu({ addr, username, explorerUrl, isUniversalPr
                 <span className={styles['profile-menu__label']}>QR code</span>
                 <QrCodeIcon size={18} aria-hidden="true" />
               </button>
+              {[
+                { label: 'View picture', Icon: UserCircleIcon, act: onViewPicture },
+                { label: 'Decorate picture', Icon: SparkleIcon, act: onDecorate },
+              ]
+                .filter(({ act }) => act)
+                .map(({ label, Icon, act }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    className={styles['profile-menu__row']}
+                    onClick={() => {
+                      close()
+                      act()
+                    }}
+                  >
+                    <span className={styles['profile-menu__label']}>{label}</span>
+                    <Icon size={18} aria-hidden="true" />
+                  </button>
+                ))}
             </div>
 
             <div className={styles['profile-menu__group']}>
@@ -109,6 +134,19 @@ export default function ProfileMenu({ addr, username, explorerUrl, isUniversalPr
 
             {canBlock && (
               <div className={styles['profile-menu__group']}>
+                {onReportIntro && (
+                  <button
+                    type="button"
+                    className={clsx(styles['profile-menu__row'], styles['profile-menu__row--danger'])}
+                    onClick={() => {
+                      close()
+                      onReportIntro()
+                    }}
+                  >
+                    <span className={styles['profile-menu__label']}>Report intro</span>
+                    <FlagIcon size={18} aria-hidden="true" />
+                  </button>
+                )}
                 <button
                   type="button"
                   className={clsx(styles['profile-menu__row'], !blocked && styles['profile-menu__row--danger'])}

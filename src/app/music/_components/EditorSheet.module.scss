@@ -1,0 +1,42 @@
+@use '@/styles/components/responsive' as *;
+
+// Twice the name wins over the shared sheet's own width, whichever of the two files comes first.
+// On a phone that one stays: the whole screen
+@include sm-up {
+  .sheet.sheet {
+    --dialog-width: min(37rem, calc(100vw - 28px));
+  }
+}
+
+.wait {
+  padding-block-start: 1.25rem;
+}
+
+// Over the sheet's own rules, whichever of the two files comes first
+.body.body {
+  gap: 0;
+  padding-block-start: 1.25rem;
+}
+
+.form {
+  container: editor / inline-size;
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.foot.foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  border-block-start: 1px solid var(--border);
+  text-align: start;
+}
+
+.foot__failure {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 0.875rem;
+  color: light-dark(#b42318, var(--status-error));
+}

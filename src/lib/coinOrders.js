@@ -29,6 +29,20 @@ const ensureChain = async (config, chainId) => {
 }
 
 /**
+ * Sends a network's own coin out of the connected wallet, once it is on that network.
+ * @param {object} config wagmi's config.
+ * @param {{ wallet: string, to: string, chainId: number, value: bigint }} payment `wallet` is the account it is
+ *   meant to come from.
+ * @returns {Promise<string>} The hash of the transaction.
+ */
+export const sendCoin = async (config, { wallet, to, chainId, value }) => {
+  await ensureChain(config, chainId)
+  const { address } = getConnection(config)
+  if (!sameAddress(address, wallet)) throw new Error('Your wallet switched to another account. Switch back and try again.')
+  return sendTransaction(config, { account: address, to, value, chainId })
+}
+
+/**
  * @param {object} shop
  * @param {string} shop.storageKey Where this browser keeps payments that aren't confirmed yet.
  * @param {string} shop.confirmUrl Takes `{ orderId, txHash }`. A 404 or a 5xx from it means "ask
@@ -84,10 +98,7 @@ export const createCoinOrders = ({ storageKey, confirmUrl }) => {
      *   can't be seen yet. `resume` finishes that one later.
      */
     pay: async (config, { wallet, quote, onSent }) => {
-      await ensureChain(config, quote.chainId)
-      const { address } = getConnection(config)
-      if (!sameAddress(address, wallet)) throw new Error('Your wallet switched to another account. Switch back and try again.')
-      const txHash = await sendTransaction(config, { account: address, to: quote.to, value: BigInt(quote.amountWei), chainId: quote.chainId })
+      const txHash = await sendCoin(config, { wallet, to: quote.to, chainId: quote.chainId, value: BigInt(quote.amountWei) })
 
       // Paid from here on, so it is written down before anything else can go wrong
       const order = { orderId: quote.orderId, txHash }

@@ -1,0 +1,42 @@
+.top {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr);
+  align-items: start;
+  gap: 1.25rem;
+
+  &__fields {
+    display: grid;
+    gap: 0.875rem;
+    min-width: 0;
+  }
+
+  // The form is the container (EditorSheet)
+  @container editor (max-width: 27rem) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.words {
+  // Grows with what is written, up to most of the window
+  field-sizing: content;
+  width: 100%;
+  min-block-size: 8lh;
+  max-block-size: 45svh;
+}
+
+.another {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  padding: 0.875rem 1rem;
+  border-radius: 1rem;
+  background: var(--surface-muted);
+
+  p {
+    flex: 1 1 14rem;
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--text-muted);
+  }
+}

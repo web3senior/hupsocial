@@ -303,7 +303,26 @@ $secondary-color: #9e481d;
   // instead of restating the height and the safe area a second time.
   --bottom-nav-height: 56px;
   --bottom-nav-inset: 0.5rem;
-  --bottom-nav-space: calc(var(--bottom-nav-height) + var(--bottom-nav-inset) * 2 + env(safe-area-inset-bottom, 0px));
+  --bottom-nav-space: calc(var(--bottom-nav-height) + var(--bottom-nav-inset) * 2 + env(safe-area-inset-bottom, 0px) + var(--player-space));
+
+  // The music player's bar (components/music/MusicBar) with the gap under it, while a song is in it.
+  // --bottom-nav-space has it too; on wider screens, what sits at the bottom adds it by itself.
+  --player-space: 0px;
+  // The same for what floats in the right corner: the chat and the round buttons
+  --player-corner-space: var(--player-space);
+
+  &:has([data-music-bar]) {
+    --player-space: 5.75rem;
+
+    @media (max-width: 767px) {
+      --player-space: 4rem;
+    }
+
+    // Here the bar, no wider than the card of a page, ends before an open chat begins
+    @media (min-width: 1920px) {
+      --player-corner-space: 0px;
+    }
+  }
 
   // Fixed header (components/Header)
   --header-height: 70px;

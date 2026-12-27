@@ -17,7 +17,9 @@ import tipperAbi from '@/abis/HupTipper.json'
 import { toast } from '@/components/NextToast'
 import NativeDialog from './ui/NativeDialog'
 import Avatar from './ui/Avatar'
+import WalletKind from './WalletKind'
 import { useProfile, profileFallbackFromRow } from '@/hooks/useProfile'
+import { useWalletKind } from '@/hooks/useWalletKind'
 import { shortAddress } from '@/lib/address'
 import { Rise } from 'cube-motion/react'
 import styles from './TipModal.module.scss'
@@ -154,6 +156,7 @@ const TipModal = ({ item, setShowTipModal }) => {
   const creator = item.wallet_address
   const { profile } = useProfile(creator, profileFallbackFromRow(item))
   const displayName = profile?.name || item.display_name || shortAddress(creator)
+  const creatorKind = useWalletKind(creator)?.kind
   const titleId = useId()
   const amountId = useId()
   const tokenId = useId()
@@ -491,7 +494,12 @@ const TipModal = ({ item, setShowTipModal }) => {
           </div>
           <h1 id={titleId} className={styles.tipModal__title}>Tip {displayName}</h1>
           <p className={styles.tipModal__recipientNote}>
-            {isSelf ? 'This is your own post' : <><bdi title={creator}>{shortAddress(creator)}</bdi> · {chainInfo?.name || `Network ${chainId}`}</>}
+            {isSelf ? 'This is your own post' : (
+              <>
+                {creatorKind && <><WalletKind kind={creatorKind} /> · </>}
+                <bdi title={creator}>{shortAddress(creator)}</bdi> · {chainInfo?.name || `Network ${chainId}`}
+              </>
+            )}
           </p>
         </div>
 
