@@ -1,0 +1,36 @@
+// The app's table styles (styles/components/_table.scss) give every table a frame, spaced
+// capitals and, on a phone, a card per row. A table narrow enough to stay one opts out with this.
+@mixin plain-table {
+  border: 0;
+
+  thead {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip: auto;
+  }
+
+  tr,
+  tr:hover {
+    display: table-row;
+    margin: 0;
+    border: 0;
+    background: none;
+  }
+
+  th,
+  td {
+    display: table-cell;
+    border: 0;
+    background: none;
+    font-size: inherit;
+    letter-spacing: normal;
+    text-transform: none;
+  }
+
+  td::before {
+    content: none;
+  }
+}

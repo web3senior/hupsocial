@@ -1,0 +1,86 @@
+// The name and number sit over each bar on a phone, and in line with it where there is room.
+.ranked {
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__row {
+    display: grid;
+    grid-template: 'name value' auto 'bar bar' auto / minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.375rem 0.75rem;
+    font-size: 0.875rem;
+
+    @container (min-width: 30rem) {
+      grid-template: 'name bar value' auto / 13rem minmax(0, 1fr) 3.5rem;
+    }
+  }
+
+  &__name {
+    display: flex;
+    grid-area: name;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  &__icon {
+    display: inline-flex;
+    flex: none;
+    color: var(--text-muted);
+
+    img {
+      display: block;
+      border-radius: 50%;
+    }
+  }
+
+  &__label {
+    overflow: hidden;
+    color: var(--text);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__note {
+    flex: none;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+  }
+
+  &__value {
+    grid-area: value;
+    color: var(--text);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+
+  &__track {
+    display: block;
+    grid-area: bar;
+    height: 10px;
+  }
+
+  // Square where it starts and round where it ends, so the end is what gets read. A thing with
+  // none of the number keeps a sliver: it was tried, and it is on the list.
+  &__bar {
+    display: block;
+    width: max(calc(var(--share) * 100%), 2px);
+    height: 100%;
+    border-start-end-radius: 4px;
+    border-end-end-radius: 4px;
+    background: var(--bar);
+    transition: width 0.35s ease;
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+  }
+}

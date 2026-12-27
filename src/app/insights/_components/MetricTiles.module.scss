@@ -1,0 +1,111 @@
+// Three across where the page has the room and two on a phone, so six tiles always fill their rows.
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem;
+
+  @container (min-width: 30rem) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  &__tile {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 0.875rem;
+    border: 0;
+    border-radius: 20px;
+    background: var(--surface-muted);
+    color: var(--text);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+    transition: background-color 0.15s ease, box-shadow 0.15s ease;
+
+    &:hover {
+      background: var(--hover);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--foreground);
+      outline-offset: 2px;
+    }
+
+    // Told apart by its ring as well as its tint, so it does not take seeing the colour
+    &--selected,
+    &--selected:hover {
+      background: color-mix(in srgb, var(--metric) 9%, var(--surface));
+      box-shadow: inset 0 0 0 2px var(--metric);
+    }
+  }
+
+  &__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.625rem;
+  }
+
+  &__badge {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 11px;
+    background: color-mix(in srgb, var(--metric) 14%, var(--surface));
+    color: var(--metric);
+  }
+
+  &__spark {
+    flex: 1;
+    min-width: 0;
+    max-width: 104px;
+    height: 32px;
+  }
+
+  &__label {
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+    line-height: 1.35;
+  }
+
+  &__bottom {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 0.5rem;
+  }
+
+  &__value {
+    font-size: 1.625rem;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  // The number stays in ink and the arrow carries the colour: up and down already differ by shape
+  &__change {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.1875rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    white-space: nowrap;
+
+    &--same {
+      color: var(--text-muted);
+      font-weight: 400;
+    }
+
+    &--up svg {
+      color: var(--trend-up, #0d9488);
+    }
+
+    &--down svg {
+      color: var(--trend-down, #d1383d);
+    }
+  }
+}

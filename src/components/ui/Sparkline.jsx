@@ -29,8 +29,11 @@ function buildPath(values) {
     const p1 = points[i]
     const p2 = points[i + 1]
     const p3 = points[i + 2] || p2
-    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6]
-    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6]
+    // Held between the two values it joins. Left free, a flat run dips below its lowest value
+    // just before a steep peak, and shows a fall that never happened.
+    const hold = (y) => Math.min(Math.max(y, Math.min(p1[1], p2[1])), Math.max(p1[1], p2[1]))
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, hold(p1[1] + (p2[1] - p0[1]) / 6)]
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, hold(p2[1] - (p3[1] - p1[1]) / 6)]
     path += ` C ${c1[0]} ${c1[1]}, ${c2[0]} ${c2[1]}, ${p2[0]} ${p2[1]}`
   }
   return path

@@ -1,0 +1,41 @@
+.people {
+  &__list {
+    margin: -0.25rem 0 -0.5rem;
+    padding: 0;
+    list-style: none;
+  }
+
+  // The counts drop under the name once there is no room for both, rather than squeezing it
+  &__person {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    padding: 0.625rem 0;
+
+    & + & {
+      border-top: 1px solid var(--border);
+    }
+  }
+
+  &__profile {
+    flex: 1 1 10rem;
+    min-width: 0;
+  }
+
+  &__counts {
+    display: flex;
+    flex: none;
+    gap: 0.75rem;
+    margin-inline-start: auto;
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__count {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+}

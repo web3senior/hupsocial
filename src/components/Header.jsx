@@ -101,9 +101,9 @@ export default function Header() {
   // The feed's own heading row is home's top bar, so there the header is just search and Connect floating
   // over it. A post page is the same: its title row (PostTitleRow) sits in the header's strip on a
   // desktop and needs the clicks. Matched by path so a post opened in place gets it too. Activity
-  // titles itself the same way (ActivityHeader).
+  // and Insights title themselves the same way (ActivityHeader, InsightsHeader).
   const isPost = isPostRoute(pathname)
-  const isBare = pathname === '/' || pathname === '/activity' || isPost
+  const isBare = pathname === '/' || pathname === '/activity' || pathname === '/insights' || isPost
   const hasTitle = Boolean(title || back)
   const controlsRef = useRef(null)
   const cell = useTitleCell(hasTitle, pathname, controlsRef)

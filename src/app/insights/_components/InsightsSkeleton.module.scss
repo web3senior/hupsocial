@@ -1,0 +1,80 @@
+// Mirrors the sizes in MetricTiles, MetricChart and TopPosts, so the page does not jump when the
+// numbers land.
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+
+  &__tiles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.625rem;
+
+    @container (min-width: 30rem) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.75rem;
+    }
+  }
+
+  &__tile,
+  &__panel {
+    border-radius: 20px;
+    background: var(--surface-muted);
+  }
+
+  &__tile {
+    height: 122px;
+    padding: 0.875rem;
+  }
+
+  &__panel {
+    padding: 1rem;
+  }
+
+  &__badge {
+    width: 34px;
+    height: 34px;
+    border-radius: 11px;
+  }
+
+  &__label {
+    width: 60%;
+    height: 0.75rem;
+    margin-top: 0.8125rem;
+  }
+
+  &__value {
+    width: 40%;
+    height: 1.25rem;
+    margin-top: 0.5rem;
+  }
+
+  &__title {
+    width: 9rem;
+    height: 0.9375rem;
+    margin-bottom: 1.25rem;
+  }
+
+  &__chart {
+    height: 334px;
+    border-radius: 12px;
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 0;
+  }
+
+  &__picture {
+    flex: none;
+    width: 56px;
+    height: 56px;
+    border-radius: 12px;
+  }
+
+  &__text {
+    height: 0.875rem;
+  }
+}

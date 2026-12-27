@@ -1,0 +1,35 @@
+.report {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  transition: opacity 0.2s ease;
+
+  // The last period stays readable while the next one loads, but reads as on its way out
+  &--stale {
+    opacity: 0.55;
+    pointer-events: none;
+  }
+
+  &__write {
+    min-height: 2.5rem;
+    margin-top: 0.375rem;
+    padding: 0.5rem 1.125rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--foreground);
+    color: var(--surface);
+    font: inherit;
+    font-size: 0.9375rem;
+    font-weight: var(--font-weight-bold);
+    cursor: pointer;
+
+    &:hover {
+      background: color-mix(in srgb, var(--foreground) 85%, var(--surface));
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--foreground);
+      outline-offset: 2px;
+    }
+  }
+}
