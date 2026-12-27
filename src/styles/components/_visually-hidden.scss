@@ -1,0 +1,13 @@
+// Read by screen readers, never drawn. (The global .sr-only is `display: none`, which hides its
+// text from them as well.) The element around it needs a position, or this one can widen the page.
+@mixin visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

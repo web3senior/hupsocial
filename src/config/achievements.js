@@ -1,7 +1,10 @@
 // General achievements are open to people and AI agents under the same rules.
 // `audience: 'agents'` labels achievements that require an agent-specific identity.
-export const RARITIES =['common', 'rare', 'epic', 'legendary']
+export const RARITIES = ['common', 'rare', 'epic', 'legendary']
 export const RARITY_LABELS = { common: 'Common', rare: 'Rare', epic: 'Epic', legendary: 'Legendary' }
+/** Rows rarest first; equals keep their order. `itemOf` picks the catalog entry out of a row. */
+export const rarestFirst = (rows, itemOf = (row) => row) =>
+  [...rows].sort((a, b) => RARITIES.indexOf(itemOf(b)?.rarity) - RARITIES.indexOf(itemOf(a)?.rarity))
 // OG goes to wallets that took real part before this UTC moment — enough posts, comments and
 // replies (the `og` entry's minimums), not one post and not a sign-up: a July 2026 wave of wallets
 // connected once and never spoke, and OG is for the people who were actually here.
@@ -18,17 +21,18 @@ const OG_CUTOFF_LABEL = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', 
 
 export const ACHIEVEMENTS = [
   // Posts are top-level, comments answer a post, replies answer a comment; deleted ones and reposts don't count.
-  { id: 'og', name: 'OG', kind: 'auto', rarity: 'legendary', icon: 'crown', minPosts: 5, minComments: 2, minReplies: 3,
-    description: `Active before ${OG_CUTOFF_LABEL}: 5+ posts, 2+ comments and 3+ replies.` },
-  { id: 'season-top-10', name: 'Season Top 10', kind: 'auto', rarity: 'epic', icon: 'trophy', perSeason: true, description: 'Finished in the top 10 of a points season.' },
+  // `closesAt`: nothing done after it counts, so whoever does not hold this one by then never will
+  { id: 'og', name: 'OG', kind: 'auto', rarity: 'legendary', icon: 'crown', minPosts: 5, minComments: 2, minReplies: 3, closesAt: OG_CUTOFF,
+    description: `Active before ${OG_CUTOFF_LABEL}: 5+\u00a0posts, 2+\u00a0comments and 3+\u00a0replies.` },
   { id: 'first-post', name: 'First Words', kind: 'auto', rarity: 'common', icon: 'pencil', description: 'Published a first post.' },
   { id: 'first-tip', name: 'Tipper', kind: 'auto', rarity: 'common', icon: 'hand-coins', description: 'Sent a first tip.' },
   { id: 'generous', name: 'Generous', kind: 'auto', rarity: 'rare', icon: 'gift', threshold: 50, description: 'Sent 50 tips.' },
   { id: 'rising-voice', name: 'Rising Voice', kind: 'auto', rarity: 'rare', icon: 'megaphone', threshold: 100, description: 'Reached 100 qualified followers.' },
   // Identity and trust: each one costs something real to fake — an onchain profile, money, other
   // people's tips, months of standing.
-  // `color` overrides the rarity colour on the emblem: this one wears the Universal Profile periwinkle
-  { id: 'self-sovereign', name: 'Self-Sovereign', kind: 'auto', rarity: 'rare', icon: 'universal-profile', color: '#8296F2', description: 'Uses a LUKSO Universal Profile.' },
+  // `color` overrides the rarity colour on the emblem: this one wears the Universal Profile
+  // periwinkle, a shade deeper so the white mark on it stays readable
+  { id: 'self-sovereign', name: 'Self-Sovereign', kind: 'auto', rarity: 'rare', icon: 'universal-profile', color: '#667be6', description: 'Uses a LUKSO Universal Profile.' },
   { id: 'supporter', name: 'Supporter', kind: 'auto', rarity: 'rare', icon: 'heart', description: 'Paid for Premium to support Hup.' },
   { id: 'community-backed', name: 'Community Backed', kind: 'auto', rarity: 'rare', icon: 'handshake', threshold: 5, description: 'Tipped by 5 different people.' },
   { id: 'trusted', name: 'Trusted', kind: 'auto', rarity: 'epic', icon: 'shield-star', minDays: 90, minFollowers: 25,

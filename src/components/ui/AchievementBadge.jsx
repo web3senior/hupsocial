@@ -17,10 +17,9 @@ export default function AchievementBadge({ featured, size = 'sm', linked = true,
   const { achievementById } = useAchievementCatalog()
   const item = achievementById(featured?.id)
   if (!item) return null
-  const label = `${item.name}${featured.scope ? ` · Season ${featured.scope}` : ''}`
-  const emblem = <AchievementEmblem item={item} size={nameBadgePixels(size)} label={linked ? undefined : label} />
+  const emblem = <AchievementEmblem item={item} size={nameBadgePixels(size)} label={linked ? undefined : item.name} />
   return linked ? (
-    <Link className={clsx(styles.achievementBadge, className)} href={`/achievements#${item.id}`} aria-label={label} title={label}>
+    <Link className={clsx(styles.achievementBadge, className)} href={`/achievements#${item.id}`} aria-label={item.name} title={item.name}>
       {emblem}
     </Link>
   ) : (

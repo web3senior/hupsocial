@@ -12,8 +12,8 @@ export const HUP_TOKEN = {
 
 // Shares of the 1B supply, largest first; they sum to 100. `unlock` is the bucket's vesting in words.
 export const HUP_ALLOCATION = [
-  { bucket: 'Community rewards', share: 34, unlock: 'Paid out over 4 years through staking, creator rewards and seasons', community: true },
-  { bucket: 'Airdrops', share: 18, unlock: 'In seasons: Season 1 at launch, later seasons after', community: true },
+  { bucket: 'Community rewards', share: 34, unlock: 'Paid out over 4 years through staking and creator rewards', community: true },
+  { bucket: 'Airdrops', share: 18, unlock: 'The first at launch, more after', community: true },
   { bucket: 'Treasury', share: 17, unlock: 'Held in a multisig, later governed by the community' },
   { bucket: 'Team', share: 15, unlock: '1-year cliff, then monthly over 3 years' },
   { bucket: 'Public sale', share: 8, unlock: 'At launch', community: true },

@@ -39,6 +39,9 @@ export const SORTS = {
 // single-wallet branch on every load, so they read this cache too.
 const LEADERBOARD_CACHE_TTL_MS = 60_000
 const leaderboardCache = new Map()
+// The leaderboard page asks for one ranking several times over (the list, the reader's own row, the
+// totals), so requests that arrive while it is being read wait for that read instead of repeating it
+const leaderboardReads = new Map()
 
 const TX_COUNT_SQL = `
   COALESCE(activity.root_posts, 0) +
@@ -56,7 +59,7 @@ const TX_COUNT_SQL = `
  * Tips are counted, never summed: `amount` is raw token units, so an 18-decimal
  * LYX tip and a 6-decimal USDC tip cannot be added into one number here.
  */
-// Weights live in config/points.js, where the season page reads them to explain points.
+// Weights live in config/points.js, where the leaderboard page reads them to explain points.
 const W = SOCIAL_SCORE_WEIGHTS
 const SCORE_SQL = `
   (COALESCE(activity.root_posts, 0) * ${W.post}) +
@@ -93,21 +96,30 @@ async function agentsJoin({ networkId, since, until }) {
 /**
  * Returns the cached { rows, stats, networks } snapshot for a leaderboard
  * scope, recomputing at most once per LEADERBOARD_CACHE_TTL_MS. `since` is
- * derived from `period`, so the key only carries the period label; a caller
- * with a fixed window of its own (a points season, with `until` as its end)
- * names it as `scope` instead.
+ * derived from `period`, so the key only carries the period label.
  */
-export async function getLeaderboardSnapshot({ period, sort, networkId, since, until = null, scope = null }) {
-  const cacheKey = `${scope ?? period}:${sort}:${networkId || 'all'}`
+export async function getLeaderboardSnapshot({ period, sort, networkId, since }) {
+  const cacheKey = `${period}:${sort}:${networkId || 'all'}`
   const cached = leaderboardCache.get(cacheKey)
   if (cached && cached.expiresAt > Date.now()) return cached.value
 
-  const value = await computeLeaderboardSnapshot({ sort, networkId, since, until })
-  leaderboardCache.set(cacheKey, { value, expiresAt: Date.now() + LEADERBOARD_CACHE_TTL_MS })
-  return value
+  if (!leaderboardReads.has(cacheKey)) {
+    const read = computeLeaderboardSnapshot({ sort, networkId, since })
+      .then((value) => {
+        leaderboardCache.set(cacheKey, { value, expiresAt: Date.now() + LEADERBOARD_CACHE_TTL_MS })
+        return value
+      })
+      .finally(() => leaderboardReads.delete(cacheKey))
+    leaderboardReads.set(cacheKey, read)
+  }
+  return leaderboardReads.get(cacheKey)
 }
 
-async function computeLeaderboardSnapshot({ sort, networkId, since, until }) {
+/**
+ * Every wallet with a score in the window, best first: the heavy half of a snapshot, uncached. On
+ * its own it answers "who stood where at `until`" (lib/rankHistory.js), which needs no totals.
+ */
+export async function readRankedRows({ sort = 'score', networkId = null, since = null, until = null }) {
   const activityFilter = buildWhere({
     alias: 'p',
     timeColumn: 'created_at',
@@ -183,6 +195,11 @@ async function computeLeaderboardSnapshot({ sort, networkId, since, until }) {
      query — see cidex/scripts/add-usernames.sql. */
   const handleColumn = (await hasColumn('users', 'username_key')) ? 'u.username' : 'NULL'
   const agentsSource = await agentsJoin({ networkId, since, until })
+  // Followers count whatever the network, so on one network they alone would rank people who have
+  // never used it: its list keeps only wallets that did or received something there
+  const activeThere = networkId === null
+    ? ''
+    : 'AND ranked.tx_count + ranked.likes_received + ranked.views_received + ranked.tips_received > 0'
 
   /* Construct base query fields to execute dynamic window rank sequencing */
   const queryBase = `
@@ -303,7 +320,7 @@ async function computeLeaderboardSnapshot({ sort, networkId, since, until }) {
       ) tips_out ON tips_out.wallet_address = wallets.wallet_address
       LEFT JOIN (${agentsSource.sql}) agents ON agents.wallet_address = wallets.wallet_address
     ) ranked
-    WHERE ranked.score > 0
+    WHERE ranked.score > 0 ${activeThere}
   `
 
   const fullListQuery = `
@@ -322,6 +339,11 @@ async function computeLeaderboardSnapshot({ sort, networkId, since, until }) {
   ]
 
   const [rows] = await pool.execute(fullListQuery, params)
+  return rows
+}
+
+async function computeLeaderboardSnapshot({ sort, networkId, since }) {
+  const rows = await readRankedRows({ sort, networkId, since })
   const [statsRows] = await pool.execute(buildStatsQuery(networkId, since), buildStatsParams(networkId, since))
   /* The summary's "+N in 24h" line: the same counts under the same network, bounded to the last day */
   const daySince = getSinceDate('24h')

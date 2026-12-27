@@ -1,8 +1,6 @@
 import pool from '@/lib/db'
 import { hasColumn, hasTable } from '@/lib/schema'
 import { ACHIEVEMENTS, achievementById, OG_CUTOFF } from '@/config/achievements'
-import { POINTS_SEASONS } from '@/config/points'
-import { getSeasonStandings } from '@/lib/points'
 import { readAchievementCatalog } from '@/lib/achievementCatalog'
 import { readBadStanding } from '@/lib/achievementStanding'
 
@@ -98,21 +96,6 @@ export const RULES = {
   // agent_identities only holds links the Identity Registry confirmed (lib/agentIdentities.js).
   'registered-agent': whenTable('agent_identities', () => newWinners('registered-agent',
     'SELECT LOWER(wallet_address) AS wallet FROM agent_identities')),
-  'season-top-10': async () => {
-    const winners = []
-    for (const season of POINTS_SEASONS) {
-      if (!season.endsAt || Date.parse(`${season.endsAt.replace(' ', 'T')}Z`) >= Date.now()) continue
-      const scope = String(season.id)
-      const [held] = await pool.execute('SELECT wallet_address FROM user_achievements WHERE achievement_id = ? AND scope = ?', ['season-top-10', scope])
-      const existing = new Set(held.map((row) => row.wallet_address))
-      const { rows } = await getSeasonStandings(season)
-      for (const row of rows) {
-        const wallet = row.wallet_address.toLowerCase()
-        if (row.rank !== null && row.rank <= 10 && !existing.has(wallet)) winners.push({ wallet, scope })
-      }
-    }
-    return excludeBadStanding(winners)
-  },
 }
 
 // Fail early if a future catalog entry ships without its automatic rule.

@@ -1,54 +1,32 @@
 'use client'
 
 import { useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import Link from 'next/link'
-import { useConnection, useSignMessage } from 'wagmi'
-import { COMMUNITY_STANDING, RARITIES } from '@/config/achievements'
+import { COMMUNITY_STANDING, rarestFirst } from '@/config/achievements'
 import useAchievementCatalog from '@/hooks/useAchievementCatalog'
-import { sameAddress, isEvmAddress } from '@/lib/address'
-import { featuredAchievementMessage } from '@/lib/achievements'
-import { getAchievementCatalog, requestAuthNonce, setFeaturedAchievement } from '@/lib/api'
-import { serverNow } from '@/lib/serverClock'
+import useFeatureAchievement from '@/hooks/useFeatureAchievement'
 import AchievementMarks from './AchievementMarks'
 import AchievementDialog from './AchievementDialog'
 import styles from './AchievementsRow.module.scss'
 
 export default function AchievementsRow({ achievements, address: wallet, owner = false, onSaved }) {
-  const { achievementById } = useAchievementCatalog()
+  const { achievementById, data: stats } = useAchievementCatalog()
   const dialogRef = useRef(null)
-  const { address, chainId } = useConnection()
-  const { signMessageAsync } = useSignMessage()
   const [selected, setSelected] = useState(null)
-  const [rarity, setRarity] = useState(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState(null)
-  const earned = (achievements?.earned ?? []).filter((row) => achievementById(row.id)).slice().sort((a, b) =>
-    RARITIES.indexOf(achievementById(b.id).rarity) - RARITIES.indexOf(achievementById(a.id).rarity) || b.awardedAt - a.awardedAt)
-  const canFeature = owner && isEvmAddress(wallet) && sameAddress(address, wallet)
+  const featuring = useFeatureAchievement(owner ? wallet : null, (featured) => onSaved?.({ ...achievements, featured }))
+  const earned = rarestFirst(
+    (achievements?.earned ?? []).filter((row) => achievementById(row.id)).sort((a, b) => b.awardedAt - a.awardedAt),
+    (row) => achievementById(row.id),
+  )
 
   const open = (row) => {
-    setSelected(row)
-    setError(null)
+    // Drawn before it opens, so the focus goes to its close button rather than to an empty box
+    flushSync(() => {
+      setSelected(row)
+      featuring.reset()
+    })
     dialogRef.current?.open()
-    if (!rarity) getAchievementCatalog().then(setRarity).catch(() => {})
-  }
-
-  const feature = async (row) => {
-    if (!canFeature) return
-    setBusy(true)
-    setError(null)
-    try {
-      const nonce = await requestAuthNonce(address)
-      if (!nonce) throw new Error('Could not get a nonce')
-      const claim = { address, achievementId: row?.id ?? null, scope: row?.scope ?? '', nonce, issuedAt: serverNow(), chainId }
-      const signature = await signMessageAsync({ message: featuredAchievementMessage(claim) })
-      const { featured } = await setFeaturedAchievement({ ...claim, signature })
-      onSaved?.({ ...achievements, featured })
-    } catch (err) {
-      setError(err.shortMessage || err.message || 'Could not feature achievement')
-    } finally {
-      setBusy(false)
-    }
   }
 
   if (!earned.length) {
@@ -65,10 +43,16 @@ export default function AchievementsRow({ achievements, address: wallet, owner =
         <Link href="/achievements">See all →</Link>
       </header>
       {/* The leaderboard's marks, so achievements read the same on every surface; a tap opens the
-          dialog, where the owner can feature one beside their name */}
+          dialog, where the owner can put one beside their name */}
       <AchievementMarks held={earned} onSelect={open} />
-      <AchievementDialog ref={dialogRef} earned={selected} featured={achievements.featured} owner={canFeature} busy={busy} error={error} onFeature={feature}
-        holders={selected && rarity ? (rarity.holders[selected.id] ?? 0) : undefined} totalWallets={rarity?.totalWallets} />
+      <AchievementDialog
+        ref={dialogRef}
+        item={selected && achievementById(selected.id)}
+        award={selected}
+        stats={stats}
+        featured={achievements.featured}
+        featuring={featuring}
+      />
     </section>
   )
 }

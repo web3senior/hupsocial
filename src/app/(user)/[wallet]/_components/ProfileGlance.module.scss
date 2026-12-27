@@ -18,11 +18,15 @@
   }
 
   &__marks {
+    // The gap between overlapping marks is this line's own background
+    --emblem-gap: var(--surface-muted);
+
     display: flex;
     flex: none;
+    isolation: isolate;
 
     > * + * {
-      margin-inline-start: -0.6rem;
+      margin-inline-start: -0.4rem;
     }
   }
 

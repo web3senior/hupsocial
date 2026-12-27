@@ -7,7 +7,7 @@
  * confirmed, and `recordIslandTip` checks it onchain (lib/onchainPayment's readPayment, which reads
  * a profile's execute() too), keeps it once per transaction (island_tips), and tells the islander
  * who tipped them. Only fresh transfers count, so nobody can dress up an old payment between two
- * wallets as an island tip. Tips earn no season points: two wallets could pass LYX back and forth.
+ * wallets as an island tip. Tips earn no points: two wallets could pass LYX back and forth.
  */
 
 import { formatEther } from 'ethers'

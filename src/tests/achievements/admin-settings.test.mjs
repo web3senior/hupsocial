@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { ethers } from 'ethers'
+import { ACHIEVEMENTS } from '../../config/achievements.js'
 import { achievementSettingMessage } from '../../lib/achievementSettings.js'
 
 // Isolate database writes while exercising the real route and wallet signature validation.
@@ -44,7 +45,7 @@ test('admin catalog, signed settings save, reset and rejected signature', async 
     const { GET, POST } = await import('../../app/api/v1/admin/achievements/route.js')
     const catalogResponse = await GET(new Request('http://localhost/api/v1/admin/achievements'))
     assert.equal(catalogResponse.status, 200)
-    assert.equal((await catalogResponse.json()).data.catalog.length, 14)
+    assert.equal((await catalogResponse.json()).data.catalog.length, ACHIEVEMENTS.length)
     const send = async (change, wallet = signer) => {
       nonce = 'a'.repeat(32)
       const signature = await wallet.signMessage(achievementSettingMessage(change, nonce))

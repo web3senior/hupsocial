@@ -11,8 +11,6 @@ import {
 } from '@phosphor-icons/react/dist/ssr'
 import PageTitle from '@/components/PageTitle'
 import { HUP_ALLOCATION, HUP_LAUNCH_TARGETS, HUP_TOKEN } from '@/config/token'
-import { ACHIEVEMENT_BONUSES, ACHIEVEMENT_GRANTED_CAP, achievementBonusLabel } from '@/config/points'
-import { readAchievementCatalog } from '@/lib/achievementCatalog'
 import TokenNavigation from './_components/TokenNavigation'
 import styles from './page.module.scss'
 
@@ -22,7 +20,7 @@ export const metadata = {
 }
 
 // The one thing this page asks a visitor to do
-const EARN_HREF = '/leaderboard?period=season'
+const EARN_HREF = '/leaderboard'
 
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
 const supply = compact.format(HUP_TOKEN.totalSupply)
@@ -30,12 +28,8 @@ const communityShare = HUP_ALLOCATION.filter((item) => item.community).reduce((s
 const airdropShare = HUP_ALLOCATION.find((item) => item.bucket === 'Airdrops')?.share ?? 0
 
 const EARN_STEPS = [
-  { title: 'Be active on Hup', text: 'Post, get likes and tips, follow people and launch coins. Trading earns no points.' },
-  { title: 'Collect season points', text: 'Points count once your profile is 7 days old, and achievements boost them.' },
-  {
-    title: 'Get $HUP at launch',
-    text: `${airdropShare}% of the supply goes to airdrops. Season 1 is paid at launch, with more seasons after.`,
-  },
+  { title: 'Be active on Hup', text: 'Post, get likes and tips, follow people and launch coins. Trading does not count.' },
+  { title: 'Get $HUP at launch', text: `${airdropShare}% of the supply goes to airdrops: the first at launch, more after.` },
 ]
 
 const PRINCIPLES = [
@@ -55,7 +49,7 @@ const FAQ = [
   },
   {
     q: 'When does $HUP launch?',
-    a: 'When the targets above are met, not on a fixed date. Season 1 runs until then, and its snapshot date is announced 2 weeks ahead.',
+    a: 'When the targets above are met, not on a fixed date. The airdrop snapshot is announced 2 weeks ahead, and the final airdrop rules are published after it.',
   },
   {
     q: 'Which chain will $HUP be on?',
@@ -76,18 +70,7 @@ const FAQ = [
 ]
 
 // $HUP's public story before its TGE: earning comes first, the details follow for those who want them.
-export default async function TokenPage() {
-  const catalog = await readAchievementCatalog()
-  const achievementBoosts = Object.entries(ACHIEVEMENT_BONUSES)
-    .filter(([id]) => catalog.some((item) => item.id === id && item.listed))
-    .map(([id, rule]) => ({
-      id,
-      name: catalog.find((item) => item.id === id)?.name ?? id,
-      points: rule.points,
-      label: achievementBonusLabel(id),
-    }))
-    .sort((a, b) => b.points - a.points)
-
+export default function TokenPage() {
   return (
     <>
       <PageTitle name="$HUP" />
@@ -108,8 +91,7 @@ export default async function TokenPage() {
                   Earn <span>{HUP_TOKEN.symbol}.</span>
                 </h1>
                 <p className={styles.hero__lede}>
-                  Season 1 is live. Your posts, likes, tips and coin launches earn points, and your points become your share of the
-                  $HUP airdrop at launch.
+                  Your posts, likes, tips and coin launches become your share of the $HUP airdrop at launch.
                 </p>
                 <div className={styles.hero__actions}>
                   <Link href={EARN_HREF} className={clsx(styles.hero__button, styles['hero__button--primary'])}>
@@ -167,23 +149,6 @@ export default async function TokenPage() {
                   </Rise>
                 ))}
               </ol>
-              {achievementBoosts.length > 0 && (
-                <div className={styles.boosts}>
-                  <h3 className={styles.boosts__title}>Achievements boost your points</h3>
-                  <ul className={styles.boosts__list}>
-                    {achievementBoosts.map((boost) => (
-                      <li key={boost.id}>
-                        <span>{boost.name}</span>
-                        <strong>{boost.label}</strong>
-                      </li>
-                    ))}
-                  </ul>
-                  <p className={styles.boosts__note}>
-                    Bonuses only top up wallets active in the season. Team-granted achievements add at most {ACHIEVEMENT_GRANTED_CAP} points
-                    a season together. <Link href="/achievements">All achievements</Link>
-                  </p>
-                </div>
-              )}
             </section>
 
             <section className={styles.section} aria-labelledby="token-why">
@@ -266,9 +231,8 @@ export default async function TokenPage() {
             </section>
 
             <footer className={styles.closing}>
-              <span className={styles.closing__eyebrow}>Season 1 is live</span>
               <h2 className={styles.closing__title}>Your activity is your allocation.</h2>
-              <p>Every post, like and tip this season counts toward the first $HUP airdrop.</p>
+              <p>Every post, like and tip counts toward the first $HUP airdrop.</p>
               <Link href={EARN_HREF} className={clsx(styles.hero__button, styles['hero__button--primary'])}>
                 Start earning <ArrowRightIcon size={16} aria-hidden="true" />
               </Link>

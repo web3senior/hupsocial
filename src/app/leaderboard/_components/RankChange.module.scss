@@ -1,0 +1,31 @@
+@use '@/styles/components/visually-hidden' as *;
+
+// The number stays in ink and the arrow carries the colour: up and down already differ by shape
+.change {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.0625rem;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+
+  &--up svg {
+    color: var(--trend-up);
+  }
+
+  &--down svg {
+    color: var(--trend-down);
+  }
+
+  &--new {
+    color: var(--trend-up);
+  }
+
+  &__words {
+    @include visually-hidden;
+  }
+}

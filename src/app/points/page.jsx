@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 
-// The points season lives on the leaderboard, as its season view: one ranking page, never two that disagree
+// Points are ranked on the leaderboard; old links to a page of their own still land there
 export default function PointsPage() {
-  redirect('/leaderboard?period=season')
+  redirect('/leaderboard')
 }

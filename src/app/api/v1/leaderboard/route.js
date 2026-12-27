@@ -8,6 +8,7 @@ import {
   serializeLeader,
 } from '@/lib/leaderboard'
 import { readHeldAchievementIds } from '@/lib/achievementsServer'
+import { pastRanks, withPreviousRank } from '@/lib/rankHistory'
 
 export const runtime = 'nodejs'
 
@@ -40,28 +41,37 @@ export async function GET(request) {
     const since = getSinceDate(period)
 
     const snapshot = await getLeaderboardSnapshot({ period, sort, networkId, since })
+    /* `movement=1` adds each row's rank a week ago; only the all-time score over every network keeps one */
+    const past = searchParams.get('movement') === '1' && period === 'all' && sort === 'score' && !networkId ? pastRanks() : null
+    const comparedTo = past ? new Date(past.asOf).toISOString() : null
 
     /* Handle execution branch when requesting single user leaderboard state vs paginated records list */
     if (walletAddressParam) {
       const target = walletAddressParam.toLowerCase()
       /* The old SQL match ran under utf8mb4_general_ci, so keep the lookup case-insensitive */
-      const leader = snapshot.rows.find((row) => String(row.wallet_address).toLowerCase() === target)
+      const index = snapshot.rows.findIndex((row) => String(row.wallet_address).toLowerCase() === target)
+      const leader = snapshot.rows[index]
 
       if (!leader) {
         return jsonResponse({ error: 'Wallet address profile score record not found on leaderboard' }, { status: 404 })
       }
 
       const held = await readHeldAchievementIds([leader.wallet_address]).catch(() => new Map())
+      /* What the places either side hold, so a single row can say how far the next one is */
+      const neighbour = (row) => (row && sort === 'score' ? { position: Number(row.global_rank), value: Number(row.score) } : null)
 
       return jsonResponse({
         success: true,
-        data: withAchievements(serializeLeader(leader, leader.global_rank), held),
+        data: withPreviousRank([withAchievements(serializeLeader(leader, leader.global_rank), held)], past)[0],
         nextPage: null,
         meta: {
           page: 1,
           count: 1,
           // How many wallets this ranking holds, so a single row can say "top 4%"
           total: snapshot.rows.length,
+          ahead: neighbour(snapshot.rows[index - 1]),
+          behind: neighbour(snapshot.rows[index + 1]),
+          compared_to: comparedTo,
           hasMore: false,
           period,
           sort,
@@ -80,11 +90,13 @@ export async function GET(request) {
 
     return jsonResponse({
       success: true,
-      data: leaders.map((row) => withAchievements(serializeLeader(row, row.global_rank), held)),
+      data: withPreviousRank(leaders.map((row) => withAchievements(serializeLeader(row, row.global_rank), held)), past),
       nextPage: hasMore ? page + 1 : null,
       meta: {
         page,
         count: leaders.length,
+        total: snapshot.rows.length,
+        compared_to: comparedTo,
         hasMore,
         period,
         sort,

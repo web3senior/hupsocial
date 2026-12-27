@@ -1,6 +1,5 @@
 import { isEvmAddress, normalizeAddress } from './address.js'
 import { ACHIEVEMENTS, achievementById } from '../config/achievements.js'
-import { POINTS_SEASONS } from '../config/points.js'
 
 // Read off the catalog, never listed by hand: a second list is one more place to forget a new
 // achievement. Lives here, apart from the SQL, so validation never loads the server.
@@ -13,12 +12,11 @@ export class AchievementError extends Error {
   }
 }
 
+// Every achievement is won once, so its scope is always empty. The field stays because it is part of
+// the stored award's key and of the messages wallets sign.
 export function validateAchievementScope(id, scope = '') {
-  const item = achievementById(id)
-  if (!item) throw new AchievementError('Unknown achievement')
-  if (typeof scope !== 'string' || (item.perSeason
-    ? !POINTS_SEASONS.some((season) => String(season.id) === scope)
-    : scope !== '')) throw new AchievementError('Invalid achievement scope')
+  if (!achievementById(id)) throw new AchievementError('Unknown achievement')
+  if (scope !== '') throw new AchievementError('Invalid achievement scope')
   return scope
 }
 

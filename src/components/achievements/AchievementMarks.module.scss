@@ -1,48 +1,33 @@
-@use './rarity' as *;
-
-// A wallet's achievement marks; a mark that paid a bonus this season wears the accent.
-// Each mark tucked 40% under the one after it at rest, so the set reserves little room; hovering
-// or focusing it fans the marks out. --mark-size comes from MARK_SIZE in AchievementMarks.jsx.
+// A wallet's achievement marks. At rest each is tucked a quarter under the one before it, which
+// leaves every icon whole; hovering or focusing the set fans it out. --mark-size comes from
+// MARK_SIZE in AchievementMarks.jsx.
 .marks {
-  // The leaderboard's points accent where it is set, the same pink everywhere else
-  --marks-accent: var(--points-accent, #fd1669);
-  --marks-overlap: calc(var(--mark-size, 30px) * -0.4);
+  --marks-overlap: calc(var(--mark-size, 30px) * -0.25);
 
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   row-gap: 0.4rem;
   margin: 0;
-  // Room for the emblems' glow and hover lift, so neither is cut by the row
-  padding: 0.2rem 0.1rem;
+  padding: 0;
   list-style: none;
+  // The marks' own stacking order stays inside the set
+  isolation: isolate;
 
   &:hover,
   &:focus-within {
-    --marks-overlap: 0.4rem;
+    --marks-overlap: 0.3rem;
   }
 
-  // AchievementEmblem draws the mark; this only holds it and lights the ones that paid a bonus
+  // AchievementEmblem draws the mark; this only holds it, the rarest on top
   &__mark {
     position: relative;
+    z-index: var(--mark-layer);
     display: inline-flex;
     transition: margin-inline-start 220ms ease;
 
     & + & {
       margin-inline-start: var(--marks-overlap);
-    }
-
-    // The hovered or focused mark rises above its neighbours
-    &:hover,
-    &:focus-within {
-      z-index: 1;
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      transition: none;
-    }
-
-    &--bonus {
-      filter: drop-shadow(0 0 3px color-mix(in srgb, var(--marks-accent) 70%, transparent));
     }
   }
 
@@ -51,9 +36,14 @@
     border-radius: 0.5rem;
     cursor: help;
     outline: none;
+    transition: scale 220ms ease;
+
+    &:hover {
+      scale: 1.08;
+    }
 
     &:focus-visible {
-      outline: 2px solid var(--marks-accent);
+      outline: 2px solid var(--focus-ring, #1d9bf0);
       outline-offset: 2px;
     }
 
@@ -67,48 +57,56 @@
     }
   }
 
-  // The mark's card: tinted by its rarity, name in the rarity colour
-  &__tip {
-    @include rarity-modifiers;
+  &__rest {
+    margin-inline-start: 0.35rem;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    cursor: help;
 
-    // Extra selectors outrank the Tooltip's own surface, including its dark-theme override
-    &[role='tooltip'][popover] {
-      // The bubble is dark in every theme, so rarity colours resolve to their dark-theme shades
-      color-scheme: dark;
-      --tooltip-background: color-mix(in srgb, var(--achievement-color) 12%, #141518);
-      --tooltip-border: color-mix(in srgb, var(--achievement-color) 30%, transparent);
-      --tooltip-shadow: 0 12px 28px rgb(0 0 0 / 0.45), 0 0 18px color-mix(in srgb, var(--achievement-color) 18%, transparent);
-
-      max-width: min(260px, calc(100vw - 2rem));
-      border-radius: 14px;
-      background-image: linear-gradient(160deg, color-mix(in srgb, var(--achievement-color) 10%, transparent), transparent 60%);
+    span:focus-visible {
+      border-radius: 0.25rem;
+      outline: 2px solid var(--focus-ring, #1d9bf0);
+      outline-offset: 2px;
     }
   }
 
+  &__tip {
+    max-width: min(260px, calc(100vw - 2rem));
+  }
+
+  // The bubble is dark in every theme, so these are its own light inks
   &__tipName {
     display: block;
-    color: var(--achievement-color);
-    font-size: 0.95rem;
+    color: #fff;
+    font-size: 0.875rem;
     font-weight: 700;
+  }
+
+  &__tipKind {
+    display: block;
+    color: #a3a7b0;
+    font-size: 0.75rem;
+    font-weight: 500;
   }
 
   &__tipText {
     display: block;
-    margin-top: 0.15rem;
-    color: #c9cacf;
+    margin-top: 0.35rem;
+    color: #d6d8dd;
     font-size: 0.8125rem;
     line-height: 1.4;
   }
 
-  &__tipWorth {
-    display: block;
-    margin-top: 0.35rem;
-    color: #8d8f96;
-    font-size: 0.75rem;
-    font-weight: 600;
+  @media (prefers-reduced-motion: reduce) {
+    &__mark,
+    &__hit {
+      transition: none;
+    }
 
-    &--paid {
-      color: var(--marks-accent);
+    &__hit:hover {
+      scale: none;
     }
   }
 }

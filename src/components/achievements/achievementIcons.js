@@ -15,13 +15,11 @@ import {
   RobotIcon,
   SealCheckIcon,
   ShieldStarIcon,
-  TrophyIcon,
 } from '@phosphor-icons/react'
 import UniversalProfileIcon from './UniversalProfileIcon'
 
 export const ACHIEVEMENT_ICONS = {
   crown: CrownIcon,
-  trophy: TrophyIcon,
   pencil: PencilSimpleIcon,
   'hand-coins': HandCoinsIcon,
   gift: GiftIcon,

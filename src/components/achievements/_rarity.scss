@@ -1,10 +1,9 @@
-// One rarity palette, shared by the mark beside a name and the achievements page, so a legendary
-// achievement is the same gold everywhere. Each theme sets `color-scheme`, which light-dark() reads.
+// One rarity palette for every badge, the same in both themes: the colour its glass is tinted with.
 $rarity-colors: (
-  common: var(--text-muted, #687785),
-  rare: light-dark(#287cdb, #7cb9ff),
-  epic: light-dark(#8643c2, #c293ff),
-  legendary: light-dark(#a46b00, #efc45e),
+  common: #6d7986,
+  rare: #2b75d6,
+  epic: #8a4bd6,
+  legendary: #f0b429,
 );
 
 // Emits `&--common`, `&--rare`… each setting --achievement-color for the block to paint with.

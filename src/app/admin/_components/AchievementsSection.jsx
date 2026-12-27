@@ -5,7 +5,6 @@ import clsx from 'clsx'
 import Link from 'next/link'
 import { useConnection, useSignMessage } from 'wagmi'
 import { ACHIEVEMENTS, achievementById } from '@/config/achievements'
-import { POINTS_SEASONS } from '@/config/points'
 import { achievementAdminMessage } from '@/lib/achievements'
 import { requestAuthNonce } from '@/lib/api'
 import { shortAddress } from '@/lib/address'
@@ -21,7 +20,6 @@ export default function AchievementsSection() {
   const { mutate } = useSWRConfig()
   const [catalog, setCatalog] = useState(ACHIEVEMENTS)
   const [id, setId] = useState('early-tester')
-  const [season, setSeason] = useState(String(POINTS_SEASONS[0].id))
   const [wallet, setWallet] = useState('')
   const [note, setNote] = useState('')
   const [notify, setNotify] = useState(true)
@@ -33,7 +31,6 @@ export default function AchievementsSection() {
   const [result, setResult] = useState(null)
   const [revision, setRevision] = useState(0)
   const item = catalog.find((entry) => entry.id === id)
-  const scope = item?.perSeason ? season : ''
 
   useEffect(() => {
     const controller = new AbortController()
@@ -50,7 +47,7 @@ export default function AchievementsSection() {
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
-    fetch(`/api/v1/admin/achievements?${new URLSearchParams({ id, scope })}`, { cache: 'no-store', signal })
+    fetch(`/api/v1/admin/achievements?${new URLSearchParams({ id })}`, { cache: 'no-store', signal })
       .then(async (response) => {
         const json = await response.json()
         if (!response.ok || !json.success) throw new Error(json.error || 'Could not read holders')
@@ -59,7 +56,7 @@ export default function AchievementsSection() {
       .catch((err) => { if (!signal.aborted) { setHoldersError(err.message); setHolders([]) } })
       .finally(() => { if (!signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [id, scope, revision])
+  }, [id, revision])
 
   const submit = async (action, target = '', all = false, setting = null) => {
     if (busy || !address) return
@@ -69,7 +66,7 @@ export default function AchievementsSection() {
     try {
       const nonce = await requestAuthNonce(address)
       if (!nonce) throw new Error('Could not get a nonce')
-      const claim = setting ? { ...setting, nonce, chainId } : { action, wallet: target, id: all ? null : id, scope: action === 'run' ? '' : scope, note: action === 'grant' ? note : '', notify, nonce, chainId }
+      const claim = setting ? { ...setting, nonce, chainId } : { action, wallet: target, id: all ? null : id, scope: '', note: action === 'grant' ? note : '', notify, nonce, chainId }
       const signature = await signMessageAsync({ message: setting ? achievementSettingMessage(claim, nonce) : achievementAdminMessage(claim) })
       const response = await fetch('/api/v1/admin/achievements', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...claim, signature }) })
       const json = await response.json()
@@ -113,7 +110,6 @@ export default function AchievementsSection() {
       <fieldset disabled={busy} className={styles.achievementsAdmin__form}>
         <label htmlFor="achievement-id">Achievement</label>
         <select id="achievement-id" value={id} onChange={(event) => { setLoading(true); setId(event.target.value) }}>{catalog.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} · {entry.kind}{entry.listed === false ? ' · hidden' : ''}</option>)}</select>
-        {item?.perSeason && <><label htmlFor="achievement-season">Season</label><select id="achievement-season" value={season} onChange={(event) => { setLoading(true); setSeason(event.target.value) }}>{POINTS_SEASONS.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></>}
         <label htmlFor="achievement-wallet">Wallet address</label>
         <input id="achievement-wallet" value={wallet} onChange={(event) => setWallet(event.target.value)} placeholder="0x…" />
         <label htmlFor="achievement-note">Note (optional)</label>
@@ -133,7 +129,7 @@ export default function AchievementsSection() {
       {result && <p role="status">{result}</p>}
       <h3>Holders {holders.length ? `(${holders.length}${holders.length === 500 ? '+' : ''})` : ''}</h3>
       {holdersError && <p role="alert" className={styles.achievementsAdmin__error}>{holdersError}</p>}
-      {loading ? <Spinner size={20} /> : !holders.length ? <p>No holders in this scope.</p> : <ul className={styles.achievementsAdmin__holders}>
+      {loading ? <Spinner size={20} /> : !holders.length ? <p>No holders yet.</p> : <ul className={styles.achievementsAdmin__holders}>
         {holders.map((holder) => <li key={holder.wallet} className={styles.achievementsAdmin__holder}>
           <Link href={`/${holder.username ? `@${holder.username}` : holder.wallet}`}>{holder.name || shortAddress(holder.wallet)}</Link>
           <span>{holder.source} · {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(holder.awardedAt))}</span>

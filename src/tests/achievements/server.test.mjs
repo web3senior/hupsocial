@@ -113,7 +113,6 @@ test('achievement storage, concurrent awards, rules, nonce consumption and migra
       assert.deepEqual(await rules['first-post'](), [a, wallet(3), wallet(4)].map((wallet) => ({ wallet, scope: '' })))
       assert.deepEqual(await rules.generous(), [{ wallet: a, scope: '' }])
       assert.deepEqual(await rules['rising-voice'](), [{ wallet: a, scope: '' }])
-      assert.deepEqual(await rules['season-top-10'](), [])
       const counts = await service.runAchievementRules({ notify: false })
       assert.equal(counts.og, 2)
       assert.equal(counts['first-post'], 3)
@@ -173,6 +172,35 @@ test('achievement storage, concurrent awards, rules, nonce consumption and migra
       for (const id of ['supporter', 'community-backed', 'trusted', 'agent-builder', 'registered-agent']) assert.equal(counts[id], 1, id)
     })
 
+    await t.test('progress counts what the rules count, for the achievements a wallet does not hold', async () => {
+      const { readAchievementProgress } = await import('../../lib/achievementProgress.js')
+      const steps = (progress, id) => progress[id].map(({ unit, value, target }) => [unit, value, target])
+
+      // `a`: 50 tips sent and 100 qualified followers, so both read full; tipped by four people of five.
+      const mine = await readAchievementProgress(a)
+      assert.deepEqual(steps(mine, 'generous'), [['tips', 50, 50]])
+      assert.deepEqual(steps(mine, 'rising-voice'), [['followers', 100, 100]])
+      assert.deepEqual(steps(mine, 'community-backed'), [['people', 4, 5]])
+      // b's repeats and self-tips add nothing past the five who did; its one follower never posted or liked.
+      const theirs = await readAchievementProgress(b)
+      assert.deepEqual(steps(theirs, 'community-backed'), [['people', 5, 5]])
+      assert.deepEqual(steps(theirs, 'rising-voice'), [['followers', 0, 100]])
+      // Trusted asks for two things, each capped at what it asks for.
+      assert.deepEqual(steps(await readAchievementProgress(wallet(6)), 'trusted'), [['days', 90, 90], ['followers', 25, 25]])
+
+      // Held ones are not counted again, however the caller writes the address.
+      const held = await readAchievementProgress(a.toUpperCase().replace('0X', '0x'), ['generous', 'rising-voice'])
+      assert.deepEqual(Object.keys(held).sort(), ['community-backed', 'trusted'])
+      assert.deepEqual(await readAchievementProgress('not-a-wallet'), {})
+
+      // The route adds it only when asked, and says nothing about a wallet whose achievements are hidden.
+      const { GET } = await import('../../app/api/v1/users/[address]/achievements/route.js')
+      const read = async (address, query = '') => (await (await GET(new Request(`http://localhost/api/v1/users/${address}/achievements${query}`), { params: Promise.resolve({ address }) })).json()).data
+      assert.equal('progress' in (await read(b)), false)
+      assert.deepEqual(steps((await read(wallet(8), '?progress=1')).progress, 'generous'), [['tips', 0, 50]])
+      assert.deepEqual((await read(wallet(7), '?progress=1')).progress, {})
+    })
+
     await t.test('agents display earned badges, retain standing checks and never receive duplicate awards', async () => {
       const earned = (await service.readAchievementSummary(wallet(4))).earned
       assert.ok(earned.some((row) => row.id === 'first-post'))
@@ -218,27 +246,18 @@ test('achievement storage, concurrent awards, rules, nonce consumption and migra
       assert.deepEqual((await service.readAchievementSummary(a)).earned, before.earned)
     })
 
-    await t.test('a closed season awards exactly its top ten once with a season scope', async () => {
-      const { POINTS_SEASONS } = await import('../../config/points.js')
-      const season = { id: 2, name: 'Test season', startsAt: '2020-01-01 00:00:00', endsAt: '2020-02-01 00:00:00' }
-      POINTS_SEASONS.push(season)
-      globalThis.__achievementTestStandings = { rows: Array.from({ length: 12 }, (_, index) => ({ wallet_address: wallet(200 + index), rank: index === 11 ? null : index + 1 })) }
-      globalThis.__achievementTestStandings.rows[0].wallet_address = wallet(3)
-      try {
-        const standingsModule = 'data:text/javascript,export const getSeasonStandings = async () => globalThis.__achievementTestStandings'
-        const source = (await readFile(new URL('../../lib/achievementRules.js', import.meta.url), 'utf8')).replace("'@/lib/points'", JSON.stringify(standingsModule))
-        const { RULES: scopedRules } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`)
-        const winners = await scopedRules['season-top-10']()
-        assert.equal(winners.length, 10)
-        assert.ok(winners.some((winner) => winner.wallet === wallet(3)), 'a ranked AI agent earns the seasonal achievement')
-        assert.ok(winners.every((winner) => winner.scope === '2'))
-        await service.awardAchievement({ wallets: winners.map((row) => row.wallet), id: 'season-top-10', scope: '2', source: 'rule', notify: false })
-        assert.deepEqual(await scopedRules['season-top-10'](), [])
-        assert.equal((await service.listAchievementHolders('season-top-10', '2')).length, 10)
-      } finally {
-        POINTS_SEASONS.pop()
-        delete globalThis.__achievementTestStandings
-      }
+    await t.test('a stored award whose achievement was retired is kept, and shows nowhere', async () => {
+      const holder = wallet(600)
+      await db.query('INSERT INTO user_achievements (wallet_address, achievement_id, scope, source, awarded_at) VALUES ?',
+        [[[holder, 'season-top-10', '1', 'admin', 2], [holder, 'first-post', '', 'rule', 1]]])
+      await db.query("INSERT INTO user_featured_achievement (wallet_address, achievement_id, scope, updated_at) VALUES (?, 'season-top-10', '1', 2)", [holder])
+      const summary = await service.readAchievementSummary(holder)
+      assert.deepEqual(summary.earned.map((row) => row.id), ['first-post'])
+      assert.equal(summary.featured, null)
+      assert.deepEqual((await service.readHeldAchievementIds([holder])).get(holder), ['first-post'])
+      await assert.rejects(service.awardAchievement({ wallets: [holder], id: 'season-top-10', scope: '1', source: 'admin' }), { status: 400 })
+      const [[{ n }]] = await db.query("SELECT COUNT(*) AS n FROM user_achievements WHERE achievement_id = 'season-top-10'")
+      assert.equal(n, 1)
     })
 
     await t.test('admin API grants, revokes and runs rules with signed nonces', async () => {

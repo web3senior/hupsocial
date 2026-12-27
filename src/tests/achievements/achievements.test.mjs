@@ -32,12 +32,11 @@ test('featured claims reject stale, future, malformed, unknown and invalidly sco
   assert.equal(validateFeaturedAchievementClaim(claim, now).address, address)
   for (const change of [{ address: 'no' }, { issuedAt: now - 300001 }, { issuedAt: now + 300001 }, { issuedAt: '1800000000000' },
     { nonce: 'bad' }, { signature: '' }, { signature: 'a'.repeat(16385) }, { achievementId: 'unknown' }, { achievementId: undefined },
-    { scope: '1' }, { achievementId: 'season-top-10', scope: '' }, { achievementId: 'season-top-10', scope: '999' },
-    { achievementId: null, scope: '1' }]) {
+    { scope: '1' }, { scope: null }, { achievementId: null, scope: '1' }]) {
     assert.throws(() => validateFeaturedAchievementClaim({ ...claim, ...change }, now))
   }
   assert.equal(validateFeaturedAchievementClaim({ ...claim, achievementId: null }, now).achievementId, null)
-  assert.equal(validateAchievementScope('season-top-10', '1'), '1')
+  assert.equal(validateAchievementScope('og'), '')
 })
 
 test('admin signature binds action, target, achievement, scope, note, notifications and nonce', () => {

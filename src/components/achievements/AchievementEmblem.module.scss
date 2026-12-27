@@ -1,214 +1,221 @@
 @use './rarity' as *;
 
 // Every achievement wears one silhouette, a point-up hexagon with rounded corners; only the icon
-// and the rarity colour tell them apart. Drawn as a mask because clip-path polygons can't round
-// their corners: the round-joined stroke rounds them, inset so the outline still meets the box edge.
-$emblem-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpolygon points='50 7 87 28.5 87 71.5 50 93 13 71.5 13 28.5' fill='%23000' stroke='%23000' stroke-width='12' stroke-linejoin='round'/%3E%3C/svg%3E")
-  center / 100% 100% no-repeat;
+// and the colour tell them apart. Drawn as a mask, since clip-path polygons can't round corners.
+@function hexagon($paint: '') {
+  @return url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M43.5 4.1A13 13 0 0 1 56.5 4.1L86.5 21.42A13 13 0 0 1 93 32.68V67.32A13 13 0 0 1 86.5 78.58L56.5 95.9A13 13 0 0 1 43.5 95.9L13.5 78.58A13 13 0 0 1 7 67.32V32.68A13 13 0 0 1 13.5 21.42Z' #{$paint}/%3E%3C/svg%3E")
+    center / 100% 100% no-repeat;
+}
+
+// Only its edge. The glass is cut to the same shape, so the inner half of the stroke is what shows.
+@function edge($width) {
+  @return hexagon("fill='none' stroke='%23000' stroke-width='#{$width}'");
+}
+
+// The badge's colour catching light, in shade, or thinned out. Mixed in OKLab, so gold stays gold
+// instead of turning grey or green on the way.
+@function lit($amount) {
+  @return color-mix(in oklab, #fff $amount, var(--achievement-color));
+}
+
+@function shaded($amount) {
+  @return color-mix(in oklab, #000 $amount, var(--achievement-color));
+}
+
+@function thinned($amount) {
+  @return color-mix(in oklab, var(--achievement-color) $amount, transparent);
+}
 
 .emblem {
-  // 0 at rest, 1 while hovered — itself, or by a card around it (AchievementCard sets it)
-  --emblem-shine: 0;
+  // Opaque behind the glass, and switched together with the ink, so a badge reads the same on the
+  // page and on any panel
+  --emblem-behind: light-dark(#fff, #131418);
+  --emblem-ink: light-dark(#{shaded(42%)}, #fff);
+  --emblem-shine: light-dark(rgb(255 255 255 / 0.8), rgb(255 255 255 / 0.2));
+  --emblem-tint: light-dark(#{thinned(24%)}, #{thinned(36%)});
 
   @include rarity-modifiers;
 
   position: relative;
   display: grid;
-  place-items: center;
   flex: none;
-  width: var(--achievement-emblem-size, 120px);
+  width: var(--achievement-emblem-size, 96px);
   aspect-ratio: 1;
-  padding: calc(var(--achievement-emblem-size, 120px) * 0.05);
-  box-sizing: border-box;
-  mask: $emblem-shape;
-  background: color-mix(in srgb, var(--achievement-color) 35%, #fff);
-  transition: filter 200ms ease;
 
-  &:hover {
-    --emblem-shine: 1;
+  // Shaded gold is not dark enough on gold
+  &--legendary {
+    --emblem-ink: light-dark(#704800, #fff);
   }
 
-  &__face {
+  // Tinted glass: light comes in at the top, the colour settles at the bottom
+  &__glass {
     position: relative;
     display: grid;
     place-items: center;
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-    mask: $emblem-shape;
-    background: radial-gradient(circle at 50% 30%, #fff, #fbf3e6);
+    overflow: clip;
+    mask: hexagon();
+    background:
+      radial-gradient(ellipse 80% 52% at 50% 0%, var(--emblem-shine), transparent 85%),
+      radial-gradient(ellipse 78% 62% at 50% 106%, light-dark(#{thinned(88%)}, #{thinned(96%)}), transparent),
+      linear-gradient(var(--emblem-tint) 0 0),
+      var(--emblem-behind);
 
-    // The sheen: a soft diagonal band that crosses the face once per hover
+    // Its edge catches the light at the top and holds the colour at the bottom
     &::after {
       content: '';
       position: absolute;
-      inset: -20%;
-      background: linear-gradient(115deg, transparent 35%, rgb(255 255 255 / 0.85) 50%, transparent 65%);
-      transform: translateX(calc(-110% + var(--emblem-shine) * 220%));
-      transition: transform 700ms ease;
-      pointer-events: none;
+      inset: 0;
+      mask: edge(8);
+      background: linear-gradient(
+        light-dark(#{lit(22%)}, #{lit(78%)}),
+        #{thinned(62%)} 52%,
+        light-dark(#{shaded(6%)}, #{lit(46%)})
+      );
     }
   }
 
   &__icon {
     position: relative;
-    width: 38%;
-    height: 38%;
-    color: color-mix(in srgb, var(--achievement-color) 75%, #17202a);
+    width: 47%;
+    height: 47%;
+    color: var(--emblem-ink);
   }
 
-  // Small sizes: one solid shape in the rarity colour with the icon cut out of it
-  &--mini {
-    padding: 0;
-    background: var(--achievement-color);
+  &--large .emblem__glass::after {
+    mask: edge(4.4);
+  }
 
-    .emblem__face {
-      background: transparent;
-
-      &::after {
-        display: none;
-      }
-    }
+  // Beside a name: more colour, a bigger icon
+  &--small {
+    --emblem-shine: light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.2));
+    --emblem-tint: light-dark(#{thinned(40%)}, #{thinned(48%)});
 
     .emblem__icon {
-      width: 56%;
-      height: 56%;
-      // Rarity colours are dark in light themes and light in dark ones; the icon takes the opposite
-      color: light-dark(#fff, #15120d);
+      width: 58%;
+      height: 58%;
     }
   }
 
-  // Glow: a face tinted by the rarity inside a bright rim, the icon lit in the rarity colour — dark
-  // and luminous in dark themes, near-white with a clean coloured rim in light ones.
-  // The root stays uncut so its drop-shadow can spill past the silhouette; the rim carries the shape.
-  &--glow {
-    --emblem-glow: light-dark(
-      color-mix(in srgb, var(--achievement-color) 22%, transparent),
-      color-mix(in srgb, var(--achievement-color) 40%, transparent)
-    );
-    // On light pages a glow alone can't separate stacked marks, so a faint shadow edges each one
-    --emblem-edge: light-dark(rgb(15 23 42 / 0.18), transparent);
+  // Large and earned: a streak of light across the glass, and a soft glow of its colour around it
+  &--lit {
+    filter: drop-shadow(0 calc(var(--achievement-emblem-size, 96px) * 0.03) calc(var(--achievement-emblem-size, 96px) * 0.07) #{thinned(34%)});
 
-    padding: 0;
-    mask: none;
-    background: none;
-    filter:
-      drop-shadow(0 1px 1.5px var(--emblem-edge))
-      drop-shadow(0 0 calc(var(--achievement-emblem-size, 120px) * 0.1) var(--emblem-glow));
-    transition:
-      filter 260ms ease,
-      scale 260ms ease;
+    .emblem__glass::before {
+      --streak: light-dark(rgb(255 255 255 / 0.42), rgb(255 255 255 / 0.09));
 
-    .emblem__rim {
-      display: grid;
-      place-items: center;
-      width: 100%;
-      height: 100%;
-      padding: max(1.5px, calc(var(--achievement-emblem-size, 120px) * 0.06));
-      box-sizing: border-box;
-      mask: $emblem-shape;
-      background:
-        // The light that runs round the rim on hover: invisible at rest (--emblem-spark 0)
-        conic-gradient(
-          from var(--emblem-orbit),
-          transparent 0deg,
-          rgb(255 255 255 / calc(var(--emblem-spark) * 0.95)) 35deg,
-          transparent 80deg
-        ),
-        linear-gradient(
-          160deg,
-          light-dark(color-mix(in srgb, var(--achievement-color) 60%, #fff), color-mix(in srgb, var(--achievement-color) 90%, #fff)),
-          light-dark(var(--achievement-color), color-mix(in srgb, var(--achievement-color) 55%, #000))
-        );
-    }
-
-    .emblem__face {
-      background:
-        radial-gradient(
-          circle at 50% 28%,
-          light-dark(#fff, color-mix(in srgb, var(--achievement-color) 35%, transparent)),
-          transparent 72%
-        ),
-        light-dark(
-          color-mix(in srgb, var(--achievement-color) 16%, #fff),
-          color-mix(in srgb, var(--achievement-color) 18%, #101012)
-        );
-
-      // The rim's orbit is this variant's one hover motion, so the face sheen stays off
-      &::after {
-        display: none;
-      }
-    }
-
-    .emblem__icon {
-      width: 52%;
-      height: 52%;
-      color: var(--achievement-color);
-      // A halo reads as light on a dark face; on a pale one it only blurs the icon
-      filter: drop-shadow(0 0 2px light-dark(transparent, color-mix(in srgb, var(--achievement-color) 60%, transparent)));
-    }
-
-    &:hover {
-      --emblem-glow: light-dark(
-        color-mix(in srgb, var(--achievement-color) 55%, transparent),
-        color-mix(in srgb, var(--achievement-color) 85%, transparent)
+      content: '';
+      position: absolute;
+      // Wider than the badge, so the slanted streak has no cut end to show as it crosses
+      inset: 0 -50%;
+      background: linear-gradient(
+        118deg,
+        transparent 31.8%,
+        var(--streak) 32.2% 39.1%,
+        transparent 39.5% 41.8%,
+        var(--streak) 42.1% 44%,
+        transparent 44.4%
       );
-
-      scale: 1.08;
-
-      .emblem__rim {
-        animation: emblem-orbit 650ms ease-out;
-      }
     }
   }
 
-  &--locked {
-    filter: grayscale(0.9);
-    opacity: 0.6;
+  // Overlapping badges stay apart by a thin gap in the colour of whatever is behind them
+  &--ring::before {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    mask: hexagon();
+    background: var(--emblem-gap, var(--surface));
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .emblem__face::after {
+  // Not earned: empty glass, which fills with the colour as the viewer gets closer
+  &--locked {
+    --emblem-ink: light-dark(#62666e, #a6aab2);
+    --emblem-shine: light-dark(rgb(255 255 255 / 0.8), rgb(255 255 255 / 0.1));
+    // Past both ends of the shape, so nothing shows at 0 and no surface line is left at 1
+    --emblem-level: calc(2% + var(--emblem-fill) * 96%);
+
+    transition: --emblem-fill 600ms ease;
+
+    @media (prefers-reduced-motion: reduce) {
       transition: none;
     }
 
-    &--glow:hover {
-      scale: none;
+    .emblem__glass {
+      background:
+        radial-gradient(ellipse 80% 52% at 50% 0%, var(--emblem-shine), transparent 85%),
+        linear-gradient(
+          to top,
+          #{thinned(46%)},
+          #{thinned(28%)} calc(var(--emblem-level) - 1.6%),
+          light-dark(#{lit(20%)}, #{lit(24%)}) 0 var(--emblem-level),
+          transparent 0
+        ),
+        linear-gradient(light-dark(rgb(94 99 110 / 0.1), rgb(160 166 178 / 0.1)) 0 0),
+        var(--emblem-behind);
 
-      .emblem__rim {
-        animation: none;
+      &::after {
+        background: light-dark(rgb(94 99 110 / 0.3), rgb(160 166 178 / 0.32));
       }
     }
   }
 }
 
-// Registered so the rim light's angle and strength interpolate instead of jumping
-@property --emblem-orbit {
-  syntax: '<angle>';
-  inherits: true;
-  initial-value: 0deg;
-}
-
-@property --emblem-spark {
+// Registered, so the fill rises to a new level instead of jumping there
+@property --emblem-fill {
   syntax: '<number>';
   inherits: true;
   initial-value: 0;
 }
 
-// One quick lap from the top: the light flares in, circles the rim, and fades as it arrives
-@keyframes emblem-orbit {
+// Hovered, or inside a hovered link or button, the streak crosses the glass once and settles back
+.emblem--lit:hover .emblem__glass::before,
+:is(a, button):hover .emblem--lit .emblem__glass::before {
+  animation: emblem-sweep 900ms;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes emblem-sweep {
   0% {
-    --emblem-orbit: 0deg;
-    --emblem-spark: 0;
+    translate: 0;
+    animation-timing-function: ease-in;
   }
 
-  15%,
-  75% {
-    --emblem-spark: 1;
+  60% {
+    translate: 52%;
   }
 
-  100% {
-    --emblem-orbit: 360deg;
-    --emblem-spark: 0;
+  60.01% {
+    translate: -24%;
+    animation-timing-function: ease-out;
+  }
+}
+
+// Forced colours would leave a bare icon on a stray tint: a plain outline in the system's own instead
+@media (forced-colors: active) {
+  .emblem {
+    --emblem-ink: CanvasText;
+    --emblem-gap: Canvas;
+
+    filter: none;
+    forced-color-adjust: none;
+
+    &--locked {
+      --emblem-ink: GrayText;
+    }
+
+    .emblem__glass {
+      background: Canvas;
+
+      &::before {
+        content: none;
+      }
+
+      &::after {
+        background: var(--emblem-ink);
+      }
+    }
   }
 }

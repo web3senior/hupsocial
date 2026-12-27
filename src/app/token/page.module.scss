@@ -529,7 +529,7 @@ $allocation-colours: var(--token-accent), #64748b, #8b5cf6, #0ea5e9, #f59e0b, #2
 
 .steps {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
   margin: 0;
   padding: 0;
@@ -585,14 +585,6 @@ $allocation-colours: var(--token-accent), #64748b, #8b5cf6, #0ea5e9, #f59e0b, #2
   border: 1px solid color-mix(in srgb, var(--token-accent) 20%, var(--border));
   border-radius: 1.5rem;
 
-  &__eyebrow {
-    color: var(--token-accent);
-    font-size: 0.6875rem;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-  }
-
   &__title {
     margin: 0;
     color: var(--text);
@@ -629,64 +621,6 @@ $allocation-colours: var(--token-accent), #64748b, #8b5cf6, #0ea5e9, #f59e0b, #2
   .allocation__unlock { grid-area: unlock; }
   .allocation__share { grid-area: share; }
 
-}
-
-// Achievements that add points, under the earning steps
-.boosts {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-  padding: 1rem 1.25rem;
-  border: 1px solid var(--border);
-  border-radius: 1rem;
-
-  &__title {
-    margin: 0;
-    color: var(--text);
-    font-size: 1rem;
-    font-weight: 700;
-  }
-
-  &__list {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-    gap: 0.4rem 1.5rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-
-    li {
-      display: flex;
-      justify-content: space-between;
-      gap: 0.75rem;
-      padding: 0.4rem 0;
-      font-size: var(--system-13-font-size);
-      border-bottom: 1px dashed var(--border);
-    }
-
-    span {
-      color: var(--text);
-      font-weight: 600;
-    }
-
-    strong {
-      color: var(--token-accent);
-      font-weight: 600;
-      text-align: right;
-    }
-  }
-
-  &__note {
-    margin: 0;
-    color: var(--text-muted);
-    font-size: var(--system-13-font-size);
-
-    a {
-      color: var(--token-accent);
-      font-weight: 600;
-      text-decoration: none;
-    }
-  }
 }
 
 // The page is a beta: the plan behind it can still move, so it says so up front

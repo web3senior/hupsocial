@@ -12,7 +12,8 @@ const achievementRequest = async (path, options = {}) => {
 }
 
 export const getAchievementCatalog = () => achievementRequest('/api/v1/achievements')
-export const getUserAchievements = (address) => achievementRequest(`/api/v1/users/${normalizeAddress(address)}/achievements`)
+export const getUserAchievements = (address, { progress = false } = {}) =>
+  achievementRequest(`/api/v1/users/${normalizeAddress(address)}/achievements${progress ? '?progress=1' : ''}`)
 export const setFeaturedAchievement = (claim) => achievementRequest('/api/v1/users/achievements/featured', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
