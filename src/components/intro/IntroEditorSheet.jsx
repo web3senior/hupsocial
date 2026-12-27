@@ -30,7 +30,7 @@ import { usePreferredLanguage } from '@/hooks/usePreferredLanguage'
 import { usePremium } from '@/hooks/usePremium'
 import { normalizeAddress } from '@/lib/address'
 import { requestAuthNonce } from '@/lib/api'
-import { cleanIntroText, fingerprintOf, introMessage } from '@/lib/intro/claim'
+import { cleanIntroText, fingerprintOf, introLocale, introMessage } from '@/lib/intro/claim'
 import { draftIntro } from '@/lib/intro/draft'
 import { recordedTake, textTake } from '@/lib/intro/take'
 import { openSound } from '@/lib/mp3Encode'
@@ -114,7 +114,7 @@ function Editor({ profile, titleId, onBusy, onDone }) {
   const seconds = useMemo(() => textTake(text).seconds, [text])
   const isTooLong = !own && Math.round(seconds) > INTRO_MAX_SECONDS
 
-  const locale = intro?.text === text ? intro.locale : speechLocaleFor(text, language)
+  const locale = intro?.text === text ? intro.locale : introLocale(speechLocaleFor(text, language))
   const hupVoice = (voices.find(({ id }) => id === voiceId) ?? voices[0])?.id
 
   // An intro in one's own voice comes back with its recording, so only the rest has to be changed

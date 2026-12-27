@@ -35,6 +35,19 @@ export const cleanIntroText = (text) =>
     .replace(/[\s\p{Cc}]+/gu, ' ')
     .trim()
 
+/**
+ * A browser's language tag the way an intro keeps it: the language, and its country if it names one.
+ * Browsers also say en-us, en-001, es-419 or zh-Hant-TW.
+ */
+export const introLocale = (tag) => {
+  try {
+    const { language, region } = new Intl.Locale(tag)
+    return /^[A-Z]{2}$/.test(region ?? '') ? `${language}-${region}` : language
+  } catch {
+    return 'en-US'
+  }
+}
+
 /** What a recording is known by in the signature: the SHA-256 of its bytes. */
 export const fingerprintOf = async (bytes) =>
   Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (byte) => byte.toString(16).padStart(2, '0')).join('')
