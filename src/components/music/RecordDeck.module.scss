@@ -1,7 +1,8 @@
 // Everything is measured by the cover's side: `translate` is how far a part stands from the middle.
-// At rest cover and record are centred together; when the record is out, it has the middle
+// At rest cover and record are centred together; when the record is out, it has the middle.
+// What is around it can set `--deck-side` for a smaller one
 .deck {
-  --side: min(66cqi, 15rem);
+  --side: min(66cqi, var(--deck-side, 15rem));
   --slide: 0.7s cubic-bezier(0.22, 1, 0.36, 1);
 
   position: relative;
@@ -113,10 +114,10 @@
 
   &__name {
     position: absolute;
-    inset-block-start: 0.75rem;
-    inset-inline-start: 0.875rem;
+    inset-block-start: 0.75em;
+    inset-inline-start: 0.875em;
     font-family: Georgia, 'Times New Roman', serif;
-    font-size: 1rem;
+    font-size: min(1rem, calc(var(--deck-side, 15rem) / 11.5));
     font-weight: 700;
     line-height: 1;
     letter-spacing: 0.14em;

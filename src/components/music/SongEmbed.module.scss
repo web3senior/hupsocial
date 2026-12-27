@@ -32,15 +32,14 @@
     margin-block-start: 0.5rem;
   }
 
-  // As tall as what comes, so the post under it stays where it is: a record card has a fixed part, and
-  // a part that grows by a quarter of its width
+  // As tall as what comes, the card of RecordCard, so the post under it stays where it is
   &[data-waiting] {
-    padding-block: 24.6rem 25%;
+    height: 19.5rem;
+    margin-block-start: 0.5rem;
     background: var(--surface-muted);
   }
 
   &[data-compact][data-waiting] {
     height: 4.625rem;
-    padding-block: 0;
   }
 }
