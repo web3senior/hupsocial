@@ -7,11 +7,13 @@
  * can never disagree about what counts as an X link or a YouTube link.
  */
 
-// Anything that starts like a URL and runs to whitespace or a quote; the tail is trimmed below
-const URL_PATTERN = /https?:\/\/[^\s<>"'`]+/gi
+import { BARE_LINK_SOURCE, trimLink, withProtocol } from './bareLinks'
 
-// Punctuation a sentence hangs on the end of a link without the link owning it
-const TRAILING_PUNCTUATION = /[.,;:!?)\]]+$/
+// A full URL, or an address typed without its protocol; the tail is trimmed below
+const URL_PATTERN = new RegExp(`https?://[^\\s<>"'\`]+|${BARE_LINK_SOURCE}`, 'giu')
+
+// The label of a markdown link is words, not a destination: "[a.com](https://b.com)" goes to b.com
+const LINK_LABEL = /\[[^\]\n]*\]\(/g
 
 const X_HOSTS = new Set(['x.com', 'www.x.com', 'mobile.x.com', 'twitter.com', 'www.twitter.com', 'mobile.twitter.com'])
 const YOUTUBE_HOSTS = new Set([
@@ -43,19 +45,15 @@ export function mediaProxyUrl(url) {
 }
 
 /**
- * Every http(s) URL in a body of text, in order, de-duplicated.
+ * Every web link in a body of text, in order, de-duplicated, each with its protocol.
  * @param {string} text
  * @returns {string[]}
  */
 export function linksIn(text) {
   if (typeof text !== 'string' || !text) return []
   const found = []
-  for (const match of text.match(URL_PATTERN) || []) {
-    const stripped = match.replace(TRAILING_PUNCTUATION, '')
-    // A Wikipedia-style "Foo_(bar)" keeps its closing paren; a "(see https://…)" aside loses it
-    const opens = (stripped.match(/\(/g) || []).length
-    const closes = (stripped.match(/\)/g) || []).length
-    const href = opens > closes && match[stripped.length] === ')' ? `${stripped})` : stripped
+  for (const match of text.replace(LINK_LABEL, '(').match(URL_PATTERN) || []) {
+    const href = withProtocol(trimLink(match))
     if (href && !found.includes(href)) found.push(href)
   }
   return found

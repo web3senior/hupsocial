@@ -13,6 +13,7 @@
  */
 import { resolveStorageUrl, resolveStorageImageUrl, resolveAvatarImageUrl, resolveStorageGatewayUrl } from './storageHelper'
 import { getPostPermalink } from './postMarkdown'
+import { BARE_LINK_SOURCE, withProtocol } from './bareLinks'
 
 // Mirrors the placeholder the card and the markdown route render for sealed community content —
 // an embed pasted on a third-party page must never leak an envelope object or its ciphertext.
@@ -107,6 +108,8 @@ function formatCount(value) {
   return new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(count)
 }
 
+const EMBED_LINK_PATTERN = new RegExp(`https?://[^\\s<]+|${BARE_LINK_SOURCE}`, 'giu')
+
 /**
  * Body text renders as escaped plain text, never as parsed markdown: `renderMarkdown` sanitizes
  * through DOMPurify, which silently passes input straight through when there is no DOM — and
@@ -115,11 +118,11 @@ function formatCount(value) {
 function renderBody(text) {
   const escaped = escapeHtml(text)
 
-  const linked = escaped.replace(/https?:\/\/[^\s<]+/g, (match) => {
+  const linked = escaped.replace(EMBED_LINK_PATTERN, (match) => {
     // Trailing punctuation belongs to the sentence, not to the URL.
     const trimmed = match.replace(/[.,;:!?)\]]+$/, '')
     const tail = match.slice(trimmed.length)
-    return `<a href="${trimmed}" target="_blank" rel="noopener noreferrer nofollow">${trimmed}</a>${tail}`
+    return `<a href="${withProtocol(trimmed)}" target="_blank" rel="noopener noreferrer nofollow">${trimmed}</a>${tail}`
   })
 
   return linked.replace(/\r?\n/g, '<br />')

@@ -1,6 +1,7 @@
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { resolveIPFSImageUrl } from '@/lib/storageHelper'
+import { splitBareLinks, withProtocol } from '@/lib/bareLinks'
 import { MENTION_HREF_PATTERN } from '@/lib/mentions'
 import { validateUsername } from '@/lib/username'
 
@@ -205,7 +206,21 @@ function renderSafeMarkdown(markdown, { breaks = false, linkPostPaths = false, f
     if (token?.tokens?.length) return this.parser.parseInline(token.tokens)
 
     const rawText = typeof token === 'string' ? token : token?.text || ''
+    if (linkDepth > 0) return renderText(rawText)
 
+    // marked links https:// and www. on its own; "hup.social/apps" arrives here as plain text
+    return splitBareLinks(rawText)
+      .map((part) => (part.type === 'link' ? renderBareLink(part.value) : renderText(part.value)))
+      .join('')
+  }
+
+  const renderBareLink = (value) => {
+    const href = withProtocol(value)
+    const target = isInternalHref(href) ? '' : ' rel="noopener noreferrer" target="_blank"'
+    return `<a href="${escapeAttr(href)}"${target}>${escapeHtml(value)}</a>`
+  }
+
+  const renderText = (rawText) => {
     /* Escaped rather than trusted, because the cashtag pass injects real markup and everything
        around it has to be inert. */
     let text = escapeHtml(rawText).replace(CASHTAG_PATTERN, (match, prefix, symbol) => {
@@ -225,7 +240,8 @@ function renderSafeMarkdown(markdown, { breaks = false, linkPostPaths = false, f
      no-tokens fallback is escaped here. Reading `.text` straight into the output let a label like
      `[<img src=x onerror=…>](https://example.com)` publish live markup into every reader's page. */
   renderer.link = function (token) {
-    const href = safeUrl(token?.href)
+    // `[Hup](hup.social)` means the site, not a path under the current page
+    const href = safeUrl(withProtocol(token?.href))
     linkDepth += 1
     const text = token?.tokens?.length ? this.parser.parseInline(token.tokens) : escapeHtml(token?.text || '')
     linkDepth -= 1
