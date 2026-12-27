@@ -51,6 +51,10 @@
   justify-content: space-between;
   gap: calc(var(--spacing) * 4);
   padding: calc(var(--spacing) * 4);
+
+  & + & {
+    border-top: 1px solid var(--border);
+  }
 }
 
 .playback__copy {

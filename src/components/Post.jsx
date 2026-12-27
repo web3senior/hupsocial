@@ -84,6 +84,7 @@ import QuoteComposer from './QuoteComposer'
 import { shouldOfferTranslation } from '@/lib/languageHelper'
 import { usePreferredLanguage } from '@/hooks/usePreferredLanguage'
 import { useReadAloud } from '@/hooks/useReadAloud'
+import { useListenPreference } from '@/hooks/useListenPreference'
 import { toSpeakable } from '@/lib/voice/commands'
 import { speechLocaleFor } from '@/lib/voice/speech'
 import Like from './ui/Like'
@@ -1576,7 +1577,9 @@ export function PostText({ sourceText, postId, styles, renderMarkdown, isCollaps
   const readKey = useId()
   const { isSupported: canRead, isReading, read, stop } = useReadAloud(readKey)
   const speakable = useMemo(() => toSpeakable(renderedContentText), [renderedContentText])
-  const canListen = canRead && (isReading || speakable.length >= LISTEN_MIN_CHARS)
+  // Settings → Playback, off by default. A post the voice assistant is reading still shows Stop
+  const listenEnabled = useListenPreference()
+  const canListen = canRead && (isReading || (listenEnabled && speakable.length >= LISTEN_MIN_CHARS))
   const listenLength = useMemo(() => (canListen ? listeningTime(speakable) : null), [canListen, speakable])
 
   const handleToggleReading = (e) => {
