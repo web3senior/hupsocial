@@ -130,7 +130,7 @@ function CommunityProof() {
     <div className={`${styles.proof} flex align-items-center`}>
       <div className={`${styles.proof__avatars} flex`}>
         {proof.users.map((user) => (
-          <Avatar key={user.address} src={user.avatar} size={26} />
+          <Avatar key={user.address} src={user.avatar} address={user.address} size={26} />
         ))}
       </div>
       <p className={styles.proof__text}>

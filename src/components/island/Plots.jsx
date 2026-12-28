@@ -13,7 +13,8 @@ import * as THREE from 'three'
 import { PLOT_RADIUS } from '@/config/islandPlots'
 import { footprintOf } from '@/lib/islandLayout'
 import { MAX_ISLAND_LEVEL, hasPerk } from '@/config/islandLevels'
-import { DEFAULT_PFP, useProfile } from '@/hooks/useProfile'
+import { useProfile } from '@/hooks/useProfile'
+import { isDefaultPfp } from '@/lib/pfp'
 import { resolveStorageImageUrl } from '@/lib/storageHelper'
 import DecorObject from './DecorObject'
 import IslandPerks from './IslandPerks'
@@ -199,7 +200,7 @@ function usePicture(url) {
 /** The owner's profile picture as a small still, or null for none (or the default one). */
 function useOwnerPicture(owner) {
   const { profile } = useProfile(owner ?? null)
-  const source = profile?.profileImage && profile.profileImage !== DEFAULT_PFP ? profile.profileImage : null
+  const source = profile?.profileImage && !isDefaultPfp(profile.profileImage) ? profile.profileImage : null
   // The profile's own copy when it's already ours (the one every avatar shows, so cached); anything
   // else through our proxy, since a canvas only draws a picture from another site if it allows it
   return usePicture(source ? (source.startsWith('/') ? source : resolveStorageImageUrl(source, { width: 384 })) : null)

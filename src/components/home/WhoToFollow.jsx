@@ -124,7 +124,7 @@ const SuggestionCard = ({ user }) => {
 
       <IntentLink href={href} className={styles.follow__identity}>
         <span className={styles.follow__picture}>
-          <Avatar className={styles.follow__avatar} src={profile?.profileImage ?? user.profileImage} alt={name} size={AVATAR_SIZE} />
+          <Avatar className={styles.follow__avatar} src={profile?.profileImage ?? user.profileImage} address={user.address} alt={name} size={AVATAR_SIZE} />
           <PremiumBadge roles={profile?.roles} premium={profile?.premium} size="lg" className={styles.follow__badge} />
         </span>
         <span className={styles.follow__name}>{name}</span>

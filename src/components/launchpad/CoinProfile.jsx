@@ -4,8 +4,9 @@ import Link from 'next/link'
 import clsx from 'clsx'
 import Avatar from '@/components/ui/Avatar'
 import { Identicon } from '@/components/ui/UniversalIdentity/Identicon'
-import { DEFAULT_PFP, DEFAULT_USERNAME, useProfile } from '@/hooks/useProfile'
+import { DEFAULT_USERNAME, useProfile } from '@/hooks/useProfile'
 import { shortAddress } from '@/lib/address'
+import { isDefaultPfp } from '@/lib/pfp'
 import { profilePath } from '@/lib/username'
 import styles from './CoinProfile.module.scss'
 
@@ -18,8 +19,8 @@ const nameOf = (profile, address) => profile?.fullName || (profile?.name && prof
  */
 function WalletFace({ address, profile, size, title }) {
   const image = profile?.profileImage
-  if (!image || image === DEFAULT_PFP) return <Identicon address={address} size={size} className={styles.avatar} />
-  return <Avatar src={image} size={size} className={styles.avatar} title={title} />
+  if (!image || isDefaultPfp(image)) return <Identicon address={address} size={size} className={styles.avatar} />
+  return <Avatar src={image} size={size} className={styles.avatar} title={title} address={address} />
 }
 
 /**

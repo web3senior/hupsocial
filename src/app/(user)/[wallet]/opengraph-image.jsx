@@ -1,6 +1,7 @@
 import { getProfile } from '@/lib/api'
 import { ImageResponse } from 'next/og'
 import { toFetchable, toPngDataUri } from '@/lib/ogImage'
+import { defaultPfp } from '@/lib/pfp'
 import { resolveAvatarImageUrl } from '@/lib/storageHelper'
 
 // The avatar's laid-out box, and how long it is worth waiting for. A profile picture on a dead or
@@ -39,7 +40,7 @@ export default async function Image({ params }) {
     }
 
     const avatar = await toPngDataUri(
-      toFetchable(resolveAvatarImageUrl(profile.profileImage, AVATAR_SLOT_PX), baseUrl),
+      toFetchable(resolveAvatarImageUrl(profile.profileImage || defaultPfp(profile.wallet_address), AVATAR_SLOT_PX), baseUrl),
       AVATAR_SLOT_PX * 2,
       AVATAR_TIMEOUT_MS,
       { background: '#0f172a' }

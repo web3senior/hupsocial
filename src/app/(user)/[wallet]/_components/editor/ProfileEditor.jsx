@@ -37,6 +37,7 @@ import { handleBrokenAvatar } from '@/lib/utils'
 import InterestsField from './InterestsField'
 import LinksField from './LinksField'
 import LookFields from './LookFields'
+import PfpPicker from './PfpPicker'
 import ReadableFields, { resolveReadableNumber, resolveTunnelAddress } from './ReadableFields'
 import TagsField from './TagsField'
 import usePictures from './usePictures'
@@ -367,6 +368,8 @@ export default function ProfileEditor({ wallet, startAt = '', onExited }) {
                 avatarSide="end"
                 labels={{ addCover: 'Add a cover', addCoverHint: 'Runs across the top of your profile' }}
               />
+
+              <PfpPicker picked={pictures.pickedPfp} onPick={async (id) => setFailure(await pictures.pickPfp(id))} />
 
               <div className={styles.editor__basics}>
                 <TextField {...field('name')} label="Name" placeholder="Your name" autoComplete="name" dir="auto" />

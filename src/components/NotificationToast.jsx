@@ -5,8 +5,7 @@ import { useEffect, useState } from 'react'
 import { ChatCircleIcon, PaperPlaneTiltIcon } from '@phosphor-icons/react'
 import { toast } from '@/components/NextToast'
 import Avatar from '@/components/ui/Avatar'
-import { Identicon } from '@/components/ui/UniversalIdentity/Identicon'
-import { DEFAULT_PFP, DEFAULT_USERNAME, useProfile } from '@/hooks/useProfile'
+import { DEFAULT_USERNAME, useProfile } from '@/hooks/useProfile'
 import { sameAddress, shortAddress } from '@/lib/address'
 import styles from './NotificationToast.module.scss'
 
@@ -16,8 +15,6 @@ const PROFILE_WAIT_MS = 2500
 const countFormat = new Intl.NumberFormat('en')
 const listFormat = new Intl.ListFormat('en', { style: 'long', type: 'conjunction' })
 const pluralRules = new Intl.PluralRules('en')
-
-const hasPicture = (profile) => Boolean(profile?.profileImage) && profile.profileImage !== DEFAULT_PFP
 
 // Only the sender goes into the notification stack. Private text stays in the conversation.
 export function showMessageToast({ address, others = 0, room = false, onAction }) {
@@ -31,8 +28,7 @@ export function showMessageToast({ address, others = 0, room = false, onAction }
 }
 
 /**
- * The live toast's icon slot: the actor's profile picture, their blockie when they never set
- * one, and the action's glyph pinned to the corner in its tone (heart for a like, arrows for a
+ * The live toast's icon slot: the actor's profile picture and the action's glyph pinned to the corner in its tone (heart for a like, arrows for a
  * repost). Rendered into the toast through its own React root, so it reads the same global SWR
  * cache the feed does and fills in when the profile lands rather than holding the toast back.
  */
@@ -43,10 +39,8 @@ export function NotificationToastAvatar({ address, icon: Icon, weight }) {
     <span className={styles['notification-toast__avatar']} data-toast-picture="">
       {isLoading && !profile ? (
         <span className={clsx(styles['notification-toast__picture'], styles['notification-toast__picture--pending'])} />
-      ) : hasPicture(profile) ? (
-        <Avatar src={profile.profileImage} size={AVATAR_SIZE} className={styles['notification-toast__picture']} loading="eager" />
       ) : (
-        <Identicon address={address} size={AVATAR_SIZE} className={styles['notification-toast__picture']} />
+        <Avatar src={profile?.profileImage} address={address} size={AVATAR_SIZE} className={styles['notification-toast__picture']} loading="eager" />
       )}
       {Icon && (
         <span className={styles['notification-toast__badge']} aria-hidden="true">

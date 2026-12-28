@@ -369,7 +369,7 @@ function PersonRow({ entry, onOpen }) {
   return (
     <li className={styles.row}>
       <button type="button" className={styles.item} data-row="" onClick={() => onOpen(entry.address)}>
-        <Avatar src={entry.avatar} size={FACE_PX} alt="" className={styles.item__face} />
+        <Avatar src={entry.avatar} address={entry.address} size={FACE_PX} alt="" className={styles.item__face} />
         <span className={styles.item__name}>{name}</span>
         <span className={styles.item__preview}>{facts.join(' · ')}</span>
       </button>

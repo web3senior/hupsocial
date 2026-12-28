@@ -81,7 +81,7 @@ const StatusItem = ({ status, seen, now, onOpen }) => {
           <span className={styles.strip__text}>{status.content}</span>
         </span>
         <span className={clsx(styles.strip__ring, seen && styles['strip__ring--seen'])} style={{ '--status-left': remainingShare(status, now) }}>
-          <Avatar className={styles.strip__avatar} src={profile?.profileImage ?? status.profile_image} size={52} decorations={withoutRing(profile?.decorations)} />
+          <Avatar className={styles.strip__avatar} src={profile?.profileImage ?? status.profile_image} address={status.wallet_address} size={52} decorations={withoutRing(profile?.decorations)} />
           <PremiumBadge roles={profile?.roles} premium={profile?.premium} className={styles.strip__badge} />
         </span>
         <span className={styles.strip__name}>{displayName(status)}</span>

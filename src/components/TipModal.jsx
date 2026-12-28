@@ -487,7 +487,7 @@ const TipModal = ({ item, setShowTipModal }) => {
       <div className={styles.tipModal__body}>
         <div className={styles.tipModal__recipient}>
           <div className={styles.tipModal__portrait}>
-            <Avatar className={styles.tipModal__avatar} src={profile?.profileImage || item.profile_image} alt="" size={68} loading="eager" />
+            <Avatar className={styles.tipModal__avatar} src={profile?.profileImage || item.profile_image} address={item.wallet_address} alt="" size={68} loading="eager" />
             <span className={styles.tipModal__emblem} aria-hidden="true">
               <HandCoinsIcon weight="fill" size={18} />
             </span>

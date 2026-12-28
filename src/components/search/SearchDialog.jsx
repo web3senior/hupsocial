@@ -187,7 +187,7 @@ function SearchBody({ inputRef, isOpen, onClose, onLeave }) {
     return {
       key: `post:${post.network_id}:${post.id}`,
       href: `/networks/${post.network_id}/${post.id}`,
-      lead: <Avatar className={styles.option__picture} src={post.profile_image ?? ''} size={PICTURE_SIZE} />,
+      lead: <Avatar className={styles.option__picture} src={post.profile_image} address={post.wallet_address} size={PICTURE_SIZE} />,
       title: post.display_name || shortAddress(post.wallet_address),
       detail: body ? <Snippet text={body} query={posts.query} /> : 'View post',
       meta: postedOn(post.created_at),

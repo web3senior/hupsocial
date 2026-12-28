@@ -10,14 +10,14 @@ import { useProfile } from '@/hooks/useProfile'
 import useRailScroll from '@/hooks/useRailScroll'
 import useStoredChoice from '@/hooks/useStoredChoice'
 import { getPostCount } from '@/lib/api'
-import { extractIPFSCid } from '@/lib/storageHelper'
+import { isDefaultPfp } from '@/lib/pfp'
 import styles from './ProfileSetup.module.scss'
 
 const FOLLOW_GOAL = 10
 const VISIBILITY = ['open', 'closed']
 
-// A profile without a picture is served the default one, so having any picture is not the answer
-const hasOwnPicture = (profile) => Boolean(profile.profileImage) && extractIPFSCid(profile.profileImage) !== process.env.NEXT_PUBLIC_DEFAULT_PFP_CID
+// A profile without a picture wears a ready-made one, so having any picture is not the answer
+const hasOwnPicture = (profile) => Boolean(profile.profileImage) && !isDefaultPfp(profile.profileImage)
 
 /**
  * "Finish your profile": the first things to do on a new account, as a row of cards. Only for the

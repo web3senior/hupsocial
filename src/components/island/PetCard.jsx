@@ -18,7 +18,8 @@ import { useConfig, useConnection } from 'wagmi'
 import { ArrowUpRightIcon, HeartIcon, XIcon } from '@phosphor-icons/react'
 import { Spinner } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
-import { DEFAULT_PFP, useProfile } from '@/hooks/useProfile'
+import { useProfile } from '@/hooks/useProfile'
+import { isDefaultPfp } from '@/lib/pfp'
 import { profilePath } from '@/lib/username'
 import { buyIsland, declined, islandError, shortStep } from '@/lib/islandClient'
 import { PET_FOOD_PACKS, PET_NAME_MAX, PET_VISITOR_TREATS, findBreed, isSeal, petFondness } from '@/config/islandPets'
@@ -164,7 +165,7 @@ export default function PetCard({ open, info, act, you, mine, plots, signedIn, o
   const { profile: own } = useProfile(info.p ?? null)
   const { profile: owner } = useProfile(info.o)
   // Its own profile picture once its owner gives it an address with one; its breed's emoji until then
-  const picture = own?.profileImage && own.profileImage !== DEFAULT_PFP ? own.profileImage : null
+  const picture = own?.profileImage && !isDefaultPfp(own.profileImage) ? own.profileImage : null
   const ownerName = owner?.username || owner?.name || short(info.o)
   const isOwner = Boolean(you?.owner)
   const pronoun = info.s === 'girl' ? 'her' : 'him'

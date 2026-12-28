@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { resolveAvatarImageUrl, resolveStorageGatewayUrl } from '@/lib/storageHelper'
+import { defaultPfp } from '@/lib/pfp'
 import { FALLBACK_AVATAR_SRC } from '@/lib/utils'
 import DecorationFrame from '@/components/decorations/DecorationFrame'
 
@@ -46,6 +47,8 @@ const PLACEHOLDER_STYLE = { backgroundColor: 'var(--shimmer-bg)' }
  * gateway direct (full size, but a real picture beats the default), then the bundled default.
  * @param {Object} props
  * @param {string|null} props.src Raw profile image reference.
+ * @param {string} [props.address] Whose picture it is: without one that loads, they get the ready-made
+ *   face of their address (lib/pfp.js) and not the grey one, which is for nobody in particular.
  * @param {number} [props.size] Laid-out width in px; resolveAvatarImageUrl picks the rung.
  * @param {string} [props.alt] Alt text; empty for decorative avatars beside a visible name.
  * @param {string} [props.className] Avatar class from the consumer's module.
@@ -54,13 +57,14 @@ const PLACEHOLDER_STYLE = { backgroundColor: 'var(--shimmer-bg)' }
  * @param {Object} [props.decorations] The profile's `decorations`; drawn around the picture when
  *   `size` is large enough for them (DecorationFrame). Omitted, the `<img>` is all that renders.
  */
-const Avatar = ({ src, size = 36, alt = '', className, loading = 'lazy', title, decorations }) => {
+const Avatar = ({ src, address, size = 36, alt = '', className, loading = 'lazy', title, decorations }) => {
   const proxied = resolveAvatarImageUrl(src, size)
   const gateway = resolveStorageGatewayUrl(src)
+  const fallback = address ? defaultPfp(address) : FALLBACK_AVATAR_SRC
 
   /* Deduplicated because a reference that is neither IPFS nor a UP-cloud URL resolves to
      itself at both stages, and a repeated src is only a stage that fails the same way twice */
-  const chain = [...new Set([proxied, gateway, FALLBACK_AVATAR_SRC].filter(Boolean))]
+  const chain = [...new Set([proxied, gateway, fallback].filter(Boolean))]
   const last = chain.length - 1
 
   /* The verdict is stamped with the reference it was reached for, not held as a bare stage
@@ -94,7 +98,7 @@ const Avatar = ({ src, size = 36, alt = '', className, loading = 'lazy', title, 
       className={className}
       style={settled ? undefined : PLACEHOLDER_STYLE}
       /* SCSS hook for the surfaces that draw the default differently from a real picture */
-      data-fallback={current === FALLBACK_AVATAR_SRC ? 'true' : undefined}
+      data-fallback={current === fallback ? 'true' : undefined}
       onLoad={() => setAttempt({ src, stage, settled: true })}
       onError={() => setAttempt({ src, stage: Math.min(stage + 1, last), settled: false })}
     />

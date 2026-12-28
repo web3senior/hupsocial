@@ -153,7 +153,7 @@ export default function MediaLikes({ post, paused, raised, reserveRight, onPoint
               className={styles.mediaLikes__person}
               aria-label={`${person.name} liked this. Open profile`}
             >
-              <Avatar className={styles.mediaLikes__avatar} size={26} src={person.image} alt="" />
+              <Avatar className={styles.mediaLikes__avatar} size={26} src={person.image} address={person.id} alt="" />
               {current && (
                 <>
                   <bdi className={styles.mediaLikes__name}>{person.name}</bdi>

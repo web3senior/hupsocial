@@ -11,6 +11,7 @@
  * nothing clickable but its own outbound links. That is what makes this one path safe to hand
  * `frame-ancestors *` in next.config.mjs, where the rest of the app refuses to be framed.
  */
+import { defaultPfp } from './pfp'
 import { resolveStorageUrl, resolveStorageImageUrl, resolveAvatarImageUrl, resolveStorageGatewayUrl } from './storageHelper'
 import { getPostPermalink } from './postMarkdown'
 import { BARE_LINK_SOURCE, withProtocol } from './bareLinks'
@@ -18,7 +19,6 @@ import { BARE_LINK_SOURCE, withProtocol } from './bareLinks'
 // Mirrors the placeholder the card and the markdown route render for sealed community content —
 // an embed pasted on a third-party page must never leak an envelope object or its ciphertext.
 const ENCRYPTED_PLACEHOLDER = '🔒 Encrypted community content — only members can view'
-const FALLBACK_AVATAR = '/default-pfp.svg'
 
 // Beyond four the frame stops being a preview and starts being a gallery; the "view on Hup"
 // link is right there for the rest.
@@ -180,13 +180,13 @@ const AVATAR_ONERROR =
 
 /**
  * A profile picture with the same three stages Avatar.jsx runs: the sharp proxy, then the
- * gateway direct, then the bundled default. The proxy alone left a broken image whenever its
+ * gateway direct, then the ready-made face of the address. The proxy alone left a broken image whenever its
  * gateways could not produce the CID — the app recovered, the embed did not.
  */
-function avatarImage(src, size, className, origin) {
+function avatarImage(src, address, size, className, origin) {
   const chain = [
     ...new Set(
-      [resolveAvatarImageUrl(src, size), resolveStorageGatewayUrl(src), FALLBACK_AVATAR]
+      [resolveAvatarImageUrl(src, size), resolveStorageGatewayUrl(src), defaultPfp(address)]
         .map((url) => absolutize(url, origin))
         .filter(Boolean),
     ),
@@ -351,7 +351,7 @@ function renderQuotedPost(quoted, origin) {
     externalLink(
       permalink,
       'hup-embed__card-author',
-      `${avatarImage(item.profile_image, 32, 'hup-embed__card-avatar', origin)}<span class="hup-embed__card-identity"><span class="hup-embed__card-name">${escapeHtml(getAuthorName(item))}</span></span>`,
+      `${avatarImage(item.profile_image, item.wallet_address, 32, 'hup-embed__card-avatar', origin)}<span class="hup-embed__card-identity"><span class="hup-embed__card-name">${escapeHtml(getAuthorName(item))}</span></span>`,
     ),
     '</header>',
     body ? `<p class="hup-embed__card-text">${renderBody(body)}</p>` : '',
@@ -387,7 +387,7 @@ function renderThreadParts(parts, origin) {
 
     return [
       '<li class="hup-embed__part">',
-      avatarImage(part.profile_image, 32, 'hup-embed__part-avatar', origin),
+      avatarImage(part.profile_image, part.wallet_address, 32, 'hup-embed__part-avatar', origin),
       '<div class="hup-embed__part-main">',
       `<span class="hup-embed__part-head"><span class="hup-embed__name">${escapeHtml(getAuthorName(part))}</span>${time}</span>`,
       body ? `<p class="hup-embed__body">${renderBody(body)}</p>` : '',
@@ -633,7 +633,7 @@ export function renderPostEmbedDocument(
   const article = [
     repostedBy ? `<small class="hup-embed__repost">Reposted by ${escapeHtml(repostedBy)}</small>` : '',
     '<header class="hup-embed__header">',
-    avatarImage(item?.profile_image, 40, 'hup-embed__avatar', origin),
+    avatarImage(item?.profile_image, item?.wallet_address, 40, 'hup-embed__avatar', origin),
     '<span class="hup-embed__identity">',
     `<span class="hup-embed__name">${escapeHtml(author)}</span>`,
     metaParts.length ? `<span class="hup-embed__meta">${metaParts.join(' · ')}</span>` : '',

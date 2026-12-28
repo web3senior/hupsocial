@@ -45,7 +45,7 @@ function Slide({ status, at, count, now, near, entrance }) {
         </p>
         <span className={styles.viewer__ring} style={{ '--status-left': remainingShare(status, now) }}>
           {/* The people either side are fetched ahead, so a swipe lands on a face and not a grey disc */}
-          <Avatar className={styles.viewer__avatar} src={profile?.profileImage ?? status.profile_image} size={150} loading={near ? 'eager' : 'lazy'} />
+          <Avatar className={styles.viewer__avatar} src={profile?.profileImage ?? status.profile_image} address={status.wallet_address} size={150} loading={near ? 'eager' : 'lazy'} />
         </span>
       </div>
       <div className={styles.viewer__caption}>

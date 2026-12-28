@@ -1,0 +1,80 @@
+.pfps {
+  display: flex;
+  gap: 0.75rem;
+  // Room for the ring around a picked one, which the scrolling would cut off
+  margin: -5px;
+  padding: 5px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: 5px;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  list-style: none;
+
+  > li {
+    flex: none;
+    scroll-snap-align: start;
+  }
+
+  &__one {
+    display: block;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--shimmer-bg);
+    cursor: pointer;
+
+    img {
+      display: block;
+      border-radius: 50%;
+    }
+
+    &:hover {
+      box-shadow:
+        0 0 0 2px var(--surface),
+        0 0 0 4px var(--border);
+    }
+
+    &[aria-pressed='true'] {
+      box-shadow:
+        0 0 0 2px var(--surface),
+        0 0 0 4px var(--text);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring, #1d9bf0);
+      outline-offset: 2px;
+    }
+  }
+
+  &__arrows {
+    display: flex;
+    gap: 0.25rem;
+  }
+
+  &__arrow {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--text);
+    cursor: pointer;
+
+    &:hover:enabled {
+      background: var(--hover);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring, #1d9bf0);
+    }
+
+    &:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+  }
+}

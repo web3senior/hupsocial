@@ -99,6 +99,7 @@ export default function Profile({ creator, createdAt, networkId, variant = 'full
         className={clsx(styles.imageWrapper__avatar, 'rounded-full')}
         alt={profile.name}
         src={profile.profileImage}
+        address={creator}
         size={size}
         decorations={profile.decorations}
       />
@@ -346,7 +347,7 @@ const ProfileHoverCard = ({ creator, profile, displayName, profileHref, badgeRol
           )}
         </div>
         <IntentLink href={profileHref} className={styles.hoverCard__avatar} aria-label={`Open the profile of ${cardName}`} {...linkTarget}>
-          <Avatar className="rounded-full" alt={cardName} src={profile.profileImage} size={72} decorations={profile.decorations} />
+          <Avatar className="rounded-full" alt={cardName} src={profile.profileImage} address={creator} size={72} decorations={profile.decorations} />
         </IntentLink>
       </div>
 

@@ -163,7 +163,7 @@ function ReplyItem({ comment, networkId, viewer, threadAuthor, connectBelow = fa
           {faces.length > 0 && (
             <span className={styles.commentsList__faces} aria-hidden="true">
               {faces.map((face) => (
-                <Avatar key={face.wallet_address} className={styles.commentsList__face} src={face.profile_image} alt="" size={20} />
+                <Avatar key={face.wallet_address} className={styles.commentsList__face} src={face.profile_image} address={face.wallet_address} alt="" size={20} />
               ))}
             </span>
           )}

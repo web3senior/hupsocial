@@ -4,12 +4,12 @@ import { useCallback } from 'react'
 import useSWR from 'swr'
 import { getProfile } from '@/lib/api'
 import { addressTag, isEvmAddress, shortAddress } from '@/lib/address'
-import { AVATAR_MAX_SIZE, resolveAvatarImageUrl, resolveIPFSImageUrl } from '@/lib/storageHelper'
+import { AVATAR_MAX_SIZE, resolveAvatarImageUrl } from '@/lib/storageHelper'
 import { rememberHandle } from '@/lib/handleDirectory'
+import { defaultPfp } from '@/lib/pfp'
 
 export const DEFAULT_USERNAME = 'new-user'
 const PROFILE_DEDUPE_MS = 5 * 60_000
-export const DEFAULT_PFP = resolveIPFSImageUrl(process.env.NEXT_PUBLIC_DEFAULT_PFP_CID, { width: 512 })
 
 /**
  * The identity a post row already carries about its author, shaped like a fetched profile so it
@@ -31,7 +31,7 @@ export const profileFallbackFromRow = (row) => {
     wallet_address: isEvmAddress(row.wallet_address) ? row.wallet_address.toLowerCase() : row.wallet_address,
     name: row.display_name,
     username: row.username || null,
-    profileImage: row.profile_image ? resolveAvatarImageUrl(row.profile_image, AVATAR_MAX_SIZE) : DEFAULT_PFP,
+    profileImage: row.profile_image ? resolveAvatarImageUrl(row.profile_image, AVATAR_MAX_SIZE) : defaultPfp(row.wallet_address),
   }
 }
 
@@ -59,7 +59,7 @@ export const profileFetcher = async (address, fallback, { fresh = false } = {}) 
         ...profile,
         source: rawProfile.source,
         name: profile.name || DEFAULT_USERNAME,
-        profileImage: profile.profileImage || DEFAULT_PFP,
+        profileImage: profile.profileImage || defaultPfp(address),
       }
     }
   } catch (e) {
@@ -75,7 +75,7 @@ export const profileFetcher = async (address, fallback, { fresh = false } = {}) 
 
 // Keyed as `wallet_address` to match both the UP and database shapes — consumers
 // read that field, so a differently-named key here reads as a missing address.
-const placeholderProfile = (address) => ({ wallet_address: address, name: DEFAULT_USERNAME, profileImage: DEFAULT_PFP })
+const placeholderProfile = (address) => ({ wallet_address: address, name: DEFAULT_USERNAME, profileImage: defaultPfp(address) })
 
 /**
  * What an account is called wherever it is named. A claimed username is the name itself: it is

@@ -9,8 +9,8 @@
 
 import { useMemo, useState } from 'react'
 import { introLight, OWN_VOICE } from '@/config/intro'
-import { DEFAULT_PFP } from '@/hooks/useProfile'
 import { openSound } from '@/lib/mp3Encode'
+import { defaultPfp } from '@/lib/pfp'
 import IntroIdentity from './IntroIdentity'
 import { fetchSound, once } from './sound'
 
@@ -29,7 +29,7 @@ export default function ProfileIntro({ profile, children, ...rest }) {
     <IntroIdentity
       {...rest}
       name={profile.name}
-      picture={broken === profileImage ? DEFAULT_PFP : profileImage}
+      picture={broken === profileImage ? defaultPfp(profile.wallet_address) : profileImage}
       onPictureError={() => setBroken(profileImage)}
       text={intro.text}
       seconds={intro.seconds}

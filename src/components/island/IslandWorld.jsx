@@ -31,7 +31,8 @@ import { buyIsland, confirmPendingIslandOrders, declined, islandError, saveLayou
 import { footprintOf } from '@/lib/islandLayout'
 import NftDetailModal from '@/components/NftDetailModal'
 import { useIslandInventory, useIslandWorld } from '@/hooks/useHupIsland'
-import { DEFAULT_PFP, useProfile } from '@/hooks/useProfile'
+import { useProfile } from '@/hooks/useProfile'
+import { isDefaultPfp } from '@/lib/pfp'
 import { toast } from '@/components/NextToast'
 import NativePopover from '@/components/ui/NativePopover'
 import { HudDock, HudDockItem, HudIconButton } from '@/components/game-hud/GameHud'
@@ -677,7 +678,7 @@ export default function IslandWorld() {
         sub: plotNames.get(plotHere) ?? (heldHere ? (sameAddress(heldHere.owner, address) ? 'Your island' : 'Owned') : 'For sale'),
       }
     : { label: 'Hup Island', sub: 'Main island' }
-  const picture = profile?.profileImage && profile.profileImage !== DEFAULT_PFP ? profile.profileImage : null
+  const picture = profile?.profileImage && !isDefaultPfp(profile.profileImage) ? profile.profileImage : null
 
   const switchToWalk = mode === 'map' || Boolean(draft)
   const switchLabel = switchToWalk ? 'Walk' : 'Map'

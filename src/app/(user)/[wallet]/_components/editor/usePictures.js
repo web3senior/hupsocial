@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { readCoverPosition } from '@/lib/coverPosition'
 import { uploadFileToIPFS } from '@/lib/ipfs'
 import { normalizeIpfsUri, readImageSize } from '@/lib/lsp3'
+import { pfpSrc } from '@/lib/pfp'
 
 /* What a picture may weigh, in MB.
  *
@@ -38,7 +39,7 @@ async function checkPicture(ref, kind, signal) {
  * @param {object} profile
  */
 export default function usePictures(profile) {
-  const [avatar, setAvatar] = useState({ src: profile.profileImage || null, file: null })
+  const [avatar, setAvatar] = useState({ src: profile.profileImage || null, file: null, pfp: null })
   const [cover, setCover] = useState({ src: profile.profileHeader || null, file: null })
   const [startPosition] = useState(() => readCoverPosition(profile.profileHeaderPosition))
   const [position, setPosition] = useState(startPosition)
@@ -47,6 +48,10 @@ export default function usePictures(profile) {
   const [isCoverBroken, setIsCoverBroken] = useState(false)
   const shownUrls = useRef({})
   const uploads = useRef(new WeakMap())
+  // The files of the ready-made pictures by id, so one that is picked again is not uploaded again
+  const pfpFiles = useRef({})
+  // Raised by every picture that is picked: a ready-made one that arrives late must not replace a later choice
+  const avatarPick = useRef(0)
 
   /* Shown from an object URL and not as base64: an animated GIF is the heaviest avatar there is, and
      as text it would weigh a third more, in one attribute. It holds the file until it is given back. */
@@ -62,16 +67,39 @@ export default function usePictures(profile) {
   }, [])
 
   /** @returns {string} Why this file can't be used, or ''. */
-  const pick = (kind, file) => {
+  const pick = (kind, file, pfp = null) => {
     if (file.type && !file.type.startsWith('image/')) return 'That file is not a picture. Pick a PNG, JPEG, GIF or WebP.'
     if (file.size > MAX_MB[kind] * 1024 * 1024) return `That picture is too large. A ${NAMES[kind]} can be ${MAX_MB[kind]} MB at most.`
     const next = { src: showFile(kind, file), file }
-    if (kind === 'avatar') setAvatar(next)
-    else {
+    if (kind === 'avatar') {
+      avatarPick.current += 1
+      setAvatar({ ...next, pfp })
+    } else {
       setCover(next)
       setIsCoverBroken(false)
     }
     return ''
+  }
+
+  /**
+   * Takes a ready-made picture as if its file had been picked: a Universal Profile needs a picture of
+   * its own to point at, and an account keeps its face if the drawings ever change.
+   * @param {string} id One of PFPS.
+   * @returns {Promise<string>} Why it can't be used, or ''.
+   */
+  const pickPfp = async (id) => {
+    const turn = ++avatarPick.current
+    try {
+      if (!pfpFiles.current[id]) {
+        const response = await fetch(pfpSrc(id))
+        if (!response.ok) throw new Error(`HTTP ${response.status}`)
+        pfpFiles.current[id] = new File([await response.blob()], `${id}.png`, { type: 'image/png' })
+      }
+    } catch (error) {
+      console.warn('Could not load a ready-made picture:', error.message)
+      return turn === avatarPick.current ? 'That picture could not be loaded. Try again.' : ''
+    }
+    return turn === avatarPick.current ? pick('avatar', pfpFiles.current[id], id) : ''
   }
 
   const removeCover = () => {
@@ -114,12 +142,14 @@ export default function usePictures(profile) {
 
   return {
     avatarSrc: avatar.src,
+    pickedPfp: avatar.pfp,
     coverSrc: isCoverBroken ? null : cover.src,
     hasCover: Boolean(cover.src),
     isCoverRemoved,
     position,
     setPosition,
     pick,
+    pickPfp,
     removeCover,
     markCoverBroken: () => setIsCoverBroken(true),
     isChanged: Boolean(avatar.file || cover.file) || isCoverRemoved || (Boolean(cover.src) && position !== startPosition),

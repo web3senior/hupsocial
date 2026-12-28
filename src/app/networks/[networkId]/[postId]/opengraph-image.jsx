@@ -39,6 +39,7 @@ import { truncateToRuns, summarizePostContent } from '@/lib/postSummary'
 import { getPostPreviewText } from '@/lib/postPreview'
 import { readPublicPost } from '@/lib/postRows'
 import { OG_FONTS, OG_FONT_FAMILY, resolveArtworkUrl, svgToPngDataUri, toFetchable, toPngDataUri } from '@/lib/ogImage'
+import { defaultPfp } from '@/lib/pfp'
 import { resolveAvatarImageUrl } from '@/lib/storageHelper'
 
 export const runtime = 'nodejs'
@@ -456,7 +457,7 @@ export default async function Image({ params }) {
 
     const [bodyText, avatar, artwork, universalProfile, chainLogo] = await Promise.all([
       getPostPreviewText(post),
-      toPngDataUri(toFetchable(resolveAvatarImageUrl(post.profile_image, AVATAR_SLOT_PX), baseUrl), AVATAR_SLOT_PX * 2, AVATAR_TIMEOUT_MS, { background: COLORS.background }),
+      toPngDataUri(toFetchable(resolveAvatarImageUrl(post.profile_image || defaultPfp(post.wallet_address), AVATAR_SLOT_PX), baseUrl), AVATAR_SLOT_PX * 2, AVATAR_TIMEOUT_MS, { background: COLORS.background }),
       resolvePostArtwork(post, baseUrl).then((url) => toPngDataUri(url, 760, ARTWORK_TIMEOUT_MS, { background: COLORS.background })),
       /* Both of these sit inside the artwork's own wait, so the identity row costs the card
          nothing it was not already spending */

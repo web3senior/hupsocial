@@ -128,7 +128,7 @@ const MentionPicker = forwardRef(function MentionPicker({ query, caretRect, view
                   onMouseEnter={() => setActiveIndex(index)}
                   onClick={() => onPick(suggestion)}
                 >
-                  <Avatar src={suggestion.avatar} size={AVATAR_SIZE} className={styles.mentionPicker__avatar} />
+                  <Avatar src={suggestion.avatar} address={suggestion.address} size={AVATAR_SIZE} className={styles.mentionPicker__avatar} />
                   <span className={styles.mentionPicker__identity}>
                     <strong className={styles.mentionPicker__name}>{suggestion.name || suggestion.ensName || 'Unnamed wallet'}</strong>
                     <span className={styles.mentionPicker__address}>
