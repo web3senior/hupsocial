@@ -20,6 +20,7 @@ export default function useChecked(first, check) {
     setForm((now) => ({ ...now, [field]: value }))
     setAnswered(({ [field]: _, ...others }) => others)
   }
+  const leave = (field) => setLeft((now) => (now.includes(field) ? now : [...now, field]))
   const errorOf = (field) => answered[field] ?? (wasSent || left.includes(field) ? problems?.[field] : undefined)
 
   return {
@@ -35,12 +36,14 @@ export default function useChecked(first, check) {
     values,
     problems,
     errorOf,
+    /** Corrects a field from now on, as if it had been left. `field` below does this by itself. */
+    leave,
     field: (name) => ({
       name,
       value: form[name],
       error: errorOf(name),
       onChange: (event) => set(name, event.target.value),
-      onBlur: () => form[name].trim() && !left.includes(name) && setLeft([...left, name]),
+      onBlur: () => form[name].trim() && leave(name),
     }),
     /** Shows every problem, and takes the keyboard to the first of them on the page. */
     showProblems: (element, found = problems) => {

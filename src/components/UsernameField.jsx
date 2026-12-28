@@ -7,6 +7,7 @@ import { checkUsername, claimUsername, requestAuthNonce } from '@/lib/api'
 import { serverNow } from '@/lib/serverClock'
 import { USERNAME_MAX_LENGTH, usernameClaimMessage, usernameKey, validateUsername } from '@/lib/username'
 import { toast } from '@/components/NextToast'
+import Field from '@/components/ui/Field'
 import clsx from 'clsx'
 import styles from './UsernameField.module.scss'
 
@@ -23,8 +24,9 @@ const CHECK_DEBOUNCE_MS = 400
  * @param {string|null} [props.username] The handle it already holds, if any.
  * @param {string} [props.suggestion] What to start the field with when there is no handle yet.
  * @param {boolean} [props.autoFocus] For a surface whose whole purpose is this field.
- * @param {string} [props.label] Overrides the field label, or '' to leave it off.
- * @param {boolean} [props.inDialog] Show the full-width claim action in the username prompt.
+ * @param {string} [props.label] Overrides the field label. The username prompt shows none.
+ * @param {boolean} [props.inDialog] The username prompt's own look, with a full-width claim action.
+ *   Anywhere else this is one of the shared boxed fields.
  * @param {boolean} [props.enabled] Pause availability checks while the prompt is closed.
  * @param {() => void} [props.onChooseOwn] Offer a suggested handle with a separate custom option.
  * @param {(username: string) => void} [props.onClaimed] Called with the new handle once it is saved.
@@ -122,15 +124,21 @@ export default function UsernameField({
       {isClaiming ? 'Signing…' : onChooseOwn && status.state === 'checking' ? 'Checking availability…' : claimLabel}
     </button>
   )
+  const hintText = status.message || (held ? `hup.social/@${held}` : 'Letters, numbers and underscores.')
+  const hintIcon =
+    status.state === 'available' ? (
+      <CheckCircleIcon size={15} weight="fill" aria-hidden="true" />
+    ) : (
+      hasError && <WarningCircleIcon size={15} weight="fill" aria-hidden="true" />
+    )
   const hint = (
     <p
       id={hintId}
       className={clsx(styles.username__hint, status.state !== 'idle' && styles[`username__hint--${status.state}`])}
       role={hasError ? 'alert' : 'status'}
     >
-      {status.state === 'available' && <CheckCircleIcon size={15} weight="fill" aria-hidden="true" />}
-      {hasError && <WarningCircleIcon size={15} weight="fill" aria-hidden="true" />}
-      {status.message || (held ? `hup.social/@${held}` : 'Letters, numbers and underscores.')}
+      {hintIcon}
+      {hintText}
     </p>
   )
 
@@ -146,52 +154,64 @@ export default function UsernameField({
     )
   }
 
-  return (
-    <div className={clsx(styles.username, inDialog && styles['username--dialog'])}>
-      {label && (
-        <label className={styles.username__label} htmlFor={inputId}>
-          {label}
-        </label>
-      )}
+  const prefix = (
+    <span className={styles.username__prefix} aria-hidden="true">
+      @
+    </span>
+  )
+  const inputProps = {
+    'aria-invalid': hasError,
+    readOnly: isClaiming,
+    type: 'text',
+    value,
+    onChange: (event) => {
+      const next = event.target.value.replace(/^@+/, '')
+      if (usernameKey(next) !== typed) setAnswer(null)
+      setDraft(next)
+    },
+    placeholder: 'yourname',
+    maxLength: USERNAME_MAX_LENGTH,
+    autoComplete: 'off',
+    autoCapitalize: 'none',
+    spellCheck: false,
+    autoFocus,
+    /* Enter claims rather than submitting the form this field may be sitting inside */
+    onKeyDown: (event) => {
+      if (event.key !== 'Enter') return
+      event.preventDefault()
+      if (canClaim) handleClaim()
+    },
+  }
 
-      <div className={styles.username__row}>
-        <div className={clsx(styles.username__inputWrap, status.state !== 'idle' && styles[`username__inputWrap--${status.state}`])}>
-          <span className={styles.username__prefix} aria-hidden="true">
-            @
+  if (!inDialog) {
+    const line = (
+      <span className={clsx(styles.username__line, styles[`username__line--${status.state}`])} role={hasError ? 'alert' : 'status'}>
+        {hintIcon}
+        {hintText}
+      </span>
+    )
+
+    return (
+      <Field id={inputId} label={label} hint={!hasError && line} error={hasError && line} trailing={needsCheck && claimButton}>
+        {({ describedBy }) => (
+          <span className={styles.username__value}>
+            {prefix}
+            {/* Named, so the form around it can see a handle that was typed and never claimed */}
+            <input {...inputProps} id={inputId} name="handle" aria-describedby={describedBy} className={styles.username__input} />
           </span>
-          <input
-            id={inputId}
-            aria-label={label ? undefined : 'Username'}
-            aria-describedby={hintId}
-            aria-invalid={hasError}
-            readOnly={isClaiming}
-            className={styles.username__input}
-            type="text"
-            value={value}
-            onChange={(event) => {
-              const next = event.target.value.replace(/^@+/, '')
-              if (usernameKey(next) !== typed) setAnswer(null)
-              setDraft(next)
-            }}
-            placeholder="yourname"
-            maxLength={USERNAME_MAX_LENGTH}
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            autoFocus={autoFocus}
-            /* Enter claims rather than submitting the form this field may be sitting inside */
-            onKeyDown={(event) => {
-              if (event.key !== 'Enter') return
-              event.preventDefault()
-              if (canClaim) handleClaim()
-            }}
-          />
-        </div>
+        )}
+      </Field>
+    )
+  }
 
-        {!inDialog && claimButton}
+  return (
+    <div className={clsx(styles.username, styles['username--dialog'])}>
+      <div className={clsx(styles.username__inputWrap, status.state !== 'idle' && styles[`username__inputWrap--${status.state}`])}>
+        {prefix}
+        <input {...inputProps} id={inputId} aria-label="Username" aria-describedby={hintId} className={styles.username__input} />
       </div>
       {hint}
-      {inDialog && claimButton}
+      {claimButton}
     </div>
   )
 }

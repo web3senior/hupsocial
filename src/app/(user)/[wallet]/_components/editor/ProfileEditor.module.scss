@@ -1,0 +1,192 @@
+@use '@/styles/components/responsive' as *;
+
+// --- The window. Twice the name wins over the shared sheet's own rules, whichever file comes first ---
+
+.sheet {
+  // As wide as the music editors. On a phone the shared width stays: the whole screen
+  @include sm-up {
+    &#{&} {
+      --dialog-width: min(37rem, calc(100vw - 28px));
+    }
+  }
+
+  &__body#{&}__body {
+    padding-block-start: 1.25rem;
+    // Room for the label over a field and the line under it, wherever the keyboard goes
+    scroll-padding-block: 4rem 6rem;
+  }
+
+  &__foot#{&}__foot {
+    display: grid;
+    gap: 0.75rem;
+    border-block-start: 1px solid var(--border);
+  }
+
+  &__failure {
+    margin: 0;
+    color: light-dark(#b42318, var(--status-error));
+    font-size: 0.875rem;
+    text-align: start;
+    text-wrap: pretty;
+  }
+
+  &__note {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.125rem;
+    font-size: 0.8125rem;
+  }
+
+  &__save {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0.625rem 1rem;
+    border: 0;
+    border-radius: 12px;
+    background: var(--text);
+    color: var(--surface);
+    font: inherit;
+    font-size: 0.9375rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+
+    &:enabled:hover {
+      background: color-mix(in oklab, var(--text) 86%, var(--surface));
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring, #1d9bf0);
+      outline-offset: 2px;
+    }
+
+    &:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+
+    &[aria-disabled] {
+      cursor: progress;
+    }
+  }
+}
+
+// --- The form ---
+
+.editor {
+  container: profile-editor / inline-size;
+
+  &__fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+    transition: opacity 0.15s ease;
+
+    // While it is saved
+    &[inert] {
+      opacity: 0.6;
+    }
+  }
+
+  &__basics {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 0.875rem;
+
+    @container profile-editor (max-width: 27rem) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  &__wide {
+    grid-column: 1 / -1;
+  }
+
+  // Grows with what is written, up to ten lines
+  &__bio {
+    field-sizing: content;
+    min-block-size: 3lh;
+    max-block-size: 10lh;
+    resize: none;
+
+    // Where it can't, the corner to pull at stays
+    @supports not (field-sizing: content) {
+      resize: vertical;
+    }
+  }
+
+  // One line high like the field beside it, also where an empty date has no height of its own
+  &__date {
+    block-size: 1lh;
+
+    &::-webkit-date-and-time-value {
+      margin: 0;
+      text-align: start;
+    }
+  }
+
+  // In the line under the birthday
+  &__undo {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring, #1d9bf0);
+      outline-offset: 2px;
+      border-radius: 4px;
+    }
+  }
+
+  &__notice {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.625rem 0.625rem 0.625rem 0.9rem;
+    border-radius: 12px;
+    background: var(--surface-muted);
+    font-size: 0.875rem;
+
+    p {
+      margin: 0;
+    }
+  }
+
+  &__sync {
+    flex: none;
+    min-height: 2.25rem;
+    padding: 0 0.875rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--text);
+    color: var(--surface);
+    font: inherit;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring, #1d9bf0);
+      outline-offset: 2px;
+    }
+
+    &:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+  }
+}

@@ -222,6 +222,7 @@ const DialogSheet = forwardRef(function DialogSheet({ children, className, swipe
         innerRef.current?.open()
       },
       close: () => innerRef.current?.close(),
+      isOpen: () => Boolean(innerRef.current?.isOpen()),
     }),
     []
   )

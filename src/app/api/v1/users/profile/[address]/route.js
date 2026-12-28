@@ -13,6 +13,7 @@ import { readRoles, resolveReferrer } from '@/lib/rolesServer'
 import { readUserDecorations } from '@/lib/userDecorations'
 import { readIntro } from '@/lib/intro/server'
 import { readAchievementSummary } from '@/lib/achievementsServer'
+import { birthdayWithoutYear, readBirthdayChange } from '@/lib/birthday'
 import { isAccentColor, parseAccentSelection } from '@/lib/premium'
 import { describeOrigin, isCountryCode, normalizeOriginCode, parseOriginSelection } from '@/lib/origin'
 import { readHandleSegment } from '@/lib/username'
@@ -241,7 +242,7 @@ function shapeUniversalProfile(profile, row, address, { badge, origin, premium, 
 
   // Birthday is a Hup-native field with no UP metadata equivalent — always
   // sourced from our own users row, even when the profile itself is a UP.
-  profile.birthday = row?.birthday ?? null
+  profile.birthday = birthdayWithoutYear(row?.birthday)
   // And the same for interests: a Hup catalogue, with no LSP3 equivalent to read instead.
   profile.interests = normalizeInterests(row?.interests)
   // And for the Tunnel account Message opens: set on Hup, never in LSP3.
@@ -283,6 +284,8 @@ function shapeDatabaseProfile(row, { badge, origin, premium, roles, erc8004, dec
   delete dbProfile.email
   delete dbProfile.email_verified_at
   delete dbProfile.email_notifications
+  // The same goes for the year somebody was born in
+  dbProfile.birthday = birthdayWithoutYear(dbProfile.birthday)
 
   /* Resolve profile image from any protocol (IPFS, UP cloud, http, etc.) */
   dbProfile.profileImage = resolveAvatarImageUrl(dbProfile.profileImage, AVATAR_MAX_SIZE)
@@ -529,7 +532,7 @@ export async function PUT(request, { params }) {
 
     const name = formData.get('name')
     const description = formData.get('description')
-    const birthday = formData.get('birthday')
+    const birthday = readBirthdayChange(formData)
     const profileImage = formData.get('profileImage')
     const profileHeader = formData.get('profileHeader')
     const removeProfileHeader = formData.get('removeProfileHeader') === '1'
@@ -605,9 +608,9 @@ export async function PUT(request, { params }) {
       updateFields.push('`description` = ?')
       queryValues.push(description)
     }
-    if (birthday !== null) {
+    if (birthday !== undefined) {
       updateFields.push('`birthday` = ?')
-      queryValues.push(birthday.trim() === '' ? null : birthday)
+      queryValues.push(birthday)
     }
 
     // The form sends the already-pinned reference as a string; an untouched file input sends an
@@ -849,11 +852,12 @@ export async function POST(request, { params }) {
     )
 
     // Anyone can POST any address (ensureProfile does, on every connect), so the
-    // echoed row must not carry the owner's private notification email.
+    // echoed row must not carry the owner's private notification email or year of birth.
     const created = rows[0]
     delete created.email
     delete created.email_verified_at
     delete created.email_notifications
+    created.birthday = birthdayWithoutYear(created.birthday)
     delete created.username_key
     delete created.username_changed_at
     created.is_new_account = isNewAccount

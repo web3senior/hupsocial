@@ -14,11 +14,14 @@
     overflow: hidden;
   }
 
+  &__frame {
+    position: relative;
+  }
+
   &__cover {
     position: relative;
     height: 160px;
     background: var(--surface-muted);
-    touch-action: none;
     user-select: none;
     outline: none;
 
@@ -26,7 +29,9 @@
       box-shadow: inset 0 0 0 2px var(--text);
     }
 
+    // Only a cover that can be moved takes the finger; over an empty one the page still scrolls
     &--draggable {
+      touch-action: none;
       cursor: grab;
     }
 
@@ -56,7 +61,7 @@
     width: 100%;
     height: 100%;
     background: none;
-    border: 2px dashed var(--border);
+    border: 0;
     border-radius: 16px 16px 0 0;
     color: var(--text-muted);
     font: inherit;
@@ -70,8 +75,14 @@
     }
 
     &:hover:not(:disabled) {
+      background: var(--hover);
       color: var(--text);
-      border-color: var(--text-muted);
+    }
+
+    // Inside, because the card cuts off what reaches past it
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring, #1d9bf0);
+      outline-offset: -4px;
     }
   }
 
@@ -104,6 +115,16 @@
   &__cover--draggable:hover &__hint,
   &__cover:focus-visible &__hint {
     opacity: 1;
+  }
+
+  // Nothing hovers on a phone, so there it stays in a corner, off the picture's middle
+  @media (hover: none) {
+    &__cover--draggable &__hint {
+      inset-block: auto 0.5rem;
+      inset-inline: 0.5rem auto;
+      transform: none;
+      opacity: 1;
+    }
   }
 
   &__coverActions {
@@ -170,7 +191,6 @@
     padding: 0;
     border: 1px solid var(--border);
     background: var(--surface-muted);
-    overflow: hidden;
     cursor: pointer;
 
     &--rounded {
@@ -190,6 +210,7 @@
   &__avatarImage {
     width: 100%;
     height: 100%;
+    border-radius: inherit;
     object-fit: cover;
   }
 
@@ -199,13 +220,28 @@
     color: var(--text-muted);
   }
 
+  &__avatarBadge {
+    position: absolute;
+    inset-block-end: -0.125rem;
+    inset-inline-end: -0.125rem;
+    display: grid;
+    place-items: center;
+    width: 1.625rem;
+    height: 1.625rem;
+    border: 2px solid var(--surface);
+    border-radius: 50%;
+    background: var(--text);
+    color: var(--surface);
+  }
+
   &__avatarOverlay {
     position: absolute;
     inset: 0;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: rgb(0 0 0 / 0.45);
+    border-radius: inherit;
+    background: rgb(0 0 0 / 0.3);
     color: #fff;
     opacity: 0;
     transition: opacity 0.15s ease;

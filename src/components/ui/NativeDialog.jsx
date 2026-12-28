@@ -12,7 +12,8 @@ import styles from './NativeDialog.module.scss'
  * The dialog element itself is the content root: pass chrome (size,
  * background, radius) through className, and wire onCancel/onClose
  * through the usual React <dialog> props. `lightDismiss` closes the
- * dialog when the backdrop is clicked. Opening also locks the page
+ * dialog when the backdrop is clicked; a function is called instead, for
+ * a dialog that has to ask first. Opening also locks the page
  * scroller — showModal() makes the document inert but leaves it free
  * to scroll behind the backdrop. `appear` picks the motion: 'rise'
  * (default, fade + 2px lift) or 'zoom' (soft scale-in, scale-out on close).
@@ -36,7 +37,7 @@ import styles from './NativeDialog.module.scss'
  * closed, since the closed dialog is display:none anyway.
  */
 const NativeDialog = forwardRef(function NativeDialog(
-  { children, className, lightDismiss = false, appear = 'rise', onExited, onHistoryBack, onClick, ...rest },
+  { children, className, lightDismiss = false, appear = 'rise', onExited, onHistoryBack, onClick, onPointerDown, ...rest },
   ref
 ) {
   const dialogRef = useRef(null)
@@ -94,17 +95,28 @@ const NativeDialog = forwardRef(function NativeDialog(
     unlockPageScroll()
   }
 
-  // Backdrop clicks dispatch to the dialog element itself; a click whose coordinates
+  // Backdrop events dispatch to the dialog element itself; one whose coordinates
   // fall outside the dialog's box can only have come from the ::backdrop
+  const isOnBackdrop = (event) => {
+    const el = dialogRef.current
+    if (!el || event.target !== el) return false
+    const rect = el.getBoundingClientRect()
+    return event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom
+  }
+
+  // Selecting text in a field and letting go beside the dialog also ends in a click on the
+  // backdrop. Only a press that began out there as well means to leave.
+  const pressedBackdropRef = useRef(false)
+  const handlePointerDown = (event) => {
+    onPointerDown?.(event)
+    pressedBackdropRef.current = isOnBackdrop(event)
+  }
+
   const handleClick = (event) => {
     onClick?.(event)
-    if (!lightDismiss || event.defaultPrevented) return
-    const el = dialogRef.current
-    if (!el || event.target !== el) return
-    const rect = el.getBoundingClientRect()
-    const insideDialog =
-      event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom
-    if (!insideDialog) el.close()
+    if (!lightDismiss || event.defaultPrevented || !pressedBackdropRef.current || !isOnBackdrop(event)) return
+    if (typeof lightDismiss === 'function') lightDismiss()
+    else dialogRef.current.close()
   }
 
   useImperativeHandle(
@@ -168,7 +180,7 @@ const NativeDialog = forwardRef(function NativeDialog(
   }, [])
 
   return (
-    <dialog ref={dialogRef} className={clsx(styles.dialog, appear === 'zoom' && styles['dialog--zoom'], className)} onClick={handleClick} {...rest}>
+    <dialog ref={dialogRef} className={clsx(styles.dialog, appear === 'zoom' && styles['dialog--zoom'], className)} onPointerDown={handlePointerDown} onClick={handleClick} {...rest}>
       {children}
     </dialog>
   )

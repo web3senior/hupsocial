@@ -25,7 +25,7 @@ const hasOwnPicture = (profile) => Boolean(profile.profileImage) && extractIPFSC
  * @param {Object} props
  * @param {string} props.address The owner's EVM wallet.
  * @param {number} [props.followingCount] Undefined until it is known.
- * @param {() => void} props.onEditProfile Opens the profile editor.
+ * @param {(field: string) => void} props.onEditProfile Opens the profile editor at a field, '' for its beginning.
  * @param {() => void} props.onPosted Runs once a post written from here can be read.
  */
 export default function ProfileSetup({ address, followingCount, onEditProfile, onPosted }) {
@@ -50,7 +50,7 @@ export default function ProfileSetup({ address, followingCount, onEditProfile, o
           title: 'Add a profile photo',
           text: 'Make it easier for people to recognize you.',
           action: 'Add',
-          onClick: onEditProfile,
+          onClick: () => onEditProfile(''),
           isDone: hasOwnPicture(profile),
         },
         {
@@ -59,7 +59,7 @@ export default function ProfileSetup({ address, followingCount, onEditProfile, o
           title: 'Write a bio',
           text: 'Tell people who you are and what you’re into.',
           action: 'Write',
-          onClick: onEditProfile,
+          onClick: () => onEditProfile('description'),
           isDone: Boolean(profile.description?.trim()),
         },
         {

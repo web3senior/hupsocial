@@ -13,6 +13,7 @@ const DEFAULT_LABELS = {
   addCover: 'Add a cover image',
   addCoverHint: 'Wide images work best, about 3:1',
   changeCover: 'Change',
+  changeCoverName: 'Change cover',
   removeCover: 'Remove cover',
   dragHint: 'Drag to reposition',
   slider: 'Cover position. Drag or use the arrow keys to adjust.',
@@ -109,7 +110,7 @@ export default function BannerEditor({
   }
 
   const handlePointerDown = (event) => {
-    if (!coverSrc || event.button !== 0 || event.target.closest('button')) return
+    if (!coverSrc || event.button !== 0) return
     const overflow = verticalOverflow()
     if (overflow < 1) return
     event.currentTarget.setPointerCapture(event.pointerId)
@@ -130,6 +131,11 @@ export default function BannerEditor({
     setIsDragging(false)
   }
 
+  // A sheet that is dragged down to close would move along with the cover
+  const keepTouch = (event) => {
+    if (coverSrc) event.stopPropagation()
+  }
+
   const handleKeyDown = (event) => {
     if (!coverSrc) return
     const step = { ArrowUp: -KEYBOARD_STEP, ArrowDown: KEYBOARD_STEP }[event.key]
@@ -146,57 +152,61 @@ export default function BannerEditor({
       <input ref={avatarInputRef} type="file" accept={accept} hidden onChange={pick(onAvatarPick)} />
 
       <div className={styles.bannerEditor__preview}>
-        <div
-          ref={coverRef}
-          className={clsx(styles.bannerEditor__cover, {
-            [styles['bannerEditor__cover--draggable']]: coverSrc,
-            [styles['bannerEditor__cover--dragging']]: isDragging,
-          })}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={endDrag}
-          onPointerCancel={endDrag}
-          onKeyDown={handleKeyDown}
-          {...(coverSrc
-            ? {
-                role: 'slider',
-                tabIndex: 0,
-                'aria-label': labels.slider,
-                'aria-orientation': 'vertical',
-                'aria-valuemin': 0,
-                'aria-valuemax': 100,
-                'aria-valuenow': coverPosition,
-              }
-            : {})}
-        >
-          {coverSrc ? (
-            <img
-              ref={imageRef}
-              src={coverSrc}
-              alt=""
-              draggable={false}
-              className={styles.bannerEditor__coverImage}
-              style={{ objectPosition: coverObjectPosition(coverPosition) }}
-              onError={onCoverError}
-            />
-          ) : (
-            <button type="button" className={styles.bannerEditor__coverEmpty} onClick={() => coverInputRef.current?.click()} disabled={coverBusy}>
-              <ImageSquareIcon size={28} />
-              <span>{labels.addCover}</span>
-              {labels.addCoverHint && <small>{labels.addCoverHint}</small>}
-            </button>
-          )}
+        <div className={styles.bannerEditor__frame}>
+          <div
+            ref={coverRef}
+            className={clsx(styles.bannerEditor__cover, {
+              [styles['bannerEditor__cover--draggable']]: coverSrc,
+              [styles['bannerEditor__cover--dragging']]: isDragging,
+            })}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            onTouchStart={keepTouch}
+            onKeyDown={handleKeyDown}
+            {...(coverSrc
+              ? {
+                  role: 'slider',
+                  tabIndex: 0,
+                  'aria-label': labels.slider,
+                  'aria-orientation': 'vertical',
+                  'aria-valuemin': 0,
+                  'aria-valuemax': 100,
+                  'aria-valuenow': coverPosition,
+                }
+              : {})}
+          >
+            {coverSrc ? (
+              <img
+                ref={imageRef}
+                src={coverSrc}
+                alt=""
+                draggable={false}
+                className={styles.bannerEditor__coverImage}
+                style={{ objectPosition: coverObjectPosition(coverPosition) }}
+                onError={onCoverError}
+              />
+            ) : (
+              <button type="button" className={styles.bannerEditor__coverEmpty} onClick={() => coverInputRef.current?.click()} disabled={coverBusy}>
+                <ImageSquareIcon size={28} />
+                <span>{labels.addCover}</span>
+                {labels.addCoverHint && <small>{labels.addCoverHint}</small>}
+              </button>
+            )}
 
-          {coverSrc && !isDragging && (
-            <span className={styles.bannerEditor__hint} aria-hidden="true">
-              <ArrowsDownUpIcon size={14} />
-              {labels.dragHint}
-            </span>
-          )}
+            {coverSrc && !isDragging && (
+              <span className={styles.bannerEditor__hint} aria-hidden="true">
+                <ArrowsDownUpIcon size={14} />
+                {labels.dragHint}
+              </span>
+            )}
+          </div>
 
+          {/* Beside the picture and not in it: what is inside a slider is lost to a screen reader */}
           {coverSrc && (
             <div className={styles.bannerEditor__coverActions}>
-              <button type="button" className={styles.bannerEditor__action} onClick={() => coverInputRef.current?.click()} disabled={coverBusy}>
+              <button type="button" className={styles.bannerEditor__action} onClick={() => coverInputRef.current?.click()} disabled={coverBusy} aria-label={labels.changeCoverName}>
                 <CameraIcon size={14} />
                 {labels.changeCover}
               </button>
@@ -229,8 +239,10 @@ export default function BannerEditor({
               ) : (
                 <span className={styles.bannerEditor__avatarInitial}>{(title || titlePlaceholder || '#').charAt(0).toUpperCase()}</span>
               )}
-              <span className={styles.bannerEditor__avatarOverlay}>
-                {avatarBusy ? <Spinner size={18} color="currentColor" /> : <CameraIcon size={18} />}
+              <span className={styles.bannerEditor__avatarOverlay}>{avatarBusy && <Spinner size={18} color="currentColor" />}</span>
+              {/* Always in sight: a phone has no pointer to show that the picture can be pressed */}
+              <span className={styles.bannerEditor__avatarBadge} aria-hidden="true">
+                <CameraIcon size={14} weight="fill" />
               </span>
             </button>
             {avatarSrc && onAvatarRemove && !avatarBusy && (

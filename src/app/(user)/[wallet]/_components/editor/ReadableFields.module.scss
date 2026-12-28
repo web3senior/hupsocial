@@ -1,0 +1,51 @@
+.readable {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+
+  &__summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 3rem;
+    padding: 0.5rem 0.9rem;
+    border-radius: 12px;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    list-style: none;
+    cursor: pointer;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    &:hover {
+      background: var(--hover);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring, #1d9bf0);
+      outline-offset: 2px;
+    }
+
+    svg {
+      flex: none;
+      color: var(--text-muted);
+      transition: rotate 0.2s ease;
+
+      @media (prefers-reduced-motion: reduce) {
+        transition: none;
+      }
+    }
+  }
+
+  &[open] > &__summary svg {
+    rotate: 180deg;
+  }
+
+  &__fields {
+    display: grid;
+    gap: 0.875rem;
+    padding: 0.5rem 0.9rem 0.9rem;
+  }
+}

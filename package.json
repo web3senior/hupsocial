@@ -18,6 +18,7 @@
     "swap:test": "node --import ./src/tests/personal-vault/loader.mjs --test src/tests/swap/*.test.mjs",
     "insights:test": "node --import ./src/tests/personal-vault/loader.mjs --test src/tests/insights/*.test.mjs",
     "leaderboard:test": "node --import ./src/tests/personal-vault/loader.mjs --test src/tests/leaderboard/*.test.mjs",
+    "profile:test": "node --import ./src/tests/personal-vault/loader.mjs --test src/tests/profile/*.test.mjs",
     "voice:test": "node --import ./src/tests/personal-vault/loader.mjs --test src/tests/voice/*.test.mjs",
     "vault:test": "node --import ./src/tests/personal-vault/loader.mjs --test src/tests/personal-vault/*.test.mjs",
     "dev:webpack": "next dev --webpack",
