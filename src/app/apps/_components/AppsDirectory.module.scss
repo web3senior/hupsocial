@@ -2,10 +2,28 @@
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
+  container-type: inline-size;
+
+  // On a phone the search has the second row to itself
+  &__bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.75rem;
+
+    @container (min-width: 44rem) {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+  }
 
   &__views {
-    align-self: flex-start;
+    justify-self: start;
     max-width: 100%;
+  }
+
+  &__list {
+    grid-column: -2 / -1;
+    grid-row: 1;
   }
 
   &__panel {
@@ -17,18 +35,19 @@
 
 .toolbar {
   display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
 
-  &__row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.6rem;
+  @container (min-width: 44rem) {
+    grid-column: 2;
+    grid-row: 1;
   }
 
   &__select {
-    height: 2.75rem;
+    height: 2.5rem;
     padding: 0 2rem 0 1rem;
     border: 1px solid var(--border);
     border-radius: 999px;
@@ -47,7 +66,6 @@
       font-size: var(--font-size-14, 0.875rem);
     }
   }
-
 }
 
 .search {
@@ -56,7 +74,7 @@
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
-  height: 2.75rem;
+  height: 2.5rem;
   padding: 0 0.5rem 0 1rem;
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -115,10 +133,54 @@
   }
 }
 
-.rail {
+.filters {
   display: flex;
   align-items: center;
+  gap: 0.75rem;
+
+  // Wears the colours of the mark on the cards it looks for
+  &__runs {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.4rem 0.85rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text-muted);
+    font-size: 0.82rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+
+    &:hover {
+      border-color: var(--network-color-primary);
+      color: var(--text);
+    }
+
+    &--active,
+    &--active:hover {
+      border-color: var(--network-color-primary);
+      background: var(--network-color-primary);
+      color: var(--network-color-text);
+    }
+  }
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.rail {
+  display: flex;
+  flex: 1;
+  align-items: center;
   gap: 0.5rem;
+  min-width: 0;
 
   &__track {
     display: flex;
@@ -182,6 +244,11 @@
     display: flex;
     flex-shrink: 0;
     gap: 0.3rem;
+
+    // A finger swipes the row, and needs its room more than the arrows
+    @media (hover: none) {
+      display: none;
+    }
 
     button {
       display: grid;

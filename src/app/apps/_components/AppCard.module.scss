@@ -18,6 +18,21 @@
     border-color: var(--network-color-primary);
   }
 
+  &:has(#{&}__link:hover) &__runs {
+    background: var(--network-color-primary);
+    color: var(--network-color-text);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    &:has(#{&}__link:hover) &__icon {
+      scale: 1.06;
+    }
+
+    &:has(#{&}__link:active) &__icon {
+      scale: 0.98;
+    }
+  }
+
   &:has(#{&}__link:focus-visible) {
     outline: 2px solid var(--network-color-primary);
     outline-offset: 2px;
@@ -28,6 +43,11 @@
     align-items: center;
     gap: 0.8rem;
     min-width: 0;
+  }
+
+  &__icon {
+    scale: 1;
+    transition: scale 0.25s cubic-bezier(0.2, 0, 0, 1);
   }
 
   &__title {
@@ -120,6 +140,7 @@
     background: color-mix(in srgb, var(--network-color-primary) 12%, transparent);
     // Pulled toward the text colour: the accent alone is too light to read at this size on white
     color: color-mix(in srgb, var(--network-color-primary) 72%, var(--text));
+    transition: background-color 0.15s ease, color 0.15s ease;
   }
 
   &__visit {
@@ -164,6 +185,11 @@
       filter: blur(26px) saturate(1.5);
       // Past the edges, where a blur fades into the background
       transform: scale(1.8);
+    }
+
+    // No picture to blur: the colours of the letter that stands in for one
+    &--plain {
+      background: linear-gradient(100deg, oklch(86% 0.08 calc(var(--app-hue) - 14)), oklch(74% 0.14 var(--app-hue)));
     }
   }
 

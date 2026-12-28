@@ -1,27 +1,31 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { CaretLeftIcon, CaretRightIcon, MagnifyingGlassIcon, PlusIcon, SquaresFourIcon, XIcon } from '@phosphor-icons/react'
-import DropsHero from '@/components/DropsHero'
+import { rise } from 'cube-motion'
+import { CaretLeftIcon, CaretRightIcon, MagnifyingGlassIcon, PlayIcon, PlusIcon, SquaresFourIcon, XIcon } from '@phosphor-icons/react'
 import SegmentedControl from '@/components/ui/SegmentedControl'
 import Select from '@/components/ui/Select'
 import Shimmer from '@/components/ui/Shimmer'
 import { APP_SPOTS, useAppsDirectory, useAppsRefresh, useAppsWallet, useMyApps } from '@/hooks/useApps'
 import useRailScroll from '@/hooks/useRailScroll'
 import { SPOT_PRICE, useSpotOffer, useUnfinishedSpots } from '@/hooks/useSpots'
-import { appHost } from '@/lib/apps'
 import { openConnect } from '@/lib/connectDialog'
+import AppButton from './AppButton'
 import AppCard from './AppCard'
 import AppFormDialog from './AppFormDialog'
 import BuildGuide from './BuildGuide'
 import MyApps from './MyApps'
 import { networkOption } from '@/components/ui/networkOption'
 import ReviewQueue from './ReviewQueue'
+import useAppFilters from './useAppFilters'
 import styles from './AppsDirectory.module.scss'
 
 const countFormat = new Intl.NumberFormat()
 const countOf = (count, one, many) => `${countFormat.format(count)} ${count === 1 ? one : many}`
+
+// Quick enough that the last card of a full page is still in on time
+const CARD_STAGGER_MS = 30
 
 /**
  * Apps Directory
@@ -34,6 +38,7 @@ export default function AppsDirectory({ initial }) {
   const wallet = useAppsWallet()
   const { apps, categories, networks, error, isLoading } = useAppsDirectory(initial)
   const { apps: myApps, canReview, waiting, hidden, isLoading: isLoadingMine } = useMyApps(wallet)
+  const filters = useAppFilters(apps)
   const [view, setView] = useState('explore')
   const formRef = useRef(null)
   const guideRef = useRef(null)
@@ -41,7 +46,6 @@ export default function AppsDirectory({ initial }) {
   // A featured spot that was paid for and left before Hup had seen it
   useUnfinishedSpots(APP_SPOTS, useAppsRefresh())
 
-  const running = useMemo(() => apps.filter((app) => app.embeddable).length, [apps])
   const openForm = (app) => (wallet ? formRef.current?.open(app) : openConnect())
 
   const views = [
@@ -54,27 +58,26 @@ export default function AppsDirectory({ initial }) {
 
   return (
     <div className={styles.apps}>
-      <DropsHero
-        title="Apps that run right here, with the wallet you already use."
-        action={
-          <>
-            <button type="button" data-quiet onClick={() => guideRef.current?.open()}>
-              How to build one
-            </button>
-            <button type="button" onClick={() => openForm()}>
-              <PlusIcon size={16} weight="bold" aria-hidden="true" />
-              List your app
-            </button>
-          </>
-        }
-      >
-        {apps.length > 0 ? `${countOf(apps.length, 'app', 'apps')}, ${countFormat.format(running)} running inside Hup` : 'Games, trading and tools'}
-      </DropsHero>
-
-      <SegmentedControl as="tabs" label="Apps" options={views} value={shown} onChange={setView} className={styles.apps__views} />
+      <div className={styles.apps__bar}>
+        <SegmentedControl as="tabs" label="Apps" options={views} value={shown} onChange={setView} className={styles.apps__views} />
+        {shown === 'explore' && <AppSearch apps={apps} networks={networks} filters={filters} />}
+        <AppButton tone="primary" icon={PlusIcon} className={styles.apps__list} onClick={() => openForm()}>
+          List your app
+        </AppButton>
+      </div>
 
       <div id="apps-panel" role="tabpanel" aria-labelledby={`apps-tab-${shown}`} className={styles.apps__panel}>
-        {shown === 'explore' && <Explore apps={apps} categories={categories} networks={networks} error={error} isLoading={isLoading} showMine={() => setView('mine')} />}
+        {shown === 'explore' && (
+          <Explore
+            apps={apps}
+            categories={categories}
+            filters={filters}
+            error={error}
+            isLoading={isLoading}
+            showMine={() => setView('mine')}
+            showGuide={() => guideRef.current?.open()}
+          />
+        )}
         {shown === 'mine' && <MyApps wallet={wallet} apps={myApps} isLoading={isLoadingMine} openForm={openForm} />}
         {shown === 'review' && <ReviewQueue waiting={waiting} hidden={hidden} />}
       </div>
@@ -85,144 +88,161 @@ export default function AppsDirectory({ initial }) {
   )
 }
 
-function Explore({ apps, categories, networks, error, isLoading, showMine }) {
+function AppSearch({ apps, networks, filters: { query, network, narrow } }) {
+  const inputRef = useRef(null)
+  // Only networks an app is on: an empty one is a dead end
+  const usedNetworks = networks.filter(({ id }) => apps.some((app) => app.network.id === id))
+
+  return (
+    <search className={styles.toolbar}>
+      <label className={clsx(styles.search, query && styles['search--filled'])}>
+        <MagnifyingGlassIcon size={18} aria-hidden="true" className={styles.search__icon} />
+        <input
+          ref={inputRef}
+          type="search"
+          name="q"
+          className={styles.search__input}
+          placeholder="Search apps"
+          aria-label="Search apps"
+          value={query}
+          onChange={(event) => narrow({ query: event.target.value })}
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="none"
+          spellCheck={false}
+        />
+        {query && (
+          <button
+            type="button"
+            className={styles.search__clear}
+            aria-label="Clear search"
+            onClick={() => {
+              narrow({ query: '' })
+              inputRef.current?.focus()
+            }}
+          >
+            <XIcon size={14} weight="bold" aria-hidden="true" />
+          </button>
+        )}
+      </label>
+
+      {usedNetworks.length > 1 && (
+        <Select
+          className={styles.toolbar__select}
+          name="network"
+          aria-label="Network"
+          value={network}
+          options={[{ value: 'all', label: 'All networks' }, ...usedNetworks.map(networkOption)]}
+          onChange={(event) => narrow({ network: event.target.value })}
+        />
+      )}
+    </search>
+  )
+}
+
+function Explore({ apps, categories, filters, error, isLoading, showMine, showGuide }) {
   const { isOpen: canBuySpot } = useSpotOffer(APP_SPOTS)
-  const [query, setQuery] = useState('')
-  const [network, setNetwork] = useState('all')
-  const [category, setCategory] = useState('all')
-  const searchRef = useRef(null)
+  const { network, category, runsInHup, found, active, narrow, clear } = filters
+  const resultsRef = useRef(null)
 
   // Only what an app is filed under: an empty topic is a dead end
-  const usedNetworks = networks.filter(({ id }) => apps.some((app) => app.network.id === id))
   const usedCategories = categories.filter(({ id }) => apps.some((app) => app.category.id === id))
+  const running = apps.filter((app) => app.embeddable).length
+  // A choice only while some do and some don't
+  const canPickRunning = running > 0 && running < apps.length
 
-  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  const found = apps.filter((app) => {
-    if (network !== 'all' && app.network.id !== Number(network)) return false
-    if (category !== 'all' && app.category.id !== category) return false
-    const text = [app.name, app.description, app.category.name, app.network.name, appHost(app.url), app.ownerRow?.display_name, app.ownerRow?.username, ...app.tags].join(' ').toLowerCase()
-    return words.every((word) => text.includes(word))
-  })
-
-  const filters = [words.length > 0, network !== 'all', category !== 'all'].filter(Boolean).length
-  const clearAll = () => {
-    setQuery('')
-    setNetwork('all')
-    setCategory('all')
-  }
+  // The cards come in again when a filter changes, which shows that the list did even where its
+  // first cards stayed the same. Not on arrival, when they are already there, nor while typing.
+  const narrowedTo = [network, category, runsInHup].join()
+  const risenFor = useRef(narrowedTo)
+  useEffect(() => {
+    if (risenFor.current === narrowedTo) return
+    risenFor.current = narrowedTo
+    rise(resultsRef.current.querySelectorAll('li'), { stagger: CARD_STAGGER_MS })
+  }, [narrowedTo])
 
   // The top row only while nothing is narrowed: a search is answered by one list, not two
-  const featured = filters ? [] : found.filter((app) => app.featured)
+  const featured = active ? [] : found.filter((app) => app.featured)
   const rest = found.filter((app) => !featured.includes(app))
 
   return (
     <>
-      <search className={styles.toolbar}>
-        <div className={styles.toolbar__row}>
-          <label className={clsx(styles.search, query && styles['search--filled'])}>
-            <MagnifyingGlassIcon size={18} aria-hidden="true" className={styles.search__icon} />
-            <input
-              ref={searchRef}
-              type="search"
-              name="q"
-              className={styles.search__input}
-              placeholder="Search apps"
-              aria-label="Search apps"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="none"
-              spellCheck={false}
-            />
-            {query && (
-              <button
-                type="button"
-                className={styles.search__clear}
-                aria-label="Clear search"
-                onClick={() => {
-                  setQuery('')
-                  searchRef.current?.focus()
-                }}
-              >
-                <XIcon size={14} weight="bold" aria-hidden="true" />
-              </button>
-            )}
-          </label>
-
-          {usedNetworks.length > 1 && (
-            <Select
-              className={styles.toolbar__select}
-              name="network"
-              aria-label="Network"
-              value={network}
-              options={[{ value: 'all', label: 'All networks' }, ...usedNetworks.map(networkOption)]}
-              onChange={(event) => setNetwork(event.target.value)}
-            />
+      {(canPickRunning || usedCategories.length > 1) && (
+        <div className={styles.filters}>
+          {canPickRunning && (
+            <button type="button" className={clsx(styles.filters__runs, runsInHup && styles['filters__runs--active'])} aria-pressed={runsInHup} onClick={() => narrow({ runsInHup: !runsInHup })}>
+              <PlayIcon size={11} weight="fill" aria-hidden="true" />
+              Runs in Hup · {countFormat.format(running)}
+            </button>
           )}
+          {usedCategories.length > 1 && <CategoryRail categories={usedCategories} value={category} onChange={(next) => narrow({ category: next })} />}
         </div>
+      )}
 
-        {usedCategories.length > 1 && <CategoryRail categories={usedCategories} value={category} onChange={setCategory} />}
-      </search>
+      <div ref={resultsRef} className={styles.results}>
+        {featured.length > 0 && (
+          <section className={styles.section} aria-labelledby="apps-featured">
+            <div className={styles.section__head}>
+              <h2 id="apps-featured">Featured</h2>
+              {canBuySpot && (
+                <button type="button" className={styles.section__link} onClick={showMine}>
+                  Feature yours for {SPOT_PRICE}
+                </button>
+              )}
+            </div>
+            <ul className={clsx(styles.grid, styles['grid--featured'])}>
+              {featured.map((app) => (
+                <li key={app.id}>
+                  <AppCard app={app} featured />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
-      {featured.length > 0 && (
-        <section className={styles.section} aria-labelledby="apps-featured">
+        <section className={styles.section} aria-labelledby="apps-all">
           <div className={styles.section__head}>
-            <h2 id="apps-featured">Featured</h2>
-            {canBuySpot && (
-              <button type="button" className={styles.section__link} onClick={showMine}>
-                Feature yours for {SPOT_PRICE}
+            <h2 id="apps-all" role="status">
+              {active ? countOf(found.length, 'app found', 'apps found') : featured.length ? 'More apps' : 'All apps'}
+            </h2>
+            {active > 0 ? (
+              <button type="button" className={styles.section__link} onClick={clear}>
+                Clear {active === 1 ? 'filter' : 'filters'}
+              </button>
+            ) : (
+              <button type="button" className={styles.section__link} onClick={showGuide}>
+                How to build one
               </button>
             )}
           </div>
-          <ul className={clsx(styles.grid, styles['grid--featured'])}>
-            {featured.map((app) => (
-              <li key={app.id}>
-                <AppCard app={app} featured />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
 
-      <section className={styles.section} aria-labelledby="apps-all">
-        <div className={styles.section__head}>
-          <h2 id="apps-all" role="status">
-            {filters ? countOf(found.length, 'app found', 'apps found') : featured.length ? 'More apps' : 'All apps'}
-          </h2>
-          {filters > 0 && (
-            <button type="button" className={styles.section__link} onClick={clearAll}>
-              Clear {filters === 1 ? 'filter' : 'filters'}
-            </button>
+          {isLoading ? (
+            <ul className={styles.grid}>
+              {Array.from({ length: 6 }, (_, index) => (
+                <Shimmer key={index} as="li" className={styles.grid__blank} />
+              ))}
+            </ul>
+          ) : rest.length > 0 ? (
+            <ul className={styles.grid}>
+              {rest.map((app) => (
+                <li key={app.id}>
+                  <AppCard app={app} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            featured.length === 0 && (
+              <div className={styles.empty}>
+                <span className={styles.empty__icon} aria-hidden="true">
+                  {active ? <MagnifyingGlassIcon size={26} /> : <SquaresFourIcon size={26} />}
+                </span>
+                <strong>{error ? 'Apps didn’t load' : active ? 'No app matches' : 'No apps yet'}</strong>
+                <p>{error ? 'Check your connection and reload the page.' : active ? 'Try a shorter search, or another topic.' : 'Yours can be the first one here.'}</p>
+              </div>
+            )
           )}
-        </div>
-
-        {isLoading ? (
-          <ul className={styles.grid}>
-            {Array.from({ length: 6 }, (_, index) => (
-              <Shimmer key={index} as="li" className={styles.grid__blank} />
-            ))}
-          </ul>
-        ) : rest.length > 0 ? (
-          <ul className={styles.grid}>
-            {rest.map((app) => (
-              <li key={app.id}>
-                <AppCard app={app} />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          featured.length === 0 && (
-            <div className={styles.empty}>
-              <span className={styles.empty__icon} aria-hidden="true">
-                {filters ? <MagnifyingGlassIcon size={26} /> : <SquaresFourIcon size={26} />}
-              </span>
-              <strong>{error ? 'Apps didn’t load' : filters ? 'No app matches' : 'No apps yet'}</strong>
-              <p>{error ? 'Check your connection and reload the page.' : filters ? 'Try a shorter search, or another topic.' : 'Yours can be the first one here.'}</p>
-            </div>
-          )
-        )}
-      </section>
+        </section>
+      </div>
     </>
   )
 }

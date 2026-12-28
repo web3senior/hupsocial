@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import clsx from 'clsx'
 import { ArrowUpRightIcon, PlayIcon } from '@phosphor-icons/react'
-import AppIcon, { appIconUrl } from '@/components/apps/AppIcon'
+import AppIcon, { appHueStyle, appIconUrl } from '@/components/apps/AppIcon'
 import Profile from '@/components/Profile'
 import { profileFallbackFromRow } from '@/hooks/useProfile'
 import { appHost, appPath, UNCATEGORIZED_ID } from '@/lib/apps'
@@ -25,7 +25,7 @@ export default function AppCard({ app, featured = false }) {
   return (
     <article className={clsx(styles.card, featured && styles['card--featured'])}>
       {featured && (
-        <span className={styles.card__band} aria-hidden="true">
+        <span className={clsx(styles.card__band, !art && styles['card__band--plain'])} style={art ? undefined : appHueStyle(app.name)} aria-hidden="true">
           {art && <img src={art} alt="" />}
         </span>
       )}
