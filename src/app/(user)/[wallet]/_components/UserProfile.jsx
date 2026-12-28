@@ -156,7 +156,7 @@ const useProfileFeed = ({ wallet, viewer, postType, enabled }) => {
     } catch (error) {
       console.error('Error loading more posts:', error)
     } finally {
-      setIsFetching(false)
+      if (requestGeneration === generation.current) setIsFetching(false)
     }
   }, [wallet, viewer, postType, listScope, hasMoreRef, isFetchingRef, pageRef, setHasMore, setIsFetching, setPage])
 
@@ -199,6 +199,10 @@ const useProfileFeed = ({ wallet, viewer, postType, enabled }) => {
     const params = `${wallet}|${viewer ?? null}|${postType}`
     if (appliedParamsRef.current === params) return
     let cancelled = false
+    // The list starts over: older pages still on their way are dropped, and it counts as loading
+    // until page 1 is here, so scrolling can't ask for the next page by the old count
+    const requestGeneration = ++generation.current
+    setIsFetching(true)
 
     getPosts(1, POSTS_PAGE_SIZE, null, wallet, viewer, null, null, false, postType)
       .then((res) => {
@@ -219,11 +223,14 @@ const useProfileFeed = ({ wallet, viewer, postType, enabled }) => {
         writeList(listScope, [], { mode: 'replace' })
         setReadyScope(listScope)
       })
+      .finally(() => {
+        if (requestGeneration === generation.current) setIsFetching(false)
+      })
 
     return () => {
       cancelled = true
     }
-  }, [enabled, wallet, viewer, postType, listScope, revision, setHasMore, setPage])
+  }, [enabled, wallet, viewer, postType, listScope, revision, setHasMore, setIsFetching, setPage])
 
   return { posts, total, hasMore, isFetching, isLoaded, loadMore, refresh, pinnedPostKey, restored: Boolean(initialCache) }
 }

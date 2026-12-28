@@ -165,6 +165,9 @@ export default function HomeFeedTab({
   const pendingPageRef = useRef(null)
   // Polls can overtake each other on a slow gateway; only the newest response may speak.
   const pollSeqRef = useRef(0)
+  // Raised each time the list starts over: another wallet, a refresh, the pill after a long gap.
+  // A further page asked for before that belongs to the old list and is dropped when it lands.
+  const generationRef = useRef(0)
   // When the last poll left, so a tab return can tell "been away a while" from "just glanced off".
   const lastPollAtRef = useRef(0)
 
@@ -266,7 +269,9 @@ export default function HomeFeedTab({
     const params = `${address ?? null}|${scopedNetworkId}`
 
     const initializeData = async () => {
-      if (isFetchingRef.current) return
+      // Loading until page 1 is here, so scrolling can't ask for the next page by the old count
+      const generation = ++generationRef.current
+      setIsFetching(true)
 
       try {
         const postsRes = await getPosts(1, POSTS_PAGE_SIZE, scopedNetworkId, null, address, null, feedType, excludeNft)
@@ -279,6 +284,8 @@ export default function HomeFeedTab({
         console.error('Initialization error:', error)
         // appliedParamsRef stays unset, so a retryNonce bump re-runs this effect and refetches.
         if (!cancelled) setLoadError(true)
+      } finally {
+        if (generation === generationRef.current) setIsFetching(false)
       }
     }
 
@@ -367,9 +374,11 @@ export default function HomeFeedTab({
 
     setIsFetching(true)
     const nextPage = pageRef.current + 1
+    const generation = generationRef.current
 
     try {
       const response = await getPosts(nextPage, POSTS_PAGE_SIZE, scopedNetworkId, null, address, null, feedType, excludeNft)
+      if (generation !== generationRef.current) return
 
       if (response.success && response.data.length > 0) {
         appendPosts(response)
@@ -378,7 +387,7 @@ export default function HomeFeedTab({
     } catch (error) {
       console.error('Error loading more posts:', error)
     } finally {
-      setIsFetching(false)
+      if (generation === generationRef.current) setIsFetching(false)
     }
   }, [appendPosts, address, scopedNetworkId, feedType, excludeNft, hasMoreRef, isFetchingRef, pageRef, setIsFetching, setPage])
 
@@ -396,6 +405,8 @@ export default function HomeFeedTab({
     if (pending && !overlaps) {
       // More arrived than one page holds: prepending would leave a hole between the two, so
       // the feed restarts from the server's page 1 the way a refresh does.
+      generationRef.current += 1
+      setIsFetching(false)
       setInitialData({ success: true, data: pending.data, meta: { hasMore: pending.hasMore } })
     } else {
       prependPosts(newPostsQueue)
@@ -405,7 +416,7 @@ export default function HomeFeedTab({
     clearReservations()
 
     window.scrollTo({ top: 0, behavior: 'smooth' })
-  }, [newPostsQueue, prependPosts, setInitialData, clearReservations, listScope])
+  }, [newPostsQueue, prependPosts, setInitialData, clearReservations, listScope, setIsFetching])
 
   // Always a real page-1 fetch. Draining the pill instead used to hand the author a queue that
   // was polled before their post existed, so the post itself surfaced one poll later — behind
@@ -415,10 +426,12 @@ export default function HomeFeedTab({
     // A double-click on the home link bumps the nonce twice; one page-1 fetch is enough.
     if (refreshingRef.current) return
     refreshingRef.current = true
+    const generation = ++generationRef.current
     setIsRefreshing(true)
     setIsFetching(true)
     try {
       const postsRes = await getPosts(1, POSTS_PAGE_SIZE, scopedNetworkId, null, address, null, feedType, excludeNft)
+      if (generation !== generationRef.current) return
       setInitialData(postsRes)
       setNewPostsQueue([])
       clearReservations()
@@ -427,7 +440,7 @@ export default function HomeFeedTab({
       console.error('Refresh error:', error)
     } finally {
       refreshingRef.current = false
-      setIsFetching(false)
+      if (generation === generationRef.current) setIsFetching(false)
       setIsRefreshing(false)
     }
   }, [address, scopedNetworkId, feedType, excludeNft, setInitialData, clearReservations, setIsFetching])

@@ -348,8 +348,10 @@ export default function NftMarketGrid() {
   const [items, setItems] = useState(() => restoredSnapshot?.items || [])
   const [page, setPage, pageRef] = useStateRef(() => restoredSnapshot?.page || 1)
   const [hasMore, setHasMore, hasMoreRef] = useStateRef(() => restoredSnapshot?.hasMore || false)
-  const [isLoading, setIsLoading] = useState(() => !restoredSnapshot)
+  const [isLoading, setIsLoading, isLoadingRef] = useStateRef(() => !restoredSnapshot)
   const [isFetchingMore, setIsFetchingMore, isFetchingRef] = useStateRef(false)
+  // Raised each time the list starts over: a page asked for before that belongs to the old filters
+  const generationRef = useRef(0)
 
   // Selling from here needs no post — the listing goes straight onchain and reaches this
   // grid through the indexer, so a fresh listing asks for a refetch of page 1
@@ -506,6 +508,8 @@ export default function NftMarketGrid() {
     lastFetchKeyRef.current = fetchKey
 
     let cancelled = false
+    generationRef.current += 1
+    setIsFetchingMore(false)
 
     const fetchFirstPage = async () => {
       setIsLoading(true)
@@ -539,24 +543,27 @@ export default function NftMarketGrid() {
       // even with identical inputs, fetches instead of skipping
       lastFetchKeyRef.current = null
     }
-  }, [filters, search, priceDecimals, refreshKey, setHasMore, setPage])
+  }, [filters, search, priceDecimals, refreshKey, setHasMore, setIsFetchingMore, setIsLoading, setPage])
 
   const loadMore = useCallback(async () => {
-    if (isFetchingRef.current || !hasMoreRef.current) return
+    // While page 1 is on its way the page number is still the old list's
+    if (isLoadingRef.current || isFetchingRef.current || !hasMoreRef.current) return
     setIsFetchingMore(true)
     const nextPage = pageRef.current + 1
+    const generation = generationRef.current
 
     try {
       const res = await getNftListings(nextPage, PAGE_SIZE, buildApiFilters(filters, priceDecimals, search))
+      if (generation !== generationRef.current) return
       setItems((prev) => [...prev, ...(res.data || [])])
       setHasMore(res.meta?.hasMore || false)
       setPage(nextPage)
     } catch {
       // A manual scroll/retry picks it back up — no need to surface an error for a load-more miss
     } finally {
-      setIsFetchingMore(false)
+      if (generation === generationRef.current) setIsFetchingMore(false)
     }
-  }, [filters, search, priceDecimals, hasMoreRef, isFetchingRef, pageRef, setHasMore, setIsFetchingMore, setPage])
+  }, [filters, search, priceDecimals, hasMoreRef, isFetchingRef, isLoadingRef, pageRef, setHasMore, setIsFetchingMore, setPage])
 
   useEffect(() => {
     const onScroll = () => {
