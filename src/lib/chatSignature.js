@@ -5,6 +5,8 @@
  * import it.
  */
 
+import { ASSISTANT_NAME } from '@/config/hupi'
+
 export const CHAT_SIGNATURE_MAX_AGE_MS = 5 * 60 * 1000
 
 // The same session serves chat, live, Hupi, the launchpad, agents and following; the heading names what the
@@ -12,7 +14,7 @@ export const CHAT_SIGNATURE_MAX_AGE_MS = 5 * 60 * 1000
 const SESSION_HEADINGS = {
   chat: 'Sign in to Hup chat',
   live: 'Sign in to go live on Hup',
-  hupi: 'Sign in to Hupi',
+  hupi: `Sign in to ${ASSISTANT_NAME}`,
   launchpad: 'Sign in to Hup launchpad',
   agents: 'Sign in to your Hup agents',
   follow: 'Sign in to follow on Hup',

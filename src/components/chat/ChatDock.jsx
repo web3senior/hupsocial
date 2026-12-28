@@ -47,7 +47,7 @@ import { showMessageToast } from '@/components/NotificationToast'
 import { openConnect } from '@/lib/connectDialog'
 import { toRelativeTime } from '@/lib/dateHelper'
 import { sameAddress } from '@/lib/address'
-import { splitChatText, toEditable } from '@/lib/chatText'
+import { chatParagraphs, toEditable } from '@/lib/chatText'
 import { chatClock, chatDay, isSameChatDay, parseChatTime } from '@/lib/chatTime'
 import { isImeKey } from '@/lib/imeKey'
 import { getViewerId } from '@/lib/viewer'
@@ -1805,25 +1805,29 @@ function ChatLine({
           {sticker && !caption && <AnimatedSticker sticker={sticker} />}
           {caption && (
             <p className={clsx(styles.bubble, (isMedia || attached || voice) && styles['bubble--caption'])} title={when}>
-              {sticker && <AnimatedSticker sticker={sticker} inline />}
-              {splitChatText(caption).map((part, index) =>
-                part.type === 'link' ? (
-                  <a key={index} href={part.value} target="_blank" rel="nofollow noopener noreferrer" className={styles.bubble__link}>
-                    {part.value}
-                  </a>
-                ) : part.type === 'mention' ? (
-                  <Link
-                    key={index}
-                    href={`/${part.address}`}
-                    prefetch={false}
-                    className={clsx(styles.bubble__mention, sameAddress(part.address, me) && styles['bubble__mention--me'])}
-                  >
-                    @{part.label}
-                  </Link>
-                ) : (
-                  <span key={index}>{part.value}</span>
-                )
-              )}
+              {chatParagraphs(caption).map((parts, row) => (
+                <span key={row} className={styles.bubble__paragraph}>
+                  {row === 0 && sticker && <AnimatedSticker sticker={sticker} inline />}
+                  {parts.map((part, index) =>
+                    part.type === 'link' ? (
+                      <a key={index} href={part.value} target="_blank" rel="nofollow noopener noreferrer" className={styles.bubble__link}>
+                        {part.value}
+                      </a>
+                    ) : part.type === 'mention' ? (
+                      <Link
+                        key={index}
+                        href={`/${part.address}`}
+                        prefetch={false}
+                        className={clsx(styles.bubble__mention, sameAddress(part.address, me) && styles['bubble__mention--me'])}
+                      >
+                        @{part.label}
+                      </Link>
+                    ) : (
+                      <span key={index}>{part.value}</span>
+                    )
+                  )}
+                </span>
+              ))}
             </p>
           )}
         </div>

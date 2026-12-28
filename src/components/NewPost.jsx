@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { Morph } from 'cube-motion/react'
 import { useConnection, usePublicClient, useSignMessage, useSignTypedData, useSwitchChain } from 'wagmi'
 import { signTypedData, writeContract } from 'wagmi/actions'
 import { isSessionActive } from '@/lib/burnerSession'
@@ -9,7 +11,7 @@ import { gaslessCooldown, isGaslessEnabled, relayHupAction } from '@/lib/relayGa
 import { formatWait } from '@/config/gasless'
 import HupCommunityABI from '@/abis/HupCommunity'
 import { getCachedIdentityPrivKeyHex, unwrapContentKey, encryptPostContent } from '@/lib/communityVault'
-import { ArrowClockwiseIcon, ArrowLeftIcon, ArrowRightIcon, ArticleIcon, BankIcon, CalendarDotsIcon, CaretDownIcon, CaretRightIcon, UsersThreeIcon, ChartLineUpIcon, CheckIcon, CoinsIcon, DotsSixVerticalIcon, DotsThreeIcon, EyeSlashIcon, GifIcon, GlobeHemisphereWestIcon, BagIcon, ImageIcon, ImagesSquareIcon, ListChecksIcon, LockSimpleIcon, MicrophoneIcon, MonitorPlayIcon, MusicNotesIcon, PlusIcon, PuzzlePieceIcon, SlidersHorizontalIcon, StorefrontIcon, TextAaIcon, TextBIcon, TextItalicIcon, ToolboxIcon, TrashIcon, WarningIcon, XIcon } from '@phosphor-icons/react'
+import { ArrowClockwiseIcon, ArrowLeftIcon, ArrowRightIcon, ArticleIcon, BankIcon, CalendarDotsIcon, CaretDownIcon, CaretRightIcon, UsersThreeIcon, ChartLineUpIcon, CheckIcon, CoinsIcon, DotsSixVerticalIcon, DotsThreeIcon, EyeSlashIcon, GlobeHemisphereWestIcon, BagIcon, ImageIcon, ImagesSquareIcon, ListChecksIcon, LockSimpleIcon, MusicNotesIcon, PuzzlePieceIcon, SlidersHorizontalIcon, StorefrontIcon, TextAaIcon, ToolboxIcon, TrashIcon, WarningIcon, XIcon } from '@phosphor-icons/react'
 import abi from '@/abi/post.json'
 import { toast } from '@/components/NextToast'
 import { trackPostPublication } from '@/lib/postPublication'
@@ -38,7 +40,8 @@ import NativePopover from '@/components/ui/NativePopover'
 import DialogHeader from '@/components/ui/DialogHeader'
 import NetworkSelect from '@/components/ui/NetworkSelect'
 import GifPicker from '@/components/GifPicker'
-import EmojiPicker from '@/components/EmojiPicker'
+import ComposerTools from '@/components/ComposerTools'
+import CharacterRing from '@/components/ui/CharacterRing'
 import SellNftModal from '@/components/SellNftModal'
 import AttachMarketModal from '@/components/AttachMarketModal'
 import AttachDropModal from '@/components/AttachDropModal'
@@ -735,6 +738,7 @@ function NewPostEditor({ persistDraft = true, text = '', url = '', seedFiles = n
   const historyRef = useRef({ stack: [], index: -1, timer: null, restoring: false })
 
   const { address, isConnected, status: connectionStatus, chain: walletChain } = useConnection()
+  const router = useRouter()
   const switchChain = useSwitchChain({ config })
   // The composer's own NetworkSelect writes the disconnected selection to a module store, and
   // getActiveChain() is a plain getter that can't wake this component when it changes — so the
@@ -2032,7 +2036,7 @@ function NewPostEditor({ persistDraft = true, text = '', url = '', seedFiles = n
       clearPostDrafts(draftScope)
     }
 
-    toast(`Scheduled for ${formatWillSend(scheduledAt)}. It goes onchain then, even if you're offline.`, 'success')
+    toast(`Scheduled for ${formatWillSend(scheduledAt)}. It goes onchain then, even if you're offline.`, 'success', { href: '/scheduled', action: 'View' })
     pokeScheduledRunner()
     handleClose()
   }
@@ -2497,6 +2501,8 @@ function NewPostEditor({ persistDraft = true, text = '', url = '', seedFiles = n
   // quote, recovered) can only be discarded. An empty composer just closes.
   const closePromptRef = useRef(null)
   const closeChoiceRef = useRef(null)
+  // A page to open once the composer has closed
+  const leaveToRef = useRef(null)
   const hasAnyBody = hasPostBody || threadParts.some(partHasBody)
   const requestClose = () => {
     if (!hasAnyBody || isBusy) {
@@ -2509,7 +2515,10 @@ function NewPostEditor({ persistDraft = true, text = '', url = '', seedFiles = n
   const resolveClosePrompt = () => {
     const choice = closeChoiceRef.current
     closeChoiceRef.current = null
-    if (!choice) return
+    if (!choice) {
+      leaveToRef.current = null
+      return
+    }
     if (choice === 'discard' && persistsDraft) {
       try {
         clearPostDrafts(draftScope)
@@ -2518,6 +2527,32 @@ function NewPostEditor({ persistDraft = true, text = '', url = '', seedFiles = n
       }
     }
     handleClose()
+    followLeave()
+  }
+
+  // The open composer holds a history step (NativeDialog's onHistoryBack) that comes off a moment
+  // after it closes: navigating before that would leave the step behind, and Back from the page
+  // would have to be pressed twice.
+  const followLeave = () => {
+    const path = leaveToRef.current
+    leaveToRef.current = null
+    if (!path) return
+    if (window.history.state?.hupDialog) window.addEventListener('popstate', () => router.push(path), { once: true })
+    else router.push(path)
+  }
+
+  // From the schedule window to the list. A post with a draft slot is already saved there, so it
+  // only says so; one without a slot is asked about first, as Cancel does.
+  const openScheduledPosts = () => {
+    scheduleDialogRef.current?.close()
+    leaveToRef.current = '/scheduled'
+    if (hasAnyBody && !persistsDraft) {
+      requestClose()
+      return
+    }
+    if (hasAnyBody) toast('Your draft is saved', 'success')
+    handleClose()
+    followLeave()
   }
 
   // Persist the draft so an accidental refresh doesn't lose it — restored via loadDraftContent()
@@ -2771,80 +2806,10 @@ function NewPostEditor({ persistDraft = true, text = '', url = '', seedFiles = n
     )
   }
 
-  // The one tool row, drawn under whichever part has the cursor, as in Threads. A part removed
-  // while active leaves activeContent on the first part, and the row with it.
+  // The tools act on the part with the caret. A part removed while active leaves activeContent on
+  // the first part, and the tools with it.
   const toolbarPartId = activeContent === postContent ? null : activePartId
-  const toolbar = (
-    <div className={styles.toolbar} aria-label="Post tools">
-      <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => triggerFileInput('image')} title="Image" aria-label="Add image" disabled={isBusy}>
-        <ImageIcon size={20} />
-      </button>
-      <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => triggerFileInput('video')} title="Video" aria-label="Add video" disabled={isBusy}>
-        <MonitorPlayIcon size={20} />
-      </button>
-      <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={openGifPicker} title="GIF" aria-label="Add GIF" disabled={isBusy}>
-        <GifIcon size={20} />
-      </button>
-      <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => triggerFileInput('audio')} title="Audio" aria-label="Add audio" disabled={isBusy}>
-        <MicrophoneIcon size={20} />
-      </button>
-      <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => applyFormat('strong')} title="Bold" aria-label="Bold" disabled={isBusy}>
-        <TextBIcon size={20} />
-      </button>
-      <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => applyFormat('em')} title="Italic" aria-label="Italic" disabled={isBusy}>
-        <TextItalicIcon size={20} />
-      </button>
-      <EmojiPicker onSelect={insertTextAtCaret} disabled={isBusy} />
-      {/* Attachments are one-per-thread objects (a poll, a task, a listing): first part only */}
-      {!toolbarPartId && attachOptions.length > 0 && (
-        <NativePopover
-          placement="top-start"
-          className={styles.attachPanel}
-          trigger={
-            <button
-              type="button"
-              className={styles.attachTrigger}
-              onMouseDown={(e) => e.preventDefault()}
-              title="Attach"
-              aria-label="Attach something to this post"
-              disabled={isBusy}
-            >
-              <PlusIcon size={14} weight="bold" />
-              <span>Attach</span>
-            </button>
-          }
-        >
-          {({ close }) => (
-            <ul className={styles.attachMenu}>
-              {attachOptions.map((option) => {
-                const Icon = option.icon
-                return (
-                  <li key={option.key}>
-                    <button
-                      type="button"
-                      className={styles.attachMenu__item}
-                      disabled={isBusy || option.attached}
-                      onClick={() => {
-                        close()
-                        openAttachment(option.key)
-                      }}
-                    >
-                      <Icon size={20} />
-                      <span className={styles.attachMenu__text}>
-                        <span className={styles.attachMenu__label}>{option.label}</span>
-                        <span className={styles.attachMenu__hint}>{option.hint}</span>
-                      </span>
-                      {option.attached && <CheckIcon size={16} weight="bold" />}
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </NativePopover>
-      )}
-    </div>
-  )
+  const isThread = canThread && threadParts.length > 0
 
   if (!mounted) return null
 
@@ -2883,10 +2848,15 @@ function NewPostEditor({ persistDraft = true, text = '', url = '', seedFiles = n
       />
 
       {isScheduled && (
-        <button type="button" className={styles.scheduleLine} onClick={() => scheduleDialogRef.current?.open()} disabled={isBusy}>
-          <CalendarDotsIcon size={18} />
-          <span>Will send on {formatWillSend(scheduledAt)}</span>
-        </button>
+        <div className={styles.schedule}>
+          <button type="button" className={styles.schedule__open} onClick={() => scheduleDialogRef.current?.open()} disabled={isBusy}>
+            <CalendarDotsIcon size={18} weight="fill" aria-hidden="true" />
+            <span>Sends {formatWillSend(scheduledAt)}</span>
+          </button>
+          <button type="button" className={styles.schedule__clear} onClick={() => setScheduledAt(null)} title="Remove schedule" aria-label="Remove schedule" disabled={isBusy}>
+            <XIcon size={14} weight="bold" aria-hidden="true" />
+          </button>
+        </div>
       )}
 
       {isSolanaTarget && !solanaWallet.address && (
@@ -2947,7 +2917,7 @@ function NewPostEditor({ persistDraft = true, text = '', url = '', seedFiles = n
             </div>
           )}
 
-          <div className={styles.composerRow}>
+          <div className={clsx(styles.composerRow, isThread && toolbarPartId && styles['composerRow--idle'])}>
             {/* The avatar column carries the thread's rail down to "Add to thread", as Threads does */}
             <div className={styles.rail}>
               <Profile variant="imageOnly" size={RAIL_AVATAR_SIZE} creator={signerAddress} fingerprint={false} className={styles.composerAvatar} />
@@ -3186,15 +3156,12 @@ function NewPostEditor({ persistDraft = true, text = '', url = '', seedFiles = n
               )}
 
               {renderMedia(mediaItems, null)}
-
-              {/* Under the text it acts on — the footer keeps only the settings and Post */}
-              {!toolbarPartId && toolbar}
             </div>
           </div>
 
           {canThread &&
             threadParts.map((part, index) => (
-              <div key={part.id} className={clsx(styles.composerRow, styles['composerRow--part'])}>
+              <div key={part.id} className={clsx(styles.composerRow, styles['composerRow--part'], toolbarPartId !== part.id && styles['composerRow--idle'])}>
                 <div className={styles.rail}>
                   <Profile variant="imageOnly" size={RAIL_AVATAR_SIZE} creator={signerAddress} fingerprint={false} className={styles.composerAvatar} />
                   <span className={styles.rail__line} aria-hidden="true" />
@@ -3244,7 +3211,6 @@ function NewPostEditor({ persistDraft = true, text = '', url = '', seedFiles = n
                     </span>
                   )}
                   {renderMedia(partMedia(part), part.id)}
-                  {toolbarPartId === part.id && toolbar}
                 </div>
               </div>
             ))}
@@ -3274,71 +3240,40 @@ function NewPostEditor({ persistDraft = true, text = '', url = '', seedFiles = n
           </div>
         )}
 
+        <div className={styles.tools}>
+          <ComposerTools
+            disabled={isBusy}
+            onFile={triggerFileInput}
+            onGif={openGifPicker}
+            onFormat={applyFormat}
+            onEmoji={insertTextAtCaret}
+            attachOptions={attachOptions}
+            onAttach={openAttachment}
+            // Attachments are one-per-thread objects (a poll, a task, a listing)
+            attachNote={toolbarPartId ? 'Goes on the first post of the thread' : null}
+            onSchedule={canSchedule ? () => scheduleDialogRef.current?.open() : undefined}
+            isScheduled={isScheduled}
+          />
+        </div>
+
         <footer className={styles.footer}>
-          {/* Settings that change how the post behaves rather than what it says */}
-          {(!isComment || canSchedule) && (
-            <NativePopover
-              placement="top-start"
-              className={styles.attachPanel}
-              trigger={
-                <button type="button" className={styles.optionsTrigger} onMouseDown={(e) => e.preventDefault()} disabled={isBusy}>
-                  <SlidersHorizontalIcon size={20} />
-                  <span>Post options</span>
-                </button>
-              }
+          {!isComment && (
+            <button
+              type="button"
+              className={styles.replyScope}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setAllowComments((value) => !value)}
+              title={allowComments ? 'Turn replies off' : 'Let everyone reply'}
+              disabled={isBusy}
             >
-              {({ close }) => (
-                <ul className={styles.attachMenu}>
-                  {!isComment && (
-                    <li>
-                      {/* The one reply setting, worded as the scope it grants rather than as a switch */}
-                      <button
-                        type="button"
-                        className={styles.attachMenu__item}
-                        aria-pressed={allowComments}
-                        onClick={() => setAllowComments((value) => !value)}
-                      >
-                        {allowComments ? <GlobeHemisphereWestIcon size={20} /> : <LockSimpleIcon size={20} />}
-                        <span className={styles.attachMenu__text}>
-                          <span className={styles.attachMenu__label}>{allowComments ? 'Everyone can reply' : 'Replies are turned off'}</span>
-                          <span className={styles.attachMenu__hint}>Tap to {allowComments ? 'turn replies off' : 'let everyone reply'}</span>
-                        </span>
-                      </button>
-                    </li>
-                  )}
-                  {canSchedule && (
-                    <li>
-                      <button
-                        type="button"
-                        className={styles.attachMenu__item}
-                        onClick={() => {
-                          close()
-                          scheduleDialogRef.current?.open()
-                        }}
-                      >
-                        <CalendarDotsIcon size={20} />
-                        <span className={styles.attachMenu__text}>
-                          <span className={styles.attachMenu__label}>Schedule</span>
-                          <span className={styles.attachMenu__hint}>{isScheduled ? `Sends on ${formatWillSend(scheduledAt)}` : 'Pick when it goes out'}</span>
-                        </span>
-                        {isScheduled && <CheckIcon size={16} weight="bold" />}
-                      </button>
-                    </li>
-                  )}
-                </ul>
-              )}
-            </NativePopover>
+              {allowComments ? <GlobeHemisphereWestIcon size={18} aria-hidden="true" /> : <LockSimpleIcon size={18} aria-hidden="true" />}
+              <Morph active={!allowComments} off="Everyone can reply" on="Replies are off" />
+            </button>
           )}
 
           <div className={styles.footerActions}>
-            {/* Hidden while busy: the freed width keeps "Signing..." from wrapping the toolbar.
-                Hidden on an empty composer too — a 0/5000 nobody needs costs the tool row width */}
-            {/* Counts the part being written, the same one the tool row sits under */}
-            {!isBusy && activeText.length > 0 && (
-              <span className={clsx(styles.charCount, { [styles['charCount--over']]: activeText.length > MAX_POST_LENGTH })}>
-                {activeText.length}/{MAX_POST_LENGTH}
-              </span>
-            )}
+            {/* Counts the part being written. Hidden while empty and while "Signing..." needs the width */}
+            {!isBusy && activeText.length > 0 && <CharacterRing length={activeText.length} max={MAX_POST_LENGTH} />}
             <button type="submit" className={styles.postButton} disabled={isBusy || !hasPostBody || isTextOverLimit || isThreadOverLimit || isWrongChain || hasFailedUploads}>
               {/* Only an edit or a schedule waits in here — anything new closes at the tap and
                   finishes behind the composer — so these are the only busy labels left */}
@@ -3366,6 +3301,7 @@ function NewPostEditor({ persistDraft = true, text = '', url = '', seedFiles = n
             setScheduleTimeZone(zone)
           }}
           onClear={() => setScheduledAt(null)}
+          onOpenList={openScheduledPosts}
         />
       )}
 

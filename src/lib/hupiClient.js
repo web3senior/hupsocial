@@ -1,7 +1,9 @@
 /**
  * @file lib/hupiClient.js
- * @description The browser's side of a turn with Hupi, shared by the /hupi page and the voice assistant.
+ * @description The browser's side of a turn with Hupi, shared by its page and the voice assistant.
  */
+
+import { ASSISTANT_NAME } from '@/config/hupi'
 
 const ENDPOINT = '/api/v1/hupi'
 // The server keeps only this tail of a conversation, so sending more is wasted bytes
@@ -23,7 +25,7 @@ export const streamHupi = async (token, messages, page, { onStatus, onDelta, onC
 
   if (!response.ok || !response.body) {
     const data = await response.json().catch(() => ({}))
-    const error = new Error(data?.error || 'Hupi could not answer right now')
+    const error = new Error(data?.error || `${ASSISTANT_NAME} could not answer right now`)
     error.status = response.status
     throw error
   }
@@ -54,5 +56,5 @@ export const streamHupi = async (token, messages, page, { onStatus, onDelta, onC
     }
   }
 
-  if (!finished) throw new Error('Hupi was cut off, try asking again')
+  if (!finished) throw new Error(`${ASSISTANT_NAME} was cut off, try asking again`)
 }

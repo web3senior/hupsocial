@@ -1,3 +1,5 @@
+@use '@/styles/components/prose' as *;
+
 /* The composer root is a native <dialog> (NativeDialog) — UA styles place it in the top
    layer; max-width/max-height: none lift the UA's viewport clamps so the sizes below
    govern. Element-qualified so the margin override outranks NativeDialog's .dialog rules
@@ -17,9 +19,16 @@ dialog.newPost {
   border: 0;
   overflow: hidden;
   color: var(--text);
-  background: var(--background);
-  border-radius: 16px;
+  background: var(--surface, var(--background));
+  border-radius: var(--radius-24);
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 24px 80px rgba(0, 0, 0, 0.32);
   flex-direction: column;
+  /* The header's edges line up with the text below it */
+  --dialog-header-inset: 16px;
+  --dialog-header-height: 60px;
+  --dialog-header-title: 1.0625rem;
 
   /* Only style the open state's display — a bare `display: flex` would override the
      UA's `display: none` on the closed dialog and flash it before showModal() runs */
@@ -174,11 +183,8 @@ dialog.newPost {
     font-size: 1rem;
     line-height: 1.4;
     color: var(--text);
-    word-break: break-word;
 
-    p {
-      margin: 0;
-    }
+    @include prose;
   }
 
   &__media {
@@ -206,6 +212,20 @@ dialog.newPost {
 .composerRow {
   display: flex;
   gap: 12px;
+}
+
+/* A thread's other parts step back, so it is plain which one the tools below act on */
+.composerRow--idle .composerBody {
+  opacity: 0.55;
+}
+
+.composerBody {
+  transition: opacity 0.2s ease;
+}
+
+/* Room to write before the first line is even typed */
+.composer:not(:has(.composerRow--part)) .editor:not(.editor_comment) {
+  min-height: 96px;
 }
 
 .composerAvatar {
@@ -332,10 +352,12 @@ dialog.newPost {
   background: transparent;
   border: 0;
   outline: none;
-  font-size: 1rem;
+  font-size: 1.125rem;
   line-height: 1.4;
   word-break: break-word;
   white-space: pre-wrap;
+
+  caret-color: var(--network-color-primary, var(--color-primary));
 
   strong { font-weight: 700; }
   em { font-style: italic; }
@@ -926,33 +948,35 @@ dialog.newPost {
   }
 }
 
-.footer {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: auto;
-  padding: 8px 16px 16px 10px;
+.tools {
   flex-shrink: 0;
-  flex-wrap: nowrap;
+  margin-top: auto;
+  border-top: 1px solid var(--border);
 }
 
-/* Reply scope and scheduling, behind one labelled menu as in Threads */
-.optionsTrigger {
+.replyScope {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
+  gap: 6px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 14px 0 10px;
   border: 0;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 0.95rem;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--foreground);
+  font-size: 0.875rem;
   font-weight: 600;
-  border-radius: 8px;
   cursor: pointer;
 
-  &:hover:not(:disabled) {
-    color: var(--text);
-    background: var(--hover);
+  svg {
+    flex-shrink: 0;
+  }
+
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      background: var(--hover);
+    }
   }
 
   &:disabled {
@@ -961,81 +985,13 @@ dialog.newPost {
   }
 }
 
-/* Icon-only tool row under the editor — titles carry the labels the icons dropped.
-   One line, always: the row grows with every attachment type a chain gains, so it scrolls
-   sideways instead of wrapping, the same way the cashtag strip does. */
-.toolbar {
+.footer {
   display: flex;
   align-items: center;
+  gap: 12px;
+  padding: 2px 16px 16px;
+  flex-shrink: 0;
   flex-wrap: nowrap;
-  gap: 2px;
-  min-width: 0;
-  /* Pulls the first glyph's hover circle back so the icon itself lines up with the text */
-  margin-left: -8px;
-  overflow-x: auto;
-  // A diagonal swipe over the row must not steal the page's scroll
-  overscroll-behavior-inline: contain;
-  touch-action: pan-x;
-  scrollbar-width: none;
-  // Room for the focus ring the horizontal overflow would otherwise clip
-  padding-block: 2px;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
-
-  // Direct children only: the Attach popover's panel is a DOM child of this row (the top
-  // layer moves where it PAINTS, not where it sits in the tree), so a descendant selector
-  // here squeezes every labelled menu row into a 36px icon box
-  > button {
-    display: grid;
-    place-items: center;
-    // Fixed, never squashed: a shrunk glyph reads as a rendering fault, and the row scrolls
-    flex: 0 0 auto;
-    width: 36px;
-    height: 36px;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--text-muted);
-    border-radius: 999px;
-    cursor: pointer;
-    // The :active scale makes Chrome promote the button to a compositor layer on first
-    // hover, re-rasterizing the glyph with a ~1px snap — promote it up front instead
-    transform: translateZ(0);
-
-    &:hover {
-      color: var(--text);
-      background: var(--hover);
-    }
-
-    &:active {
-      transform: scale(0.94);
-    }
-
-    &:disabled {
-      cursor: not-allowed;
-      opacity: 0.4;
-      transform: none;
-    }
-  }
-
-  /* Carries a word, so it opts out of the square icon-button box above — the grid there
-     would stack its glyph over its label. Deliberately smaller than the tools it sits
-     beside: it opens a menu, it isn't a thirteenth tool. */
-  > .attachTrigger {
-    display: flex;
-    align-items: center;
-    width: auto;
-    height: 28px;
-    gap: 3px;
-    padding: 0 9px 0 7px;
-    margin-left: 6px;
-    border: 1px solid var(--border);
-    font-size: var(--font-size-12);
-    font-weight: 600;
-    white-space: nowrap;
-  }
 }
 
 .attachPanel {
@@ -1121,9 +1077,9 @@ dialog.newPost {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 36px;
-  padding: 0 18px;
-  min-width: 72px;
+  height: 40px;
+  padding: 0 20px;
+  min-width: 80px;
   font-size: 0.95rem;
   font-weight: 700;
   line-height: 1;
@@ -1132,7 +1088,8 @@ dialog.newPost {
   border: 0;
   border-radius: 999px;
   cursor: pointer;
-  transition: opacity 0.15s ease, transform 0.1s ease;
+  box-shadow: 0 4px 16px -2px color-mix(in srgb, var(--network-color-primary, var(--color-primary)) 50%, transparent);
+  transition: opacity 0.15s ease, scale 0.32s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.2s ease;
   white-space: nowrap;
 
   &:hover:not(:disabled) {
@@ -1140,11 +1097,12 @@ dialog.newPost {
   }
 
   &:active:not(:disabled) {
-    transform: scale(0.96);
+    scale: 0.96;
   }
 
   &:disabled {
-    opacity: 0.5;
+    box-shadow: none;
+    opacity: 0.45;
     cursor: not-allowed;
   }
 }
@@ -1178,6 +1136,7 @@ dialog.newPost {
     max-height: var(--visual-viewport-height, 100dvh);
     border-radius: 0;
     box-shadow: none;
+    background: var(--background);
   }
 
   .chainWarning {
@@ -1199,33 +1158,11 @@ dialog.newPost {
 
   .editor {
     flex: 1 0 auto;
-    font-size: 1.1rem;
   }
 
   .footer {
     /* Edge-to-edge now, so the toolbar and Post have to clear the home indicator */
-    padding: 6px 12px max(10px, env(safe-area-inset-bottom)) 6px;
-  }
-
-  .toolbar {
-    gap: 0;
-
-    > button {
-      width: 32px;
-      height: 32px;
-    }
-
-    /* Icon only: the word is what the row can least afford here, and the menu it opens
-       labels every entry anyway */
-    > .attachTrigger {
-      width: 28px;
-      padding: 0;
-      margin-left: 4px;
-
-      span {
-        display: none;
-      }
-    }
+    padding: 0 12px max(10px, env(safe-area-inset-bottom));
   }
 
   .footerActions {
@@ -1248,28 +1185,47 @@ dialog.newPost {
 
 /* ■■■ [Schedule] ■■■ */
 
-/* "Will send on …" under the header, where X puts it: the one line that says the button at
-   the bottom will not post yet. A button, so tapping it reopens the picker. */
-.scheduleLine {
+/* "Sends …" under the header, where X puts it: the one line that says the button at
+   the bottom will not post yet. Tapping it reopens the picker, the × drops the schedule. */
+.schedule {
   display: flex;
-  align-items: center;
   align-self: flex-start;
-  gap: 0.5rem;
   flex-shrink: 0;
-  margin: 0 16px;
-  padding: 4px 0;
-  border: 0;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 0.9rem;
-  text-align: left;
-  cursor: pointer;
+  max-width: calc(100% - 32px);
+  margin: 12px 16px 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--network-color-primary, var(--color-primary)) 14%, transparent);
+  color: color-mix(in srgb, var(--network-color-primary, var(--color-primary)) 60%, var(--foreground));
 
-  &:hover {
-    color: var(--text);
+  &__open,
+  &__clear {
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
   }
 
-  svg {
-    flex-shrink: 0;
+  &__open {
+    gap: 8px;
+    min-width: 0;
+    padding: 6px 4px 6px 12px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-align: start;
+
+    svg {
+      flex-shrink: 0;
+    }
+  }
+
+  &__clear {
+    justify-content: center;
+    flex: none;
+    width: 36px;
+    padding: 0;
   }
 }

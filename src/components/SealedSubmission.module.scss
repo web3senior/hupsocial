@@ -1,3 +1,5 @@
+@use '@/styles/components/prose' as *;
+
 .sealed {
   display: flex;
   flex-direction: column;
@@ -20,11 +22,8 @@
   &__text {
     font-size: var(--font-size-14, 0.875rem);
     line-height: 1.5;
-    overflow-wrap: anywhere;
 
-    p {
-      margin: 0 0 0.4rem;
-    }
+    @include prose;
   }
 
   &__open {

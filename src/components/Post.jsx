@@ -1466,12 +1466,26 @@ function handleBodyLinkClick(event, router) {
   routeInternalLinkClick(event, router)
 }
 
-// scrollHeight > clientHeight is not "words are hidden": a line made a pixel taller by an inline
-// chip, or the whitespace between rendered paragraphs, overflows the 8lh clamp with nothing
-// behind it. Ask instead whether the last real content ends below the clamp.
-function hasClampedContent(el) {
-  if (el.scrollHeight <= el.clientHeight) return false
-  const boxBottom = el.getBoundingClientRect().bottom
+// A long post shows this many lines (Post.module.scss has the same number)
+const CLAMP_LINES = 8
+// Unless this is all there is after them: "Show more" would take the room the words themselves need
+const CLAMP_SPARE_LINES = 1.5
+
+/**
+ * How tall a long text is cut, so the cut falls between two of its lines. Paragraphs are half a line
+ * apart, so a height counted in lines alone would go through the letters of one.
+ * @param {HTMLElement} el
+ * @returns {number|null} The height in px, or null when the text is short enough to show whole.
+ */
+function clampHeightOf(el) {
+  const line = Number.parseFloat(getComputedStyle(el).lineHeight)
+  const limit = line * CLAMP_LINES
+  const spare = limit + line * CLAMP_SPARE_LINES
+  if (el.scrollHeight <= spare) return null
+
+  const box = el.getBoundingClientRect()
+  // The card can be drawn smaller than it is while something opens or closes around it
+  const scale = box.width / el.offsetWidth || 1
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
     acceptNode: (node) =>
       node.nodeType === Node.TEXT_NODE
@@ -1479,15 +1493,19 @@ function hasClampedContent(el) {
         : ['IMG', 'VIDEO', 'IFRAME', 'svg'].includes(node.nodeName) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
   })
   const range = document.createRange()
-  let contentBottom = -Infinity
+  let last = 0
+  let cut = 0
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (node.nodeType === Node.TEXT_NODE) range.selectNodeContents(node)
     else range.selectNode(node)
-    for (const rect of range.getClientRects()) contentBottom = Math.max(contentBottom, rect.bottom)
+    for (const rect of range.getClientRects()) {
+      const bottom = (rect.bottom - box.top) / scale
+      last = Math.max(last, bottom)
+      // A pixel of slack absorbs subpixel line heights
+      if (bottom <= limit + 1) cut = Math.max(cut, bottom)
+    }
   }
-  range.detach?.()
-  // A pixel of slack absorbs subpixel line heights
-  return contentBottom > boxBottom + 1
+  return last > spare ? Math.ceil(cut || limit) : null
 }
 
 // A shorter post is quicker to read than to start; by voice, "read this post" works on any length
@@ -1514,7 +1532,9 @@ export function PostText({ sourceText, postId, styles, renderMarkdown, isCollaps
   const [showTranslation, setShowTranslation] = useState(false)
   const contentRef = useRef(null)
   const [isExpanded, setIsExpanded] = useState(false)
-  const [canShowMore, setCanShowMore] = useState(false)
+  // Undefined until it is measured: the stylesheet's own limit holds until then
+  const [clampHeight, setClampHeight] = useState(undefined)
+  const isClamped = isCollapsible && !isExpanded && clampHeight !== null
 
   // The reader's own choice from Settings → Language, defaulting to their browser language
   const preferredLanguage = usePreferredLanguage()
@@ -1547,14 +1567,14 @@ export function PostText({ sourceText, postId, styles, renderMarkdown, isCollaps
       // Hidden under a post opened in place (PostOverlayHost), everything measures 0: dropping the
       // button there makes every card above the reader shorter on return, and the feed lands lower
       if (!el.getClientRects().length) return
-      if (!isExpanded) setCanShowMore(hasClampedContent(el))
+      setClampHeight(clampHeightOf(el))
     }
     measure()
 
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [isCollapsible, isExpanded, sourceText, showTranslation, translatedText])
+  }, [isCollapsible, sourceText, showTranslation, translatedText])
 
   const handleToggleTranslation = (e) => {
     e.stopPropagation()
@@ -1592,17 +1612,15 @@ export function PostText({ sourceText, postId, styles, renderMarkdown, isCollaps
     <div className="flex flex-column w-100">
       <div
         ref={isCollapsible ? contentRef : null}
-        className={clsx(
-          baseClassName,
-          isCollapsible && (isExpanded ? styles.post__main__content_expanded : styles.post__main__content_collapsed)
-        )}
+        className={clsx(baseClassName, isClamped && styles.post__main__content_collapsed)}
+        style={isClamped && clampHeight ? { maxHeight: clampHeight } : undefined}
         id={`post${postId}`}
         dir="auto"
         // How the voice assistant finds "this post" to read it
         data-read-key={readKey}
         // Marks the clamp for anything that has to undo it — a copy of this post as a picture
         // shows all of the words, because a picture has nothing to expand (lib/postCaptureSheet.js)
-        data-collapsed={isCollapsible && !isExpanded ? 'true' : undefined}
+        data-collapsed={isClamped ? 'true' : undefined}
         // Links inside dangerouslySetInnerHTML have no React handler; keep their clicks from opening post details
         onClick={(e) => handleBodyLinkClick(e, router)}
         dangerouslySetInnerHTML={{
@@ -1610,7 +1628,7 @@ export function PostText({ sourceText, postId, styles, renderMarkdown, isCollaps
         }}
       />
 
-      {isCollapsible && canShowMore && (
+      {isCollapsible && clampHeight > 0 && (
         <button
           type="button"
           className={styles.post__showMore}

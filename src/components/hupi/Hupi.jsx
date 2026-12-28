@@ -10,19 +10,20 @@ import EmptyState from '@/components/ui/EmptyState'
 import { ContentSpinner, ThinkingOrb } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
 import { useChatToken } from '@/hooks/useChatToken'
+import { useClientMounted } from '@/hooks/useClientMount'
 import { clearChatToken, ensureChatSession } from '@/lib/chatApi'
 import { openConnect } from '@/lib/connectDialog'
 import { renderMarkdown } from '@/lib/markdown'
 import { streamHupi } from '@/lib/hupiClient'
 import { parseHupiPage } from '@/lib/hupiPage'
-import { HUPI_PAGE_SUGGESTIONS, HUPI_SUGGESTIONS } from '@/config/hupi'
+import { ASSISTANT_NAME, HUPI_PAGE_SUGGESTIONS, HUPI_SUGGESTIONS } from '@/config/hupi'
 import { useHupiStore } from '@/stores/useHupiStore'
 import HupiFace from './HupiFace'
 import HupiCards from './HupiCards'
 import styles from './Hupi.module.scss'
 
 // The sign-in step greets with the face itself, larger than EmptyState's glyph size
-const GateLogo = () => <HupiFace size={56} />
+const GateLogo = () => <HupiFace size={56} className={styles.hupi__logo} />
 
 // The conversation survives a reload in this tab, per wallet. Storage can be blocked, so
 // every access is guarded and a failure only costs the history.
@@ -46,6 +47,7 @@ const writeConversation = (wallet, messages) => {
 }
 
 export default function Hupi() {
+  const mounted = useClientMounted()
   const { address, isConnected } = useConnection()
   const { signMessageAsync } = useSignMessage()
   const chainId = useChainId()
@@ -61,16 +63,21 @@ export default function Hupi() {
       <header className={styles.hupi__header}>
         <HupiFace mood={mood} size={36} />
         <div className={styles.hupi__titles}>
-          <h1 id="hupi-title" className={styles.hupi__title}>Hupi</h1>
+          <h1 id="hupi-title" className={styles.hupi__title}>
+            {ASSISTANT_NAME}
+          </h1>
           <span className={styles.hupi__subtitle}>Ask me anything about Hup</span>
         </div>
         {me && token && <ResetButton wallet={me} />}
       </header>
 
-      {!me ? (
+      {/* The server cannot know the wallet, so it draws neither step rather than the wrong one */}
+      {!mounted ? (
+        <div className={styles.hupi__center} />
+      ) : !me ? (
         <Gate
           icon={WalletIcon}
-          text="Connect a wallet to meet Hupi."
+          text={`Connect a wallet to meet ${ASSISTANT_NAME}.`}
           action={
             <button type="button" className={styles.hupi__cta} onClick={() => openConnect()}>
               Connect wallet
@@ -106,7 +113,7 @@ function SignIn({ wallet, chainId, signMessageAsync }) {
       // The token lands in the shared chat store, which re-renders the panel into the conversation
       await ensureChatSession(wallet, signMessageAsync, chainId, 'hupi')
     } catch (error) {
-      if (error?.name !== 'UserRejectedRequestError') toast(error?.message || 'Could not sign in to Hupi', 'error')
+      if (error?.name !== 'UserRejectedRequestError') toast(error?.message || `Could not sign in to ${ASSISTANT_NAME}`, 'error')
     } finally {
       setIsSigningIn(false)
     }
@@ -118,7 +125,7 @@ function SignIn({ wallet, chainId, signMessageAsync }) {
       text="One signature proves it's you. It also signs you in to chat."
       action={
         <button type="button" className={styles.hupi__cta} onClick={signIn} disabled={isSigningIn}>
-          {isSigningIn ? <ContentSpinner size={16} /> : 'Sign in to Hupi'}
+          {isSigningIn ? <ContentSpinner size={16} /> : `Sign in to ${ASSISTANT_NAME}`}
         </button>
       }
     />
@@ -290,8 +297,10 @@ function Conversation({ wallet, token, onBusyChange }) {
         )}
       </div>
 
+      {/* data-hide-bottom-nav: while typing on a phone, the tab bar leaves the room to the keyboard */}
       <form
         className={styles.hupi__composer}
+        data-hide-bottom-nav=""
         onSubmit={(event) => {
           event.preventDefault()
           send(draft)
@@ -303,8 +312,8 @@ function Conversation({ wallet, token, onBusyChange }) {
           value={draft}
           rows={1}
           maxLength={2000}
-          placeholder="Ask Hupi…"
-          aria-label="Ask Hupi"
+          placeholder={`Ask ${ASSISTANT_NAME}…`}
+          aria-label={`Ask ${ASSISTANT_NAME}`}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {

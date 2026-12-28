@@ -1,97 +1,83 @@
 'use client'
 
 import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import Link from 'next/link'
 import clsx from 'clsx'
-import { CalendarDotsIcon, CaretDownIcon, ClockIcon, XIcon } from '@phosphor-icons/react'
-import NativeDialog from './ui/NativeDialog'
+import { CalendarDotsIcon, CaretRightIcon } from '@phosphor-icons/react'
+import DialogSheet from '@/components/ui/DialogSheet'
+import TextField from '@/components/ui/TextField'
 import { SCHEDULE_MAX_AHEAD_S, SCHEDULE_MIN_LEAD_S } from '@/lib/scheduleSignature'
-import { formatWillSend, localTimeZone, timeZoneLongName } from '@/lib/scheduledPosts'
+import { fieldsFromDate, inAnHour, quickTimes, unixFromFields } from '@/lib/scheduleTimes'
+import { formatFromNow, formatWillSend, localTimeZone, timeZoneLongName } from '@/lib/scheduledPosts'
 import styles from './SchedulePostDialog.module.scss'
 
-const MONTHS = Array.from({ length: 12 }, (_, month) =>
-  new Intl.DateTimeFormat(undefined, { month: 'long' }).format(new Date(2026, month, 1)),
-)
-const HOURS = Array.from({ length: 12 }, (_, index) => index + 1)
-const MINUTES = Array.from({ length: 60 }, (_, minute) => minute)
-const pad2 = (value) => String(value).padStart(2, '0')
-const daysInMonth = (year, month) => new Date(year, month + 1, 0).getDate()
+const hourFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+const dayAndHourFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
-const fieldsFromDate = (date) => ({
-  year: date.getFullYear(),
-  month: date.getMonth(),
-  day: date.getDate(),
-  hour: ((date.getHours() + 11) % 12) + 1,
-  minute: date.getMinutes(),
-  meridiem: date.getHours() >= 12 ? 'PM' : 'AM',
-})
-
-const dateFromFields = ({ year, month, day, hour, minute, meridiem }) => {
-  const hours24 = meridiem === 'PM' ? (hour % 12) + 12 : hour % 12
-  return new Date(year, month, Math.min(day, daysInMonth(year, month)), hours24, minute, 0, 0)
+const problemWith = (unix, now) => {
+  if (unix === null) return 'Pick a date and a time'
+  if (unix < now + SCHEDULE_MIN_LEAD_S) return 'Pick a time at least a minute from now'
+  if (unix > now + SCHEDULE_MAX_AHEAD_S) return 'Posts can be scheduled up to a year ahead'
+  return null
 }
 
-// An hour from now, rounded up to the next five minutes — a time that is always valid and
-// usually close to what the author meant
-const defaultFields = () => {
-  const date = new Date(Date.now() + 60 * 60 * 1000)
-  date.setSeconds(0, 0)
-  date.setMinutes(Math.ceil(date.getMinutes() / 5) * 5)
-  return fieldsFromDate(date)
+// Chrome opens its calendar from the small icon only. A browser that opens it by itself, or not at
+// all, loses nothing.
+const openPicker = (event) => {
+  try {
+    event.currentTarget.showPicker?.()
+  } catch {
+    /* not allowed here: the field still takes typing */
+  }
 }
-
-const Field = ({ label, value, onChange, options, className }) => (
-  <label className={clsx(styles.field, className)}>
-    <span className={styles.field__label}>{label}</span>
-    <select className={styles.field__select} value={value} onChange={(event) => onChange(event.target.value)}>
-      {options.map((option) => (
-        <option key={option.value} value={option.value}>
-          {option.label}
-        </option>
-      ))}
-    </select>
-    <CaretDownIcon size={18} className={styles.field__caret} />
-  </label>
-)
 
 /**
  * Schedule Post Dialog
- * Picks when a post goes out: a date, a time, and the zone both are read in — the viewer's
- * own, named so there is no doubt which "2:01 AM" was meant. The composer keeps the result
- * as unix seconds and shows it in its header; Confirm here never publishes anything.
+ * Picks when a post goes out: a suggested time, or a date and a time of the author's own, in the
+ * zone they are in, which is named so there is no doubt which "2:01 AM" was meant. The caller keeps
+ * the result as unix seconds; Confirm here never publishes anything.
  * @param {Object} props
- * @param {number|null} props.value The current schedule as unix seconds, or null.
+ * @param {number|null} [props.value] The current schedule as unix seconds, or null.
+ * @param {string} [props.title]
  * @param {(unixSeconds: number, timeZone: string) => void} props.onConfirm
  * @param {() => void} [props.onClear] Drops the schedule so the post goes out on Post.
+ * @param {() => void} [props.onOpenList] Shows a way to the scheduled posts.
+ * The ref opens and closes it: `open(unixSeconds)` starts from another time than `value`.
  */
-const SchedulePostDialog = forwardRef(function SchedulePostDialog({ value = null, onConfirm, onClear }, ref) {
+const SchedulePostDialog = forwardRef(function SchedulePostDialog({ value = null, title = 'Schedule post', onConfirm, onClear, onOpenList }, ref) {
   const dialogRef = useRef(null)
-  const [fields, setFields] = useState(defaultFields)
+  const [fields, setFields] = useState(null)
+  // When the window was last looked at, in unix seconds. The limits and "in 9 hours" count from here
+  const [now, setNow] = useState(0)
   const zone = useMemo(localTimeZone, [])
   const zoneName = useMemo(() => timeZoneLongName(zone), [zone])
+  const picks = useMemo(() => (now ? quickTimes(new Date(now * 1000)) : []), [now])
+
+  const look = () => {
+    const seconds = Math.floor(Date.now() / 1000)
+    setNow(seconds)
+    return seconds
+  }
+
+  const pick = (next) => {
+    look()
+    setFields((current) => ({ ...current, ...next }))
+  }
 
   useImperativeHandle(ref, () => ({
-    open: () => {
-      setFields(value ? fieldsFromDate(new Date(value * 1000)) : defaultFields())
+    open: (at = value) => {
+      const seconds = look()
+      setFields(fieldsFromDate(at ? new Date(at * 1000) : inAnHour(new Date(seconds * 1000))))
       dialogRef.current?.open()
     },
     close: () => dialogRef.current?.close(),
   }))
 
-  const unix = Math.floor(dateFromFields(fields).getTime() / 1000)
-  const now = Math.floor(Date.now() / 1000)
-  const tooSoon = unix < now + SCHEDULE_MIN_LEAD_S
-  const tooFar = unix > now + SCHEDULE_MAX_AHEAD_S
-  const invalid = tooSoon || tooFar
-
-  const set = (key) => (raw) => setFields((current) => ({ ...current, [key]: key === 'meridiem' ? raw : Number(raw) }))
-
-  const thisYear = new Date().getFullYear()
-  const years = [thisYear, thisYear + 1]
-  const days = Array.from({ length: daysInMonth(fields.year, fields.month) }, (_, index) => index + 1)
+  const unix = fields ? unixFromFields(fields) : null
+  const problem = problemWith(unix, now)
 
   const confirm = () => {
-    if (invalid) return
+    // The window can sit open until the time it shows has passed
+    if (problemWith(unix, look())) return
     onConfirm?.(unix, zone)
     dialogRef.current?.close()
   }
@@ -102,84 +88,82 @@ const SchedulePostDialog = forwardRef(function SchedulePostDialog({ value = null
   }
 
   return (
-    <NativeDialog
+    <DialogSheet
       ref={dialogRef}
-      className={styles.schedule}
-      aria-label="Schedule post"
+      aria-label={title}
       lightDismiss
-      onClick={(e) => e.stopPropagation()}
+      onClick={(event) => event.stopPropagation()}
       // Nested inside the composer's own dialog — React re-dispatches close/cancel up the
       // component tree, so both must stop here or closing this also closes the composer
-      onClose={(e) => e.stopPropagation()}
-      onCancel={(e) => e.stopPropagation()}
+      onClose={(event) => event.stopPropagation()}
+      onCancel={(event) => event.stopPropagation()}
     >
-      <div className={styles.schedule__body}>
-        <header className={styles.schedule__header}>
-          <button type="button" className={styles.schedule__close} onClick={() => dialogRef.current?.close()} aria-label="Close">
-            <XIcon size={20} />
-          </button>
-          <h3>Schedule</h3>
-          <button type="button" className={styles.schedule__confirm} onClick={confirm} disabled={invalid}>
-            Confirm
-          </button>
-        </header>
+      <DialogSheet.Header title={title} onClose={() => dialogRef.current?.close()} />
 
-        <p className={clsx(styles.schedule__summary, { [styles['schedule__summary--invalid']]: invalid })} aria-live="polite">
-          <CalendarDotsIcon size={18} />
-          <span>{tooSoon ? 'Pick a time at least a minute from now' : tooFar ? 'Posts can be scheduled up to a year ahead' : `Will send on ${formatWillSend(unix)}`}</span>
-        </p>
+      {fields && (
+        <>
+          <DialogSheet.Body className={styles.schedule}>
+            <p className={clsx(styles.schedule__summary, problem && styles['schedule__summary--problem'])} aria-live="polite">
+              <span className={styles.schedule__when}>{problem ?? formatWillSend(unix)}</span>
+              <span className={styles.schedule__zone}>{problem ? zoneName : `${formatFromNow(unix, now)} · ${zoneName}`}</span>
+            </p>
 
-        <section>
-          <h4 className={styles.schedule__label}>Date</h4>
-          <div className={styles.schedule__row}>
-            <Field
-              label="Month"
-              className={styles['field--wide']}
-              value={fields.month}
-              onChange={set('month')}
-              options={MONTHS.map((name, month) => ({ value: month, label: name }))}
-            />
-            <Field label="Day" value={Math.min(fields.day, days.length)} onChange={set('day')} options={days.map((day) => ({ value: day, label: day }))} />
-            <Field label="Year" value={fields.year} onChange={set('year')} options={years.map((year) => ({ value: year, label: year }))} />
-            <CalendarDotsIcon size={22} className={styles.schedule__glyph} aria-hidden="true" />
-          </div>
-        </section>
+            <div className={styles.schedule__picks} role="group" aria-label="Suggested times">
+              {picks.map(({ id, label, date, isSoon }) => {
+                const at = Math.floor(date.getTime() / 1000)
+                return (
+                  <button key={id} type="button" className={styles.pick} aria-pressed={unix === at} onClick={() => pick(fieldsFromDate(date))}>
+                    <span className={styles.pick__label}>{label}</span>
+                    <span className={styles.pick__time}>{(isSoon ? hourFormat : dayAndHourFormat).format(date)}</span>
+                  </button>
+                )
+              })}
+            </div>
 
-        <section>
-          <h4 className={styles.schedule__label}>Time</h4>
-          <div className={styles.schedule__row}>
-            <Field label="Hour" value={fields.hour} onChange={set('hour')} options={HOURS.map((hour) => ({ value: hour, label: hour }))} />
-            <Field label="Minute" value={fields.minute} onChange={set('minute')} options={MINUTES.map((minute) => ({ value: minute, label: pad2(minute) }))} />
-            <Field
-              label="AM/PM"
-              value={fields.meridiem}
-              onChange={set('meridiem')}
-              options={[
-                { value: 'AM', label: 'AM' },
-                { value: 'PM', label: 'PM' },
-              ]}
-            />
-            <ClockIcon size={22} className={styles.schedule__glyph} aria-hidden="true" />
-          </div>
-        </section>
+            <div className={styles.schedule__fields}>
+              <TextField
+                label="Date"
+                type="date"
+                inputClassName={styles.schedule__input}
+                value={fields.day}
+                min={fieldsFromDate(new Date(now * 1000)).day}
+                max={fieldsFromDate(new Date((now + SCHEDULE_MAX_AHEAD_S) * 1000)).day}
+                onChange={(event) => pick({ day: event.target.value })}
+                onClick={openPicker}
+              />
+              <TextField
+                label="Time"
+                type="time"
+                inputClassName={styles.schedule__input}
+                value={fields.time}
+                onChange={(event) => pick({ time: event.target.value })}
+                onClick={openPicker}
+              />
+            </div>
 
-        <section>
-          <h4 className={styles.schedule__label}>Time zone</h4>
-          <p className={styles.schedule__zone}>{zoneName}</p>
-        </section>
+            {onOpenList && (
+              <button type="button" className={styles.schedule__list} onClick={onOpenList}>
+                <CalendarDotsIcon size={20} aria-hidden="true" />
+                <span>Scheduled posts</span>
+                <CaretRightIcon size={16} aria-hidden="true" />
+              </button>
+            )}
+          </DialogSheet.Body>
 
-        <footer className={styles.schedule__footer}>
-          <Link href="/scheduled" onClick={() => dialogRef.current?.close()}>
-            Scheduled posts
-          </Link>
-          {value && (
-            <button type="button" className={styles.schedule__clear} onClick={clear}>
-              Remove schedule
+          {/* Last, and the only colour in the window: nothing else here may look like the way forward */}
+          <div className={styles.actions}>
+            <button type="button" className={styles.actions__confirm} onClick={confirm} disabled={Boolean(problem)}>
+              Confirm
             </button>
-          )}
-        </footer>
-      </div>
-    </NativeDialog>
+            {onClear && value && (
+              <button type="button" className={styles.actions__clear} onClick={clear}>
+                Remove schedule
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </DialogSheet>
   )
 })
 

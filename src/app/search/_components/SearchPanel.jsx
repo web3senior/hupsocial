@@ -17,6 +17,7 @@ import IntentLink from '@/components/ui/IntentLink'
 import { PostSkeleton } from '@/components/ui/PostSkeleton'
 import SegmentedControl from '@/components/ui/SegmentedControl'
 import Shimmer from '@/components/ui/Shimmer'
+import { ASSISTANT_NAME, ASSISTANT_PATH } from '@/config/hupi'
 import { readFeedCache, saveFeedCache } from '@/db/feedCache'
 import { useDebounced } from '@/hooks/launchpad/useDebounced'
 import { useActiveWallet } from '@/hooks/useActiveWallet'
@@ -318,9 +319,11 @@ export default function SearchPanel() {
 function AskHupi({ question }) {
   const ask = useHupiStore((state) => state.ask)
   return (
-    <IntentLink href="/hupi" className={styles.chip} onClick={() => ask(question)}>
+    <IntentLink href={ASSISTANT_PATH} className={styles.chip} onClick={() => ask(question)}>
       <HupiFace size={20} />
-      <span className={styles.chip__label}>Ask Hupi “{question}”</span>
+      <span className={styles.chip__label}>
+        Ask {ASSISTANT_NAME} “{question}”
+      </span>
     </IntentLink>
   )
 }

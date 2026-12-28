@@ -5,6 +5,7 @@
  * Pure: no DOM, no server imports.
  */
 
+import { ASSISTANT_SPOKEN_NAMES } from '../../config/hupi.js'
 import { VOICE_ACTIONS } from '../../config/voiceCommands.js'
 import { VOICE_PAGES } from '../../config/voicePages.js'
 import { readSwapIntent } from '../swapIntent.js'
@@ -14,7 +15,7 @@ const MAX_DRAFT_CHARS = 2000
 
 // Its name, Updraft, as recognisers spell it
 const NAME = 'up ?dra(?:ft|ught)'
-const POLITE_START = new RegExp(`^(?:(?:hey|hi|ok|okay)\\s+)?(?:hupi|hoopi|hoopy|${NAME})[\\s,.!]+|^(?:please|can you|could you|would you)\\s+`, 'i')
+const POLITE_START = new RegExp(`^(?:(?:hey|hi|ok|okay)\\s+)?(?:${ASSISTANT_SPOKEN_NAMES.join('|')}|${NAME})[\\s,.!]+|^(?:please|can you|could you|would you)\\s+`, 'i')
 const POLITE_END = /[\s,]+(?:please|for me|thanks|thank you)$/i
 
 const OPEN = /^(?:open|go to|go|show me|show|take me to|bring me to|navigate to|visit)\s+(?:up\s+)?(.+)$/i
@@ -70,7 +71,7 @@ const findPage = (spoken, labels) => {
  */
 export const parseVoiceCommand = (text, labels = {}) => {
   let spoken = withoutEnding(tidy(text))
-  // "Hey Hupi, can you…" carries two openers
+  // "Hey Hoot, can you…" carries two openers
   spoken = spoken.replace(POLITE_START, '').replace(POLITE_START, '').replace(POLITE_END, '').trim()
   if (!spoken) return null
 

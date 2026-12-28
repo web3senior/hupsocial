@@ -13,6 +13,7 @@ import NewPost from '@/components/NewPost'
 import { toast } from '@/components/NextToast'
 import { useClientMounted } from '@/hooks/useClientMount'
 import { useFaviconBadge } from '@/hooks/useFaviconBadge'
+import useMediaQuery from '@/hooks/useMediaQuery'
 import { useTitleBadge } from '@/hooks/useTitleBadge'
 import { useProfile } from '@/hooks/useProfile'
 import { useUiLanguage } from '@/hooks/useUiLanguage'
@@ -48,6 +49,10 @@ const subscribeViewport = (onChange) => {
 const getViewport = () =>
   window.matchMedia(DESKTOP_QUERY).matches ? 'desktop' : window.matchMedia(TABLET_QUERY).matches ? 'tablet' : 'mobile'
 const getServerViewport = () => 'desktop'
+
+// The voice dots are for computers: over a feed on a phone they were in the way. Asked of the
+// pointer as well as the width, since a phone held sideways is wider than the breakpoint.
+const VOICE_QUERY = `${TABLET_QUERY} and (hover: hover) and (pointer: fine)`
 
 const NOTIFICATION_POLL_MS = 120_000
 const HIDDEN_NOTIFICATION_POLL_MS = 300_000
@@ -260,6 +265,7 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
   const viewport = useSyncExternalStore(subscribeViewport, getViewport, getServerViewport)
   const isWideScreen = viewport !== 'mobile'
   const isTablet = viewport === 'tablet'
+  const hasVoice = useMediaQuery(VOICE_QUERY)
   const drawerRef = useRef(null)
   // drawerOnly (Hup Island's full-window world): no rail at any width, just the drawer its own
   // menu button opens
@@ -526,7 +532,7 @@ export default function Aside({ inLayoutGrid = false, hideFloatingActions = fals
           {!isAgentsPage && <BatchLikeTrigger className={styles.floatingActions__button} badgeClassName={styles.floatingActions__badge} />}
 
           {/* Hup by voice. Closest to the corner, so the others coming and going never move it */}
-          <VoiceAssistant />
+          {hasVoice && <VoiceAssistant />}
         </div>
       )}
     </>

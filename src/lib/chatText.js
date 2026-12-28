@@ -1,6 +1,6 @@
 /**
  * @file lib/chatText.js
- * @description Splits a chat line into text, link and mention parts. Links are http(s) URLs with
+ * @description Splits a chat line into text, link and mention parts, and into its paragraphs. Links are http(s) URLs with
  * a trailing bracket or punctuation left outside; mentions are the app's `[@Name](/0x…)` wire
  * format from lib/mentions.js, so a chat line and a post carry the same shape.
  */
@@ -40,6 +40,30 @@ export const splitChatText = (text) => {
   }
   pushText(source.slice(last))
   return parts
+}
+
+// Two line breaks or more, and any spaces left on the lines between them
+const BLANK_LINES = /[^\S\n]*\n(?:[^\S\n]*\n)+/
+
+/**
+ * The same parts, by paragraph. A blank line ends one, however many follow it, so the reader sees a
+ * small gap there rather than every empty line that was typed.
+ * @param {string} text
+ * @returns {Array<ReturnType<typeof splitChatText>>}
+ */
+export const chatParagraphs = (text) => {
+  const paragraphs = [[]]
+  for (const part of splitChatText(String(text ?? '').replace(/\r\n?/g, '\n'))) {
+    if (part.type !== 'text') {
+      paragraphs.at(-1).push(part)
+      continue
+    }
+    part.value.split(BLANK_LINES).forEach((value, index) => {
+      if (index > 0) paragraphs.push([])
+      if (value) paragraphs.at(-1).push({ type: 'text', value })
+    })
+  }
+  return paragraphs.filter((parts) => parts.length > 0)
 }
 
 /**

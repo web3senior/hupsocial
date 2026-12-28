@@ -1,3 +1,5 @@
+@use '@/styles/components/prose' as *;
+
 .container {
   display: flex;
   flex-direction: column;
@@ -48,14 +50,14 @@
 
 .error {
   margin: 0;
-  color: #cb2e2e;
+  color: var(--status-error);
   font-size: 0.9rem;
 }
 
-.loading {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: 0.9rem;
+.empty {
+  max-width: 24rem;
+  margin-inline: auto;
+  padding-block: 3rem;
 }
 
 .feed {
@@ -75,20 +77,30 @@
 
   &__meta {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 0.75rem;
-    flex-wrap: wrap;
     font-size: 0.85rem;
     color: var(--text-muted);
 
     time {
+      font-size: 1rem;
       font-weight: 700;
-      color: var(--text);
+      line-height: 1.35;
+      color: var(--foreground);
     }
   }
 
+  // The time is what the page is about: first, large, with how far off it is under it
+  &__when {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    min-width: 0;
+  }
+
   &__chain {
+    flex: none;
     padding: 0.2rem 0.6rem;
     border-radius: 999px;
     background: var(--surface-muted, var(--hover));
@@ -96,13 +108,9 @@
   }
 
   &__text {
-    overflow-wrap: anywhere;
-    white-space: pre-wrap;
     line-height: 1.5;
 
-    p {
-      margin: 0;
-    }
+    @include prose;
   }
 
   &__media {
@@ -128,14 +136,16 @@
 
     &--queued,
     &--sent {
-      color: var(--success-500, #16a34a);
+      color: var(--status-success);
     }
 
-    &--retrying,
+    &--retrying {
+      color: var(--status-warning);
+    }
+
     &--failed {
-      color: var(--warning-500, #f59e0b);
+      color: var(--status-error);
     }
-
   }
 
   &__actions {
@@ -170,7 +180,7 @@
     }
   }
 
-  &__action--danger {
-    color: #cb2e2e;
+  &__actions &__action--danger {
+    color: var(--status-error);
   }
 }

@@ -276,6 +276,14 @@
     }
   }
 
+  &__paragraph {
+    display: block;
+
+    & + & {
+      margin-block-start: 0.5lh;
+    }
+  }
+
   &__actions {
     display: flex;
     gap: 0.75rem;

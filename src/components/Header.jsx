@@ -107,7 +107,7 @@ export default function Header() {
   const hasTitle = Boolean(title || back)
   const controlsRef = useRef(null)
   const cell = useTitleCell(hasTitle, pathname, controlsRef)
-  // Fades with the footer nav while browsing down (phones only, see Header.module.scss)
+  // Leaves while browsing down, as the footer nav folds (phones only, see Header.module.scss)
   const isDimmed = useScrollDim()
   const chromeRef = useScrollChrome(isDimmed)
 

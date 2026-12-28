@@ -1,276 +1,527 @@
 'use client'
 
+/**
+ * @file components/NextToast.jsx
+ * @description The app's toasts. `toast(message, type, options)` works from anywhere, in React or not,
+ * and gives back a handle that can change the same card later (`update`) or take it away (`dismiss`).
+ *
+ * It is our own because of dialogs: the stack is a popover that is raised above whatever is open, and
+ * the fixed layer of a packaged library would stay behind a dialog's backdrop.
+ */
+
 import clsx from 'clsx'
+import { leave, morph, rise } from 'cube-motion'
 import { isValidElement } from 'react'
 import { createRoot } from 'react-dom/client'
+import { CheckIcon, ExclamationMarkIcon, InfoIcon, WarningIcon, XIcon } from '@phosphor-icons/react'
 import { Spinner } from '@/components/Loading'
 import styles from './NextToast.module.scss'
 
 const DEFAULT_DURATION = 5000
-const DEFAULT_POSITION = `top-right`
+const DEFAULT_POSITION = 'top-right'
+const POSITIONS = new Set(['top-left', 'top-right', 'bottom-left', 'bottom-right'])
 const MAX_VISIBLE = 3
-const POSITIONS = new Set([`top-left`, `top-right`, `bottom-left`, `bottom-right`])
+// Between the cards while the stack is fanned out
+const FAN_GAP_PX = 10
+// What a toast has left, at the least, once somebody lets go of the stack
+const MIN_REMAINING_MS = 1500
+// How far a finger moves before it is a swipe, and how far or how fast the swipe throws the card away
+const SWIPE_START_PX = 6
+const SWIPE_PX = 56
+const SWIPE_SPEED = 0.5
 
-// `error` is the type used across the app, `danger` is the actual style variant.
-const TYPE_ALIASES = {
-  error: 'danger',
-}
+// `error` is what the app says, `danger` is what it is called here
+const TYPE_ALIASES = { error: 'danger' }
+const kindOf = (type) => TYPE_ALIASES[type] ?? type
 
 const ICONS = {
-  success: `<svg viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10Zm4.774-12.834a1 1 0 0 0-1.548-1.266l-4.3 5.257-2.219-2.22a1 1 0 0 0-1.414 1.415l3 3a1 1 0 0 0 1.481-.075l5-6.111Z"/></svg>`,
-  danger: `<svg viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10ZM9.707 8.293a1 1 0 0 0-1.414 1.414L10.586 12l-2.293 2.293a1 1 0 1 0 1.414 1.414L12 13.414l2.293 2.293a1 1 0 0 0 1.414-1.414L13.414 12l2.293-2.293a1 1 0 0 0-1.414-1.414L12 10.586 9.707 8.293Z"/></svg>`,
-  warning: `<svg viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" clip-rule="evenodd" d="M10.257 3.099c.765-1.36 2.722-1.36 3.486 0l8.485 15.098c.75 1.335-.214 2.985-1.743 2.985H3.515c-1.53 0-2.493-1.65-1.743-2.985L10.257 3.1ZM12 8a1 1 0 0 1 1 1v4a1 1 0 1 1-2 0V9a1 1 0 0 1 1-1Zm0 10a1.25 1.25 0 1 0 0-2.5 1.25 1.25 0 0 0 0 2.5Z"/></svg>`,
-  info: `<svg viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10Zm0-16a1.25 1.25 0 1 0 0 2.5A1.25 1.25 0 0 0 12 6Zm1 5a1 1 0 1 0-2 0v6a1 1 0 1 0 2 0v-6Z"/></svg>`,
+  success: <CheckIcon weight="bold" />,
+  danger: <ExclamationMarkIcon weight="bold" />,
+  warning: <WarningIcon weight="bold" />,
+  info: <InfoIcon weight="bold" />,
+  loading: <Spinner size={20} />,
 }
+const CLOSE_ICON = <XIcon weight="bold" />
 
-const CLOSE_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`
-
-// Gap between rows when the stack is fanned out on hover.
-const EXPAND_GAP_PX = 12
-
-// Newest toast (last child) is the front card at --stack-index 0; each older
-// toast sits one layer deeper, peeking out behind it Sonner-style. Layers past
-// MAX_VISIBLE are faded out entirely. Each toast also gets --expand-offset —
-// its row position (cumulative heights of newer toasts + gaps, pointing away
-// from the anchored edge) used when the hovered stack fans out into a list.
-const restack = (container) => {
-  const items = [...container.children]
-  const direction = container.dataset.position?.startsWith(`bottom`) ? -1 : 1
-  let offset = 0
-  for (let i = items.length - 1; i >= 0; i--) {
-    const el = items[i]
-    const depth = items.length - 1 - i
-    el.style.setProperty(`--stack-index`, depth)
-    el.style.setProperty(`--expand-offset`, `${direction * offset}px`)
-    el.style.zIndex = String(items.length - depth)
-    el.classList.toggle(styles['toast--buried'], depth >= MAX_VISIBLE)
-    offset += el.offsetHeight + EXPAND_GAP_PX
-  }
-}
-
-// A toast without a finite duration (the `loading` default) stays until the caller's
-// handle dismisses or morphs it.
-const resolveDuration = (opts, resolvedType) => opts.duration ?? (resolvedType === `loading` ? Infinity : DEFAULT_DURATION)
+// A `loading` toast stays until its handle changes it or takes it away
+const durationOf = (options, kind) => options.duration ?? (kind === 'loading' ? Infinity : DEFAULT_DURATION)
 
 const NOOP_HANDLE = { update: () => false, dismiss: () => {} }
 
-export const toast = (message = `Default message`, type, options) => {
-  const container = document.querySelector(`#toast`)
-  if (!container) return NOOP_HANDLE
+const create = (tag, className) => {
+  const node = document.createElement(tag)
+  node.className = className
+  return node
+}
 
-  const opts = typeof options === `number` ? { duration: options } : options ?? {}
-  let resolvedType = TYPE_ALIASES[type] ?? type
-  let duration = resolveDuration(opts, resolvedType)
-  if (POSITIONS.has(opts.position)) container.dataset.position = opts.position
-
-  // Hovering anywhere on the stack fans it out row by row; enter/leave fire on
-  // the container via its hit-testable children even though the container
-  // itself is pointer-events: none.
-  if (!container.dataset.expandBound) {
-    container.dataset.expandBound = `true`
-    container.addEventListener(`mouseenter`, () => container.classList.add(styles['next-toast--expanded']))
-    container.addEventListener(`mouseleave`, () => container.classList.remove(styles['next-toast--expanded']))
+/** What a slot of the card shows: plain text, or a React element with a root of its own. */
+const createFace = (content, className) => {
+  const node = create('span', className)
+  if (!isValidElement(content)) {
+    node.textContent = content
+    return { node, content, isText: true, dispose: () => {} }
   }
+  const root = createRoot(node)
+  root.render(content)
+  // Later, because a toast can be dismissed while React is rendering
+  return { node, content, isText: false, dispose: () => setTimeout(() => root.unmount()) }
+}
 
-  const div = document.createElement(`div`)
+const isOneLine = ({ node }) => node.offsetHeight < 1.9 * Number.parseFloat(getComputedStyle(node).lineHeight)
 
-  const icon = document.createElement(`span`)
-  icon.className = styles['toast__icon']
-  let loadingRoot = null
-
-  const clearLoading = () => {
-    if (!loadingRoot) return
-    loadingRoot.unmount()
-    loadingRoot = null
+/** Changes one face for another. Only a single line of text can turn into the next letter by letter. */
+const swapFaces = (outgoing, incoming, { isShown, isLabel = false }) => {
+  const clear = () => {
+    outgoing.node.remove()
+    outgoing.dispose()
   }
-
-  // With `href` the message is a real anchor stretched over the whole card, so
-  // InternalLinkRouter routes it client-side and middle-click still opens a tab.
-  const text = document.createElement(opts.href ? 'a' : opts.onAction ? 'button' : 'span')
-  text.className = clsx(styles['toast__message'], (opts.href || opts.onAction) && styles['toast__message--link'])
-  if (opts.href) text.setAttribute(`href`, opts.href)
-  if (opts.onAction) text.type = 'button'
-
-  // A React element message (a sentence that fills in a name once its profile loads) gets its
-  // own root; a string stays plain text.
-  let messageRoot = null
-
-  const clearMessageRoot = () => {
-    if (!messageRoot) return
-    messageRoot.unmount()
-    messageRoot = null
+  if (!isShown) return clear()
+  if (isLabel && !(outgoing.isText && incoming.isText && isOneLine(outgoing) && isOneLine(incoming))) {
+    clear()
+    return rise(incoming.node)
   }
+  return Promise.allSettled(morph(outgoing.node, incoming.node).map(({ finished }) => finished)).then(clear)
+}
 
-  const applyMessage = (nextMessage) => {
-    if (isValidElement(nextMessage)) {
-      messageRoot ??= createRoot(text)
-      messageRoot.render(nextMessage)
-    } else {
-      clearMessageRoot()
-      text.textContent = nextMessage
-    }
+/**
+ * Reads a toast out. An open dialog makes the rest of the page silent as well as inert, so the words
+ * have to come from inside it.
+ */
+const announce = (text, { isUrgent, hasAction }) => {
+  if (!text) return
+  const words = hasAction ? `${text}. Actions available` : text
+  const dialogs = document.querySelectorAll('dialog:modal')
+  const speaker = document.activeElement?.closest('dialog:modal') ?? dialogs[dialogs.length - 1] ?? document
+  if (speaker.ariaNotify) {
+    speaker.ariaNotify(words, { priority: isUrgent ? 'high' : 'normal' })
+    return
   }
+  // Older browsers read a live region, which has to be in the page before its words are
+  const region = create('div', styles['next-toast__voice'])
+  region.ariaLive = isUrgent ? 'assertive' : 'polite'
+  ;(speaker.body ?? speaker).append(region)
+  setTimeout(() => {
+    region.textContent = words
+  }, 150)
+  setTimeout(() => region.remove(), 10_000)
+}
 
-  // Also the update() path: swaps the variant class and inserts/removes the icon in place,
-  // which is what lets a `loading` toast morph into a success/danger one without remounting.
-  const applyType = (nextType) => {
-    resolvedType = TYPE_ALIASES[nextType] ?? nextType
-    div.className = clsx(styles['toast'], styles[resolvedType], opts.tone && styles[`toast--${opts.tone}`])
-    // A caller-supplied React icon (a Phosphor glyph) wins over the variant's built-in SVG
-    if (opts.icon && resolvedType !== 'loading') {
-      if (!loadingRoot) {
-        icon.replaceChildren()
-        loadingRoot = createRoot(icon)
-      }
-      loadingRoot.render(opts.icon)
-      if (!icon.isConnected) div.insertBefore(icon, text)
-    } else if (resolvedType === 'loading') {
-      if (!loadingRoot) {
-        icon.replaceChildren()
-        loadingRoot = createRoot(icon)
-      }
-      loadingRoot.render(<Spinner size={20} color="currentColor" />)
-      if (!icon.isConnected) div.insertBefore(icon, text)
-    } else if (ICONS[resolvedType]) {
-      clearLoading()
-      icon.innerHTML = ICONS[resolvedType]
-      if (!icon.isConnected) div.insertBefore(icon, text)
-    } else if (icon.isConnected) {
-      clearLoading()
-      icon.remove()
-    }
-  }
+/** Above every popover and dialog opened since, unless the focus is in here and would be lost. */
+const raise = (container) => {
+  if (!container.showPopover || container.contains(document.activeElement)) return
+  if (container.matches(':popover-open')) container.hidePopover()
+  container.showPopover()
+}
 
-  div.appendChild(text)
-  applyType(type)
+// The newest toast (the last child) is in front, and the older ones look out from behind it, as tall
+// as it is. While the stack is fanned out each has a row of its own, away from the edge it hangs from.
+const restack = (container) => {
+  const direction = container.dataset.position?.startsWith('bottom') ? -1 : 1
+  const items = [...container.children].filter((item) => !item.classList.contains(styles['toast--leaving'])).reverse()
+  let offset = 0
+  items.forEach((item, depth) => {
+    const card = item.firstElementChild
+    const height = card.firstElementChild.offsetHeight + card.offsetHeight - card.clientHeight
+    if (depth === 0) container.style.setProperty('--front-height', `${height}px`)
+    item.style.setProperty('--own-height', `${height}px`)
+    item.style.setProperty('--stack-index', depth)
+    item.style.setProperty('--fan-offset', `${direction * offset}px`)
+    item.style.zIndex = String(items.length - depth)
+    item.classList.toggle(styles['toast--behind'], depth > 0)
+    item.classList.toggle(styles['toast--buried'], depth >= MAX_VISIBLE)
+    offset += height + FAN_GAP_PX
+  })
+}
 
-  const close = document.createElement(`button`)
-  close.type = `button`
-  close.className = styles['toast__close']
-  close.innerHTML = CLOSE_ICON
-  close.setAttribute(`aria-label`, `Dismiss`)
-  div.appendChild(close)
-
-  const footer = document.createElement(`span`)
-  footer.className = styles['toast__footer']
-
-  // Muted strip under a hairline divider; null/empty removes it.
-  const applyFooter = (nextFooter) => {
-    if (nextFooter) {
-      footer.textContent = nextFooter
-      if (!footer.isConnected) div.appendChild(footer)
-    } else if (footer.isConnected) {
-      footer.remove()
-    }
-  }
-
-  applyFooter(opts.footer)
-
-  let timer
-  let dismissed = false
+/** What the toasts of one container share: who keeps them from leaving, and where the focus was. */
+const createStack = (container) => {
+  const toasts = new Map()
+  const holds = new Set()
+  const rows = new ResizeObserver(() => restack(container))
   let priorFocus = null
 
-  const pause = () => window.clearTimeout(timer)
-
-  const arm = () => {
-    // Infinite duration (the `loading` default) never self-dismisses — and never reaches
-    // setTimeout, which would coerce Infinity to 0 and fire immediately
-    pause()
-    if (!Number.isFinite(duration) || dismissed || !div.isConnected || container.matches(':hover, :focus-within')) return
-    timer = window.setTimeout(dismiss, duration)
+  const isHeld = () => holds.size > 0 || document.hidden
+  const sync = () => {
+    container.classList.toggle(styles['next-toast--fanned'], ['pointer', 'focus', 'tap'].some((reason) => holds.has(reason)))
+    toasts.forEach((each) => (isHeld() ? each.pause() : each.resume(MIN_REMAINING_MS)))
+  }
+  const hold = (reason) => {
+    holds.add(reason)
+    sync()
+  }
+  const release = (reason) => {
+    if (holds.delete(reason)) sync()
   }
 
-  const dismiss = () => {
-    if (dismissed) return
-    dismissed = true
-    window.clearTimeout(timer)
-    if (!div.isConnected) {
-      queueMicrotask(() => {
-        clearLoading()
-        clearMessageRoot()
+  container.addEventListener('pointerenter', ({ pointerType }) => pointerType === 'mouse' && hold('pointer'))
+  container.addEventListener('pointerleave', () => release('pointer'))
+  container.addEventListener('focusin', ({ target, relatedTarget }) => {
+    if (relatedTarget && !container.contains(relatedTarget)) priorFocus = relatedTarget
+    // A click on the close button focuses it too, and must not keep the others open for good
+    if (target.matches(':focus-visible')) hold('focus')
+  })
+  container.addEventListener('focusout', ({ relatedTarget }) => {
+    if (!container.contains(relatedTarget)) release('focus')
+  })
+  container.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return
+    event.stopPropagation()
+    toasts.forEach((each, item) => item.contains(event.target) && each.dismiss())
+  })
+
+  return {
+    toasts,
+    isHeld,
+    hold,
+    release,
+    sync,
+    add(item, controls) {
+      toasts.set(item, controls)
+      container.append(item)
+      rows.observe(item.firstElementChild.firstElementChild)
+      restack(container)
+    },
+    /** Out of the stack at once, so the others close up while its card is still fading. */
+    drop(item) {
+      const hadFocus = item.contains(document.activeElement)
+      const isKeyboard = Boolean(item.querySelector(':focus-visible'))
+      toasts.delete(item)
+      rows.unobserve(item.firstElementChild.firstElementChild)
+      restack(container)
+      if (hadFocus) {
+        const next = isKeyboard ? [...toasts.values()].at(-1) : null
+        if (next) next.focus()
+        else priorFocus?.focus({ preventScroll: true })
+      }
+      // No pointer ever leaves a card that is gone
+      if (toasts.size === 0) {
+        holds.clear()
+        sync()
+      }
+    },
+  }
+}
+
+const stacks = new WeakMap()
+const stackOf = (container) => {
+  if (!stacks.has(container)) stacks.set(container, createStack(container))
+  bindWindow()
+  return stacks.get(container)
+}
+
+const contains = (node, { clientX, clientY }) => {
+  const { left, right, top, bottom } = node.getBoundingClientRect()
+  return clientX >= left && clientX <= right && clientY >= top && clientY <= bottom
+}
+
+let isWindowBound = false
+const bindWindow = () => {
+  if (isWindowBound) return
+  isWindowBound = true
+  const current = () => document.querySelector('#toast')
+
+  // The toasts wait for somebody who is in another tab, or in their wallet
+  document.addEventListener('visibilitychange', () => stacks.get(current())?.sync())
+
+  window.addEventListener('pointerdown', ({ target }) => {
+    const container = current()
+    if (container && !container.contains(target)) stacks.get(container)?.release('tap')
+  })
+
+  // An open dialog makes the toasts inert although they are drawn above it. A click on one would go
+  // to the dialog under it, or close that as a click on its backdrop, so it is handed over here.
+  window.addEventListener(
+    'click',
+    (event) => {
+      const container = current()
+      if (!event.isTrusted || !event.detail || !container?.childElementCount || !document.querySelector('dialog:modal') || container.contains(event.target)) return
+      const item = [...container.children].reverse().find((each) => contains(each, event))
+      if (!item) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      const close = item.querySelector('[data-toast-close]')
+      const target = contains(close, event) ? close : item.querySelector('a, button:not([data-toast-close])')
+      target?.click()
+    },
+    true,
+  )
+}
+
+/** Lets a finger throw a card away: to either side, or toward the edge the stack hangs from. */
+const bindSwipe = (item, { container, stack, onThrow }) => {
+  let start = null
+  let axis = null
+  const move = (name, travel) => item.style.setProperty(`--drag-${name}`, `${travel}px`)
+  const edge = () => (container.dataset.position?.startsWith('bottom') ? 1 : -1)
+  const travelOf = (event) => (axis === 'x' ? event.clientX - start.x : event.clientY - start.y)
+
+  item.addEventListener('pointerdown', (event) => {
+    axis = null
+    if (event.pointerType === 'mouse' || !event.isPrimary) return
+    start = { x: event.clientX, y: event.clientY, at: event.timeStamp }
+    stack.hold('press')
+  })
+  item.addEventListener('pointermove', (event) => {
+    if (!start || !event.isPrimary) return
+    if (!axis) {
+      const [dx, dy] = [Math.abs(event.clientX - start.x), Math.abs(event.clientY - start.y)]
+      if (Math.max(dx, dy) < SWIPE_START_PX) return
+      axis = dx > dy ? 'x' : 'y'
+      item.setPointerCapture(event.pointerId)
+      item.classList.add(styles['toast--dragged'])
+    }
+    const travel = travelOf(event)
+    // Away from its edge it only gives a little
+    move(axis, axis === 'y' && travel * edge() < 0 ? travel * 0.15 : travel)
+  })
+
+  const finish = (event) => {
+    if (!start || !event.isPrimary) return
+    const travel = axis ? travelOf(event) : 0
+    const reach = axis === 'y' ? travel * edge() : Math.abs(travel)
+    const isThrown = event.type === 'pointerup' && (reach > SWIPE_PX || (reach > SWIPE_PX / 3 && reach / (event.timeStamp - start.at) > SWIPE_SPEED))
+    start = null
+    item.classList.remove(styles['toast--dragged'])
+    if (axis) move(axis, isThrown ? Math.sign(travel) * (axis === 'x' ? item.offsetWidth : item.offsetHeight) : 0)
+    if (isThrown) onThrow()
+    stack.release('press')
+  }
+  item.addEventListener('pointerup', finish)
+  item.addEventListener('pointercancel', finish)
+
+  item.addEventListener(
+    'click',
+    (event) => {
+      // The end of a swipe is not a tap on what the finger was on
+      if (axis) {
+        event.preventDefault()
+        event.stopPropagation()
+        axis = null
+      } else if (event.pointerType === 'touch' && !event.target.closest('a, button')) {
+        stack.hold('tap')
+      }
+    },
+    true,
+  )
+}
+
+/**
+ * Shows a toast.
+ *
+ * @param {string|ReactElement|Function} message A function is given `show` and returns the element to
+ *   draw: the toast stays out of sight until `show` is called, for a sentence that waits for a name.
+ * @param {'success'|'error'|'warning'|'info'|'loading'|'notification'} [type]
+ * @param {number|object} [options] A number is the duration.
+ * @param {number} [options.duration] In ms. `loading` stays by default, everything else five seconds.
+ * @param {string} [options.href] Where a click on the card goes.
+ * @param {Function} [options.onAction] What a click on the card does instead.
+ * @param {string} [options.action] A short word for that click, shown as a button ("View").
+ * @param {ReactElement} [options.icon] In place of the type's own icon.
+ * @param {string} [options.tone] A notification's colour (NotificationToast).
+ * @param {string} [options.footer] A quiet second line.
+ * @param {string} [options.position]
+ * @returns {{ update: (message, type, options) => boolean, dismiss: () => void }} `update` says whether
+ *   the toast was still there to be changed.
+ */
+export const toast = (message, type, options) => {
+  const container = document.querySelector('#toast')
+  let kind = kindOf(type)
+  const firstWords = message || (kind === 'danger' ? 'Something went wrong. Please try again.' : '')
+  if (!container || !firstWords) return NOOP_HANDLE
+
+  const stack = stackOf(container)
+  const opts = typeof options === 'number' ? { duration: options } : { ...options }
+  let duration = durationOf(opts, kind)
+
+  // The same words again are the same toast with its time back, not one more copy of it
+  const twin = Number.isFinite(duration) && !opts.onAction && [...stack.toasts.values()].find((each) => each.says(kind, firstWords, opts.href))
+  if (twin) return twin.repeat(duration)
+
+  const item = create('div', styles.toast)
+  const card = create('div', '')
+  const content = create('div', styles.toast__content)
+  const row = create('div', styles.toast__row)
+  const icon = create('span', styles.toast__icon)
+  const label = create('span', styles.toast__label)
+  const action = create('span', styles.toast__action)
+  const footer = create('p', styles.toast__footer)
+  const close = create('button', styles.toast__close)
+  const closeFace = createFace(CLOSE_ICON, styles.toast__glyph)
+  let body = null
+  let labelFace = null
+  let iconFace = null
+  let timer = null
+  let startedAt = 0
+  let remaining = duration
+  let isGone = false
+
+  icon.ariaHidden = 'true'
+  close.type = 'button'
+  close.ariaLabel = 'Dismiss'
+  close.dataset.toastClose = ''
+  close.append(closeFace.node)
+
+  // --- Drawing ---
+
+  const drawLabel = (words) => {
+    if (labelFace?.isText && labelFace.content === words) return
+    const previous = labelFace
+    labelFace = createFace(words, styles.toast__face)
+    label.append(labelFace.node)
+    if (previous) swapFaces(previous, labelFace, { isShown: item.isConnected, isLabel: true })
+  }
+
+  const drawIcon = () => {
+    const drawing = kind === 'loading' ? ICONS.loading : (opts.icon ?? ICONS[kind])
+    if (drawing === iconFace?.content) return
+    const previous = iconFace
+    iconFace = drawing ? createFace(drawing, styles.toast__glyph) : null
+    if (iconFace) {
+      icon.append(iconFace.node)
+      row.prepend(icon)
+    } else {
+      icon.remove()
+    }
+    if (previous) swapFaces(previous, iconFace ?? previous, { isShown: Boolean(iconFace) && item.isConnected })
+  }
+
+  // The whole card is the link: it is stretched over it, with the close button on top
+  const drawBody = () => {
+    const isLink = Boolean(opts.href || opts.onAction)
+    const next = create(opts.href ? 'a' : opts.onAction ? 'button' : 'div', clsx(styles.toast__body, isLink && styles['toast__body--link']))
+    if (opts.href) next.setAttribute('href', opts.href)
+    else if (opts.onAction) next.type = 'button'
+    if (isLink) {
+      next.addEventListener('click', () => {
+        if (isGone) return
+        dismiss()
+        opts.onAction?.()
       })
+    }
+    action.textContent = opts.action ?? ''
+    next.append(label, ...(isLink && opts.action ? [action] : []))
+    if (body) body.replaceWith(next)
+    else row.append(next, close)
+    body = next
+  }
+
+  const draw = () => {
+    card.className = clsx(styles.toast__card, styles[`toast__card--${kind}`], opts.tone && styles[`toast__card--${opts.tone}`])
+    drawIcon()
+    footer.textContent = opts.footer ?? ''
+    if (opts.footer) content.append(footer)
+    else footer.remove()
+  }
+
+  // An element draws a moment after it is asked to
+  const speak = () => setTimeout(() => !isGone && announce(labelFace.node.textContent, { isUrgent: kind === 'danger', hasAction: Boolean(opts.href || opts.onAction) }), 50)
+
+  // --- Time ---
+
+  const pause = () => {
+    if (!timer) return
+    clearTimeout(timer)
+    timer = null
+    remaining -= performance.now() - startedAt
+  }
+
+  const resume = (atLeast = 0) => {
+    if (timer || isGone || !item.isConnected || stack.isHeld() || !Number.isFinite(remaining)) return
+    remaining = Math.max(remaining, atLeast)
+    startedAt = performance.now()
+    timer = setTimeout(dismiss, remaining)
+  }
+
+  const restart = () => {
+    pause()
+    remaining = duration
+    resume()
+  }
+
+  const dispose = () => {
+    item.remove()
+    for (const face of [labelFace, iconFace, closeFace]) face?.dispose()
+  }
+
+  function dismiss() {
+    if (isGone) return
+    pause()
+    isGone = true
+    if (!item.isConnected) {
+      dispose()
       return
     }
-    container.removeEventListener(`mouseenter`, pause)
-    container.removeEventListener(`mouseleave`, arm)
-    container.removeEventListener('focusin', pause)
-    container.removeEventListener('focusout', resumeAfterFocus)
-    div.classList.add(styles['toast--exit'])
-    div.addEventListener(
-      `animationend`,
-      () => {
-        clearLoading()
-        clearMessageRoot()
-        div.remove()
-        restack(container)
-      },
-      { once: true }
-    )
+    item.classList.add(styles['toast--leaving'])
+    stack.drop(item)
+    Promise.allSettled(leave(card).map(({ finished }) => finished)).then(dispose)
   }
 
-  // Morphs the toast in place — message, variant, and lifetime — so a long-running action
-  // can hold one `loading` card and resolve it to success/danger when it finishes. Returns
-  // whether the toast was still alive to take the update, so callers can fall back to a
-  // fresh toast when the user already closed this one.
-  const update = (nextMessage, nextType, nextOptions) => {
-    if (dismissed) return false
-    const nextOpts = typeof nextOptions === `number` ? { duration: nextOptions } : nextOptions ?? {}
-    duration = resolveDuration(nextOpts, TYPE_ALIASES[nextType] ?? nextType)
-    if (nextMessage != null) applyMessage(nextMessage)
-    applyType(nextType)
-    if (nextOpts.footer !== undefined) applyFooter(nextOpts.footer)
-    restack(container)
-    arm()
+  // --- Handle ---
+
+  const update = (nextWords, nextType, nextOptions) => {
+    if (isGone) return false
+    const { duration: nextDuration, ...rest } = typeof nextOptions === 'number' ? { duration: nextOptions } : (nextOptions ?? {})
+    const wasLink = [opts.href, opts.onAction, opts.action].join()
+    Object.assign(opts, rest)
+    kind = kindOf(nextType)
+    duration = durationOf({ duration: nextDuration }, kind)
+    if ([opts.href, opts.onAction, opts.action].join() !== wasLink) drawBody()
+    draw()
+    if (nextWords != null) drawLabel(nextWords)
+    if (item.isConnected) {
+      restack(container)
+      // A dialog opened since would cover the outcome
+      if (kind !== 'loading') raise(container)
+      speak()
+    }
+    restart()
     return true
   }
 
-  div.addEventListener('focusin', (event) => {
-    if (!div.contains(event.relatedTarget)) priorFocus = event.relatedTarget
-  })
-  close.addEventListener('click', () => {
-    dismiss()
-    if (div.contains(document.activeElement)) priorFocus?.focus({ preventScroll: true })
-  })
-  if (opts.onAction) {
-    text.addEventListener('click', () => {
-      if (dismissed) return
-      dismiss()
-      opts.onAction()
-    })
-  }
-  // Following the link is the reader acting on the toast, so it goes away with the navigation
-  if (opts.href) text.addEventListener(`click`, dismiss)
-  const resumeAfterFocus = () => queueMicrotask(arm)
+  const handle = { update, dismiss }
+
   const show = () => {
-    if (dismissed || div.isConnected) return
-    if (opts.tone === 'message' && (document.visibilityState !== 'visible' || document.querySelector('dialog[open]'))) {
+    if (isGone || item.isConnected) return
+    // A message is only worth a toast to somebody who can look at it now
+    if (opts.tone === 'message' && (document.hidden || document.querySelector('dialog[open]'))) {
       dismiss()
       return
     }
-    // Bring the stack above open popovers without disturbing a focused action.
-    if (container.showPopover && !container.contains(document.activeElement)) {
-      if (container.matches(':popover-open')) container.hidePopover()
-      container.showPopover()
-    }
-    container.appendChild(div)
-    restack(container)
-    if (messageRoot || loadingRoot) window.requestAnimationFrame(() => restack(container))
-    container.addEventListener('mouseenter', pause)
-    container.addEventListener('mouseleave', arm)
-    container.addEventListener('focusin', pause)
-    container.addEventListener('focusout', resumeAfterFocus)
-    arm()
+    if (POSITIONS.has(opts.position)) container.dataset.position = opts.position
+    raise(container)
+    stack.add(item, {
+      pause,
+      resume,
+      dismiss,
+      focus: () => close.focus({ preventScroll: true }),
+      says: (otherKind, words, href) => labelFace.isText && labelFace.content === words && kind === otherKind && opts.href === href,
+      repeat: (nextDuration) => {
+        duration = nextDuration
+        raise(container)
+        if (iconFace) rise(iconFace.node)
+        speak()
+        restart()
+        return handle
+      },
+    })
+    rise(card)
+    speak()
+    resume()
   }
 
-  // A deferred message resolves its content offscreen, then starts the full reading time.
-  if (typeof message === 'function') {
-    applyMessage(message(show))
-  } else {
-    applyMessage(message)
-    show()
-  }
+  drawBody()
+  draw()
+  content.prepend(row)
+  card.append(content)
+  item.append(card)
+  close.addEventListener('click', dismiss)
+  bindSwipe(item, { container, stack, onThrow: dismiss })
 
-  return { update, dismiss }
+  const isDeferred = typeof firstWords === 'function'
+  drawLabel(isDeferred ? firstWords(show) : firstWords)
+  if (!isDeferred) show()
+
+  return handle
 }
 
 export default function NextToast({ position = DEFAULT_POSITION }) {
@@ -280,7 +531,6 @@ export default function NextToast({ position = DEFAULT_POSITION }) {
       popover="manual"
       role="region"
       aria-label="Notifications"
-      aria-live="polite"
       data-position={POSITIONS.has(position) ? position : DEFAULT_POSITION}
       className={styles['next-toast']}
     />

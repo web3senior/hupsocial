@@ -1,5 +1,5 @@
 // English is the source of truth: every key lives here first, and any key a locale is
-// missing falls back to this table. Brand names ($HUP, Hupi, Hupsters, P2P, GitHub) have no
+// missing falls back to this table. Brand names ($HUP, Hoot, Hupsters, P2P, GitHub) have no
 // key on purpose — they read the same in every language.
 const en = {
   // Sidebar rows, keyed by the nav item id in stores/useSidebarStore.js

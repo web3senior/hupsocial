@@ -445,10 +445,11 @@
   z-index: 80;
   pointer-events: none; // Prevents container bounding box from blocking feed clicks
 
-  // Sits above the floating bottom bar instead of behind it. On the container rather than
-  // each button: the basket stacks one heart per chain, and only the stack needs the offset
+  // Sits above the floating bottom bar and its New post button instead of behind them. On the
+  // container rather than each button: the basket stacks one heart per chain, and only the stack
+  // needs the offset
   @include md-down() {
-    padding-bottom: var(--bottom-nav-space);
+    padding-bottom: calc(var(--bottom-nav-space) + var(--compose-space));
 
     // A post page docks its reply bar over the bottom bar (ReplyBar); stack above that too
     :global(body:has([data-reply-dock])) & {

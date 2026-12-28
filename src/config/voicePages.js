@@ -5,6 +5,8 @@
  * `names` are lower-case spoken names; the sidebar's own labels in the reader's language are added
  * by the component, through `id`.
  */
+import { ASSISTANT_NAME, ASSISTANT_PATH, ASSISTANT_SPOKEN_NAMES } from './hupi.js'
+
 export const VOICE_PAGES = [
   { id: 'foryou', label: 'Home', path: '/', names: ['home', 'feed', 'home feed', 'timeline'] },
   { id: 'shorts', label: 'Shorts', path: '/shorts', names: ['shorts', 'short videos'] },
@@ -25,7 +27,7 @@ export const VOICE_PAGES = [
   { id: 'insights', label: 'Insights', path: '/insights', names: ['insights', 'analytics'] },
   { id: 'premium', label: 'Premium', path: '/premium', names: ['premium'] },
   { id: 'radio', label: 'Radio', path: '/radio', names: ['radio', 'radio page'] },
-  { id: 'hupi', label: 'Hupi', path: '/hupi', names: ['hupi', 'assistant'] },
+  { id: 'hupi', label: ASSISTANT_NAME, path: ASSISTANT_PATH, names: [...ASSISTANT_SPOKEN_NAMES, 'assistant', 'ai'] },
   { id: 'live', label: 'Live', path: '/live', names: ['live', 'live streams'] },
   { id: 'articles', label: 'Articles', path: '/articles', names: ['articles'] },
   { id: 'polls', label: 'Polls', path: '/polls', names: ['polls'] },

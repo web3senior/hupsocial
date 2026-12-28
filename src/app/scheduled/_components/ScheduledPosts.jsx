@@ -1,7 +1,7 @@
 'use client'
 
-import { Spinner, PageLoader } from '@/components/Loading'
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { ContentSpinner, Spinner, PageLoader } from '@/components/Loading'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import clsx from 'clsx'
 import { useConnection, useSignMessage, useSignTypedData, useSwitchChain } from 'wagmi'
 import { getPublicClient } from 'wagmi/actions'
@@ -13,10 +13,12 @@ import {
   WarningCircleIcon,
   XCircleIcon,
 } from '@phosphor-icons/react'
+import { useClientMounted } from '@/hooks/useClientMount'
 import { useActiveChain } from '@/hooks/useActiveChain'
 import { appChains } from '@/config/contracts'
 import { config } from '@/config/wagmi'
 import EmptyState from '@/components/ui/EmptyState'
+import SchedulePostDialog from '@/components/SchedulePostDialog'
 import MediaGallery from '@/components/Gallery'
 import { toast } from '@/components/NextToast'
 import { renderMarkdown } from '@/lib/markdown'
@@ -26,6 +28,7 @@ import {
   clearScheduleToken,
   deliverDueScheduledPosts,
   ensureScheduleSession,
+  formatFromNow,
   formatWillSend,
   listScheduledPosts,
   localTimeZone,
@@ -34,6 +37,7 @@ import {
   signScheduledPost,
   subscribeScheduleToken,
 } from '@/lib/scheduledPosts'
+import { useSidebarStore } from '@/stores/useSidebarStore'
 import styles from './ScheduledPosts.module.scss'
 
 const TABS = [
@@ -71,11 +75,16 @@ export default function ScheduledPosts() {
     () => null,
   )
 
+  const mounted = useClientMounted()
   const [tab, setTab] = useState('pending')
   const [rows, setRows] = useState([])
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState(null)
   const [busyId, setBusyId] = useState(null)
+  const openComposer = useSidebarStore((state) => state.setIsComponentOpen)
+  const timeDialogRef = useRef(null)
+  // The post whose time is being changed in the one dialog the list shares
+  const movingRowRef = useRef(null)
 
   const load = useCallback(async () => {
     if (!token) return
@@ -109,26 +118,50 @@ export default function ScheduledPosts() {
     }
   }
 
-  /* The time is inside the signature, so publishing early means signing again. The same nonce goes
+  /* The time is inside the signature, so any other time means signing again. The same nonce goes
      into the new signature, so the old one can never publish the post a second time. */
+  const signFor = async (row, scheduledAt, options) => {
+    if (walletChain?.id !== row.networkId) await switchChainAsync({ chainId: row.networkId })
+
+    const signed = await signScheduledPost({
+      chainId: row.networkId,
+      publicClient: getPublicClient(config, { chainId: row.networkId }),
+      owner: address,
+      metadata: row.metadata,
+      allowComments: row.allowComments,
+      scheduledAt,
+      nonce: BigInt(row.forwardNonce),
+      signTypedDataAsync,
+      signMessageAsync,
+    })
+    await rescheduleScheduledPost(token, row.id, { scheduledAt, ...options, ...signed })
+  }
+
+  const changeTime = (row) => {
+    movingRowRef.current = row
+    // A failed post's own time has passed, so it starts from the next good one
+    timeDialogRef.current?.open(row.status === 'scheduled' ? row.scheduledAt : null)
+  }
+
+  const moveTo = async (scheduledAt, timeZone) => {
+    const row = movingRowRef.current
+    if (!row || (row.status === 'scheduled' && row.scheduledAt === scheduledAt)) return
+    setBusyId(row.id)
+    try {
+      await signFor(row, scheduledAt, { timeZone })
+      toast(`Moved to ${formatWillSend(scheduledAt)}`, 'success')
+      await load()
+    } catch (err) {
+      toast(isDeclined(err) ? 'Not moved: the signature was declined' : err.shortMessage || err.message || 'Could not change the time', 'error')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   const postNow = async (row) => {
     setBusyId(row.id)
     try {
-      if (walletChain?.id !== row.networkId) await switchChainAsync({ chainId: row.networkId })
-
-      const scheduledAt = Math.floor(Date.now() / 1000) - POST_NOW_BACKDATE_S
-      const signed = await signScheduledPost({
-        chainId: row.networkId,
-        publicClient: getPublicClient(config, { chainId: row.networkId }),
-        owner: address,
-        metadata: row.metadata,
-        allowComments: row.allowComments,
-        scheduledAt,
-        nonce: BigInt(row.forwardNonce),
-        signTypedDataAsync,
-        signMessageAsync,
-      })
-      await rescheduleScheduledPost(token, row.id, { scheduledAt, now: true, timeZone: localTimeZone(), ...signed })
+      await signFor(row, Math.floor(Date.now() / 1000) - POST_NOW_BACKDATE_S, { now: true, timeZone: localTimeZone() })
 
       const result = await deliverDueScheduledPosts(token)
       const sent = result?.sent?.find((item) => item.id === row.id)
@@ -157,6 +190,9 @@ export default function ScheduledPosts() {
 
   const cancel = (row) => act(row, () => cancelScheduledPost(token, row.id))
   const remove = (row) => act(row, () => cancelScheduledPost(token, row.id, { purge: true }))
+
+  // The server knows no wallet, so what to say waits for the browser
+  if (!mounted) return <ContentSpinner />
 
   if (!isConnected || !address) {
     return (
@@ -204,8 +240,20 @@ export default function ScheduledPosts() {
       {isLoading && rows.length === 0 && <PageLoader />}
 
       {!isLoading && !error && rows.length === 0 && (
-        <EmptyState icon={CalendarDotsIcon} align="center">
-          {tab === 'pending' ? 'Nothing scheduled. Pick a time from the calendar in the composer.' : 'No scheduled posts have gone out yet.'}
+        <EmptyState
+          icon={CalendarDotsIcon}
+          align="center"
+          size="lg"
+          className={styles.empty}
+          action={
+            tab === 'pending' && (
+              <button type="button" className={styles.signIn} onClick={() => openComposer(true)}>
+                Write a post
+              </button>
+            )
+          }
+        >
+          {tab === 'pending' ? 'Nothing scheduled yet. Write a post, then tap the calendar to choose when it goes out.' : 'No scheduled posts have gone out yet.'}
         </EmptyState>
       )}
 
@@ -215,7 +263,7 @@ export default function ScheduledPosts() {
           const state = stateOf(row)
           const Icon = state.Icon
           const pending = row.status === 'scheduled'
-          const canPostNow = (pending || row.status === 'failed') && Boolean(row.forwardNonce)
+          const canMove = (pending || row.status === 'failed') && Boolean(row.forwardNonce)
           const text = textOf(row)
           const media = mediaOf(row)
           const explorer = chain?.blockExplorers?.default?.url
@@ -224,10 +272,13 @@ export default function ScheduledPosts() {
           return (
             <article key={row.id} className={styles.row}>
               <header className={styles.row__meta}>
+                <span className={styles.row__when}>
+                  <time dateTime={new Date(row.scheduledAt * 1000).toISOString()}>
+                    {row.status === 'sent' && row.sentAt ? `Sent ${formatWillSend(row.sentAt)}` : formatWillSend(row.scheduledAt)}
+                  </time>
+                  {pending && <span className={styles.row__left}>{formatFromNow(row.scheduledAt)}</span>}
+                </span>
                 <span className={styles.row__chain}>{chain?.name || `Network ${row.networkId}`}</span>
-                <time dateTime={new Date(row.scheduledAt * 1000).toISOString()}>
-                  {row.status === 'sent' && row.sentAt ? `Sent ${formatWillSend(row.sentAt)}` : `Will send on ${formatWillSend(row.scheduledAt)}`}
-                </time>
               </header>
 
               {text && <div className={styles.row__text} dangerouslySetInnerHTML={{ __html: renderMarkdown(text) }} />}
@@ -244,10 +295,15 @@ export default function ScheduledPosts() {
                 </span>
 
                 <div className={styles.row__actions}>
-                  {canPostNow && (
-                    <button type="button" onClick={() => postNow(row)} disabled={busy}>
-                      {busy ? 'Signing…' : 'Post now'}
-                    </button>
+                  {canMove && (
+                    <>
+                      <button type="button" onClick={() => changeTime(row)} disabled={busy}>
+                        {busy ? 'Signing…' : 'Change time'}
+                      </button>
+                      <button type="button" onClick={() => postNow(row)} disabled={busy}>
+                        Post now
+                      </button>
+                    </>
                   )}
                   {pending && (
                     <button type="button" className={styles['row__action--danger']} onClick={() => cancel(row)} disabled={busy}>
@@ -270,6 +326,8 @@ export default function ScheduledPosts() {
           )
         })}
       </div>
+
+      <SchedulePostDialog ref={timeDialogRef} title="Change time" onConfirm={moveTo} />
     </div>
   )
 }

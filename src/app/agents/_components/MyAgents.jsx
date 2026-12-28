@@ -23,6 +23,7 @@ import AssetsTab from '@/components/tabs/AssetsTab'
 import useSWR from 'swr'
 import useVisualViewport from '@/hooks/useVisualViewport'
 import { AGENT_MODELS, creditsToUsd, MIN_RUN_CREDITS } from '@/config/agentModels'
+import { ASSISTANT_NAME } from '@/config/hupi'
 import { useChatToken } from '@/hooks/useChatToken'
 import { useClientMounted } from '@/hooks/useClientMount'
 import { ensureChatSession } from '@/lib/chatApi'
@@ -213,7 +214,7 @@ function SignIn({ address, chainId, signMessageAsync }) {
             {isSigningIn ? <AgentContentSpinner size={18} /> : <SignatureIcon size={18} />}
             {isSigningIn ? 'Check your wallet…' : 'Sign in to continue'}
           </button>
-          <p className={styles.gate__note}>Free, no gas. One signature proves it&rsquo;s you and also signs you in to chat and Hupi.</p>
+          <p className={styles.gate__note}>Free, no gas. One signature proves it&rsquo;s you and also signs you in to chat and {ASSISTANT_NAME}.</p>
         </>
       }
     />

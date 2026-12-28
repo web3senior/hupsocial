@@ -8,6 +8,7 @@
  * address from the model, so a prompt cannot ask for someone else's inbox.
  */
 
+import { ASSISTANT_NAME } from '@/config/hupi'
 import pool from '@/lib/db'
 import { getLeaderboardSnapshot, getSinceDate, normalizePeriod, serializeLeader, SORTS } from '@/lib/leaderboard'
 import { getPostPermalink } from '@/lib/postMarkdown'
@@ -517,7 +518,7 @@ const getCurrentPage = async (_args, { page }) => {
   if (page.kind === 'post') {
     const row = await readPostRow(page.networkId, page.postId)
     if (!row || Number(row.is_deleted)) return { error: 'This post could not be found' }
-    if (row.community_id) return { error: 'This post is in a community, and Hupi does not read community posts' }
+    if (row.community_id) return { error: `This post is in a community, and ${ASSISTANT_NAME} does not read community posts` }
     if (Number(row.actioned_reports) > 0) return { error: 'This post was removed by moderators' }
 
     const stats = {

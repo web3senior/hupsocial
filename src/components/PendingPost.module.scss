@@ -1,3 +1,5 @@
+@use '@/styles/components/prose' as *;
+
 // The ghost row: the author's post drawn where it will land, while the chain and the indexer
 // catch up. Padding matches .post so the swap to the real card moves nothing.
 .pending-post {
@@ -55,22 +57,15 @@
   }
 
   &__text {
+    // The live card's own text (Post.module.scss), so nothing moves when it takes over
     font-family: var(--font-sans);
-    font-size: var(--system-16-font-size);
+    font-size: 15px;
     line-height: 1.4;
-    white-space: pre-wrap;
-    word-wrap: break-word;
     // Long drafts must not push the rest of the feed down while they are still in flight
     max-height: 180px;
     overflow: hidden;
 
-    p {
-      margin: 0;
-
-      &:empty {
-        display: none;
-      }
-    }
+    @include prose;
   }
 
   &__media {

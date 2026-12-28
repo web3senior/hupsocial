@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react'
 import clsx from 'clsx'
 import { CaretDownIcon, ChatIcon, CheckCircleIcon, MicrophoneIcon, PaperPlaneTiltIcon, QuestionIcon, QuestionIcon as GuestIcon, WarningCircleIcon } from '@phosphor-icons/react'
 import { useConnection } from 'wagmi'
+import { ASSISTANT_NAME } from '@/config/hupi'
 import { VOICE_GUIDE, VOICE_NAME } from '@/config/voiceCommands'
 import { getViewerId } from '@/lib/viewer'
 import styles from './HelpCenter.module.scss'
@@ -101,7 +102,7 @@ export default function HelpCenter() {
       <header className={styles.header}>
         <h4>Help & Support Center</h4>
         <p>
-          Find answers to common technical protocol questions or file a support request. You can also use Hup by voice with{' '}
+          Find answers to common technical protocol questions or file a support request. On a computer you can also use Hup by voice with{' '}
           <a href="#voice" className={styles.header__link}>
             {VOICE_NAME}
           </a>
@@ -256,7 +257,10 @@ export default function HelpCenter() {
           <MicrophoneIcon size={22} />
           {VOICE_NAME}
         </h2>
-        <p className={styles.voice__intro}>Use Hup by voice: get around, like, reply, write a post, or ask Hupi a question.</p>
+        <p className={styles.voice__intro}>
+          Use Hup by voice on a computer: get around, like, reply, write a post, or ask {ASSISTANT_NAME} a question. On a phone,{' '}
+          {ASSISTANT_NAME} is in the middle of the bar at the bottom and answers what you type.
+        </p>
 
         <ul className={styles.voice__tips}>
           <li>
@@ -270,7 +274,7 @@ export default function HelpCenter() {
             while they are selected.
           </li>
           <li>
-            It listens in the language Hup is set to. In a language other than English, or in your own words, Hupi works out what you mean. That
+            It listens in the language Hup is set to. In a language other than English, or in your own words, {ASSISTANT_NAME} works out what you mean. That
             needs you to sign in once.
           </li>
           <li>It never publishes, tips, follows or changes a setting for you.</li>

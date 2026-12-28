@@ -22,7 +22,7 @@ import { NextResponse } from 'next/server'
 import { chatAddressFromRequest } from '@/lib/chatSession'
 import { hupiFollowUps, hupiTools, hupiToolStatus, readHupiMember, runHupiTool } from '@/lib/hupiTools'
 import { parseHupiPage } from '@/lib/hupiPage'
-import { HUPI_PERSONA } from '@/config/hupi'
+import { ASSISTANT_NAME, HUPI_PERSONA } from '@/config/hupi'
 import { createModelClient, streamRound } from '@/lib/hupiModel'
 import { runSwapTool, SWAP_RULES, SWAP_TOOL, SWAP_TOOL_NAME } from '@/lib/swapTool'
 import { readVoiceAction, VOICE_ACTION_TOOL, VOICE_ACTION_TOOL_NAME } from '@/lib/voice/actionTool'
@@ -137,13 +137,13 @@ export async function POST(request) {
 
   const wallet = chatAddressFromRequest(request)
   if (!wallet) {
-    return NextResponse.json({ success: false, error: 'Sign in to talk to Hupi' }, { status: 401 })
+    return NextResponse.json({ success: false, error: `Sign in to talk to ${ASSISTANT_NAME}` }, { status: 401 })
   }
 
   const modelClient = createModelClient()
   if (!modelClient) {
     console.error('[HUPI_ERROR]: AIMLAPI_API_KEY is not set')
-    return NextResponse.json({ success: false, error: 'Hupi is not available right now' }, { status: 503 })
+    return NextResponse.json({ success: false, error: `${ASSISTANT_NAME} is not available right now` }, { status: 503 })
   }
 
   const body = await request.json().catch(() => ({}))
@@ -158,7 +158,7 @@ export async function POST(request) {
 
   if (spendTurn(wallet) > DAILY_TURNS) {
     return NextResponse.json(
-      { success: false, error: `You've asked Hupi ${DAILY_TURNS} questions today. Come back tomorrow.` },
+      { success: false, error: `You've asked ${ASSISTANT_NAME} ${DAILY_TURNS} questions today. Come back tomorrow.` },
       { status: 429 },
     )
   }
@@ -241,7 +241,7 @@ export async function POST(request) {
         }
 
         if (!reply) {
-          send({ type: 'error', error: 'Hupi could not put an answer together, try asking again' })
+          send({ type: 'error', error: `${ASSISTANT_NAME} could not put an answer together, try asking again` })
           return
         }
 
@@ -260,7 +260,7 @@ export async function POST(request) {
           console.error('[HUPI_ERROR]:', error?.status, error?.message)
           send({
             type: 'error',
-            error: error?.status === 429 ? 'Hupi is busy, try again in a moment' : 'Hupi could not answer right now',
+            error: `${ASSISTANT_NAME} ${error?.status === 429 ? 'is busy, try again in a moment' : 'could not answer right now'}`,
           })
         }
       } finally {

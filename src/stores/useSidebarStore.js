@@ -31,13 +31,14 @@ import {
   PulseIcon,
   RadioIcon,
   RobotIcon,
-  SparkleIcon,
   RocketLaunchIcon,
   SquaresFourIcon,
   ToolboxIcon,
   TrophyIcon,
   UsersIcon,
 } from '@phosphor-icons/react'
+import { HupiIcon } from '@/components/hupi/HupiFace'
+import { ASSISTANT_NAME, ASSISTANT_PATH } from '@/config/hupi'
 import { SECTIONS, sectionLanding, sectionPaths } from '@/config/sections'
 
 // Static navigation schema with icons.
@@ -100,7 +101,7 @@ export const NAV_ITEMS_SCHEMA = [
 export const MORE_NAV_ITEMS_SCHEMA = [
   // Live stations on a 88.0–108.0 dial; owners buy a frequency by the year (config/radio.js)
   { id: 'radio', name: 'Radio', path: '/radio', icon: RadioIcon, group: 'explore' },
-  { id: 'hupi', name: 'Hupi', path: '/hupi', icon: SparkleIcon, group: 'explore' },
+  { id: 'hupi', name: ASSISTANT_NAME, path: ASSISTANT_PATH, icon: HupiIcon, group: 'explore' },
   { id: 'live', name: 'Live', path: '/live', icon: BroadcastIcon, group: 'explore' },
   { id: 'articles', name: 'Articles', path: '/articles', icon: ArticleIcon, group: 'explore' },
   { id: 'polls', name: 'Polls', path: '/polls', icon: ListChecksIcon, group: 'explore' },

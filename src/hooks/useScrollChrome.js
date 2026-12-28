@@ -3,8 +3,8 @@
 import { useEffect, useRef } from 'react'
 import { leave, rise } from 'cube-motion'
 
-// Keep sticky layout space while animating mobile navigation out of view.
-export function useScrollChrome(isHidden, isMounted = true, edge = 'top') {
+// Keep sticky layout space while animating a top bar out of view on phones.
+export function useScrollChrome(isHidden) {
   const ref = useRef(null)
 
   useEffect(() => {
@@ -36,9 +36,9 @@ export function useScrollChrome(isHidden, isMounted = true, edge = 'top') {
       }
 
       animations.forEach((animation) => {
-        // Cube's default lift starts below. Mirror the offscreen frame for top bars,
+        // Cube's default lift starts below. Mirror the offscreen frame for a bar at the top,
         // preserving the current frame when a scroll reverses an ongoing motion.
-        if (edge === 'top' && (hidden || !wasMoving)) {
+        if (hidden || !wasMoving) {
           const frames = animation.effect.getKeyframes()
           const frame = frames[hidden ? frames.length - 1 : 0]
           if (frame.translate) {
@@ -63,7 +63,7 @@ export function useScrollChrome(isHidden, isMounted = true, edge = 'top') {
       element.removeEventListener('focusin', update)
       element.removeEventListener('focusout', update)
     }
-  }, [isHidden, isMounted, edge])
+  }, [isHidden])
 
   return ref
 }

@@ -171,7 +171,7 @@ export default function EmojiPicker({ onSelect, disabled = false }) {
       }
     >
       {({ close }) => (
-        <div className={styles.picker__panel}>
+        <div className={styles.picker__panel} focusgroup="none">
           <div className={styles.picker__search}>
             <MagnifyingGlassIcon size={16} />
             <input

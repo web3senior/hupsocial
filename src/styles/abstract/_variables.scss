@@ -305,6 +305,16 @@ $secondary-color: #9e481d;
   --bottom-nav-inset: 0.5rem;
   --bottom-nav-space: calc(var(--bottom-nav-height) + var(--bottom-nav-inset) * 2 + env(safe-area-inset-bottom, 0px) + var(--player-space));
 
+  // The phone's round New post button (components/Footer) with the gap under it. It stands on the
+  // bar's end, so what floats in that corner clears both.
+  --compose-space: 0px;
+
+  &:has([data-compose]) {
+    @media (max-width: 767px) {
+      --compose-space: calc(var(--bottom-nav-height) + 0.75rem);
+    }
+  }
+
   // The music player's bar (components/music/MusicBar) with the gap under it, while a song is in it.
   // --bottom-nav-space has it too; on wider screens, what sits at the bottom adds it by itself.
   --player-space: 0px;

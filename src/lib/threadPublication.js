@@ -190,6 +190,7 @@ export function continueThread(thread) {
       parentId: parent.id,
       copy,
       handle,
+      rootId: root.id,
       settles: rest.length === 0,
       ...receipt,
       recovery,

@@ -1,4 +1,5 @@
 @use '../chat/theme' as chat;
+@use '../../styles/components/responsive' as *;
 
 .hupi {
   --hupi-accent: #{chat.$chat-accent};
@@ -13,6 +14,17 @@
   border: 1px solid var(--border);
   border-radius: 1.25rem;
   color: var(--text);
+
+  // A tab of the bottom bar on phones: edge to edge, between the fixed header and the bar.
+  // Padding clears the header: a top margin would run out of <main> and push the page down.
+  @include md-down {
+    width: 100%;
+    height: max(24rem, calc(100dvh - var(--bottom-nav-space)));
+    margin: 0;
+    padding-block-start: var(--header-height);
+    border: 0;
+    border-radius: 0;
+  }
 
   &__header {
     display: flex;
@@ -70,6 +82,11 @@
     text-align: center;
   }
 
+  // Its own logo is not a muted icon
+  &__logo {
+    color: var(--text);
+  }
+
   &__cta {
     display: inline-flex;
     align-items: center;
@@ -125,6 +142,8 @@
     padding: 0.5rem 0.75rem;
     border: 1px solid var(--border);
     border-radius: 9999px;
+    background: none;
+    color: inherit;
     font-size: 0.85rem;
     text-align: start;
 
@@ -228,6 +247,11 @@
     color: var(--text);
     background-color: var(--background);
     field-sizing: content;
+
+    // iOS zooms the whole page in on a field with text smaller than this
+    @media (pointer: coarse) {
+      font-size: 1rem;
+    }
 
     &:focus {
       outline: none;

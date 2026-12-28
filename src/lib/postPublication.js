@@ -157,6 +157,8 @@ const settleTransaction = async ({ networkId, txHash, signature }) => {
  *   part in flight, where the kind's own copy would call every part "your post".
  * @param {object} [submission.handle] A toast already open for this submission. A thread passes
  *   one handle from part to part, so the author watches one card count up instead of a stack.
+ * @param {string|number} [submission.rootId] A thread's first part, which its last part's toast
+ *   leads to. Without one the toast leads to the submission itself.
  * @param {boolean} [submission.settles] False for every part of a thread but the last: once
  *   indexed, the toast stays loading on `copy.done`, and a first part's ghost stays publishing
  *   until releaseGhost hands it over with the thread whole.
@@ -178,6 +180,7 @@ export function trackPostPublication({
   parentId = null,
   copy: copyOverride = null,
   handle: openHandle = null,
+  rootId = null,
   settles = true,
   txHash = null,
   signature = null,
@@ -243,7 +246,8 @@ export function trackPostPublication({
       }
 
       if (found) {
-        handle.update(copy.done, settles ? 'success' : 'loading')
+        if (settles) handle.update(copy.done, 'success', { href: `/networks/${networkId}/${rootId ?? found.id}`, action: 'View' })
+        else handle.update(copy.done, 'loading')
         const resolvedKey = `${networkId}:${found.id}`
         // Handed over rather than dropped: the feed keeps drawing the ghost until the row it
         // names is actually in the list, so the refresh below swaps one for the other with

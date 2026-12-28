@@ -1,3 +1,4 @@
+@use '@/styles/components/prose' as *;
 @use '@/styles/components/responsive' as r;
 
 // --- Shared placeholders ---
@@ -313,20 +314,12 @@
       margin-top: 0.4rem;
       font-size: 0.875rem;
       line-height: 1.4;
-      white-space: pre-wrap;
-      word-wrap: break-word;
       display: -webkit-box;
       -webkit-line-clamp: 6;
       -webkit-box-orient: vertical;
       overflow: hidden;
 
-      p {
-        margin: 0;
-
-        &:empty {
-          display: none;
-        }
-      }
+      @include prose;
     }
 
     &__media {
@@ -409,19 +402,29 @@
     }
   }
 
-  // Sized to its label, not stretched across the column, so its focus ring hugs the words
+  // The next line of the text, as large as it. Sized to its label, not stretched across the column,
+  // so its focus ring hugs the words
   &__showMore {
+    position: relative;
     align-self: flex-start;
-    margin-top: 0.25rem;
+    margin-top: 2px;
     border: 0;
     border-radius: 6px;
     background: transparent;
     color: var(--blue-500);
     cursor: pointer;
+    font-size: 15px;
     font-weight: 600;
-    height: 40px;
-    padding: 0 1rem 0 0;
-    text-align: left;
+    line-height: 1.4;
+    padding: 0;
+    text-align: start;
+
+    // Easier to hit than it looks, mostly downward, where there are no words with links in them
+    &::after {
+      content: '';
+      position: absolute;
+      inset: -4px -16px -14px;
+    }
 
     &:focus {
       outline: none;
@@ -511,25 +514,13 @@
       font-size: 15px;
       line-height: 1.4;
       position: relative;
-      white-space: pre-wrap;
-      word-wrap: break-word;
 
-      p {
-        margin: 0;
+      @include prose;
 
-        &:empty {
-          display: none;
-        }
-      }
-
-      // A whole number of lines, so the clamp never slices a line through its glyphs. No fade:
-      // on a one-line post the faded last line is the whole post, and "Show more" says enough
+      // Until the text is measured (PostText): then it is cut between two of its lines. No fade: on
+      // a one-line post the faded last line is the whole post, and "Show more" says enough
       &_collapsed {
         max-height: 8lh;
-      }
-
-      &_expanded {
-        max-height: none;
       }
 
       a {

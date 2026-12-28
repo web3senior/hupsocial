@@ -1,0 +1,70 @@
+.ring {
+  --size: 1.5rem;
+  --fill: color-mix(in srgb, var(--foreground) 72%, transparent);
+
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+
+  &--near {
+    --size: 2.25rem;
+    --fill: var(--status-warning);
+  }
+
+  &--over {
+    --fill: var(--status-error);
+  }
+
+  &__bar {
+    --thickness: 2.5px;
+    --track: color-mix(in srgb, var(--foreground) 16%, transparent);
+
+    appearance: none;
+    width: var(--size);
+    height: var(--size);
+    border: var(--thickness) solid transparent;
+    border-radius: 50%;
+    background: conic-gradient(var(--fill) calc(var(--value) * 1%), var(--track) 0);
+    background-origin: border-box;
+    background-clip: border-area;
+
+    &::-webkit-progress-bar,
+    &::-webkit-progress-value {
+      display: none;
+    }
+
+    &::-moz-progress-bar {
+      display: none;
+    }
+
+    @supports not (background-clip: border-area) {
+      border: 0;
+      mask-image: radial-gradient(closest-side, transparent calc(100% - var(--thickness)), black calc(100% - var(--thickness) + 0.5px));
+    }
+
+    // Forced colours would drop the gradient, and the ring with it
+    @media (forced-colors: active) {
+      --fill: CanvasText;
+      --track: GrayText;
+      forced-color-adjust: none;
+    }
+  }
+
+  &__left {
+    position: absolute;
+    color: var(--fill);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

@@ -1,0 +1,45 @@
+// The text of a post: Markdown as lib/markdown.js renders it, with $gap between its paragraphs. The
+// renderer puts a line break between blocks, so a container that keeps line breaks (pre-wrap) would
+// draw every one of them as a blank line of its own, on top of the gap and after the last paragraph.
+@mixin prose($gap: 0.5lh) {
+  white-space: normal;
+  overflow-wrap: break-word;
+
+  > *,
+  p {
+    margin-block: 0;
+  }
+
+  > :not(p:empty) ~ *,
+  p + p {
+    margin-block-start: $gap;
+  }
+
+  p {
+    // Runs of spaces are the author's own
+    white-space: pre-wrap;
+
+    &:empty {
+      display: none;
+    }
+  }
+
+  // The global reset strips list markers, and with them the numbers somebody typed
+  ul,
+  ol {
+    padding-inline-start: 1.25rem;
+  }
+
+  ul {
+    list-style: disc;
+  }
+
+  ol {
+    list-style: decimal;
+  }
+
+  blockquote {
+    padding-inline-start: 0.75rem;
+    border-inline-start: 2px solid color-mix(in srgb, currentColor 25%, transparent);
+  }
+}

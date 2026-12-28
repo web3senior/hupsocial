@@ -12,7 +12,7 @@ import { toast } from '@/components/NextToast'
 import Identity, { Face } from '@/components/launchpad/CoinProfile'
 import { sameAddress } from '@/lib/address'
 import { clearChatToken, ensureChatSession, readChatToken, subscribeChatToken } from '@/lib/chatApi'
-import { splitChatText } from '@/lib/chatText'
+import { chatParagraphs } from '@/lib/chatText'
 import { openConnect } from '@/lib/connectDialog'
 import { formatCount, timeAgo } from '@/lib/launchpad/format'
 import styles from './CoinComments.module.scss'
@@ -41,15 +41,19 @@ const write = async (url, token, init) => {
 function Body({ text }) {
   return (
     <p className={styles.comment__body}>
-      {splitChatText(text).map((part, index) =>
-        part.type === 'link' ? (
-          <a key={index} href={part.value} target="_blank" rel="nofollow noopener noreferrer">
-            {part.value}
-          </a>
-        ) : (
-          <span key={index}>{part.value}</span>
-        ),
-      )}
+      {chatParagraphs(text).map((parts, row) => (
+        <span key={row} className={styles.comment__paragraph}>
+          {parts.map((part, index) =>
+            part.type === 'link' ? (
+              <a key={index} href={part.value} target="_blank" rel="nofollow noopener noreferrer">
+                {part.value}
+              </a>
+            ) : (
+              <span key={index}>{part.value}</span>
+            ),
+          )}
+        </span>
+      ))}
     </p>
   )
 }

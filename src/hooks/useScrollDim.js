@@ -13,7 +13,8 @@ const SCROLL_REVEAL_ZONE = 64
 
 /**
  * True while the reader browses downward, false on the way back up or near the top. Shared by
- * the header and footer nav so both bars dim and return together.
+ * the header, which leaves, and the footer nav, which folds down to Home and New post, so both
+ * change and return together.
  */
 export function useScrollDim() {
   const [isDimmed, setIsDimmed] = useState(false)

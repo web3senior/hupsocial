@@ -1,326 +1,402 @@
+@use '@/styles/components/responsive' as *;
+@use '@/styles/components/visually-hidden' as *;
+
+// The layer the toasts are in. It covers the window and lets everything through except the cards.
 .next-toast {
-  // Reset the UA [popover] defaults (border, fit-content sizing, margin: auto,
-  // Canvas colors) so the top-layer promotion doesn't change the layout.
-  margin: 0;
-  border: none;
-  padding: 0;
-  width: auto;
-  height: auto;
-  overflow: visible;
-  background: transparent;
-  color: inherit;
+  --edge: 1rem;
+  --clear: calc(var(--header-height) + 0.5rem + env(safe-area-inset-top, 0px));
 
   position: fixed;
   inset: 0;
-
-  pointer-events: none;
   z-index: 9999;
+  // The browser's own look of a [popover]: a bordered box in the middle, as large as its content
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: none;
+  color: inherit;
+  pointer-events: none;
 
-  // Corner anchoring + stack direction. --shift is the per-layer offset for
-  // cards behind the front toast; it points away from the anchored screen edge
-  // so buried layers peek out on the open side, like the mock.
+  @include md-down {
+    --edge: 0.75rem;
+  }
+
+  // Turned sideways or zoomed in, there is no room to stay clear of the header
+  @media (max-height: 24rem) {
+    --clear: calc(0.5rem + env(safe-area-inset-top, 0px));
+  }
+
+  // The older cards look out on the side away from the edge
   &[data-position^='top'] {
-    --anchor-top: 3.5rem; // clears the fixed header
-    --shift: 0.75rem;
-    --enter: toast-in-down;
+    --peek: 0.625rem;
     --origin: center top;
+    --top: var(--clear);
   }
 
   &[data-position^='bottom'] {
-    --anchor-bottom: 1rem;
-    --shift: -0.75rem;
-    --enter: toast-in-up;
+    --peek: -0.625rem;
     --origin: center bottom;
+    --bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+
+    @include md-down {
+      --bottom: calc(var(--bottom-nav-space) + 0.5rem);
+    }
   }
 
   &[data-position$='left'] {
-    --anchor-left: 1rem;
+    --left: var(--edge);
   }
 
   &[data-position$='right'] {
-    --anchor-right: 1rem;
+    --right: var(--edge);
+  }
+
+  &__voice {
+    @include visually-hidden;
   }
 }
 
+// A place in the stack. Where it is belongs here, how it looks to the card in it, so a card can come
+// and go (cube-motion) while its place moves.
 .toast {
+  --y: calc(var(--stack-index, 0) * var(--peek, 0px));
+  --scale: calc(1 - var(--stack-index, 0) * 0.05);
+
   position: absolute;
-  top: var(--anchor-top, auto);
-  bottom: var(--anchor-bottom, auto);
-  left: var(--anchor-left, auto);
-  right: var(--anchor-right, auto);
-
-  width: min(22rem, calc(100vw - 2rem));
-  padding: 0.9rem 1.15rem;
-
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: 0.65rem;
-
-  background: var(--surface, #fff);
-  color: var(--text, #1a1a1a);
-  font-size: 0.95rem;
-  font-weight: 600;
-
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.05));
-  border-radius: 1rem;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08), 0 2px 8px rgba(0, 0, 0, 0.06);
-
-  // --y/--s are the toast's resting transform; the expanded modifier below and
-  // the exit keyframe both read them so every mode animates from its own spot.
-  --y: calc(var(--stack-index, 0) * var(--shift, -0.75rem));
-  --s: calc(1 - var(--stack-index, 0) * 0.05);
-  transform: translateY(var(--y)) scale(var(--s));
-  transform-origin: var(--origin, center bottom);
-  transition: transform 250ms cubic-bezier(0.4, 0, 0.2, 1), opacity 250ms cubic-bezier(0.4, 0, 0.2, 1);
-
-  animation: var(--enter, toast-in-down) 300ms cubic-bezier(0.21, 1.02, 0.73, 1);
-
+  top: var(--top, auto);
+  right: var(--right, auto);
+  bottom: var(--bottom, auto);
+  left: var(--left, auto);
+  width: min(23.5rem, 100vw - 2 * var(--edge));
+  transform: translate(var(--drag-x, 0px), calc(var(--y) + var(--drag-y, 0px))) scale(var(--scale));
+  transform-origin: var(--origin, center top);
+  transition:
+    transform 0.4s cubic-bezier(0.2, 0, 0, 1),
+    opacity 0.25s ease;
   pointer-events: auto;
-}
 
-.toast__icon {
-  display: inline-flex;
-  flex-shrink: 0;
-
-  svg {
-    display: block;
-    width: 1.35rem;
-    height: 1.35rem;
-  }
-}
-
-.toast__message {
-  flex: 1;
-  text-align: left;
-  word-break: break-word;
-}
-
-// Stretched link: the ::after covers the card so the whole toast is clickable, while the close
-// button (raised above it) stays its own target.
-.toast__message--link {
-  color: inherit;
-  text-decoration: none;
-
-  &::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
+  // A finger swipes the card, not the page under it
+  @media (pointer: coarse) {
+    touch-action: none;
   }
 
-  &:focus-visible {
-    outline: none;
-
-    &::after {
-      outline: 2px solid var(--toast-tone, currentColor);
-      outline-offset: 2px;
-    }
-  }
-}
-
-button.toast__message--link {
-  border: 0;
-  padding: 0;
-  background: none;
-  font: inherit;
-  cursor: pointer;
-}
-
-.toast:has(.toast__message--link) {
-  cursor: pointer;
-}
-
-// Bleeds through the card padding to the edges; the card stays overflow:
-// visible for the hover bridge, so the footer rounds its own bottom corners.
-.toast__footer {
-  flex: 0 0 calc(100% + 2.3rem);
-  margin: 0.9rem -1.15rem -0.9rem;
-  padding: 0.7rem 1.15rem;
-
-  background: var(--surface-muted, #f7f7f8);
-  color: var(--text-muted, #666666);
-  font-size: 0.875rem;
-  text-align: left;
-  word-break: break-word;
-
-  border-top: 1px solid var(--border, rgba(0, 0, 0, 0.05));
-  border-radius: 0 0 calc(1rem - 1px) calc(1rem - 1px);
-}
-
-.toast__close {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-
-  padding: 0.2rem;
-  border: none;
-  background: transparent;
-  color: inherit;
-  opacity: 0;
-  cursor: pointer;
-  border-radius: 50%;
-
-  transition: opacity 150ms ease, background-color 150ms ease;
-
-  svg {
-    width: 0.85rem;
-    height: 0.85rem;
+  // Follows the finger with nothing in between
+  &--dragged {
+    transition: none;
   }
 
-  .toast:hover & {
-    opacity: 0.6;
+  &--leaving {
+    pointer-events: none;
   }
 
-  &:hover,
-  &:focus-visible {
+  &--buried {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .next-toast--fanned & {
+    --y: var(--fan-offset, 0px);
+    --scale: 1;
+
     opacity: 1;
-    background-color: var(--hover, rgba(0, 0, 0, 0.08));
-  }
-}
 
-// Layers deeper than the visible stack fade away but keep their slot so the
-// stack doesn't jump when they expire.
-.toast--buried {
-  opacity: 0;
-  pointer-events: none;
-}
+    &:not(.toast--leaving) {
+      pointer-events: auto;
+    }
 
-// Hovered stack fans out into a list: every toast slides to its measured row
-// offset at full scale, and buried layers become visible again.
-.next-toast--expanded,
-.next-toast:focus-within {
-  .toast {
-    --y: var(--expand-offset, 0px);
-    --s: 1;
-
-    // Invisible hit-area bridging the gap between rows, so moving the pointer
-    // from one toast to the next never counts as leaving the stack (which
-    // would collapse it mid-hover). Negative z-index keeps it below the card's
-    // content (the transform makes .toast a stacking context) so it can't
-    // swallow clicks on the close button.
+    // Bridges the gap to the next card, so the pointer does not leave the stack on its way there
     &::after {
       content: '';
       position: absolute;
-      inset: -0.75rem 0;
+      inset: -0.625rem 0;
       z-index: -1;
     }
   }
 
-  .toast--buried {
-    opacity: 1;
-    pointer-events: auto;
+  &__card {
+    // What the type is painted in. Without one the card keeps the colours of any other card.
+    --toast-tone: var(--text-muted);
+    --toast-ink: var(--text);
+    --toast-fill: var(--surface);
+    --toast-line: color-mix(in srgb, var(--foreground) 12%, transparent);
+
+    box-sizing: border-box;
+    height: var(--own-height, auto);
+    border: 1px solid var(--toast-line);
+    border-radius: 1.25rem;
+    overflow: hidden;
+    background-color: color-mix(in srgb, var(--toast-fill) 86%, transparent);
+    backdrop-filter: blur(24px) saturate(170%);
+    color: var(--toast-ink);
+    box-shadow:
+      0 12px 36px rgba(15, 23, 42, 0.16),
+      0 2px 8px rgba(15, 23, 42, 0.06);
+    transition:
+      height 0.3s cubic-bezier(0.2, 0, 0, 1),
+      background-color 0.3s ease,
+      border-color 0.3s ease,
+      color 0.3s ease;
+
+    :global([data-theme='dark']) & {
+      box-shadow: 0 16px 44px rgba(0, 0, 0, 0.5);
+    }
+
+    @supports not (backdrop-filter: blur(2px)) {
+      background-color: var(--toast-fill);
+    }
+
+    // The outcome of something is said in its colour, words and all
+    &--success,
+    &--danger,
+    &--warning {
+      --toast-ink: var(--toast-tone);
+      --toast-fill: color-mix(in srgb, var(--toast-tone) 9%, var(--surface));
+      --toast-line: color-mix(in srgb, var(--toast-tone) 32%, transparent);
+    }
+
+    &--success {
+      --toast-tone: var(--status-success);
+    }
+
+    &--danger {
+      --toast-tone: var(--status-error);
+    }
+
+    &--warning {
+      --toast-tone: var(--status-warning);
+    }
+
+    &--info {
+      --toast-tone: var(--accent-primary);
+    }
+
+    // The colours of the notifications page (NotificationRow.module.scss), so a toast and the row it
+    // leads to are one thing
+    &--like {
+      --toast-tone: var(--liked-color);
+    }
+
+    &--reply {
+      --toast-tone: #1d9bf0;
+    }
+
+    &--message {
+      --toast-tone: var(--notification-badge);
+    }
+
+    &--repost {
+      --toast-tone: #00ba7c;
+    }
+
+    &--follow {
+      --toast-tone: #7856ff;
+    }
+
+    &--money {
+      --toast-tone: #f0a500;
+    }
+
+    &--market {
+      --toast-tone: #ff7a00;
+    }
   }
-}
 
-.toast--exit {
-  animation: toast-out 200ms ease-in forwards;
-  pointer-events: none;
-}
+  // Behind another toast it is as tall as that one, and only its edge shows
+  &--behind &__card {
+    height: var(--front-height, auto);
+  }
 
-// Icon tint per variant — the card itself stays neutral. Success follows the
-// theme foreground: near-black on light (per the mock), inverting on dark
-// so it keeps contrast against --surface.
-.success .toast__icon {
-  color: var(--foreground, #141414);
-}
+  &--behind &__content {
+    opacity: 0;
+  }
 
-.danger .toast__icon {
-  color: var(--error-400, #e5484d);
-}
+  .next-toast--fanned & {
+    .toast__card {
+      height: var(--own-height, auto);
+    }
 
-.warning .toast__icon {
-  color: var(--warning-400, #f5a623);
-}
+    .toast__content {
+      opacity: 1;
+    }
+  }
 
-.info .toast__icon {
-  color: #0da2e7;
-}
+  &__content {
+    transition: opacity 0.2s ease;
+  }
 
-// Loading follows the theme foreground like success — the motion, not a hue, is the signal.
-.loading .toast__icon {
-  color: var(--foreground, #141414);
-}
+  // Everything around the words is in px: with large text it is the words that need the room
+  &__row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 12px 12px 14px;
+  }
 
-// Notification tones, the same hues the notifications feed paints its row icons with
-// (NotificationRow.module.scss), so a toast and the row it leads to read as one thing.
-.toast--like {
-  --toast-tone: var(--liked-color);
-}
-
-.toast--reply {
-  --toast-tone: #1d9bf0;
-}
-
-.toast--message {
-  --toast-tone: var(--notification-badge);
-}
-
-.toast--repost {
-  --toast-tone: #00ba7c;
-}
-
-.toast--follow {
-  --toast-tone: #7856ff;
-}
-
-.toast--money {
-  --toast-tone: #f0a500;
-}
-
-.toast--market {
-  --toast-tone: #ff7a00;
-}
-
-.toast--like,
-.toast--reply,
-.toast--repost,
-.toast--follow,
-.toast--money,
-.toast--market {
-  .toast__icon {
+  &__icon {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background-color: color-mix(in srgb, var(--toast-tone) 18%, transparent);
     color: var(--toast-tone);
-  }
-}
+    transition: background-color 0.3s ease;
 
-@keyframes toast-in-up {
-  from {
+    // Somebody's picture is its own icon
+    &:has([data-toast-picture]) {
+      width: auto;
+      height: auto;
+      background: none;
+    }
+  }
+
+  &__glyph {
+    display: flex;
+    line-height: 0;
+
+    > svg {
+      width: 18px;
+      height: 18px;
+    }
+  }
+
+  &__body {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    text-decoration: none;
+
+    // Stretched over the card
+    &--link {
+      cursor: pointer;
+
+      &::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: 1.25rem;
+      }
+
+      &:focus-visible {
+        outline: none;
+
+        &::after {
+          outline: 2px solid var(--toast-tone);
+          outline-offset: -3px;
+        }
+      }
+    }
+  }
+
+  &__label {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: break-word;
+  }
+
+  &__face {
+    display: block;
+  }
+
+  &__action {
+    flex: none;
+    padding: 0.375rem 0.75rem;
+    border-radius: 999px;
+    background-color: color-mix(in srgb, var(--toast-tone) 18%, transparent);
+    font-size: 0.8125rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  &__close {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: inherit;
     opacity: 0;
-    transform: translateY(calc(100% + 1.5rem));
+    cursor: pointer;
+    transition:
+      opacity 0.15s ease,
+      background-color 0.15s ease;
+
+    // Under a finger the target is larger than the button looks
+    @media (pointer: coarse) {
+      &::before {
+        content: '';
+        position: absolute;
+        inset: -10px;
+      }
+    }
+
+    svg {
+      width: 13px;
+      height: 13px;
+    }
+
+    .toast:hover &,
+    :global(html:has(dialog:modal)) & {
+      opacity: 0.6;
+    }
+
+    // Nothing to hover with, so it is there from the start
+    @media (hover: none) {
+      opacity: 0.6;
+    }
+
+    @media (hover: hover) {
+      &:hover {
+        opacity: 1;
+        background-color: color-mix(in srgb, currentColor 12%, transparent);
+      }
+    }
+
+    &:focus-visible {
+      opacity: 1;
+      outline: 2px solid currentColor;
+      outline-offset: -2px;
+    }
   }
 
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes toast-in-down {
-  from {
-    opacity: 0;
-    transform: translateY(calc(-100% - 1.5rem));
+  &__footer {
+    margin: 0;
+    padding: 10px 14px;
+    border-top: 1px solid var(--toast-line);
+    background-color: color-mix(in srgb, var(--foreground) 4%, transparent);
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
   }
 
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
+  @media (prefers-reduced-motion: reduce) {
+    transition: opacity 0.2s ease;
 
-// Custom properties resolve per-element inside keyframes, so a toast exits
-// from wherever it currently rests — stacked behind the front card or fanned
-// out in the expanded list.
-@keyframes toast-out {
-  from {
-    opacity: 1;
-    transform: translateY(var(--y, 0px)) scale(var(--s, 1));
-  }
-
-  to {
-    opacity: 0;
-    transform: translateY(var(--y, 0px)) scale(calc(var(--s, 1) - 0.1));
+    &__card {
+      transition: none;
+    }
   }
 }

@@ -1,132 +1,86 @@
-// Hupi's live face. Every motion is a loop or a hover reaction on one part of the drawing, so
-// it is CSS keyframes and transitions; cube-motion owns entrances and exits, not idle life.
-// Units below are the drawing's own (viewBox 62×56), so the motion scales with the face.
-
-$curve: cubic-bezier(0.2, 0, 0, 1);
+// The assistant's logo, alive. Every motion is a loop on one part of the drawing, so it is CSS keyframes;
+// cube-motion owns entrances and exits, not idle life. Lengths are the drawing's own (32 x 32), so
+// the motion grows with it.
 
 .face {
-  // Outlines take the text colour; fills take the surface behind the face, so a dark theme
-  // flips the drawing the way an invert would, without filtering the whole image
-  --face-ink: currentColor;
+  // The eyes are holes in the shape, in the colour of what is behind it
   --face-paper: var(--surface);
 
   display: block;
   flex: none;
   overflow: visible;
 
-  &__ink {
-    fill: var(--face-ink);
+  &__shape,
+  &__spark {
+    fill: currentColor;
+    stroke: currentColor;
+    stroke-linejoin: round;
   }
 
-  &__paper {
-    fill: var(--face-paper);
+  &__shape {
+    stroke-width: 2;
   }
 
-  &__shell {
-    fill: var(--face-paper);
-    stroke: var(--face-ink);
+  &__spark {
+    stroke-width: 0.9;
   }
 
-  &__smile {
-    stroke: var(--face-ink);
-    stroke-width: 2.3;
+  &__eyes {
+    stroke: var(--face-paper);
+    stroke-width: 4.6;
     stroke-linecap: round;
   }
 
-  // Every moving part turns and scales around its own centre
-  &__head,
-  &__spike,
+  &--outlined &__shape {
+    fill: none;
+  }
+
+  &--outlined &__eyes {
+    stroke: currentColor;
+    stroke-width: 3.6;
+  }
+
+  // Every moving part turns and scales around its own middle
+  &__body,
   &__look,
-  &__blink {
+  &__eyes,
+  &__spark {
     transform-box: fill-box;
     transform-origin: center;
   }
 
-  // Spikes pivot at their base, where they meet the head
-  &__spike {
-    transform-origin: 50% 100%;
-    transition: transform 0.32s $curve;
+  // --- At rest: it breathes and blinks, and the spark twinkles ---
 
-    &--center {
-      transition-delay: 0.06s;
-    }
-
-    &--right {
-      transition-delay: 0.12s;
-    }
-  }
-
-  &__look {
-    transition: transform 0.32s $curve;
-  }
-
-  // --- Idle: breathing and blinking ---
-
-  &__head {
+  &__body {
     animation: hupi-breathe 3.2s ease-in-out infinite alternate;
   }
 
-  &__blink {
+  &__eyes {
     animation: hupi-blink 5.6s linear infinite;
   }
 
-  // --- Hover: the crown perks up left to right, and the eyes glance toward the panel ---
-
-  @media (hover: hover) {
-    :hover > &--interactive &__spike {
-      transform: translateY(-1.6px) scale(1.06);
-    }
-
-    :hover > &--interactive &__spike--left {
-      transform: translateY(-1.2px) rotate(-6deg) scale(1.06);
-    }
-
-    :hover > &--interactive &__spike--right {
-      transform: translateY(-1.2px) rotate(6deg) scale(1.06);
-    }
-
-    :hover > &--interactive &__look {
-      transform: translateX(-1.6px);
-    }
+  &__spark {
+    animation: hupi-twinkle 5.6s ease-in-out infinite;
   }
 
-  // --- Thinking: the crown works in sequence and the eyes search side to side ---
-
-  &--thinking &__spike {
-    animation: hupi-work 0.9s ease-in-out infinite;
-  }
-
-  &--thinking &__spike--left {
-    --face-ink: #00c9ed;
-    --face-paper: #083344;
-  }
-
-  &--thinking &__spike--center {
-    --face-ink: #ffe135;
-    --face-paper: #713f12;
-
-    animation-delay: 0.15s;
-  }
-
-  &--thinking &__spike--right {
-    --face-ink: #ff547e;
-    --face-paper: #7429c6;
-
-    animation-delay: 0.3s;
-  }
+  // --- Thinking: the spark turns through its colours and the eyes search from side to side ---
 
   &--thinking &__look {
     animation: hupi-search 1.6s ease-in-out infinite;
   }
 
-  // Motion is decoration here: with reduced motion asked for, the face simply sits still
+  &--thinking &__spark {
+    animation: hupi-think 1.8s cubic-bezier(0.6, 0, 0.3, 1) infinite;
+  }
+
+  &--still * {
+    animation: none;
+  }
+
+  // Motion is decoration here: with reduced motion asked for, it simply sits still
   @media (prefers-reduced-motion: reduce) {
-    &__head,
-    &__spike,
-    &__look,
-    &__blink {
+    * {
       animation: none !important;
-      transition: none !important;
     }
   }
 }
@@ -137,7 +91,7 @@ $curve: cubic-bezier(0.2, 0, 0, 1);
   }
 
   to {
-    transform: translateY(-1.2px);
+    transform: translateY(0.6px);
   }
 }
 
@@ -160,25 +114,59 @@ $curve: cubic-bezier(0.2, 0, 0, 1);
   }
 }
 
-@keyframes hupi-work {
+@keyframes hupi-twinkle {
   0%,
   60%,
   100% {
-    transform: translateY(0) scale(1);
+    transform: rotate(0deg) scale(1);
   }
 
-  30% {
-    transform: translateY(-2px) scale(1.08);
+  72% {
+    transform: rotate(45deg) scale(0.72);
+  }
+
+  84% {
+    transform: rotate(90deg) scale(1.08);
+  }
+
+  // A quarter turn looks the same as none
+  90%,
+  99.99% {
+    transform: rotate(90deg) scale(1);
   }
 }
 
 @keyframes hupi-search {
   0%,
   100% {
-    transform: translateX(-1.6px);
+    transform: translateX(-1.4px);
   }
 
   50% {
-    transform: translateX(1.6px);
+    transform: translateX(1.4px);
+  }
+}
+
+@keyframes hupi-think {
+  0%,
+  100% {
+    color: #00c9ed;
+    transform: rotate(0deg) scale(1);
+  }
+
+  33% {
+    color: #ffb800;
+    transform: rotate(90deg) scale(1.25);
+  }
+
+  66% {
+    color: #ff547e;
+    transform: rotate(180deg) scale(1);
+  }
+
+  // Half a turn more, to the same picture it began with
+  99.99% {
+    color: #00c9ed;
+    transform: rotate(270deg) scale(1);
   }
 }

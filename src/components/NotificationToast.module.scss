@@ -35,8 +35,7 @@
   color: #fff;
   box-shadow: 0 0 0 2px var(--surface, #fff);
 
-  // Two classes deep so it outranks the toast's own `.toast__icon svg` sizing
-  .notification-toast__avatar & svg {
+  svg {
     width: 0.65rem;
     height: 0.65rem;
   }

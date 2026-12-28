@@ -4,7 +4,9 @@
  * the command parser, the model's action tool, the panel's guide and the Help page.
  */
 
-/** What members know the voice assistant as. Hupi is who answers the questions asked through it. */
+import { ASSISTANT_NAME } from './hupi.js'
+
+/** What members know the voice feature as. The assistant (config/hupi.js) is who answers the questions asked through it. */
 export const VOICE_NAME = 'Updraft'
 
 /** Actions with nothing to fill in. The keys are the names the model picks them by. */
@@ -64,7 +66,7 @@ export const VOICE_GUIDE = [
     ],
   },
   {
-    title: 'Ask Hupi',
+    title: `Ask ${ASSISTANT_NAME}`,
     // These reach the model, which needs a signed-in wallet; everything above works without one
     asksHupi: true,
     commands: [

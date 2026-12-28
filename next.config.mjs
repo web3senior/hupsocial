@@ -160,6 +160,12 @@ const nextConfig = {
         destination: '/agents',
         permanent: true,
       },
+      // The assistant's page, from when it was called Hupi (config/hupi.js)
+      {
+        source: '/hupi',
+        destination: '/ai',
+        permanent: true,
+      },
       // The admin console moved up from /admin/contracts; browsers carry a #section across the hop
       {
         source: '/admin/contracts',

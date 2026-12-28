@@ -166,6 +166,22 @@ export const formatWillSend = (unixSeconds) => {
   return `${day} at ${time}`
 }
 
+// Always a number: "tomorrow" for 30 hours away would name the wrong day
+const relativeFormat = new Intl.RelativeTimeFormat(undefined, { numeric: 'always' })
+const RELATIVE_UNITS = [
+  [2 * 86_400, 86_400, 'day'],
+  // An hour picked a few seconds ago still reads as one
+  [3_540, 3_600, 'hour'],
+  [0, 60, 'minute'],
+]
+
+/** "in 9 hours", in the viewer's language. A minute at least, either way. */
+export const formatFromNow = (unixSeconds, now = Date.now() / 1000) => {
+  const seconds = Number(unixSeconds) - now
+  const [, size, unit] = RELATIVE_UNITS.find(([from]) => Math.abs(seconds) >= from)
+  return relativeFormat.format(Math.round(seconds / size) || Math.sign(seconds) || 1, unit)
+}
+
 /** The viewer's IANA zone, e.g. "Asia/Tehran". */
 export const localTimeZone = () => {
   try {

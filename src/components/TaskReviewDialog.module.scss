@@ -1,3 +1,5 @@
+@use '@/styles/components/prose' as *;
+
 .review {
   width: min(560px, calc(100vw - 28px));
   max-height: calc(100dvh - 40px);
@@ -159,11 +161,8 @@
   &__text {
     font-size: var(--font-size-14, 0.875rem);
     line-height: 1.5;
-    overflow-wrap: anywhere;
 
-    p {
-      margin: 0 0 0.4rem;
-    }
+    @include prose;
   }
 
   &__itemFoot {

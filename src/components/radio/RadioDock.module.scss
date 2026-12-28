@@ -568,7 +568,7 @@
   }
 }
 
-// Zero tall on desktop; as tall as the bottom navigation on phones
+// Zero tall on desktop; as tall as the bottom navigation and its New post button on phones
 .probe {
   position: fixed;
   bottom: 0;
@@ -579,7 +579,7 @@
   pointer-events: none;
 
   @include md-down() {
-    height: var(--bottom-nav-space);
+    height: calc(var(--bottom-nav-space) + var(--compose-space));
   }
 }
 

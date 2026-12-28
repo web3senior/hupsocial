@@ -40,7 +40,7 @@ export function NotificationToastAvatar({ address, icon: Icon, weight }) {
   const { profile, isLoading } = useProfile(address)
 
   return (
-    <span className={styles['notification-toast__avatar']}>
+    <span className={styles['notification-toast__avatar']} data-toast-picture="">
       {isLoading && !profile ? (
         <span className={clsx(styles['notification-toast__picture'], styles['notification-toast__picture--pending'])} />
       ) : hasPicture(profile) ? (

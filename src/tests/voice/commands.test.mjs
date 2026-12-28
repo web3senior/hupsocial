@@ -9,7 +9,10 @@ import { parseVoiceCommand, splitSpeech, toSpeakable } from '../../lib/voice/com
 
 const cases = [
   ['Open notifications.', { type: 'open', page: 'notifications' }],
-  ['Hey Hupi, can you take me to the leaderboard please?', { type: 'open', page: 'leaderboard' }],
+  ['Hey Hoot, can you take me to the leaderboard please?', { type: 'open', page: 'leaderboard' }],
+  // The assistant's earlier name still works
+  ['Hupi, open settings', { type: 'open', page: 'settings' }],
+  ['open hoot', { type: 'open', page: 'hupi' }],
   ['go to my profile', { type: 'open', page: 'profile' }],
   ['go home', { type: 'open', page: 'foryou' }],
   ['Settings', { type: 'open', page: 'settings' }],
@@ -39,7 +42,7 @@ for (const [spoken, action] of cases) {
   test(`"${spoken}"`, () => assert.deepEqual(parseVoiceCommand(spoken), action))
 }
 
-test('questions and loose mentions go to Hupi', () => {
+test('questions and loose mentions go to the assistant', () => {
   for (const spoken of ['', 'What did I miss?', "What's trending right now?", 'I like this post about cats', 'like the newest post', 'like this and the next one', 'open the pod bay doors', 'who should I follow']) {
     assert.equal(parseVoiceCommand(spoken), null, spoken)
   }

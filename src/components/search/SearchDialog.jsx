@@ -11,6 +11,7 @@ import HupiFace from '@/components/hupi/HupiFace'
 import Avatar from '@/components/ui/Avatar'
 import IntentLink from '@/components/ui/IntentLink'
 import NativeDialog from '@/components/ui/NativeDialog'
+import { ASSISTANT_NAME, ASSISTANT_PATH } from '@/config/hupi'
 import { useActiveWallet } from '@/hooks/useActiveWallet'
 import useRecentSearches, { clearRecentSearches, pushRecentSearch } from '@/hooks/useRecentSearches'
 import useVisualViewport from '@/hooks/useVisualViewport'
@@ -236,12 +237,16 @@ function SearchBody({ inputRef, isOpen, onClose, onLeave }) {
       rows: [
         {
           key: 'hupi',
-          href: '/hupi',
+          href: ASSISTANT_PATH,
           lead: <HupiFace size={26} />,
-          title: <>Ask Hupi “{text}”</>,
+          title: (
+            <>
+              Ask {ASSISTANT_NAME} “{text}”
+            </>
+          ),
           go: () => {
             askHupi(text)
-            router.push('/hupi')
+            router.push(ASSISTANT_PATH)
           },
         },
       ],

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { PageLoader, Spinner } from '@/components/Loading'
+import { ASSISTANT_NAME } from '@/config/hupi'
 import { MAX_SWAP_FEE_BPS, swapFeeBpsFromPercent } from '@/config/swap'
 import { ADMIN_PASS_HEADER, encodeAdminPass } from '@/lib/adminPass'
 import styles from '../page.module.scss'
@@ -66,7 +67,7 @@ export default function SwapFeeSection({ adminFetch, pass }) {
       <header className={styles['admin-contracts__header']}>
         <h2 className={styles['admin-contracts__title']}>Swap Fee</h2>
         <p className={styles['admin-contracts__subtitle']}>
-          What Hup takes from every swap between ETH and LYX, on the swap page and in Hupi. It is paid in ETH on Ethereum, and members see it
+          What Hup takes from every swap between ETH and LYX, on the swap page and in {ASSISTANT_NAME}. It is paid in ETH on Ethereum, and members see it
           before they confirm.
         </p>
       </header>
