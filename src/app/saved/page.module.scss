@@ -253,6 +253,10 @@
       background: color-mix(in srgb, currentColor 18%, transparent);
     }
   }
+
+  &__panel {
+    --menu-width: 11rem;
+  }
 }
 
 .folderAdd {

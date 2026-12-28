@@ -1,19 +1,18 @@
 'use client'
 
-import Tooltip from './Tooltip'
-
-import { useState } from 'react'
-import { BookmarkSimpleIcon as BookmarkIcon, CheckIcon, PlusIcon, XCircleIcon } from '@phosphor-icons/react'
+import { useCallback } from 'react'
+import { BookmarkSimpleIcon as BookmarkIcon } from '@phosphor-icons/react'
 import useSWR, { useSWRConfig } from 'swr'
 import { useConnection } from 'wagmi'
 import { useClientMounted } from '@/hooks/useClientMount'
 import { toast } from '@/components/NextToast'
 import { getPostById } from '@/lib/api'
-import { getBookmarkFoldersKey } from '@/lib/savedPostsKey'
+import { getBookmarkFoldersKey, getSavedListKeys, updateSavedList } from '@/lib/savedPostsKey'
 import { openConnect } from '@/lib/connectDialog'
-import NativePopover from './NativePopover'
+import BookmarkMenu from './BookmarkMenu'
 import DialogSheet from './DialogSheet'
-import postStyles from '../Post.module.scss'
+import { MenuPopover } from './Menu'
+import Tooltip from './Tooltip'
 
 const foldersFetcher = async (url) => {
   const res = await fetch(url)
@@ -22,11 +21,10 @@ const foldersFetcher = async (url) => {
   return body.data
 }
 
-// Every saved-list view — All, one folder, one search — is its own useSWRInfinite entry, cached
-// under the infinite prefix plus the URL of its first page. Matching them by shape instead of
-// rebuilding each key by hand is what stops a post unsaved under a folder or search filter from
-// lingering on screen until the next refetch.
-const isSavedListKey = (key) => typeof key === 'string' && key.startsWith('$inf$') && key.includes('/networks/posts/bookmarked?')
+const NOT_SAVED = { isBookmarked: false, folderId: null, isProcessing: false }
+
+// "View" on a toast opens the list the post went into
+const viewAction = (folder) => ({ href: folder ? `/saved?folder=${folder.id}` : '/saved', action: 'View' })
 
 /**
  * Bookmark Interaction Component
@@ -39,9 +37,7 @@ const isSavedListKey = (key) => typeof key === 'string' && key.startsWith('$inf$
 export const Bookmark = ({ post, variant = 'icon', onAction }) => {
   const isMounted = useClientMounted()
   const { address, isConnected } = useConnection()
-  const { mutate: mutateGlobal } = useSWRConfig()
-  const [newFolderName, setNewFolderName] = useState('')
-  const [isCreatingFolder, setIsCreatingFolder] = useState(false)
+  const { cache, mutate: mutateGlobal } = useSWRConfig()
 
   const cacheKey = post?.id ? `posts/${post.network_id}/${post.id}/${address || 'anonymous'}/bookmarks` : null
 
@@ -81,15 +77,19 @@ export const Bookmark = ({ post, variant = 'icon', onAction }) => {
   })
 
   const foldersKey = isConnected ? getBookmarkFoldersKey(address) : null
-  const { data: folders, mutate: mutateFolders } = useSWR(foldersKey, foldersFetcher)
+  const { data: folders, error: foldersError, mutate: mutateFolders } = useSWR(foldersKey, foldersFetcher)
 
-  const invalidateSavedLists = () => {
-    if (!address) return
-    mutateGlobal(isSavedListKey)
+  // The saved page may be what is on screen. Without a folder id the post leaves it.
+  const updateSavedLists = (folderId) => {
+    for (const key of getSavedListKeys(cache)) {
+      mutateGlobal(key, (pages) => updateSavedList(pages, key, post, folderId), { revalidate: folderId !== undefined })
+    }
   }
 
-  const saveBookmark = async (folderId = null) => {
-    const previousData = interactionState
+  /* `previousData` is what a failure goes back to. Undo passes its own: by then the state this
+     closure holds is from before the post was removed. */
+  const saveBookmark = async (folder = null, previousData = interactionState) => {
+    const folderId = folder?.id ?? null
 
     try {
       mutate({ isBookmarked: true, folderId, isProcessing: true }, { revalidate: false })
@@ -103,8 +103,9 @@ export const Bookmark = ({ post, variant = 'icon', onAction }) => {
       if (!res.ok || !body.success) throw new Error(body.error || 'Failed to save post')
 
       mutate((prev) => ({ ...prev, isProcessing: false }), { revalidate: true })
-      invalidateSavedLists()
-      toast('Post saved!', 'success')
+      updateSavedLists(folderId)
+      mutateFolders()
+      toast(folder?.name ? `Saved to ${folder.name}` : 'Post saved', 'success', viewAction(folder))
     } catch (err) {
       console.error('Save failed:', err)
       toast(err.message || 'Failed to save post.', 'error')
@@ -113,7 +114,9 @@ export const Bookmark = ({ post, variant = 'icon', onAction }) => {
   }
 
   const removeBookmark = async () => {
+    if (interactionState.isProcessing) return
     const previousData = interactionState
+    const previousFolder = previousData.folderId ? (folders?.find((folder) => folder.id === previousData.folderId) ?? { id: previousData.folderId }) : null
 
     try {
       mutate(
@@ -129,27 +132,9 @@ export const Bookmark = ({ post, variant = 'icon', onAction }) => {
       if (!res.ok || !body.success) throw new Error(body.error || 'Failed to remove saved post')
 
       mutate((prev) => ({ ...prev, isProcessing: false }), { revalidate: true })
-
-      if (address) {
-        mutateGlobal(
-          isSavedListKey,
-          (pages) =>
-            Array.isArray(pages)
-              ? pages.map((pageData) =>
-                  pageData?.data
-                    ? {
-                        ...pageData,
-                        data: pageData.data.filter((p) => !(p.id === post.id && p.network_id === post.network_id)),
-                        meta: pageData.meta ? { ...pageData.meta, total: Math.max(0, (pageData.meta.total ?? 1) - 1) } : pageData.meta,
-                      }
-                    : pageData
-                )
-              : pages,
-          { revalidate: false }
-        )
-      }
-
-      toast('Removed from saved posts', 'success')
+      updateSavedLists()
+      mutateFolders()
+      toast('Removed from saved posts', 'success', { action: 'Undo', onAction: () => saveBookmark(previousFolder, NOT_SAVED) })
     } catch (err) {
       console.error('Remove save failed:', err)
       toast(err.message || 'Failed to remove saved post.', 'error')
@@ -157,14 +142,14 @@ export const Bookmark = ({ post, variant = 'icon', onAction }) => {
     }
   }
 
-  const moveToFolder = async (folderId, close) => {
-    close?.()
-
+  const moveToFolder = async (folder) => {
+    if (interactionState.isProcessing) return
     if (!interactionState.isBookmarked) {
-      await saveBookmark(folderId)
+      await saveBookmark(folder)
       return
     }
 
+    const folderId = folder?.id ?? null
     if (folderId === interactionState.folderId) return
 
     const previousData = interactionState
@@ -181,8 +166,9 @@ export const Bookmark = ({ post, variant = 'icon', onAction }) => {
       if (!res.ok || !body.success) throw new Error(body.error || 'Failed to move saved post')
 
       mutate((prev) => ({ ...prev, isProcessing: false }), { revalidate: true })
-      invalidateSavedLists()
-      toast('Moved to folder', 'success')
+      updateSavedLists(folderId)
+      mutateFolders()
+      toast(`Moved to ${folder?.name ?? 'Saved posts'}`, 'success', viewAction(folder))
     } catch (err) {
       console.error('Move failed:', err)
       toast(err.message || 'Failed to move saved post.', 'error')
@@ -190,28 +176,27 @@ export const Bookmark = ({ post, variant = 'icon', onAction }) => {
     }
   }
 
-  const createFolder = async (close) => {
-    const trimmedName = newFolderName.trim()
-    if (!trimmedName) return
+  const createFolder = async (name) => {
+    const res = await fetch('/api/v1/networks/posts/bookmark-folders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ wallet_address: address, name }),
+    })
+    const body = await res.json()
+    if (!res.ok || !body.success) throw new Error(body.error || 'Failed to create folder')
 
-    try {
-      const res = await fetch('/api/v1/networks/posts/bookmark-folders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ wallet_address: address, name: trimmedName }),
-      })
-      const body = await res.json()
-      if (!res.ok || !body.success) throw new Error(body.error || 'Failed to create folder')
-
-      setNewFolderName('')
-      setIsCreatingFolder(false)
-      mutateFolders((prev) => [...(prev || []), body.data], { revalidate: true })
-      await moveToFolder(body.data.id, close)
-    } catch (err) {
-      console.error('Create folder failed:', err)
-      toast(err.message || 'Failed to create folder.', 'error')
-    }
+    mutateFolders((prev) => [...(prev || []), body.data], { revalidate: false })
+    return body.data
   }
+
+  const handleBeforeToggle = useCallback(
+    (event) => {
+      if (event.newState !== 'open' || isConnected) return
+      event.preventDefault()
+      if (!openConnect()) toast('Please connect wallet', 'error')
+    },
+    [isConnected]
+  )
 
   const isLoading = interactionState.isProcessing
   const iconWeight = interactionState.isBookmarked ? 'fill' : 'regular'
@@ -249,21 +234,14 @@ export const Bookmark = ({ post, variant = 'icon', onAction }) => {
   }
 
   return (
-    <NativePopover
+    <MenuPopover
       placement="bottom-end"
-      type="auto"
-      onBeforeToggle={(e) => {
-        if (e.newState === 'open' && !isConnected) {
-          e.preventDefault()
-          if (!openConnect()) toast('Please connect wallet', 'error')
-        }
-      }}
+      onBeforeToggle={handleBeforeToggle}
       trigger={
         <Tooltip content={ownLabel} placement="bottom" size="compact" hoverOnly>
           <button
             data-action="bookmark"
             data-saved={interactionState.isBookmarked ? 'true' : undefined}
-            disabled={isLoading}
             aria-label={interactionState.isBookmarked ? 'Manage saved post' : 'Save post'}
           >
             <BookmarkIcon width={17} height={17} weight={iconWeight} />
@@ -272,65 +250,18 @@ export const Bookmark = ({ post, variant = 'icon', onAction }) => {
       }
     >
       {({ close }) => (
-        <div className={`${postStyles.post__dropdown} flex flex-column align-items-center justify-content-start gap-050`}>
-          <ul>
-            {interactionState.isBookmarked && (
-              <li>
-                <button
-                  type="button"
-                  onClick={() => {
-                    close()
-                    removeBookmark()
-                  }}
-                >
-                  <span>Remove from saved</span>
-                  <XCircleIcon width={14} height={14} />
-                </button>
-              </li>
-            )}
-            <li>
-              <button type="button" onClick={() => moveToFolder(null, close)}>
-                <span>All</span>
-                {!interactionState.folderId && interactionState.isBookmarked && <CheckIcon width={14} height={14} />}
-              </button>
-            </li>
-            {(folders || []).map((folder) => (
-              <li key={folder.id}>
-                <button type="button" onClick={() => moveToFolder(folder.id, close)}>
-                  <span>{folder.name}</span>
-                  {interactionState.folderId === folder.id && <CheckIcon width={14} height={14} />}
-                </button>
-              </li>
-            ))}
-            <li>
-              {isCreatingFolder ? (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    createFolder(close)
-                  }}
-                >
-                  <input
-                    autoFocus
-                    type="text"
-                    value={newFolderName}
-                    maxLength={100}
-                    placeholder="Folder name"
-                    onChange={(e) => setNewFolderName(e.target.value)}
-                    onClick={(e) => e.stopPropagation()}
-                  />
-                </form>
-              ) : (
-                <button type="button" onClick={() => setIsCreatingFolder(true)}>
-                  <span>New folder</span>
-                  <PlusIcon width={14} height={14} />
-                </button>
-              )}
-            </li>
-          </ul>
-        </div>
+        <BookmarkMenu
+          close={close}
+          isSaved={interactionState.isBookmarked}
+          folderId={interactionState.folderId}
+          folders={folders}
+          hasFoldersError={Boolean(foldersError) && !folders}
+          onPick={moveToFolder}
+          onCreate={createFolder}
+          onRemove={removeBookmark}
+        />
       )}
-    </NativePopover>
+    </MenuPopover>
   )
 }
 

@@ -210,7 +210,11 @@ const Tooltip = forwardRef(function Tooltip(
       childProps.onFocus?.(e)
       // Keyboard arrivals only — :focus-visible alone can't tell: Chromium grants it
       // to form controls (selects included) even when the focus came from a click
-      if (!pointerFocusRef.current && e.target.matches(':focus-visible')) open()
+      if (pointerFocusRef.current || !e.target.matches(':focus-visible')) return
+      // A panel handing the focus back to the button that opened it is no arrival. The browser is
+      // still closing that panel then, and throws at a second popover.
+      if (document.getElementById(e.target.getAttribute('popovertarget'))?.contains(e.relatedTarget)) return
+      open()
     },
     onBlur: (e) => {
       rest.onBlur?.(e)

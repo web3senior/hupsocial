@@ -58,7 +58,7 @@ const DeleteFolderDialog = forwardRef(function DeleteFolderDialog({ folder, isDe
           <WarningIcon size={14} />
           <span>
             {postCount > 0
-              ? `The ${postCount === 1 ? 'post' : `${postCount} posts`} filed here stay saved and move back to All. Only the folder goes away.`
+              ? `${postCount === 1 ? 'The post filed here stays saved and moves' : `The ${postCount} posts filed here stay saved and move`} back to All. Only the folder goes away.`
               : 'The folder is empty, so nothing else changes.'}
           </span>
         </p>

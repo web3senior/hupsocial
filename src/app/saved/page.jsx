@@ -24,14 +24,13 @@ import {
 import clsx from 'clsx'
 import PageTitle from '@/components/PageTitle'
 import { PostCard } from '@/components/Post'
-import NativePopover from '@/components/ui/NativePopover'
+import { Menu, MenuItem, MenuPopover } from '@/components/ui/Menu'
 import useRailScroll from '@/hooks/useRailScroll'
 import { useClientMounted } from '@/hooks/useClientMount'
 import { toast } from '@/components/NextToast'
 import { isTextSelectionDrag, rememberCardPointerDown } from '@/lib/cardClick'
 import { getSavedPostsKey, getBookmarkFoldersKey } from '@/lib/savedPostsKey'
 import DeleteFolderDialog from './_components/DeleteFolderDialog'
-import postStyles from '@/components/Post.module.scss'
 import styles from './page.module.scss'
 
 // Fixed app header (0.7rem padding x2 + 38px controls), rounded up — the offset a programmatic
@@ -410,8 +409,9 @@ export default function SavedPage() {
                             <span className={styles.folder__name}>{folder.name}</span>
                             <span className={styles.folder__count}>{countFormat.format(Number(folder.post_count) || 0)}</span>
                           </button>
-                          <NativePopover
+                          <MenuPopover
                             placement="bottom-start"
+                            className={styles.folder__panel}
                             trigger={
                               <button type="button" className={styles.folder__menu} aria-label={`Manage ${folder.name}`}>
                                 <DotsThreeIcon width={14} height={14} weight="bold" />
@@ -419,38 +419,31 @@ export default function SavedPage() {
                             }
                           >
                             {({ close }) => (
-                              <div className={postStyles.post__dropdown}>
-                                <ul>
-                                  <li>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        renameAbortedRef.current = false
-                                        setRenamingFolderId(folder.id)
-                                        setRenameValue(folder.name)
-                                        close()
-                                      }}
-                                    >
-                                      <span>Rename</span>
-                                      <PencilSimpleIcon width={14} height={14} />
-                                    </button>
-                                  </li>
-                                  <li>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        close()
-                                        setFolderPendingDelete(folder)
-                                      }}
-                                    >
-                                      <span>Delete</span>
-                                      <TrashIcon width={14} height={14} />
-                                    </button>
-                                  </li>
-                                </ul>
-                              </div>
+                              <Menu label={`Manage ${folder.name}`} onClose={close}>
+                                <MenuItem
+                                  icon={PencilSimpleIcon}
+                                  onClick={() => {
+                                    renameAbortedRef.current = false
+                                    setRenamingFolderId(folder.id)
+                                    setRenameValue(folder.name)
+                                    close()
+                                  }}
+                                >
+                                  Rename
+                                </MenuItem>
+                                <MenuItem
+                                  icon={TrashIcon}
+                                  danger
+                                  onClick={() => {
+                                    close()
+                                    setFolderPendingDelete(folder)
+                                  }}
+                                >
+                                  Delete
+                                </MenuItem>
+                              </Menu>
                             )}
-                          </NativePopover>
+                          </MenuPopover>
                         </div>
                       )
                     )}

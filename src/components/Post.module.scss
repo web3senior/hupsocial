@@ -603,8 +603,9 @@
       gap: 2px;
     }
 
-    button,
-    a {
+    // Not the rows of a menu that opens from here (ui/Menu): they would each get the hover pill
+    button:not(:where([data-menu-panel] *)),
+    a:not(:where([data-menu-panel] *)) {
       @extend %icon-ripple-button;
       // Threads' 36px action pill: 12px either side of the glyph and its count alike, so the row
       // keeps one rhythm whether or not a button carries a number
@@ -771,91 +772,7 @@
   border-radius: 1000px;
 }
 
-.post__dropdown {
-  form {
-    width: 100%;
-    padding: 0.25rem 0.7rem;
-  }
-
-  input {
-    width: 100%;
-    border: 1px solid var(--border);
-    border-radius: var(--global-border-radius);
-    padding: 0.35rem 0.6rem;
-    font-size: var(--font-size-12);
-    background: var(--surface);
-    color: inherit;
-
-    &:focus {
-      outline: none;
-      border-color: var(--blue-400);
-    }
-  }
-
-  button,
-  a {
-    // .post__actions button applies `all: unset` (icon-ripple reset), which drops
-    // box-sizing back to content-box — restore it or width:100% + padding overflows
-    box-sizing: border-box;
-    background-color: inherit;
-    border: none;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    padding: 0.25rem 0.7rem;
-    text-align: center;
-    border-radius: calc(var(--global-border-radius) - var(--native-popover-padding));
-    width: 100%;
-
-    &:hover {
-      background-color: var(--surface-muted);
-    }
-
-    &:disabled {
-      opacity: 0.4;
-      pointer-events: none;
-    }
-  }
-
-  > ul {
-    width: 100%;
-
-    li {
-      width: 100%;
-
-      &:hover {
-        background-color: var(--surface);
-      }
-
-      &:not(:first-child) {
-        margin-top: 0.4em;
-      }
-
-      &[disabled] {
-        opacity: 0.4;
-      }
-
-      figure {
-        overflow: hidden;
-        width: 18px;
-      }
-
-      a {
-        white-space: nowrap;
-      }
-
-      small {
-        text-wrap: nowrap;
-      }
-    }
-  }
-}
-
-// The post's three-dots menu. Deliberately a separate block from .post__dropdown — the saved
-// page reuses that one for its folder menu with the older label-left/icon-right rows, and
-// widening these rules would silently restyle it.
+// The post's three-dots menu
 .post__menuPopover {
   &:not(:global(:popover-open)) {
     transition: none;

@@ -11,34 +11,8 @@ import clsx from 'clsx'
 import { DotsThreeIcon } from '@phosphor-icons/react'
 import IntentLink from '@/components/ui/IntentLink'
 import NativePopover from '@/components/ui/NativePopover'
+import { MENU_ITEM, walkMenu } from '@/lib/menuKeys'
 import styles from './ChatMenu.module.scss'
-
-const ITEM = '[role^="menuitem"]'
-const ROW = '[data-menu-row]'
-
-/* Up and Down walk the menu, Home and End go to its ends. A row of choices side by side
-   (`data-menu-row`) is one stop on the way down, and Left and Right walk it. */
-const walk = (event) => {
-  const items = [...event.currentTarget.querySelectorAll(ITEM)]
-  const current = document.activeElement
-  const stopOf = (item) => item?.closest(ROW) ?? item
-  let next = null
-  if (event.key === 'Home') next = items[0]
-  else if (event.key === 'End') next = items.at(-1)
-  else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-    const stops = [...new Set(items.map(stopOf))]
-    const step = event.key === 'ArrowDown' ? 1 : -1
-    const stop = stops.at((stops.indexOf(stopOf(current)) + step) % stops.length)
-    next = stop?.matches(ITEM) ? stop : stop?.querySelector(ITEM)
-  } else if ((event.key === 'ArrowRight' || event.key === 'ArrowLeft') && current?.closest(ROW)) {
-    const row = [...current.closest(ROW).querySelectorAll(ITEM)]
-    const isForward = (event.key === 'ArrowRight') === (getComputedStyle(current).direction !== 'rtl')
-    next = row.at((row.indexOf(current) + (isForward ? 1 : -1)) % row.length)
-  }
-  if (!next) return
-  event.preventDefault()
-  next.focus({ preventScroll: true })
-}
 
 /**
  * @param {object} props
@@ -55,7 +29,7 @@ export default function ChatMenu({ label, title = label, className, children }) 
   const byKeyRef = useRef(false)
   const [opening, setOpening] = useState(0)
 
-  const enter = useCallback(() => bodyRef.current?.querySelector(ITEM)?.focus({ preventScroll: true }), [])
+  const enter = useCallback(() => bodyRef.current?.querySelector(MENU_ITEM)?.focus({ preventScroll: true }), [])
   const reposition = useCallback(() => popoverRef.current?.reposition(), [])
 
   const onBeforeToggle = useCallback((event) => {
@@ -119,7 +93,7 @@ export function MenuList({ ref, label, onClose, children }) {
       onKeyDown={(event) => {
         // Tab leaves the menu: the focus goes back to the button first, then on from there
         if (event.key === 'Tab') onClose()
-        else walk(event)
+        else walkMenu(event)
       }}
     >
       {children}
