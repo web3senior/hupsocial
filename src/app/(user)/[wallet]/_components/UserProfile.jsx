@@ -50,6 +50,7 @@ import ProfileGlance from './ProfileGlance'
 import ProfileMusic from './ProfileMusic'
 import ProfileTabs, { tabId } from './ProfileTabs'
 import useMediaQuery from '@/hooks/useMediaQuery'
+import { useStateRef } from '@/hooks/useStateRef'
 import { useArtistsOf } from '@/hooks/useMusic'
 import BirthdayConfetti from '@/components/ui/BirthdayConfetti'
 import { CakeIcon, MapPinIcon, PushPinIcon, SparkleIcon } from '@phosphor-icons/react'
@@ -112,24 +113,14 @@ const useProfileFeed = ({ wallet, viewer, postType, enabled }) => {
   const [pinnedPostKey, setPinnedPostKey] = useState(initialCache?.pinnedPostKey ?? null)
   const [revision, setRevision] = useState(0)
   const generation = useRef(0)
-  const [page, setPage] = useState(initialCache?.page ?? 1)
-  const [hasMore, setHasMore] = useState(initialCache?.hasMore ?? false)
-  const [isFetching, setIsFetching] = useState(false)
+  const [page, setPage, pageRef] = useStateRef(initialCache?.page ?? 1)
+  const [hasMore, setHasMore, hasMoreRef] = useStateRef(initialCache?.hasMore ?? false)
+  const [isFetching, setIsFetching, isFetchingRef] = useStateRef(false)
 
-  // Refs mirror the pagination state so the scroll handler never acts on a stale closure.
-  const isFetchingRef = useRef(false)
-  const hasMoreRef = useRef(initialCache?.hasMore ?? false)
-  const pageRef = useRef(initialCache?.page ?? 1)
   // Params the applied data was fetched for; the mount effect only fetches when they differ, so a
   // cache hydration skips the page-1 fetch while a viewer change still refetches.
   const appliedParamsRef = useRef(initialCache ? `${wallet}|${viewer ?? null}|${postType}` : null)
   const cacheSnapshotRef = useRef(null)
-
-  useEffect(() => {
-    isFetchingRef.current = isFetching
-    hasMoreRef.current = hasMore
-    pageRef.current = page
-  }, [isFetching, hasMore, page])
 
   useEffect(() => {
     cacheSnapshotRef.current = { total, page, hasMore, pinnedPostKey, loaded: isLoaded, address: viewer ?? null }
@@ -167,7 +158,7 @@ const useProfileFeed = ({ wallet, viewer, postType, enabled }) => {
     } finally {
       setIsFetching(false)
     }
-  }, [wallet, viewer, postType, listScope])
+  }, [wallet, viewer, postType, listScope, hasMoreRef, isFetchingRef, pageRef, setHasMore, setIsFetching, setPage])
 
   // The badge loads with the page, open or not: one COUNT(*) per tab, no posts. Skipped when a
   // cached visit already knows the total; a fetched page 1 overwrites it with the same number.
@@ -232,7 +223,7 @@ const useProfileFeed = ({ wallet, viewer, postType, enabled }) => {
     return () => {
       cancelled = true
     }
-  }, [enabled, wallet, viewer, postType, listScope, revision])
+  }, [enabled, wallet, viewer, postType, listScope, revision, setHasMore, setPage])
 
   return { posts, total, hasMore, isFetching, isLoaded, loadMore, refresh, pinnedPostKey, restored: Boolean(initialCache) }
 }

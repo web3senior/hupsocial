@@ -13,6 +13,7 @@ import Avatar from '@/components/ui/Avatar'
 import { useProfile } from '@/hooks/useProfile'
 import useCollectionMetadataRefresh, { describeCollectionRefresh } from '@/hooks/useCollectionMetadataRefresh'
 import useGridLayout from '@/hooks/useGridLayout'
+import { useStateRef } from '@/hooks/useStateRef'
 import { appChains } from '@/config/contracts'
 import { shownSort, sortOptionsFor } from '@/lib/nftSortOptions'
 import { CONTRACTS } from '@/config/wagmi'
@@ -345,10 +346,10 @@ export default function NftMarketGrid() {
   const [restoredSnapshot] = useState(() => (typeof window === 'undefined' ? null : gridCache.get(searchParams.toString()) || null))
 
   const [items, setItems] = useState(() => restoredSnapshot?.items || [])
-  const [page, setPage] = useState(() => restoredSnapshot?.page || 1)
-  const [hasMore, setHasMore] = useState(() => restoredSnapshot?.hasMore || false)
+  const [page, setPage, pageRef] = useStateRef(() => restoredSnapshot?.page || 1)
+  const [hasMore, setHasMore, hasMoreRef] = useStateRef(() => restoredSnapshot?.hasMore || false)
   const [isLoading, setIsLoading] = useState(() => !restoredSnapshot)
-  const [isFetchingMore, setIsFetchingMore] = useState(false)
+  const [isFetchingMore, setIsFetchingMore, isFetchingRef] = useStateRef(false)
 
   // Selling from here needs no post — the listing goes straight onchain and reaches this
   // grid through the indexer, so a fresh listing asks for a refetch of page 1
@@ -371,9 +372,6 @@ export default function NftMarketGrid() {
   // introduced a currency nothing else on the market uses yet.
   const [tokenOptions, setTokenOptions] = useState([])
   const [isLoadingTokens, setIsLoadingTokens] = useState(true)
-
-  const isFetchingRef = useRef(false)
-  const hasMoreRef = useRef(false)
 
   const selectedToken = tokenOptions.find((o) => o.value === filters.token)
   const priceDecimals = usePriceDecimals(filters.networkId, filters.token, selectedToken?.decimals)
@@ -541,17 +539,12 @@ export default function NftMarketGrid() {
       // even with identical inputs, fetches instead of skipping
       lastFetchKeyRef.current = null
     }
-  }, [filters, search, priceDecimals, refreshKey])
-
-  useEffect(() => {
-    isFetchingRef.current = isFetchingMore
-    hasMoreRef.current = hasMore
-  }, [isFetchingMore, hasMore])
+  }, [filters, search, priceDecimals, refreshKey, setHasMore, setPage])
 
   const loadMore = useCallback(async () => {
     if (isFetchingRef.current || !hasMoreRef.current) return
     setIsFetchingMore(true)
-    const nextPage = page + 1
+    const nextPage = pageRef.current + 1
 
     try {
       const res = await getNftListings(nextPage, PAGE_SIZE, buildApiFilters(filters, priceDecimals, search))
@@ -563,7 +556,7 @@ export default function NftMarketGrid() {
     } finally {
       setIsFetchingMore(false)
     }
-  }, [page, filters, search, priceDecimals])
+  }, [filters, search, priceDecimals, hasMoreRef, isFetchingRef, pageRef, setHasMore, setIsFetchingMore, setPage])
 
   useEffect(() => {
     const onScroll = () => {
@@ -574,7 +567,7 @@ export default function NftMarketGrid() {
     }
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => window.removeEventListener('scroll', onScroll)
-  }, [loadMore])
+  }, [loadMore, hasMoreRef, isFetchingRef])
 
   // Drilling into a collection is the one place a whole-collection metadata refresh makes
   // sense — every tile on screen belongs to it. The funnel's Collection <select> offers a bare

@@ -29,6 +29,7 @@ import PostSkeletonGrid from '@/components/ui/PostSkeleton'
 import FeedError from '@/components/ui/FeedError'
 import PullToRefresh from '@/components/ui/PullToRefresh'
 import { usePullToRefresh } from '@/hooks/usePullToRefresh'
+import { useStateRef } from '@/hooks/useStateRef'
 import styles from '@/app/page.module.scss'
 
 // Must stay consistent across all getPosts() calls: the API's offset is (page - 1) * limit,
@@ -141,22 +142,20 @@ export default function HomeFeedTab({
   const storedPosts = useListPosts(listScope)
   const posts = useMemo(() => ({ list: hasInitialized ? storedPosts : [] }), [hasInitialized, storedPosts])
   const postsLoaded = posts.list.length
-  const [hasMore, setHasMore] = useState(initialCache?.hasMore ?? false)
-  const [isFetching, setIsFetching] = useState(false)
+  const [hasMore, setHasMore, hasMoreRef] = useStateRef(initialCache?.hasMore ?? false)
+  const [isFetching, setIsFetching, isFetchingRef] = useStateRef(false)
   const [isRefreshing, setIsRefreshing] = useState(false)
-  const [page, setPage] = useState(initialCache?.page ?? 1)
+  const [page, setPage, pageRef] = useStateRef(initialCache?.page ?? 1)
   const [newPostsQueue, setNewPostsQueue] = useState([])
   // First page failed. Without it a dead request leaves the skeleton shimmering forever, since
   // client fetch() is outside the framework's offline retry.
   const [loadError, setLoadError] = useState(false)
   const [retryNonce, setRetryNonce] = useState(0)
 
-  const isFetchingRef = useRef(false)
-  const hasMoreRef = useRef(false)
   // Latest loadMorePosts, re-synced every render: the scroll listener below is
   // registered once (on mount), so calling the callback directly would freeze
   // its closure — `address` still undefined pre-wagmi-reconnect (appended pages
-  // then fetch without viewer_address and lose is_liked) and `page` stuck at 1.
+  // then fetch without viewer_address and lose is_liked).
   const loadMorePostsRef = useRef(() => {})
   // The list as committed is read from the store at the moment a poll response lands
   // (getListPosts), so a merge or refresh that happened while the request was in flight is
@@ -191,11 +190,6 @@ export default function HomeFeedTab({
   })
 
   useEffect(() => {
-    isFetchingRef.current = isFetching
-    hasMoreRef.current = hasMore
-  }, [isFetching, hasMore])
-
-  useEffect(() => {
     // Read once per frame: each read forces a layout, and scroll events fire far denser than paints
     let frame = 0
     const checkNearEnd = () => {
@@ -226,16 +220,17 @@ export default function HomeFeedTab({
         if (frame) cancelAnimationFrame(frame)
       }
     }
-  }, [mounted])
+  }, [mounted, hasMoreRef, isFetchingRef])
 
   // Page 1 makes the list exactly these rows (duplicates dropped by the store, first wins).
   const setInitialData = useCallback(
     (postsResponse) => {
       writeList(listScope, postsResponse?.data || [], { mode: 'replace' })
+      setPage(1)
       setHasMore(postsResponse?.meta?.hasMore || false)
       setReadyScope(listScope)
     },
-    [listScope],
+    [listScope, setHasMore, setPage],
   )
 
   const appendPosts = useCallback(
@@ -243,7 +238,7 @@ export default function HomeFeedTab({
       writeList(listScope, postsResponse?.data || [], { mode: 'append' })
       setHasMore(postsResponse?.meta?.hasMore || false)
     },
-    [listScope],
+    [listScope, setHasMore],
   )
 
   // Pill merge: newer posts go on top and the pagination below stays exactly as it was —
@@ -371,7 +366,7 @@ export default function HomeFeedTab({
     if (isFetchingRef.current || !hasMoreRef.current) return
 
     setIsFetching(true)
-    const nextPage = page + 1
+    const nextPage = pageRef.current + 1
 
     try {
       const response = await getPosts(nextPage, POSTS_PAGE_SIZE, scopedNetworkId, null, address, null, feedType, excludeNft)
@@ -385,7 +380,7 @@ export default function HomeFeedTab({
     } finally {
       setIsFetching(false)
     }
-  }, [page, appendPosts, address, scopedNetworkId, feedType, excludeNft])
+  }, [appendPosts, address, scopedNetworkId, feedType, excludeNft, hasMoreRef, isFetchingRef, pageRef, setIsFetching, setPage])
 
   useEffect(() => {
     loadMorePostsRef.current = loadMorePosts
@@ -402,7 +397,6 @@ export default function HomeFeedTab({
       // More arrived than one page holds: prepending would leave a hole between the two, so
       // the feed restarts from the server's page 1 the way a refresh does.
       setInitialData({ success: true, data: pending.data, meta: { hasMore: pending.hasMore } })
-      setPage(1)
     } else {
       prependPosts(newPostsQueue)
     }
@@ -426,7 +420,6 @@ export default function HomeFeedTab({
     try {
       const postsRes = await getPosts(1, POSTS_PAGE_SIZE, scopedNetworkId, null, address, null, feedType, excludeNft)
       setInitialData(postsRes)
-      setPage(1)
       setNewPostsQueue([])
       clearReservations()
       window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -437,7 +430,7 @@ export default function HomeFeedTab({
       setIsFetching(false)
       setIsRefreshing(false)
     }
-  }, [address, scopedNetworkId, feedType, excludeNft, setInitialData, clearReservations])
+  }, [address, scopedNetworkId, feedType, excludeNft, setInitialData, clearReservations, setIsFetching])
 
   // Refresh requested from outside (Aside home link while already at top).
   // Nonce ref guard: only fire on an actual bump, not on callback identity changes.
