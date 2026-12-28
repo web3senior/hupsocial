@@ -2,13 +2,11 @@
 
 import { useEffect, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import Link from 'next/link'
 import { CONTRACTS } from '@/config/wagmi'
 import { appChains } from '@/config/contracts'
 import { setActiveChainId, useActiveChain } from '@/hooks/useActiveChain'
 import { networkColorStyle } from '@/lib/networkColors'
 import DropForm from '@/components/DropForm'
-import DropsHero, { HeroChain } from '@/components/DropsHero'
 import styles from './CreateDropView.module.scss'
 
 /**
@@ -40,14 +38,6 @@ export default function CreateDropView() {
     // Colours come from the chain the drop will deploy to, so the marks follow the network step
     <div className={styles.create} style={networkColorStyle(chainInfo)}>
       {/* No heading here — PageTitle already puts "Create a drop" in the fixed header */}
-      <DropsHero
-        chainId={chainId}
-        title="A collection that is yours from its first block."
-        action={<Link href="/drops">Browse drops</Link>}
-      >
-        Deploying on <HeroChain chainId={chainId} />
-      </DropsHero>
-
       <DropForm
         chainId={chainId}
         onCreated={(drop) => {

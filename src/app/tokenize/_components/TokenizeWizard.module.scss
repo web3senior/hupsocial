@@ -51,6 +51,29 @@
     line-height: 1.5;
     color: var(--text-muted);
   }
+
+  &__row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  &__link {
+    flex-shrink: 0;
+    // Room for a fingertip, taken back outside so the row stays as tall as its heading
+    padding-block: 0.8rem;
+    margin-block: -0.8rem;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+
+    &:hover {
+      color: var(--text);
+    }
+  }
 }
 
 .templates {

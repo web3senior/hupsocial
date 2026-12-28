@@ -56,7 +56,6 @@ import CommunityBrandingEditor from './_components/CommunityBrandingEditor'
 import { DEFAULT_COVER_POSITION, coverObjectPosition, coverPositionFrom } from '@/lib/coverPosition'
 import CreateCommunityModal from './_components/CreateCommunityModal'
 import CommunityTile, { CommunityTileSkeleton } from './_components/CommunityTile'
-import DropsHero, { HeroChain } from '@/components/DropsHero'
 import { Spinner, ContentSpinner } from '@/components/Loading'
 import PostSkeletonGrid from '@/components/ui/PostSkeleton'
 import { AssetUnitLabel, TokenRequirementTag, TokenUnitHint } from './_components/TokenAmount'
@@ -3744,24 +3743,9 @@ export default function CommunitiesPage() {
         <div className={clsx('__container', styles.page__container)} data-width="xlarge">
           <div className={styles.directory}>
             {/* No heading here — PageTitle already puts "Communities" in the fixed header */}
-            <DropsHero
-              chainId={directoryNetworkId ?? communityChains[0]?.id}
-              title="Find your people, or start a space of your own."
-              action={
-                <button type="button" onClick={() => createModalRef.current?.open()} disabled={communityChains.length === 0}>
-                  <UsersIcon size={16} weight="fill" />
-                  New community
-                </button>
-              }
-            >
-              Live on
-              {communityChains.map((chain) => (
-                <HeroChain key={chain.id} chainId={chain.id} />
-              ))}
-            </DropsHero>
-
             {/* Search + filters as one toolbar: the query and every filter that narrows it sit
-                together, so what the grid below is showing is answered in one place */}
+                together, so what the grid below is showing is answered in one place. Starting a
+                community is the row's last stop */}
             <div className={styles.toolbar}>
               <div className={styles.toolbar__row}>
                 <label className={clsx(styles.search, searchInput && styles['search--filled'])}>
@@ -3791,37 +3775,52 @@ export default function CommunitiesPage() {
                   )}
                 </label>
 
-                <select
-                  className={styles.toolbar__select}
-                  value={selectedNetworkId}
-                  onChange={(e) => setSelectedNetworkId(e.target.value)}
-                  aria-label="Filter communities by network"
-                >
-                  <option value="all">All networks</option>
-                  {communityChains.map((chain) => (
-                    <option key={chain.id} value={chain.id}>
-                      {chain.name}
-                    </option>
-                  ))}
-                </select>
+                <div className={styles.toolbar__filters}>
+                  <select
+                    className={styles.toolbar__select}
+                    value={selectedNetworkId}
+                    onChange={(e) => setSelectedNetworkId(e.target.value)}
+                    aria-label="Filter communities by network"
+                  >
+                    <option value="all">All networks</option>
+                    {communityChains.map((chain) => (
+                      <option key={chain.id} value={chain.id}>
+                        {chain.name}
+                      </option>
+                    ))}
+                  </select>
 
-                <div className={styles.toolbar__segment} role="group" aria-label="Filter communities by visibility">
-                  {[
-                    ['all', 'All'],
-                    ['public', 'Public'],
-                    ['private', 'Private'],
-                  ].map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      className={clsx(styles.toolbar__segmentButton, visibilityFilter === value && styles['toolbar__segmentButton--active'])}
-                      aria-pressed={visibilityFilter === value}
-                      onClick={() => setVisibilityFilter(value)}
-                    >
-                      {label}
-                    </button>
-                  ))}
+                  <div className={styles.toolbar__segment} role="group" aria-label="Filter communities by visibility">
+                    {[
+                      ['all', 'All'],
+                      ['public', 'Public'],
+                      ['private', 'Private'],
+                    ].map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        className={clsx(styles.toolbar__segmentButton, visibilityFilter === value && styles['toolbar__segmentButton--active'])}
+                        aria-pressed={visibilityFilter === value}
+                        onClick={() => setVisibilityFilter(value)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
+
+                <button
+                  type="button"
+                  className={styles.toolbar__create}
+                  aria-label="New community"
+                  onClick={() => createModalRef.current?.open()}
+                  disabled={communityChains.length === 0}
+                >
+                  <UsersIcon size={16} weight="fill" aria-hidden="true" />
+                  <span>
+                    New<span className={styles.toolbar__createNoun}> community</span>
+                  </span>
+                </button>
               </div>
 
               {/* Category chips: one row that scrolls sideways rather than wrapping into a wall of

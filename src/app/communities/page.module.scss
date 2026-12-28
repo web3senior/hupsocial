@@ -138,7 +138,6 @@
 // inline spinner while a query settles
 .search {
   display: flex;
-  flex: 1 1 18rem;
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
@@ -174,6 +173,7 @@
     background: transparent;
     color: var(--text);
     font-size: var(--font-size-14, 0.875rem);
+    text-overflow: ellipsis;
 
     // The clear button below replaces the browser's own, which differs in every engine
     &::-webkit-search-cancel-button {
@@ -222,17 +222,88 @@
   }
 }
 
-// Search, network and visibility on one row (wrapping on narrow screens), categories under it
+// Search, filters and "New community" on one row where they fit, categories under it
 .toolbar {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  container-type: inline-size;
 
+  // Short of room, the filters take a second row and share its full width
   &__row {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: 0.6rem;
+
+    @container (min-width: 48rem) {
+      grid-template-columns: minmax(0, 1fr) auto auto;
+    }
+  }
+
+  &__filters {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    gap: 0.6rem;
+
+    @container (min-width: 48rem) {
+      grid-column: 2;
+      grid-row: 1;
+    }
+  }
+
+  &__create {
+    display: inline-flex;
+    grid-column: -2 / -1;
+    grid-row: 1;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 2.75rem;
+    padding: 0 1.15rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--network-color-primary);
+    color: var(--network-color-text);
+    font-size: var(--font-size-14, 0.875rem);
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: opacity 0.15s ease;
+
+    &:hover:not(:disabled) {
+      opacity: 0.9;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--network-color-primary);
+      outline-offset: 2px;
+    }
+
+    &:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+  }
+
+  // On a phone "New" is enough under a header that says Communities, and the search needs the room
+  &__createNoun {
+    display: none;
+
+    @container (min-width: 26rem) {
+      display: inline;
+    }
+  }
+
+  &__select,
+  &__segment {
+    flex: 1 1 auto;
+
+    @container (min-width: 48rem) {
+      flex: none;
+    }
   }
 
   &__select {
@@ -262,9 +333,11 @@
   }
 
   &__segmentButton {
+    flex: 1;
     border: 0;
     border-radius: 999px;
-    padding: 0 0.95rem;
+    // Tight enough that the network still fits beside it on a 360px phone
+    padding: 0 0.7rem;
     background: transparent;
     color: var(--text-muted);
     font-size: var(--font-size-14, 0.875rem);
@@ -272,6 +345,11 @@
     white-space: nowrap;
     cursor: pointer;
     transition: background-color 0.15s ease, color 0.15s ease;
+
+    @container (min-width: 48rem) {
+      flex: none;
+      padding: 0 0.95rem;
+    }
 
     &:hover {
       color: var(--text);
@@ -281,17 +359,6 @@
       background: var(--surface);
       color: var(--text);
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
-    }
-  }
-
-  @media (max-width: 600px) {
-    &__select,
-    &__segment {
-      flex: 1 1 auto;
-    }
-
-    &__segmentButton {
-      flex: 1;
     }
   }
 }

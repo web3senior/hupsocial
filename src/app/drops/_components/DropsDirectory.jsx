@@ -8,14 +8,15 @@ import { useConnection } from 'wagmi'
 import { formatEther } from 'viem'
 import { CONTRACTS } from '@/config/wagmi'
 import { appChains } from '@/config/contracts'
-import { useActiveChain } from '@/hooks/useActiveChain'
+import { useClientMounted } from '@/hooks/useClientMount'
 import { metadataFetcher } from '@/hooks/useDropCollection'
 import { resolveStorageImageUrl } from '@/lib/storageHelper'
 import { networkColorStyle } from '@/lib/networkColors'
 import { PHASE_STATUS, dropStandardLabel, phaseStatus } from '@/lib/drops'
-import DropsHero, { HeroChain } from '@/components/DropsHero'
+import EmptyState from '@/components/ui/EmptyState'
 import HupMark from '@/components/ui/HupMark'
 import ProgressBar from '@/components/ui/ProgressBar'
+import Shimmer from '@/components/ui/Shimmer'
 import Profile from '@/components/Profile'
 import { ImageIcon, StarIcon } from '@phosphor-icons/react'
 import styles from './DropsDirectory.module.scss'
@@ -159,19 +160,38 @@ function DropTile({ row, inStrip = false }) {
   )
 }
 
+function SectionHead({ title, note }) {
+  return (
+    <div className={styles.directory__sectionHead}>
+      <h2>{title}</h2>
+      {note && <small>{note}</small>}
+    </div>
+  )
+}
+
+function DropGrid({ rows, inStrip }) {
+  return (
+    <ul className={clsx(styles.directory__grid, 'animate fade')}>
+      {rows.map((row) => (
+        <DropTile key={`${row.network_id}-${row.drop_id}`} row={row} inStrip={inStrip} />
+      ))}
+    </ul>
+  )
+}
+
 /**
  * Drops Directory
  * Browse drops minting across every chain and create one without composing a post. Both grids
  * read the cidex index (/api/v1/drops); live mint state resolves onchain on the detail page and feed card.
  */
 const DropsDirectory = () => {
-  const { chainId } = useActiveChain()
   const { address } = useConnection()
+  // The browser can know its wallet before React has taken over a page the server drew without one
+  const mounted = useClientMounted()
 
-  const dropsAddress = CONTRACTS[`chain${chainId}`]?.drops
   const anyChainEnabled = appChains.some((chain) => CONTRACTS[`chain${chain.id}`]?.drops)
 
-  const { data: live } = useSWR(`/api/v1/drops?status=live&limit=${PAGE_SIZE}`, fetcher, { refreshInterval: 30_000 })
+  const { data: live, isLoading } = useSWR(`/api/v1/drops?status=live&limit=${PAGE_SIZE}`, fetcher, { refreshInterval: 30_000 })
   const featuredDrops = live?.meta?.featured ?? []
   // Finished drops still have a page worth visiting — the collection is the thing, and it outlives the mint
   const { data: ended } = useSWR(`/api/v1/drops?status=ended&limit=${PAGE_SIZE}`, fetcher)
@@ -185,81 +205,69 @@ const DropsDirectory = () => {
     return rows.filter((row) => !stripKeys.has(`${row.network_id}-${row.drop_id}`))
   }, [live, featuredDrops])
 
+  const sections = [
+    { title: 'Featured', note: 'Creators paid to put these up here.', rows: featuredDrops, inStrip: true },
+    { title: 'Live drops', rows: liveDrops },
+    {
+      title: 'Minted out',
+      note: 'Every piece is taken, or the creator closed the drop — the collections live on in the market.',
+      rows: endedDrops,
+    },
+  ].filter(({ rows }) => rows.length > 0)
+  // The finished drops can answer first; held back until the live ones are in, or they would open
+  // the page and then be pushed down it
+  const [first, ...others] = isLoading ? [] : sections
+
   return (
     <div className={styles.directory}>
-      {/* No heading here — PageTitle already puts "Drops" in the fixed header */}
-      <DropsHero
-        chainId={chainId}
-        title="Launch an NFT collection you own outright."
-        action={
-          /* A page, not a modal: the form runs to an artwork upload that takes minutes, and a
-             draft nobody can dismiss with the Esc key */
-          dropsAddress ? (
-            <Link href={`/drops/create?chain=${chainId}`}>
-              <ImageIcon size={16} weight="fill" />
-              Create drop
+      {/* No heading here — PageTitle already puts "Drops" in the fixed header. What there is to do
+          on the page shares the first section's row, so the drops start right below it */}
+      <section className={styles.directory__section}>
+        <div className={styles.directory__bar}>
+          {first && <SectionHead title={first.title} note={first.note} />}
+
+          <div className={styles.directory__actions}>
+            {/* A creator's own drops live in the Studio, beside everything else they can edit — this
+                page is the shop window, not the back room */}
+            {mounted && address && (
+              <Link href="/nfts/studio" className={styles.directory__mine}>
+                Your drops
+              </Link>
+            )}
+
+            {/* A page, not a modal: the form runs to an artwork upload that takes minutes, and a
+                draft nobody can dismiss with the Esc key. Open whatever network the app is on: the
+                form asks for one that carries drops before anything else */}
+            <Link href="/drops/create" className={styles.directory__create} aria-label="Create drop">
+              <ImageIcon size={16} weight="fill" aria-hidden="true" />
+              <span>
+                Create<span className={styles.directory__createNoun}> drop</span>
+              </span>
             </Link>
-          ) : (
-            <button type="button" disabled title="NFT drops are not available on this network yet">
-              <ImageIcon size={16} weight="fill" />
-              Create drop
-            </button>
-          )
-        }
-      >
-        Minting on <HeroChain chainId={chainId} />
-      </DropsHero>
-
-      {!anyChainEnabled && <p className={styles.directory__empty}>NFT drops aren&rsquo;t live yet.</p>}
-
-      {/* A creator's own drops live in the Studio now, beside everything else they can edit — this
-          page is the shop window, not the back room */}
-      {address && (
-        <p className={styles.directory__studioNote}>
-          Looking for your own drops? They are in the <Link href="/nfts/studio">Studio</Link>, with every collection you can manage.
-        </p>
-      )}
-
-      {featuredDrops.length > 0 && (
-        <section className={styles.directory__section}>
-          <div className={styles.directory__sectionHead}>
-            <h2>Featured</h2>
-            <small>Creators paid to put these up here.</small>
           </div>
-          <ul className={clsx(styles.directory__grid, 'animate fade')}>
-            {featuredDrops.map((row) => (
-              <DropTile key={`featured-${row.network_id}-${row.drop_id}`} row={row} inStrip />
+        </div>
+
+        {first ? (
+          <DropGrid rows={first.rows} inStrip={first.inStrip} />
+        ) : isLoading ? (
+          <ul className={styles.directory__grid}>
+            {Array.from({ length: 4 }, (_, index) => (
+              <Shimmer key={index} as="li" className={styles.directory__blank} />
             ))}
           </ul>
-        </section>
-      )}
+        ) : (
+          <EmptyState size="lg" align="center">
+            {!anyChainEnabled ? 'NFT drops aren’t live yet.' : live?.success ? 'No drops yet. Yours can be the first one here.' : 'The drops didn’t load. Reload the page to try again.'}
+          </EmptyState>
+        )}
+      </section>
 
-      {liveDrops.length > 0 && (
-        <section className={styles.directory__section}>
-          <div className={styles.directory__sectionHead}>
-            <h2>Live drops</h2>
-          </div>
-          <ul className={clsx(styles.directory__grid, 'animate fade')}>
-            {liveDrops.map((row) => (
-              <DropTile key={`live-${row.network_id}-${row.drop_id}`} row={row} />
-            ))}
-          </ul>
+      {others.map(({ title, note, rows }) => (
+        <section key={title} className={styles.directory__section}>
+          <SectionHead title={title} note={note} />
+          <DropGrid rows={rows} />
         </section>
-      )}
-
-      {endedDrops.length > 0 && (
-        <section className={styles.directory__section}>
-          <div className={styles.directory__sectionHead}>
-            <h2>Minted out</h2>
-            <small>Every piece is taken, or the creator closed the drop — the collections live on in the market.</small>
-          </div>
-          <ul className={clsx(styles.directory__grid, 'animate fade')}>
-            {endedDrops.map((row) => (
-              <DropTile key={`ended-${row.network_id}-${row.drop_id}`} row={row} />
-            ))}
-          </ul>
-        </section>
-      )}
+      ))}
     </div>
   )
 }

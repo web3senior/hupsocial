@@ -2,59 +2,7 @@
   display: flex;
   flex-direction: column;
   gap: 1rem;
-
-  &__header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 1rem;
-    flex-wrap: wrap;
-
-    p {
-      margin: 0;
-      font-size: var(--font-size-12);
-      color: var(--text-muted, #888);
-      max-width: 44ch;
-      line-height: 1.5;
-    }
-  }
-
-  &__actions {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-  &__create {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    border: none;
-    background-color: var(--network-color-primary);
-    color: var(--network-color-text, #fff);
-    border-radius: 999px;
-    padding: 0.55rem 1rem;
-    font-size: var(--font-size-14, 0.875rem);
-    font-weight: 600;
-    cursor: pointer;
-    white-space: nowrap;
-
-    &:hover:not(:disabled) {
-      opacity: 0.9;
-    }
-
-    &:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
-  }
-
-  &__empty {
-    margin: 1.5rem 0;
-    text-align: center;
-    color: var(--text-muted, #888);
-    font-size: var(--font-size-14, 0.875rem);
-  }
+  container-type: inline-size;
 
   &__section {
     display: flex;
@@ -62,15 +10,71 @@
     gap: 0.6rem;
   }
 
-  // One line pointing creators at the back room, since it is no longer on this page
-  &__studioNote {
-    margin: 0;
-    font-size: var(--font-size-12);
-    color: var(--text-muted, #888);
+  // As tall as its button from the start, so nothing moves when the heading arrives with the drops
+  &__bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 2.75rem;
+  }
 
-    a {
+  &__actions {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 1rem;
+    // Keeps the end of the row while there is no heading to push it there
+    margin-inline-start: auto;
+  }
+
+  // Quiet, so the button beside it stays the one thing to press
+  &__mine {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    color: var(--text-muted, #888);
+    font-size: var(--font-size-13, 0.8125rem);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    white-space: nowrap;
+
+    &:hover {
       color: var(--text);
-      font-weight: 600;
+    }
+  }
+
+  &__create {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 2.75rem;
+    padding: 0 1.15rem;
+    border-radius: 999px;
+    background-color: var(--network-color-primary);
+    color: var(--network-color-text, #fff);
+    font-size: var(--font-size-14, 0.875rem);
+    font-weight: 600;
+    white-space: nowrap;
+    transition: opacity 0.15s ease;
+
+    &:hover {
+      opacity: 0.9;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--network-color-primary);
+      outline-offset: 2px;
+    }
+  }
+
+  // On a phone "Create" is enough under a header that says Drops, and the heading needs the room
+  &__createNoun {
+    display: none;
+
+    @container (min-width: 26rem) {
+      display: inline;
     }
   }
 
@@ -87,6 +91,7 @@
     small {
       font-size: var(--font-size-12);
       color: var(--text-muted, #888);
+      text-wrap: balance;
     }
   }
 
@@ -104,6 +109,12 @@
 
     @media (max-width: 480px) {
       gap: 0.6rem;
+    }
+
+    // Stands in for a tile while the drops load
+    > .directory__blank {
+      aspect-ratio: 0.7;
+      border-radius: 22px;
     }
   }
 

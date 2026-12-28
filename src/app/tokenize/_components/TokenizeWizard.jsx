@@ -5,7 +5,6 @@ import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { ArrowLeftIcon, ArrowRightIcon } from '@phosphor-icons/react'
 import DropForm from '@/components/DropForm'
-import DropsHero from '@/components/DropsHero'
 import { useActiveChain } from '@/hooks/useActiveChain'
 import { TOKENIZE_TEMPLATES, templatePreset, tokenizeTemplate } from '@/config/tokenize'
 import MyTokens from './MyTokens'
@@ -49,12 +48,13 @@ export default function TokenizeWizard() {
   if (!template) {
     return (
       <div className={styles.wizard}>
-        {/* The same hero band as Predict and Drops, so Tokenize opens like its sibling pages */}
-        <DropsHero title="Turn real things into tokens." action={<Link href="/drops">Browse drops</Link>}>
-          Tickets, passes, products, items, certificates and points. No company needed.
-        </DropsHero>
         <MyTokens />
-        <h2 className={styles.head__section}>What do you want to tokenize?</h2>
+        <div className={styles.head__row}>
+          <h2 className={styles.head__section}>What do you want to tokenize?</h2>
+          <Link href="/drops" className={styles.head__link}>
+            Browse drops
+          </Link>
+        </div>
         <ul className={styles.templates}>
           {TOKENIZE_TEMPLATES.map((item) => (
             <li key={item.id}>

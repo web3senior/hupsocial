@@ -8,6 +8,7 @@ import { Spinner } from '@/components/Loading'
 import HupMark from '@/components/ui/HupMark'
 import { appChains } from '@/config/contracts'
 import { readTokenizeMetadata } from '@/config/tokenize'
+import { useClientMounted } from '@/hooks/useClientMount'
 import { useDropCollection } from '@/hooks/useDropCollection'
 import { getChainIconUrl } from '@/lib/chains'
 import { dropStandardLabel } from '@/lib/drops'
@@ -118,6 +119,8 @@ function TokenCard({ token }) {
  */
 export default function MyTokens() {
   const { address } = useConnection()
+  // The browser can know its wallet before React has taken over a page the server drew without one
+  const mounted = useClientMounted()
   const [state, setState] = useState({ wallet: null, tokens: null, error: null })
 
   useEffect(() => {
@@ -135,7 +138,7 @@ export default function MyTokens() {
     }
   }, [address])
 
-  if (!address) return null
+  if (!mounted || !address) return null
   const tokens = state.wallet === address ? state.tokens : null
 
   return (
