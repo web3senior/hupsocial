@@ -1,7 +1,8 @@
 /**
  * @file api/v1/networks/[networkId]/[postId]/likes/route.js
  * @description Lists who currently likes a post, newest like first, from the cidex-indexed
- * post_likes table.
+ * post_likes table. `meta.total` counts them all; with `viewer_address`, `meta.viewerLiked` says
+ * whether that wallet's like is among them.
  */
 import { NextResponse } from 'next/server'
 import pool from '@/lib/db'
@@ -23,6 +24,7 @@ export async function GET(request, { params }) {
     const page = Math.max(parseInt(searchParams.get('page')) || 1, 1)
     const limit = Math.min(Math.max(parseInt(searchParams.get('limit')) || DEFAULT_LIMIT, 1), MAX_LIMIT)
     const offset = (page - 1) * limit
+    const viewerAddress = searchParams.get('viewer_address')
 
     const usernameColumn = (await hasColumn('users', 'username')) ? 'u.username AS username,' : ''
 
@@ -43,9 +45,12 @@ export async function GET(request, { params }) {
       [postId, networkId, limit + 1, offset],
     )
 
+    // Both in one statement: the heart adds the viewer's own like to the total until it is counted
     const [[totals]] = await pool.execute(
-      `SELECT COUNT(*) AS total FROM post_likes WHERE post_id = ? AND network_id = ? AND is_active = 1`,
-      [postId, networkId],
+      `SELECT
+        (SELECT COUNT(*) FROM post_likes WHERE post_id = ? AND network_id = ? AND is_active = 1) AS total,
+        EXISTS(SELECT 1 FROM post_likes WHERE post_id = ? AND network_id = ? AND liker_address = ? AND is_active = 1) AS viewer_liked`,
+      [postId, networkId, postId, networkId, viewerAddress],
     )
 
     const hasMore = rows.length > limit
@@ -62,6 +67,7 @@ export async function GET(request, { params }) {
         page,
         count: likers.length,
         total: Number(totals?.total ?? 0),
+        viewerLiked: Boolean(totals?.viewer_liked),
         hasMore,
       },
     })

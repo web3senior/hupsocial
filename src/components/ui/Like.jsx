@@ -29,7 +29,7 @@ import abi from '@/abi/post.json'
 import { useSidebarStore, getWalletBatchMap, getLikeOverride } from '@/stores/useSidebarStore'
 import { useClientMounted } from '@/hooks/useClientMount'
 import { toast } from '@/components/NextToast'
-import { getPostById } from '@/lib/api'
+import { fetchLikes, likesUrl, likeStateKey, likeStateOf, unlessSending } from '@/lib/likeState'
 import { shortTxError } from '@/lib/utils'
 import Counter from './Counter'
 import styles from './Like.module.scss'
@@ -80,46 +80,32 @@ export const Like = ({ post, onUpdate }) => {
   const actorConnected = isSolanaPost ? Boolean(solanaWallet.address) : isConnected
 
   // ■■■ SWR Data Fetching Configuration ■■■
-  const cacheKey = post?.id ? `posts/${post.network_id}/${post.id}/${actor || 'anonymous'}/likes` : null
+  const { is_liked: rowLiked, total_likes: rowTotal } = post
+  const rowState = useMemo(() => likeStateOf({ is_liked: rowLiked, total_likes: rowTotal }), [rowLiked, rowTotal])
 
-  const fetcher = async () => {
-    try {
-      const res = await getPostById(post.network_id, post.id, actor)
-      // A post deleted since this card was drawn has no fresh row: the card keeps its own
-      const freshPost = (Array.isArray(res?.data) ? res.data[0] : res?.data) ?? post
+  // The same request the faces on the picture come from (MediaLikes), which also hands its total
+  // over to this key. One that fails leaves the number as it is: the row's may be long outdated.
+  const fetcher = async () => (await fetchLikes(likesUrl(post, actor, 1))).state
 
-      // Reading the correct "has_liked" property returned by the Cidex indexer
-      const userHasLiked =
-        freshPost.has_liked === 1 || freshPost.has_liked === true || freshPost.is_liked === 1 || freshPost.is_liked === true
-
-      return {
-        isLiked: userHasLiked,
-        likeCount: Number(freshPost.total_likes) || 0,
-        isProcessing: false,
-      }
-    } catch (error) {
-      console.error('Failed to sync post interaction state via API:', error)
-      return {
-        isLiked: post.is_liked === 1 || post.is_liked === true,
-        likeCount: Number(post.total_likes) || 0,
-        isProcessing: false,
-      }
-    }
-  }
-
-  const { data: interactionState, mutate } = useSWR(cacheKey, fetcher, {
-    fallbackData: {
-      isLiked: post.is_liked === 1 || post.is_liked === true,
-      likeCount: Number(post.total_likes) || 0,
-      isProcessing: false,
-    },
+  const { data: interactionState, mutate } = useSWR(likeStateKey(post, actor), fetcher, {
+    fallbackData: rowState,
     // The feed row already carries is_liked/total_likes; without this flag
-    // every mounted card refetches its own post row on page load. Like
+    // every mounted card asks for its own likes on page load. Like
     // actions revalidate explicitly via mutate().
     revalidateOnMount: false,
     revalidateOnFocus: true,
     revalidateOnReconnect: true,
+    shouldRetryOnError: false,
   })
+
+  // A refreshed feed or the post's own page brings a newer row. An answer kept from before would
+  // go on winning over it
+  const seenRow = useRef(rowState)
+  useEffect(() => {
+    if (seenRow.current === rowState) return
+    seenRow.current = rowState
+    mutate(unlessSending(rowState), { revalidate: false })
+  }, [rowState, mutate])
 
   // State & Memo Hooks
   const currentNetworkQueue = useMemo(() => {

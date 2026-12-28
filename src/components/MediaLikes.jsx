@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import useSWR from 'swr'
+import useSWR, { useSWRConfig } from 'swr'
 import clsx from 'clsx'
 import { Rise } from 'cube-motion/react'
 import { CaretDownIcon, HeartIcon } from '@phosphor-icons/react'
@@ -14,6 +14,7 @@ import { useBlockedUsers } from '@/hooks/useBlockedUsers'
 import useMediaQuery from '@/hooks/useMediaQuery'
 import { useProfile } from '@/hooks/useProfile'
 import { normalizeAddress, sameAddress, shortAddress } from '@/lib/address'
+import { fetchLikes, likesUrl, likeStateKey, unlessSending } from '@/lib/likeState'
 import { profilePath } from '@/lib/username'
 import Avatar from './ui/Avatar'
 import styles from './MediaLikes.module.scss'
@@ -22,20 +23,22 @@ const EMPTY = []
 const MAX_LIKERS = 3
 const DISPLAY_MS = 3200
 
-async function fetchLikes(url) {
-  const response = await fetch(url)
-  if (!response.ok) throw new Error('Could not load recent likes')
-  return (await response.json()).data
-}
-
 function useRecentLikes(post, visible) {
   const { address } = useConnection()
   const solanaAddress = useSolanaWalletStore((state) => state.address)
   const viewer = isSolanaNetworkId(post.network_id) ? solanaAddress : address
   const override = useSidebarStore((state) => getLikeOverride(state.likeOverrides, viewer, post.network_id, post.id))
   const { isBlocked } = useBlockedUsers()
-  const url = `/api/v1/networks/${post.network_id}/${post.id}/likes?limit=${MAX_LIKERS}`
-  const { data = EMPTY } = useSWR(visible ? url : null, fetchLikes, {
+  const { mutate } = useSWRConfig()
+
+  // The heart below gets the total of the same answer, so a face never stands beside an older number
+  const loadLikers = async (url) => {
+    const { likers, state } = await fetchLikes(url)
+    mutate(likeStateKey(post, viewer), unlessSending(state), { revalidate: false })
+    return likers
+  }
+
+  const { data = EMPTY } = useSWR(visible ? likesUrl(post, viewer, MAX_LIKERS) : null, loadLikers, {
     keepPreviousData: true,
     dedupingInterval: 10_000,
     refreshInterval: visible ? 20_000 : 0,
