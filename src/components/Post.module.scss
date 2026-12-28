@@ -271,30 +271,7 @@
   }
 
   &__repostMenu {
-    display: flex;
-    flex-direction: column;
-    min-width: 150px;
-
-    &__option {
-      display: flex;
-
-      justify-content: space-between;
-      gap: 18px;
-      border: 0;
-      background: transparent;
-      color: var(--text);
-      cursor: pointer;
-      border-radius: var(--global-border-radius);
-
-      &:hover {
-        background-color: var(--hover);
-      }
-
-      svg {
-        flex-shrink: 0;
-        opacity: 0.7;
-      }
-    }
+    --menu-width: 11rem;
   }
 
   &__quoteCard {

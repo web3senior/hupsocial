@@ -1,7 +1,7 @@
 // The small menus that hang from a button (Menu.jsx): the More menu's rows, in a tighter panel
 
 .panel {
-  width: var(--menu-width, min(16.5rem, calc(100vw - 1rem)));
+  width: min(var(--menu-width, 16.5rem), calc(100vw - 1rem));
   min-width: 0;
   padding: 0.375rem;
   border-radius: var(--radius-16);

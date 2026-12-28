@@ -1,9 +1,7 @@
 'use client'
 
-import Tooltip from './Tooltip'
-
-import { useEffect, useRef } from 'react'
-import { ArrowsClockwiseIcon, QuotesIcon } from '@phosphor-icons/react'
+import { useCallback, useEffect, useRef } from 'react'
+import { ArrowCounterClockwiseIcon, ArrowsClockwiseIcon, QuotesIcon } from '@phosphor-icons/react'
 import { useConnection, usePublicClient, useSignTypedData, useWaitForTransactionReceipt, useWriteContract } from 'wagmi'
 import { getPublicClient } from 'wagmi/actions'
 import { useClientMounted } from '@/hooks/useClientMount'
@@ -18,9 +16,10 @@ import { useSolanaWallet } from '@/hooks/useSolanaWallet'
 import { hupInstruction, readHupConfig } from '@/lib/solana/hup'
 import { sendHupAction } from '@/lib/solana/relay'
 import abi from '@/abi/post.json'
-import NativePopover from './NativePopover'
 import { openConnect } from '@/lib/connectDialog'
 import Counter from './Counter'
+import { Menu, MenuItem, MenuPopover } from './Menu'
+import Tooltip from './Tooltip'
 import postStyles from '../Post.module.scss'
 
 /**
@@ -313,14 +312,32 @@ export const Repost = ({ post, onQuote }) => {
     }
   }
 
+  // Both rows need a wallet, and of the post's own kind
+  const withWallet = (action) => {
+    if (actorConnected) action()
+    else if (!openConnect({ chooser: isSolanaPost })) toast(isSolanaPost ? 'Connect your Solana wallet' : 'Please connect wallet', 'error')
+  }
+
+  // Shut while the last repost confirms. The button is not `disabled` then, which would drop the
+  // focus the menu has just handed back to it.
+  const isBusy = isPending || isConfirming
+  const handleBeforeToggle = useCallback(
+    (event) => {
+      if (event.newState === 'open' && isBusy) event.preventDefault()
+    },
+    [isBusy]
+  )
+
   if (!isMounted) return null
 
   return (
-    <NativePopover
+    <MenuPopover
       placement="bottom-start"
+      className={postStyles.post__repostMenu}
+      onBeforeToggle={handleBeforeToggle}
       trigger={
         <Tooltip content={isReposted ? 'Reposted' : 'Repost'} placement="bottom" size="compact" hoverOnly>
-          <button data-action="repost" aria-label="Repost" disabled={isPending || isConfirming} onClick={(e) => e.stopPropagation()}>
+          <button data-action="repost" aria-label="Repost" aria-disabled={isBusy || undefined}>
             <ArrowsClockwiseIcon width={20} height={20} />
             {repostCount > 0 && <Counter value={repostCount} />}
           </button>
@@ -328,40 +345,29 @@ export const Repost = ({ post, onQuote }) => {
       }
     >
       {({ close }) => (
-        <div className={postStyles.post__repostMenu}>
-          <button
-            className={postStyles.post__repostMenu__option}
-            onClick={(e) => {
-              e.stopPropagation()
+        <Menu label="Repost" onClose={close}>
+          <MenuItem
+            icon={isReposted ? ArrowCounterClockwiseIcon : ArrowsClockwiseIcon}
+            danger={isReposted}
+            onClick={() => {
               close()
-              if (!actorConnected) {
-                if (!openConnect({ chooser: isSolanaPost })) toast(isSolanaPost ? `Connect your Solana wallet` : `Please connect wallet`, `error`)
-                return
-              }
-              isReposted ? removeRepost() : repost(post.id)
+              withWallet(() => (isReposted ? removeRepost() : repost(post.id)))
             }}
           >
-            <span>{isReposted ? `Undo repost` : `Repost`}</span>
-            <ArrowsClockwiseIcon width={17} height={17} />
-          </button>
-          <button
-            className={postStyles.post__repostMenu__option}
-            onClick={(e) => {
-              e.stopPropagation()
+            {isReposted ? 'Undo repost' : 'Repost'}
+          </MenuItem>
+          <MenuItem
+            icon={QuotesIcon}
+            onClick={() => {
               close()
-              if (!actorConnected) {
-                if (!openConnect({ chooser: isSolanaPost })) toast(isSolanaPost ? `Connect your Solana wallet` : `Please connect wallet`, `error`)
-                return
-              }
-              onQuote?.()
+              withWallet(() => onQuote?.())
             }}
           >
-            <span>{`Quote`}</span>
-            <QuotesIcon width={17} height={17} />
-          </button>
-        </div>
+            Quote
+          </MenuItem>
+        </Menu>
       )}
-    </NativePopover>
+    </MenuPopover>
   )
 }
 
