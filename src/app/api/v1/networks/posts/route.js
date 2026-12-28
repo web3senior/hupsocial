@@ -197,12 +197,14 @@ async function readFeed(searchParams) {
     // cancelled (3) stays hidden. The listing reference lives inside the post's content
     // JSON; the nft_listing_id generated column (maintained by the cidex schema)
     // materializes it so this joins against the nft_listings replay state the cidex
-    // runTradeSync runner keeps current.
+    // runTradeSync runner keeps current. The listing is looked up for each post, by its primary
+    // key: as an EXISTS the database made it a join that starts from the listings and read
+    // thousands of posts for every one of them, 25 seconds for a page.
     if (feedType === 'nft') {
-      whereClause += ` AND p.nft_listing_id IS NOT NULL AND EXISTS (
-        SELECT 1 FROM nft_listings nl
-        WHERE nl.network_id = p.network_id AND nl.listing_id = p.nft_listing_id AND nl.status IN (1, 2)
-      )`
+      whereClause += ` AND p.nft_listing_id IS NOT NULL AND (
+        SELECT nl.status FROM nft_listings nl
+        WHERE nl.network_id = p.network_id AND nl.listing_id = p.nft_listing_id
+      ) IN (1, 2)`
     }
 
     // "Hupsters" = the /hupsters proof feed: posts by current Hupsters that carry #hupsters, each

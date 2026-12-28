@@ -1,5 +1,6 @@
-// What keeps the feed quick: quotes counted through a column of their own, and one copy of a page
-// for everybody without a wallet. Run with `pnpm feed:test`. Nothing here touches a database.
+// What keeps the feed quick: quotes counted through a column of their own, one copy of a page for
+// everybody without a wallet, and the NFT feed's way to its listings. Run with `pnpm feed:test`.
+// Nothing here touches a database.
 import assert from 'node:assert/strict'
 import test, { beforeEach } from 'node:test'
 
@@ -51,6 +52,14 @@ test('quotes are read out of every post until the column is there, and looked up
     assert.doesNotMatch(sql, /q\.content/)
   }
   assert.equal(await quotedIdSql(), 'p.quote_of')
+})
+
+// --- The NFT feed ---
+
+test('the NFT feed looks up the listing of each post, not the posts of each listing', async () => {
+  await ask('page=1&limit=20&feed_type=nft')
+  const sql = db.asked.find((question) => /nft_listings/.test(question))
+  assert.match(sql, /p\.nft_listing_id IS NOT NULL AND \(\s*SELECT nl\.status FROM nft_listings nl\s[^()]*\) IN \(1, 2\)/)
 })
 
 // --- One copy for everybody without a wallet ---
