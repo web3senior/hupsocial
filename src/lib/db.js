@@ -13,9 +13,10 @@ const createPool = () =>
     database: process.env.DB_NAME,
     port: parseInt(process.env.DB_PORT || '3306'),
     waitForConnections: true,
-    // Every serverless instance owns a pool; idle ones must hand connections back or a few warm
-    // instances exhaust max_connections.
-    connectionLimit: process.env.NODE_ENV === 'production' ? 3 : 10,
+    // One process serves the whole site (deploy/README.md), so this is how many queries run at once
+    // for everybody; past it, requests wait their turn. Idle connections past maxIdle are closed,
+    // because the indexer and the other apps on the server share the same max_connections.
+    connectionLimit: 10,
     maxIdle: 1,
     idleTimeout: 30000,
     enableKeepAlive: true,

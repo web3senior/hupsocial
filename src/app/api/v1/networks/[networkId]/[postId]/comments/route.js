@@ -77,7 +77,7 @@ export async function GET(request, { params }) {
     queryParams.push(lastOnly ? 1 : limit + 1, lastOnly ? 0 : offset)
 
     const query = `
-      ${postRowSelect(Boolean(viewerAddress))}
+      ${await postRowSelect(Boolean(viewerAddress))}
       WHERE p.network_id = ?
         AND p.is_deleted = 0
         AND (p.content_type = 1 OR p.is_comment IS NOT NULL)

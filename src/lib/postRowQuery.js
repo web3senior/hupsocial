@@ -6,12 +6,14 @@
  * part and a reply are the same row on screen.
  */
 
+import { quoteCountSql } from '@/lib/quoteCount'
+
 /**
  * @param {boolean} withViewer Adds `has_liked`; the caller then passes the viewer's address as
  *   the first query parameter.
- * @returns {string} `SELECT … FROM posts p …` ready for a WHERE clause.
+ * @returns {Promise<string>} `SELECT … FROM posts p …` ready for a WHERE clause.
  */
-export const postRowSelect = (withViewer) => `
+export const postRowSelect = async (withViewer) => `
   SELECT
     p.*,
     u.name as display_name,
@@ -41,13 +43,7 @@ export const postRowSelect = (withViewer) => `
       WHERE reposter.network_id = p.network_id
         AND reposter.is_deleted = 0
         AND reposter.is_repost = p.id
-    ) + (
-      SELECT COUNT(*)
-      FROM posts q
-      WHERE q.network_id = p.network_id
-        AND q.is_deleted = 0
-        AND CASE WHEN JSON_VALID(q.content) THEN JSON_UNQUOTE(JSON_EXTRACT(q.content, '$.quoteOf')) = CAST(p.id AS CHAR) ELSE 0 END
-    ) as total_reposts,
+    ) + ${await quoteCountSql()} as total_reposts,
     (
       SELECT COUNT(*)
       FROM post_views pv

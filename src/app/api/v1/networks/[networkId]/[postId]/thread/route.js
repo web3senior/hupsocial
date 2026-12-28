@@ -61,7 +61,7 @@ export async function GET(request, { params }) {
     if (ids.length === 0) return NextResponse.json({ success: true, data: [] })
 
     const [rows] = await pool.execute(
-      `${postRowSelect(Boolean(viewerAddress))}
+      `${await postRowSelect(Boolean(viewerAddress))}
        WHERE p.network_id = ? AND p.id IN (${ids.map(() => '?').join(', ')})`,
       [...(viewerAddress ? [viewerAddress] : []), networkId, ...ids],
     )

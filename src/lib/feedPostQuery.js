@@ -7,6 +7,7 @@
 import pool from '@/lib/db'
 import { communityJoin, communityJoinPin } from '@/lib/communityJoin'
 import { fulfillUniversalProfiles } from '@/lib/profileHelper'
+import { quoteCountSql } from '@/lib/quoteCount'
 
 // Pinned to the current HupCommunity deployment per network — an unpinned join multiplies every
 // community post by the number of deployments that chain has hosted (see lib/communityJoin.js)
@@ -68,9 +69,9 @@ export const listedCommunityPosts = (viewerAddress) =>
  * params array to fill the has_liked/has_bookmarked placeholders.
  * @param {string|null} viewerAddress
  * @param {boolean} [showPins] Adds the profile's pin flag, from a joined `page` table.
- * @returns {string} `SELECT … FROM posts p …`, ready for a JOIN or a WHERE.
+ * @returns {Promise<string>} `SELECT … FROM posts p …`, ready for a JOIN or a WHERE.
  */
-export function buildPostSelect(viewerAddress, showPins = false) {
+export async function buildPostSelect(viewerAddress, showPins = false) {
   return `
       SELECT
         p.*,
@@ -91,8 +92,7 @@ export function buildPostSelect(viewerAddress, showPins = false) {
             AND (child.content_type = 1 OR child.is_comment IS NOT NULL))
         ) as total_comments,
         (SELECT COUNT(*) FROM posts WHERE is_repost = p.id AND network_id = p.network_id AND is_deleted = 0)
-        + (SELECT COUNT(*) FROM posts q WHERE q.network_id = p.network_id AND q.is_deleted = 0
-           AND CASE WHEN JSON_VALID(q.content) THEN JSON_UNQUOTE(JSON_EXTRACT(q.content, '$.quoteOf')) = CAST(p.id AS CHAR) ELSE 0 END) as total_reposts,
+        + ${await quoteCountSql()} as total_reposts,
         (SELECT COUNT(*) FROM post_views WHERE post_id = p.id AND network_id = p.network_id) as total_views,
         (SELECT COUNT(*) FROM tips WHERE post_id = p.id AND network_id = p.network_id) as total_tips,
         (SELECT COUNT(*) FROM user_reports WHERE post_id = p.id AND network_id = p.network_id AND status = 'actioned') as actioned_reports,

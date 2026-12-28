@@ -75,7 +75,7 @@ export async function GET(request) {
     // The page is picked first and joined back for its counters: in one query, the database counts
     // likes, replies and views for every match before the limit applies
     const order = (score) => `${isTop ? `${score} DESC, ` : ''}${NEWEST_FIRST}`
-    const pageQuery = `${buildPostSelect(viewerAddress)}
+    const pageQuery = `${await buildPostSelect(viewerAddress)}
       JOIN (
         SELECT p.id AS pid, p.network_id AS pnid${isTop ? `, ${TOP_SCORE} AS score` : ''}
         ${matches}

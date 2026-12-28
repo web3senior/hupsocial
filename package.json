@@ -12,6 +12,7 @@
     "apps:test": "node --import ./src/tests/personal-vault/loader.mjs --test src/tests/apps/*.test.mjs",
     "achievements:test": "node --import ./src/tests/achievements/loader.mjs --test src/tests/achievements/*.test.mjs",
     "dm:test": "node --import ./src/tests/personal-vault/loader.mjs --test src/tests/dm/*.test.mjs",
+    "feed:test": "node --import ./src/tests/achievements/loader.mjs --test src/tests/feed/*.test.mjs",
     "skills:test": "node --import ./src/tests/personal-vault/loader.mjs --test src/tests/skills/*.test.mjs",
     "stocks:test": "node --import ./src/tests/personal-vault/loader.mjs --test src/tests/stocks/*.test.mjs",
     "tokenize:test": "node --import ./src/tests/personal-vault/loader.mjs --test src/tests/tokenize/*.test.mjs",

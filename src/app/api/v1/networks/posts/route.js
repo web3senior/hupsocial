@@ -5,9 +5,11 @@
 
 import { NextResponse } from 'next/server'
 import pool from '@/lib/db'
+import { createBriefCache } from '@/lib/briefCache'
 import { communityJoinPin } from '@/lib/communityJoin'
 import { attachReplyParents, buildPostSelect, COMMUNITY_JOIN, listedCommunityPosts, VIEWER_IS_MEMBER } from '@/lib/feedPostQuery'
 import { fulfillUniversalProfiles } from '@/lib/profileHelper'
+import { quoteCountSql, quotedIdSql } from '@/lib/quoteCount'
 import { attachTipUsdTotals } from '@/lib/tipTotals'
 import { attachSalesUsdTotals } from '@/lib/salesTotals'
 import { readFollowingAddresses } from '@/lib/socialFollows'
@@ -18,13 +20,18 @@ import { normalizeAddress } from '@/lib/address'
 
 export const runtime = 'nodejs'
 
-// An anonymous feed page is byte-identical for every caller with the same query, so it can sit on
-// the CDN and absorb the background polls instead of running the query per reader. Anything with a
-// viewer attached carries per-reader state (has_liked, has_bookmarked, community seats) and must
-// never be shared. CDN-Cache-Control is set alongside because Next rewrites Cache-Control on
-// dynamic route handlers — the edge reads the CDN- header in preference.
-const ANON_FEED_CACHE = 'public, max-age=0, s-maxage=20, stale-while-revalidate=60'
-const ANON_FEED_CDN_CACHE = 'public, s-maxage=20, stale-while-revalidate=60'
+// An anonymous feed page is byte-identical for every caller with the same query, so one copy can
+// absorb the background polls instead of running the query per reader. Anything with a viewer
+// attached carries per-reader state (has_liked, has_bookmarked, community seats) and must never be
+// shared. No CDN sits in front of the server to hold that copy, so GET holds it in memory; the
+// headers ask the same of any cache that is there. CDN-Cache-Control is set alongside because Next
+// rewrites Cache-Control on dynamic route handlers — the edge reads the CDN- header in preference.
+const ANON_FEED_SECONDS = 20
+const ANON_FEED_CACHE = `public, max-age=0, s-maxage=${ANON_FEED_SECONDS}, stale-while-revalidate=60`
+const ANON_FEED_CDN_CACHE = `public, s-maxage=${ANON_FEED_SECONDS}, stale-while-revalidate=60`
+
+// A page of 20 posts is about 55,000 characters
+const anonFeedPages = createBriefCache({ ttlMs: ANON_FEED_SECONDS * 1000, maxEntries: 50, maxLength: 200_000 })
 
 const feedCacheHeaders = (viewerAddress) =>
   viewerAddress
@@ -101,9 +108,24 @@ const AUTHOR_BURST_CAP = 2
 const AUTHOR_DAILY_CAP = 6
 
 export async function GET(request) {
-  try {
-    const { searchParams } = new URL(request.url)
+  const { searchParams } = new URL(request.url)
+  if (searchParams.get('viewer_address')) return readFeed(searchParams)
 
+  searchParams.sort()
+  const { status, headers, body } = await anonFeedPages(searchParams.toString(), async () => {
+    const response = await readFeed(searchParams)
+    return { status: response.status, headers: [...response.headers], body: await response.text() }
+  })
+  return new NextResponse(body, { status, headers })
+}
+
+/**
+ * One page of a feed, read from the database.
+ * @param {URLSearchParams} searchParams The request's filters, page and viewer.
+ * @returns {Promise<NextResponse>}
+ */
+async function readFeed(searchParams) {
+  try {
     // Pagination parameters
     const page = parseInt(searchParams.get('page')) || 1
     const limit = parseInt(searchParams.get('limit')) || 20
@@ -208,17 +230,14 @@ export async function GET(request) {
     // in the dedicated NFT tab. nft_listing_id is a generated column, so the first predicate
     // is a plain per-row check inside the paginated derived table. Reposts and quotes render
     // the ORIGINAL post's listing module client-side, so the sale leaks through them too:
-    // the EXISTS resolves the referenced post (is_repost holds its id; quotes keep it in
-    // content.quoteOf, mirroring the nft_listing_id column's own JSON_VALUE extraction) via
-    // a primary-key point lookup and hides the wrapper when the target sells an NFT.
+    // the EXISTS resolves the referenced post (is_repost holds its id, a quote names it in its
+    // content: lib/quoteCount.js) via a primary-key point lookup and hides the wrapper when the
+    // target sells an NFT.
     if (searchParams.get('exclude_nft') === '1' && feedType !== 'nft') {
       whereClause += ` AND p.nft_listing_id IS NULL AND NOT EXISTS (
         SELECT 1 FROM posts orig
         WHERE orig.network_id = p.network_id
-          AND orig.id = COALESCE(
-            NULLIF(p.is_repost, 0),
-            CASE WHEN JSON_VALID(p.content) THEN CAST(JSON_VALUE(p.content, '$.quoteOf') AS UNSIGNED) ELSE NULL END
-          )
+          AND orig.id = COALESCE(NULLIF(p.is_repost, 0), ${await quotedIdSql()})
           AND orig.nft_listing_id IS NOT NULL
       )`
     }
@@ -339,7 +358,7 @@ export async function GET(request) {
          ORDER BY ${showPins ? 'is_pinned DESC, ' : ''}${chronologicalOrder}
          LIMIT ? OFFSET ?`
 
-    const query = `${buildPostSelect(viewerAddress, showPins)}
+    const query = `${await buildPostSelect(viewerAddress, showPins)}
       JOIN (
         ${pageSubquery}
       ) page ON page.pid = p.id AND page.pnid = p.network_id
@@ -462,8 +481,7 @@ async function attachRepostOriginals(rows, viewerAddress) {
             AND (child.content_type = 1 OR child.is_comment IS NOT NULL))
         ) as total_comments,
         (SELECT COUNT(*) FROM posts WHERE is_repost = p.id AND network_id = p.network_id AND is_deleted = 0)
-        + (SELECT COUNT(*) FROM posts q WHERE q.network_id = p.network_id AND q.is_deleted = 0
-           AND CASE WHEN JSON_VALID(q.content) THEN JSON_UNQUOTE(JSON_EXTRACT(q.content, '$.quoteOf')) = CAST(p.id AS CHAR) ELSE 0 END) as total_reposts,
+        + ${await quoteCountSql()} as total_reposts,
         (SELECT COUNT(*) FROM post_views WHERE post_id = p.id AND network_id = p.network_id) as total_views,
         (SELECT COUNT(*) FROM tips WHERE post_id = p.id AND network_id = p.network_id) as total_tips,
         (SELECT COUNT(*) FROM user_reports WHERE post_id = p.id AND network_id = p.network_id AND status = 'actioned') as actioned_reports,
@@ -576,8 +594,7 @@ async function attachLastComments(rows, viewerAddress) {
         ) as total_comments,
         (SELECT COUNT(*) FROM posts reposter WHERE reposter.network_id = p.network_id
           AND reposter.is_deleted = 0 AND reposter.is_repost = p.id)
-        + (SELECT COUNT(*) FROM posts q WHERE q.network_id = p.network_id AND q.is_deleted = 0
-           AND CASE WHEN JSON_VALID(q.content) THEN JSON_UNQUOTE(JSON_EXTRACT(q.content, '$.quoteOf')) = CAST(p.id AS CHAR) ELSE 0 END) as total_reposts,
+        + ${await quoteCountSql()} as total_reposts,
         (SELECT COUNT(*) FROM post_views pv WHERE pv.post_id = p.id AND pv.network_id = p.network_id) as total_views,
         ${viewerAddress ? `(
           SELECT EXISTS(
@@ -678,7 +695,7 @@ async function handleTrendingFeed({ networkId, viewerAddress, page, limit, offse
   }
 
   // Posts are keyed per network, so the slice is matched on (id, network_id) tuples
-  const query = `${buildPostSelect(viewerAddress)}
+  const query = `${await buildPostSelect(viewerAddress)}
       WHERE (p.id, p.network_id) IN (${slice.map(() => '(?, ?)').join(', ')})
   `
   slice.forEach((candidate) => queryParams.push(candidate.id, candidate.network_id))
